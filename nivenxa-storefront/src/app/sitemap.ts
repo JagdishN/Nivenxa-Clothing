@@ -30,6 +30,7 @@ const STATIC_ROUTES = [
   '/chess/learn/tactics',
   '/chess/learn/endgames',
   '/chess/learn/openings',
+  '/chess/learn/openings/principles',
   '/chess/learn/rules',
   // Real standalone content (a chess-history timeline).
   '/chess/learn-more',

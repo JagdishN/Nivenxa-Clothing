@@ -1,0 +1,430 @@
+@use '../../../../../styles/variables' as v;
+
+.page {
+  composes: pageBackground from '../../../ChessTheme.module.scss';
+  min-height: 100vh;
+  position: relative;
+}
+
+// Deliberately short: on a laptop every pixel here comes off the board.
+.hero {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 0.3rem 1rem 0.4rem;
+}
+
+.breadcrumb {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(31, 27, 58, 0.65);
+
+  a {
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--chess-purple);
+    }
+  }
+}
+
+.heading {
+  font-family: var(--font-serif);
+  font-size: clamp(1.35rem, 2.6vw, 1.75rem);
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--chess-deep);
+  margin: 0;
+}
+
+.subtext {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  color: rgba(31, 27, 58, 0.68);
+  margin: 0;
+}
+
+// --board-fit is measured in the component from the space actually available.
+.workspace {
+  --board-size: var(--board-fit, min(480px, 60vh));
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1.25rem;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 1rem 1rem;
+
+  @include v.max-lg {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+.boardCol {
+  flex: 0 0 auto;
+  width: var(--board-size);
+
+  @include v.max-lg {
+    width: min(100%, 520px);
+  }
+}
+
+.panel {
+  flex: 1 1 360px;
+  max-width: 440px;
+  height: var(--board-size);
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(91, 46, 145, 0.15);
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 10px 40px rgba(91, 46, 145, 0.05);
+  overflow: hidden;
+
+  @include v.max-lg {
+    flex: 0 0 auto;
+    width: min(100%, 520px);
+    max-width: none;
+    height: auto;
+  }
+}
+
+.panelBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.65rem 1.1rem 0.4rem;
+
+  @include v.max-lg {
+    overflow: visible;
+  }
+}
+
+.panelFooter {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.4rem 1.1rem 0.45rem;
+  border-top: 1px solid rgba(91, 46, 145, 0.12);
+}
+
+.navRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--chess-purple);
+  margin: 0 0 0.15rem;
+}
+
+.title {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--chess-deep);
+  margin: 0 0 0.3rem;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.text,
+.prompt,
+.counter,
+.boardNote {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: rgba(31, 27, 58, 0.8);
+  margin: 0;
+}
+
+.prompt {
+  font-weight: 600;
+  color: var(--chess-deep);
+  line-height: 1.4;
+  margin-bottom: 0.4rem;
+}
+
+.counter,
+.boardNote {
+  font-size: 0.76rem;
+  color: rgba(31, 27, 58, 0.65);
+  margin-top: 0.3rem;
+}
+
+.move {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--chess-deep);
+  margin: 0 0 0.3rem;
+}
+
+.sequenceSummary,
+.exception,
+.hint,
+.result {
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--chess-deep);
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  margin: 0.6rem 0 0;
+
+  p {
+    margin: 0;
+  }
+}
+
+.sequenceSummary,
+.result {
+  background: rgba(91, 46, 145, 0.08);
+}
+
+.exception {
+  border: 1px dashed rgba(138, 90, 0, 0.55);
+  background: rgba(214, 168, 95, 0.12);
+}
+
+.exceptionTitle {
+  font-weight: 700;
+}
+
+.hint {
+  background: rgba(214, 168, 95, 0.18);
+  line-height: 1.4;
+  padding: 0.3rem 0.65rem;
+  margin-top: 0.35rem;
+}
+
+.checklist {
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--chess-deep);
+}
+
+.options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.option {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.35rem 0.8rem;
+  border: 2px solid rgba(91, 46, 145, 0.25);
+  border-radius: 0.75rem;
+  background: #fff;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  text-align: left;
+  color: var(--chess-deep);
+  cursor: pointer;
+
+  &:hover:not([aria-disabled='true']) {
+    border-color: var(--chess-purple);
+  }
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
+// State is also written on the button ("Correct", "Your choice") and the border style changes, not only the colour.
+.optionWrong {
+  border-style: dashed;
+  border-color: #8a5a00;
+}
+
+.optionCorrect {
+  border-color: #1b5e20;
+  background: rgba(27, 94, 32, 0.08);
+}
+
+.optionMark {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.feedbackRegion:empty {
+  display: none;
+}
+
+.feedbackGood,
+.feedbackBad,
+.feedbackWeak,
+.feedbackNeutral {
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--chess-deep);
+  border-left: 4px solid;
+  border-radius: 0.5rem;
+  line-height: 1.4;
+  padding: 0.3rem 0.65rem;
+  margin: 0.35rem 0 0;
+
+  p {
+    margin: 0;
+  }
+}
+
+.feedbackHeading {
+  font-weight: 700;
+}
+
+.feedbackGood {
+  border-color: #1b5e20;
+  background: rgba(27, 94, 32, 0.08);
+}
+
+.feedbackBad {
+  border-color: #b3261e;
+  background: rgba(179, 38, 30, 0.07);
+}
+
+.feedbackWeak {
+  border-color: #8a5a00;
+  background: rgba(214, 168, 95, 0.15);
+}
+
+.feedbackNeutral {
+  border-color: var(--chess-purple);
+  background: rgba(91, 46, 145, 0.07);
+}
+
+.helpRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.ghostBtn,
+.backBtn,
+.nextBtn,
+.primaryLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.4rem 1.1rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(91, 46, 145, 0.3);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--chess-purple);
+  cursor: pointer;
+}
+
+.nextBtn,
+.primaryLink {
+  background: var(--chess-purple);
+  color: #fff;
+}
+
+.primaryLink {
+  margin-top: 0.7rem;
+}
+
+.nextBtn:disabled,
+.backBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 44px;
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--chess-purple);
+}
+
+.option,
+.ghostBtn,
+.backBtn,
+.nextBtn,
+.primaryLink,
+.textLink {
+  &:focus-visible {
+    outline: 3px solid #1f1b3a;
+    outline-offset: 2px;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+// The last screen carries the recap, the checklist, the next lesson and the result, so it is set tighter.
+.compact {
+  .text,
+  .checklist {
+    font-size: 0.82rem;
+    line-height: 1.38;
+  }
+
+  .checklist {
+    margin-top: 0.3rem;
+  }
+
+  .primaryLink {
+    margin-top: 0.4rem;
+  }
+
+  .result {
+    font-size: 0.8rem;
+    line-height: 1.38;
+    padding: 0.35rem 0.6rem;
+    margin-top: 0.4rem;
+  }
+
+  .helpRow {
+    margin-top: 0.35rem;
+  }
+}
