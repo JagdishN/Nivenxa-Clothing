@@ -29,6 +29,9 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'write', script: 'add-nivenxa-tournament.ts' })
+
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY
 if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {

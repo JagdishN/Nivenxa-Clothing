@@ -1,0 +1,8 @@
+[
+  {
+    "category": "functions",
+    "side": "only_in_staging",
+    "key": "rls_auto_enable()",
+    "reason": "Supabase platform default on the staging project (event trigger ensure_rls enables RLS on every new public table). Absent from production; captured verbatim in staging-platform-defaults.sql (body md5 c44fb229ea8a6b0afd04a0a33261c16c). Documented 4 Dec 2026."
+  }
+]

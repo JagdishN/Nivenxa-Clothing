@@ -46,6 +46,9 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'write', script: 'import-puzzles.ts' })
+
 // ─── Config ──────────────────────────────────────────────────────────────
 const TARGET_THEMES = [
   'fork',

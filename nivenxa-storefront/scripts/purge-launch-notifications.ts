@@ -35,6 +35,9 @@ if (existsSync(envPath)) {
   }
 }
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'destructive', script: 'purge-launch-notifications.ts' })
+
 async function main() {
   const url = process.env.SUPABASE_URL
   const key = process.env.SUPABASE_SECRET_KEY

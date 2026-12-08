@@ -37,6 +37,9 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'write', script: 'apply-schema.ts' })
+
 async function main() {
   const required = ['SUPABASE_host', 'SUPABASE_port', 'SUPABASE_database', 'SUPABASE_user', 'SUPABASE_DB_PASSWORD'] as const
   for (const key of required) {
