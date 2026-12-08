@@ -11,6 +11,7 @@ const MIGRATIONS = ['20261210100000_living_foundation_identity_regional_ledger.s
 const APPROVAL = '20261216100000_living_expense_approval_policy.sql'
 const ENTRY = '20261217100000_living_expense_entry_documents_corrections.sql'
 const WATER6 = '20261215100000_living_water_extensions.sql'
+const CYCLE = '20261218100000_living_expense_cycle_selection.sql'
 const urlFor = (base, db) => { const u = new URL(base); u.pathname = '/' + db; return u.toString() }
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier'); return s }
 
@@ -39,4 +40,4 @@ function callerClient(c, user) {
     },
   }
 }
-module.exports = { APPROVAL, ENTRY, WATER6, MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }
+module.exports = { APPROVAL, ENTRY, WATER6, CYCLE, MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }

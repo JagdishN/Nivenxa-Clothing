@@ -8,7 +8,7 @@ const { assertTestDatabaseTarget } = require('../lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only (NIVENXA_TEST_DATABASE_URL).'); process.exit(3) }
 
-const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner101: '30000000-0000-4000-8000-000000000003', owner102: '40000000-0000-4000-8000-000000000004', gardensAdmin: '50000000-0000-4000-8000-000000000005', gardensTreasurer: '60000000-0000-4000-8000-000000000006', courtAdmin: '70000000-0000-4000-8000-000000000007', courtTreasurer: '80000000-0000-4000-8000-000000000008' }
+const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner101: '30000000-0000-4000-8000-000000000003', owner102: '40000000-0000-4000-8000-000000000004', gardensAdmin: '50000000-0000-4000-8000-000000000005', gardensTreasurer: '60000000-0000-4000-8000-000000000006', courtAdmin: '70000000-0000-4000-8000-000000000007', courtTreasurer: '80000000-0000-4000-8000-000000000008', orchardAdmin: '90000000-0000-4000-8000-000000000009', orchardTreasurer: 'b1000000-0000-4000-8000-00000000000b' }
 const A = 'a0000000-0000-4000-8000-00000000000a'
 const FLATS = ['101', '102', '201', '202', '301', '302']
 const CONSENT_VERSION = '2026-10-22-terms'
@@ -125,9 +125,13 @@ const CONSENT_VERSION = '2026-10-22-terms'
     await exp('Current month: terrace waterproofing (recognised, to be recovered)', 18000, 'MAINTENANCE_REPAIR', dd(DEC, 5), 'recover', 'recognised')
   })
 
+  // Synthetic Orchard: a NEW apartment where billing has NEVER been started (no billing period of any kind) and no expense yet. Recording expenses must not depend on a billing period.
+  await apartment('e', 'Synthetic Orchard', 'e0000000-0000-4000-8000-00000000000e', U.orchardAdmin, U.orchardTreasurer, ['O1', 'O2', 'O3'], async () => {})
+
   // ═══ Self-check: the seed must produce the scenarios it claims (fails loudly rather than leaving a misleading database) ═══
   const cyc = async (u, apt) => (await run(c, u, () => c.query(`select current_published, to_char(first_open_month, 'YYYY-MM') as first_open, to_char(next_month, 'YYYY-MM') as next from public.biz_v_expense_cycle where apartment_id = $1`, [apt]), false)).rows[0]
   const cH = await cyc(U.admin, A), cG = await cyc(U.gardensAdmin, 'c0000000-0000-4000-8000-00000000000c'), cD = await cyc(U.courtAdmin, 'd0000000-0000-4000-8000-00000000000d')
+  const periodsOrchard = (await c.query(`select (select count(*)::int from public.biz_maint_periods where apartment_id = 'e0000000-0000-4000-8000-00000000000e') n, (select count(*)::int from public.biz_expenses where apartment_id = 'e0000000-0000-4000-8000-00000000000e') x`)).rows[0]
   const counts = (await c.query(`select status, count(*)::int n from public.biz_expenses where apartment_id = $1 group by status order by status`, [A])).rows
   const need = (cond, msg) => { if (!cond) throw new Error('self-check failed: ' + msg) }
   need(cH && cH.current_published === false && cH.first_open === DEC.slice(0, 7), `Heights: current cycle must be open (${JSON.stringify(cH)})`)
@@ -136,11 +140,13 @@ const CONSENT_VERSION = '2026-10-22-terms'
   need(cD && cD.current_published === false && cD.first_open === DEC.slice(0, 7), `Court: nothing published; today's rule starts from the current month (${JSON.stringify(cD)})`)
   const oldestUnpublished = (await c.query(`select to_char(min(month), 'YYYY-MM') m from public.biz_maint_periods where apartment_id = 'd0000000-0000-4000-8000-00000000000d' and status in ('draft', 'calculated')`)).rows[0].m
   need(oldestUnpublished === OCT.slice(0, 7), `Court: the oldest unpublished cycle should be ${OCT.slice(0, 7)} (${oldestUnpublished})`)
+  need(periodsOrchard.n === 0 && periodsOrchard.x === 0, `Orchard must have no billing period and no expense (${JSON.stringify(periodsOrchard)})`)
   for (const st of ['draft', 'submitted', 'approved', 'recognised', 'rejected', 'voided']) need(counts.some((x) => x.status === st), `Heights has no ${st} expense (${JSON.stringify(counts)})`)
   console.log('scenarios (cycle view as the administrator sees it):')
   console.log(`  Synthetic Heights  current cycle ${DEC.slice(0, 7)} OPEN        -> radios current/next   (cookie nx_synthetic_user = ${U.admin} admin, ${U.treasurer} treasurer)`)
   console.log(`  Synthetic Gardens  current cycle ${DEC.slice(0, 7)} PUBLISHED   -> info line, next ${cG.first_open}  (admin ${U.gardensAdmin}, treasurer ${U.gardensTreasurer})`)
   console.log(`  Synthetic Court    nothing published since ${OCT.slice(0, 7)} -> delayed billing; today's rule offers ${cD.first_open} while the oldest unpublished cycle is ${oldestUnpublished}  (admin ${U.courtAdmin}, treasurer ${U.courtTreasurer})`)
+  console.log(`  Synthetic Orchard  billing never started: no period, no expense  -> an empty list and a working Record expense   (admin ${U.orchardAdmin}, treasurer ${U.orchardTreasurer})`)
   console.log('Heights expenses by status:', counts.map((x) => `${x.status}=${x.n}`).join(', '))
   if (process.env.SYNTH_SCENARIO === 'published-current') console.log('NOTE: SYNTH_SCENARIO=published-current also publishes Heights\' current month; Gardens and Court are unaffected.')
   // SCENARIO=published-current: the current month's maintenance cycle is already PUBLISHED, so the expense form shows the "included in the next billing cycle" message instead of the current/next choice

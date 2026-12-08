@@ -7,6 +7,7 @@ import AppNav from './AppNav'
 import PageShell from '@/components/global/PageShell'
 import AppFooter from '@/components/global/AppFooter/AppFooter'
 import SessionTimeout from './SessionTimeout'
+import { financeModuleEnabled, syntheticUiEnabled } from '@/lib/living/syntheticUi'
 import theme from '../LivingTheme.module.scss'
 
 // One noindex for the whole member-only dashboard subtree (24 routes) rather
@@ -38,7 +39,9 @@ export default async function LivingAppLayout({ children }: { children: React.Re
     <PageShell
       header={
         <>
+          {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: '#1f1f1f', color: '#fff', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
           <AppNav
+            financeModule={financeModuleEnabled()}
             role={membership.role}
             apartmentName={apartment.name}
             onSignOut={signOutAction}

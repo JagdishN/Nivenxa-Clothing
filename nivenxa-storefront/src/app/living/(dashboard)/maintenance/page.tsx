@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -502,6 +503,7 @@ async function publishAction() {
 }
 
 export default async function LivingMaintenancePage() {
+  if (financeModuleEnabled()) redirect('/living/finance/maintenance')
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const thisMonth = monthKeyFor(new Date())
   const [maintenanceMonth, allFlats] = await Promise.all([getCurrentMaintenancePeriod(supabase, apartment.id), getFlats(supabase, apartment.id)])

@@ -11,6 +11,8 @@ export const SYNTHETIC_USERS: Record<string, string> = {
   gardensTreasurer: '60000000-0000-4000-8000-000000000006',
   courtAdmin: '70000000-0000-4000-8000-000000000007',
   courtTreasurer: '80000000-0000-4000-8000-000000000008',
+  orchardAdmin: '90000000-0000-4000-8000-000000000009',
+  orchardTreasurer: 'b1000000-0000-4000-8000-00000000000b',
 }
 export const SYNTHETIC_COOKIE = 'nx_synthetic_user'
 
@@ -25,4 +27,9 @@ export function syntheticUiEnabled(env: Record<string, string | undefined> = pro
   } catch {
     return false
   }
+}
+
+/** The new financial module (the biz_* functions and the /living/finance screens) is on in synthetic test mode, or when NIVENXA_FINANCE_MODULE is exactly '1' (set only after its migrations are applied to that database). When on, the legacy Expenses, Maintenance, Water and Payments pages (which depend on a legacy billing period and cannot record an expense without one) send the user to the finance screens. */
+export function financeModuleEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return syntheticUiEnabled(env) || env.NIVENXA_FINANCE_MODULE === '1'
 }

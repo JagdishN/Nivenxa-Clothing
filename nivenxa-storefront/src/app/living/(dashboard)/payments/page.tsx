@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { formatReceiptNumber } from '@/lib/living/billing'
@@ -108,6 +109,7 @@ async function deletePaymentAction(id: string) {
 }
 
 export default async function LivingPaymentsPage() {
+  if (financeModuleEnabled()) redirect('/living/finance/payments')
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const month = getRelevantWaterMonth(current, monthKeyFor(new Date()))
