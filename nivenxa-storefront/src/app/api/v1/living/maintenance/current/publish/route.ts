@@ -1,20 +1,28 @@
-import { getLivingMembership } from '@/lib/living/auth'
-import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
-import { httpStatusFor, type ApiResponse } from '@nivenxa/contracts'
+import { isUuid } from '@nivenxa/validation'
 import type { PublishPeriodResponse } from '@nivenxa/contracts'
+import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
+import { chooseManagementApartment } from '@/lib/living/api/access'
+import { apiError, apiJson, authenticateLiving, loadMemberships } from '@/lib/living/api/context'
+import type { Apartment } from '@/lib/living/types'
 
 // Versioned API v1 (contract: packages/contracts/src/living/maintenance.ts). Calls the SAME service as the web server action, as the signed-in user (row-level
-// security applies; no service-role client). The session comes from the cookie today; a bearer token for the mobile apps is a separate, approved step.
+// security applies; no service-role client). Callers: the web session cookie, or a mobile bearer token (platform/server/auth.ts).
+// Optional ?apartmentId=<uuid> for a user who manages more than one apartment; it is only ever matched against the caller's OWN memberships.
 export const dynamic = 'force-dynamic'
 
-const json = (status: number, body: ApiResponse<PublishPeriodResponse>) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+export async function POST(request: Request) {
+  const auth = await authenticateLiving(request)
+  if (!auth.ok) return apiError(auth.error)
+  const { supabase, userId } = auth.identity
 
-export async function POST() {
-  const ctx = await getLivingMembership() // any signed-in member; the role is checked below so the answer can distinguish 401 from 403
-  if (!ctx) return json(httpStatusFor('unauthenticated'), { error: { code: 'unauthenticated', message: 'Sign in to continue.' } })
-  if (ctx.membership.role !== 'admin' && ctx.membership.role !== 'treasurer') {
-    return json(httpStatusFor('forbidden'), { error: { code: 'forbidden', reason: 'forbidden', message: 'Only an administrator or treasurer can publish a billing period.' } })
-  }
-  const result = await publishCurrentPeriod({ supabase: ctx.supabase, apartment: ctx.apartment, userId: ctx.userId })
-  return result.ok ? json(200, { data: result.value }) : json(httpStatusFor(result.error.code), { error: result.error })
+  const requested = new URL(request.url).searchParams.get('apartmentId')
+  if (requested !== null && !isUuid(requested)) return apiError({ code: 'validation_failed', reason: 'invalid_apartment_id', message: 'The apartment id is not valid.' })
+  const chosen = chooseManagementApartment(userId, await loadMemberships(supabase, userId), requested)
+  if (!chosen.ok) return apiError(chosen.error)
+
+  const { data: apartment } = await supabase.from('living_apartments').select('*').eq('id', chosen.value.apartment_id).maybeSingle<Apartment>()
+  if (!apartment) return apiError({ code: 'not_found', reason: 'apartment_not_found', message: 'That apartment was not found.' })
+
+  const result = await publishCurrentPeriod({ supabase, apartment, userId })
+  return result.ok ? apiJson<PublishPeriodResponse>(200, { data: result.value }) : apiError(result.error)
 }

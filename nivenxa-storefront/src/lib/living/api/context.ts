@@ -1,0 +1,64 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { httpStatusFor, type ApiError, type ApiResponse } from '@nivenxa/contracts'
+import { authenticateRequest, type AuthResult, type VerifiedIdentity } from '@/platform/server/auth'
+import { createLivingServerClient } from '../supabaseServer'
+import { authorizeFlatRead, type Decision, type FlatRow, type MembershipRow } from './access'
+import { getCurrentMaintenancePeriod, getAllPaymentsForFlat, computeBillForFlat, getFlatLedgerHistory, getRelevantWaterMonth } from '../queries'
+import { monthKeyFor } from '../format'
+import type { Apartment, Flat } from '../types'
+import { toDashboard, toLedgerResponse, toMe, toPaymentHistory } from './mappers'
+import type { DashboardResponse, FlatLedgerResponse, MeResponse, PaymentHistoryResponse } from '@nivenxa/contracts'
+
+/** Living's authentication: the platform abstraction with Living's cookie client for web callers. */
+export const authenticateLiving = (request: Request): Promise<AuthResult> => authenticateRequest(request, { cookieClient: createLivingServerClient })
+
+/** JSON answer with the stable contract envelope. Never cached; the answer depends on who asks. */
+export function apiJson<T>(status: number, body: ApiResponse<T>): Response {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', Vary: 'Authorization, Cookie' } })
+}
+export const apiError = (error: ApiError): Response => apiJson(httpStatusFor(error.code), { error })
+export const apiOk = <T,>(data: T): Response => apiJson(200, { data })
+
+/** Rows below are read through the CALLER'S client, so row-level security decides what exists for them. */
+export async function loadMemberships(supabase: SupabaseClient, userId: string): Promise<MembershipRow[]> {
+  const { data } = await supabase.from('living_memberships').select('id, user_id, apartment_id, flat_id, role').eq('user_id', userId)
+  return (data ?? []) as MembershipRow[]
+}
+
+export async function getMe(identity: VerifiedIdentity): Promise<MeResponse> {
+  const { supabase, userId } = identity
+  const memberships = await loadMemberships(supabase, userId)
+  const aptIds = [...new Set(memberships.map((m) => m.apartment_id))]
+  const flatIds = memberships.map((m) => m.flat_id).filter((x): x is string => !!x)
+  const [apts, flats] = await Promise.all([
+    aptIds.length ? supabase.from('living_apartments').select('id, name').in('id', aptIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    flatIds.length ? supabase.from('living_flats').select('id, flat_no, owner_name').in('id', flatIds) : Promise.resolve({ data: [] as { id: string; flat_no: string; owner_name: string | null }[] }),
+  ])
+  return toMe(userId, memberships, (apts.data ?? []) as { id: string; name: string }[], (flats.data ?? []) as { id: string; flat_no: string; owner_name: string | null }[])
+}
+
+export interface FlatAccess { identity: VerifiedIdentity; flat: Flat; apartment: Apartment }
+export async function loadFlatAccess(identity: VerifiedIdentity, flatId: string): Promise<Decision<FlatAccess>> {
+  const { supabase, userId } = identity
+  const { data: flat } = await supabase.from('living_flats').select('*').eq('id', flatId).maybeSingle<Flat>()
+  const memberships = await loadMemberships(supabase, userId)
+  const decision = authorizeFlatRead(userId, memberships, flatId, (flat as FlatRow | null) ?? null)
+  if (!decision.ok) return decision
+  const { data: apartment } = await supabase.from('living_apartments').select('*').eq('id', flat!.apartment_id).maybeSingle<Apartment>()
+  if (!apartment) return { ok: false, error: { code: 'not_found', reason: 'flat_not_found', message: 'That flat was not found.' } }
+  return { ok: true, value: { identity, flat: flat!, apartment } }
+}
+
+export async function getFlatDashboard({ identity, flat, apartment }: FlatAccess): Promise<DashboardResponse> {
+  const { supabase } = identity
+  const period = await getCurrentMaintenancePeriod(supabase, apartment.id)
+  const month = getRelevantWaterMonth(period, monthKeyFor(new Date()))
+  const [bill, payments] = await Promise.all([computeBillForFlat(supabase, apartment, flat, month, { maintenanceMonth: period }), getAllPaymentsForFlat(supabase, apartment.id, flat.id)])
+  return toDashboard(apartment, flat, period, bill, payments)
+}
+export async function getFlatLedgerApi({ identity, flat, apartment }: FlatAccess): Promise<FlatLedgerResponse> {
+  return toLedgerResponse(flat.id, await getFlatLedgerHistory(identity.supabase, apartment, flat))
+}
+export async function getFlatPaymentsApi({ identity, flat, apartment }: FlatAccess): Promise<PaymentHistoryResponse> {
+  return toPaymentHistory(flat.id, await getAllPaymentsForFlat(identity.supabase, apartment.id, flat.id))
+}
