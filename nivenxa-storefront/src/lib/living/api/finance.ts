@@ -1,0 +1,101 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { ActionResponse, ApiError, CreateExpenseRequest, ExpenseAction, ExpenseActionRequest, FinanceErrorReason, PublishMaintenancePeriodResponse } from '@nivenxa/contracts'
+import { isIdempotencyKey, isUuid, validateCreateExpense, validateExpenseAction } from '@nivenxa/validation'
+
+// Finance API handlers (expenses, maintenance publication). Business rules and money live in the DATABASE (SECURITY DEFINER functions with explicit authorisation, see
+// supabase/proposed/20261212100000_*.sql); this layer validates the request, calls ONE function through the CALLER'S client (so the database decides who may do what) and maps database
+// refusals to stable API error codes. It never computes a financial figure and never uses a privileged client. LOCAL/UNAPPLIED: the functions it calls do not yet exist in any deployed database.
+
+export interface PgErrorLike { code?: string; message?: string }
+const REASONS: Record<string, { code: ApiError['code']; reason: FinanceErrorReason; message: string }> = {
+  '28000': { code: 'unauthenticated', reason: 'not_allowed', message: 'Please sign in again.' },
+  '42501': { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to do that.' },
+  PT404: { code: 'not_found', reason: 'not_found', message: 'That record was not found.' },
+  '22023': { code: 'validation_failed', reason: 'invalid_request', message: 'The request is not valid.' },
+  '23505': { code: 'conflict', reason: 'duplicate_or_idempotency_conflict', message: 'That has already been done, or the key was used for a different request.' },
+  '23P01': { code: 'conflict', reason: 'overlapping_record', message: 'That overlaps an existing record.' },
+  '55000': { code: 'conflict', reason: 'state_not_allowed', message: 'The record is not in a state that allows that.' },
+  '23514': { code: 'conflict', reason: 'limit_exceeded', message: 'That would exceed what the records allow.' },
+  '40001': { code: 'conflict', reason: 'stale_calculation', message: 'The figures changed; recalculate and try again.' },
+  '23503': { code: 'validation_failed', reason: 'invalid_request', message: 'The request refers to something that does not exist here.' },
+}
+/** Stable mapping by Postgres error CODE (never by message text). Unknown codes are reported as internal without leaking database wording. */
+export function mapDbError(err: PgErrorLike | null | undefined): ApiError {
+  const hit = err?.code ? REASONS[err.code] : undefined
+  if (hit) return { code: hit.code, reason: hit.reason, message: hit.message }
+  return { code: 'internal', reason: 'database_error', message: 'Something went wrong. Please try again.' }
+}
+
+export type HandlerResult<T> = { ok: true; value: T } | { ok: false; error: ApiError }
+const bad = (field: string, message: string): HandlerResult<never> => ({ ok: false, error: { code: 'validation_failed', reason: 'invalid_request', message, details: { field } } })
+
+async function rpc<T>(supabase: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<HandlerResult<T>> {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) return { ok: false, error: mapDbError(error) }
+  return { ok: true, value: data as T }
+}
+
+export async function createExpense(supabase: SupabaseClient, apartmentId: string, body: unknown): Promise<HandlerResult<{ id: string }>> {
+  if (!isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
+  const v = validateCreateExpense(body)
+  if (!v.ok) return bad(v.field, v.message)
+  const r: CreateExpenseRequest = v.value
+  const res = await rpc<string>(supabase, 'biz_create_expense', {
+    p_apartment: apartmentId, p_category: r.category, p_party: r.vendorId ?? null, p_vendor_name: r.vendorName ?? null, p_description: r.description, p_amount: r.amount,
+    p_expense_date: r.expenseDate, p_recognition_date: r.recognitionDate, p_treatment: r.treatment ?? null, p_funding: r.funding, p_paid_by_flat: r.paidByFlatId ?? null, p_fund: r.fundCode ?? null,
+  })
+  return res.ok ? { ok: true, value: { id: res.value } } : res
+}
+
+const ACTIONS: ExpenseAction[] = ['submit', 'approve', 'reject', 'recognise', 'void', 'decide-recovery']
+export const isExpenseAction = (a: string): a is ExpenseAction => (ACTIONS as string[]).includes(a)
+
+export async function expenseAction(supabase: SupabaseClient, expenseId: string, action: string, body: unknown): Promise<HandlerResult<ActionResponse>> {
+  if (!isUuid(expenseId)) return bad('expenseId', 'A valid expense id is required.')
+  if (!isExpenseAction(action)) return { ok: false, error: { code: 'not_found', reason: 'not_found', message: 'Unknown action.' } }
+  const v = validateExpenseAction(action, body)
+  if (!v.ok) return bad(v.field, v.message)
+  const r: ExpenseActionRequest = v.value
+  let res: HandlerResult<unknown>
+  switch (action) {
+    case 'submit': res = await rpc(supabase, 'biz_submit_expense', { p_expense: expenseId }); break
+    case 'approve': res = await rpc(supabase, 'biz_approve_expense', { p_expense: expenseId }); break
+    case 'reject': res = await rpc(supabase, 'biz_reject_expense', { p_expense: expenseId, p_reason: r.reason }); break
+    case 'recognise': res = await rpc(supabase, 'biz_recognise_expense', { p_expense: expenseId }); break
+    case 'void': res = await rpc(supabase, 'biz_void_expense', { p_expense: expenseId, p_reason: r.reason, ...(r.date ? { p_date: r.date } : {}) }); break
+    case 'decide-recovery': res = await rpc(supabase, 'biz_decide_recovery', { p_expense: expenseId, p_decision: r.decision }); break
+  }
+  if (!res.ok) return res
+  const d = (res.value ?? {}) as { txn_id?: string; replayed?: boolean }
+  return { ok: true, value: { ok: true, ...(d.txn_id ? { transactionId: d.txn_id } : {}), ...(d.replayed ? { replayed: true } : {}) } }
+}
+
+/** Publication needs an idempotency key (Idempotency-Key header) so a retry after a network failure can never publish twice. */
+export async function publishPeriod(supabase: SupabaseClient, periodId: string, idempotencyKey: string | null): Promise<HandlerResult<PublishMaintenancePeriodResponse>> {
+  if (!isUuid(periodId)) return bad('periodId', 'A valid period id is required.')
+  if (!isIdempotencyKey(idempotencyKey)) return bad('Idempotency-Key', 'An Idempotency-Key header of 8 to 120 characters is required.')
+  const res = await rpc<{ period_id: string; regular_txn_id: string | null; recovery_txn_id: string | null; total_billed: number | string; instalments_consumed?: number; replayed: boolean }>(supabase, 'biz_publish_period', { p_period: periodId, p_key: idempotencyKey })
+  if (!res.ok) return res
+  const d = res.value
+  return { ok: true, value: { periodId: d.period_id, regularTransactionId: d.regular_txn_id ?? null, recoveryTransactionId: d.recovery_txn_id ?? null, totalBilled: Number(d.total_billed), instalmentsConsumed: d.instalments_consumed ?? 0, replayed: !!d.replayed } }
+}
+
+/** Read-only views (the database filters by the caller's membership and flat; nothing is filtered or computed here). */
+export const FINANCE_VIEWS = {
+  contexts: 'biz_v_my_contexts',
+  expenditure: 'biz_v_common_expenditure',
+  recovery: 'biz_v_recovery_progress',
+  periods: 'biz_v_period_summary',
+  bills: 'biz_v_maintenance_bills',
+  advances: 'biz_v_advances',
+  reimbursements: 'biz_v_reimbursements',
+} as const
+export type FinanceViewName = keyof typeof FINANCE_VIEWS
+export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null): Promise<HandlerResult<unknown[]>> {
+  if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
+  let q = supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)
+  if (apartmentId) q = q.eq('apartment_id', apartmentId)
+  const { data, error } = await q
+  if (error) return { ok: false, error: mapDbError(error) }
+  return { ok: true, value: data ?? [] }
+}

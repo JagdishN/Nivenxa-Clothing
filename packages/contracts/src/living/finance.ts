@@ -1,0 +1,37 @@
+// PLATFORM CONTRACT (version 1): Living finance API: expenses, recovery, maintenance publication. Pure TypeScript, shared by web and mobile.
+// These shapes describe requests and responses of /api/v1/living/finance/*. Money amounts are JSON numbers with at most the apartment currency's decimals; the server (and the database) re-validate everything.
+// STATUS: implemented locally against the PROPOSED, unapplied database migrations; not deployed, not validated against Supabase.
+
+export type ExpenseTreatment = 'operating' | 'capital' | 'prepaid'
+export type ExpenseFunding = 'payable' | 'bank' | 'cash' | 'resident' | 'reserve'
+export type RecoveryDecision = 'none' | 'recover'
+export type ExpenseAction = 'submit' | 'approve' | 'reject' | 'recognise' | 'void' | 'decide-recovery'
+
+export interface CreateExpenseRequest {
+  category: string
+  description: string
+  amount: number
+  expenseDate: string
+  recognitionDate: string
+  treatment?: ExpenseTreatment
+  funding: ExpenseFunding
+  vendorId?: string
+  vendorName?: string
+  paidByFlatId?: string
+  fundCode?: string
+}
+export interface ExpenseActionRequest {
+  /** Required for reject and void. */
+  reason?: string
+  /** Required for decide-recovery. */
+  decision?: RecoveryDecision
+  /** Optional date of a void's reversal (YYYY-MM-DD). */
+  date?: string
+}
+export interface IdResponse { id: string }
+export interface ActionResponse { ok: true; transactionId?: string; replayed?: boolean }
+export interface PublishMaintenancePeriodResponse { periodId: string; regularTransactionId: string | null; recoveryTransactionId: string | null; totalBilled: number; instalmentsConsumed: number; replayed: boolean }
+
+/** Stable reasons returned in ApiError.reason for database refusals (never parse the message text). */
+export const FINANCE_ERROR_REASONS = ['not_allowed', 'not_found', 'invalid_request', 'duplicate_or_idempotency_conflict', 'state_not_allowed', 'limit_exceeded', 'stale_calculation', 'overlapping_record', 'database_error'] as const
+export type FinanceErrorReason = (typeof FINANCE_ERROR_REASONS)[number]
