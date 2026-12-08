@@ -1,6 +1,7 @@
 import { requireMembership } from '@/lib/living/auth'
+import { readView } from '@/lib/living/api/finance'
 import { ErrorState, PageHeader } from '../ui'
-import ExpenseWorkspace, { type ExpenseRow } from './ExpenseWorkspace'
+import ExpenseWorkspace, { type ApprovalRow, type ExpenseRow, type PolicyRow } from './ExpenseWorkspace'
 import s from '../ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -13,12 +14,14 @@ export default async function LedgerExpensesPage() {
   const isManager = membership.role === 'admin' || membership.role === 'treasurer'
   const view = isManager ? 'biz_v_expense_management' : 'biz_v_common_expenditure'
   const { data, error } = await supabase.from(view).select('*').eq('apartment_id', apartment.id).order('expense_date', { ascending: false }).limit(500)
+  const loadView = async (v: 'approvalPolicy' | 'expenseApprovals') => { if (!isManager) return []; const r = await readView(supabase, v, apartment.id); return r.ok ? (r.value as Record<string, unknown>[]) : [] }
+  const [policies, approvals] = await Promise.all([loadView('approvalPolicy'), loadView('expenseApprovals')])
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title="Expenses" sub={isManager ? 'Recognition, payment and recovery are separate steps.' : 'Common expenditure recognised for your apartment.'} />
       {error
         ? <ErrorState title="The financial ledger is not available for this apartment yet." hint="Your existing expenses are unaffected. Ask your administrator when the new ledger will be enabled." />
-        : <ExpenseWorkspace apartmentId={apartment.id} isManager={isManager} rows={(data ?? []) as ExpenseRow[]} />}
+        : <ExpenseWorkspace apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={(data ?? []) as ExpenseRow[]} policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]} />}
     </div>
   )
 }

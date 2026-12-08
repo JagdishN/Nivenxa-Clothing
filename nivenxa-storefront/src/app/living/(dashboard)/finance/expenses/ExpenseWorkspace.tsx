@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { EmptyState, Money, StatCard, StatusBadge, type Tone } from '../ui'
+import OpForm from '../OpForm'
 import s from '../ui.module.scss'
 
 export interface ExpenseRow {
@@ -10,6 +11,9 @@ export interface ExpenseRow {
   status: string; payment_status?: string; paid_amount?: number | string; outstanding?: number | string; recovery_decision?: string; recovered_amount?: number | string; recovery_pending?: number | string
   recovery_schedule_missing?: boolean
 }
+export interface PolicyRow { policy_id: string; mode: string; threshold: string | number | null; reason: string; set_at: string; is_current: boolean }
+export interface ApprovalRow { expense_id: string; approver: string; decision: string; policy_mode: string; threshold: string | number | null; required_approvals: number; approval_no: number | null; note: string | null; decided_at: string }
+const POLICY_TEXT: Record<string, string> = { single: 'One authorised approver (the submitter may approve their own expense)', maker_checker: 'Independent approval: the approver must be a different person from the submitter', threshold: 'One approval up to the threshold; two independent approvals above it', legacy: 'Standard: the submitter cannot approve their own expense unless they are the only person who can approve' }
 const PAGE = 20
 const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
 const STATUS_LABEL: Record<string, string> = { draft: 'Draft', submitted: 'Awaiting approval', approved: 'Approved', recognised: 'Recognised', rejected: 'Rejected', voided: 'Voided' }
@@ -20,7 +24,7 @@ const num = (v: unknown) => Number(v ?? 0)
 
 type Pending = { action: 'reject' | 'void'; expenseId: string } | null
 
-export default function ExpenseWorkspace({ apartmentId, isManager, rows }: { apartmentId: string; isManager: boolean; rows: ExpenseRow[] }) {
+export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, policies, approvals }: { apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; policies: PolicyRow[]; approvals: ApprovalRow[] }) {
   const router = useRouter()
   const [status, setStatus] = useState('all'), [q, setQ] = useState(''), [page, setPage] = useState(0)
   const [sel, setSel] = useState<string | null>(null), [creating, setCreating] = useState(false)
@@ -45,6 +49,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, rows }: { apa
 
   return (
     <>
+      {isManager ? <PolicyPanel apartmentId={apartmentId} isAdmin={isAdmin} policies={policies} /> : null}
       <div className={s.cards}>
         <StatCard label="Recognised expenditure" value={<Money value={totals.spent} />} />
         <StatCard label="Unpaid to vendors" value={<Money value={totals.unpaid} />} />
@@ -82,7 +87,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, rows }: { apa
             <button className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button></div> : null}
         </div>
         {creating ? <CreatePanel apartmentId={apartmentId} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
-        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} onClose={() => setSel(null)} /> : null}
+        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} onClose={() => setSel(null)} /> : null}
       </div>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? 'Void this expense' : 'Reject this expense'}</h2>
@@ -96,7 +101,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, rows }: { apa
   )
 }
 
-function DetailPanel({ r, busy, act, ask, onClose }: { r: ExpenseRow; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
+function DetailPanel({ r, busy, act, ask, approvals, onClose }: { r: ExpenseRow; approvals: ApprovalRow[]; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
   const [amount, setAmount] = useState(''), [months, setMonths] = useState('')
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
   return (
@@ -109,6 +114,8 @@ function DetailPanel({ r, busy, act, ask, onClose }: { r: ExpenseRow; busy: bool
         <dt>Recovered from flats</dt><dd><Money value={r.recovered_amount} /> of <Money value={num(r.recovered_amount) + num(r.recovery_pending)} /></dd>
         <dt>Treatment</dt><dd>{REC_LABEL[rec] ?? rec}</dd>
       </dl>
+      {approvals.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>Approval record</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{approvals.map((a, i) => <li key={i}>{a.decision === 'approve' ? `Approval ${a.approval_no} of ${a.required_approvals}` : 'Rejected'} · {a.decided_at.slice(0, 10)} · {POLICY_TEXT[a.policy_mode]?.split(':')[0].split(' (')[0] ?? a.policy_mode}{a.note ? ` · ${a.note}` : ''}</li>)}</ul></div> : null}
+      {r.status === 'submitted' && approvals.some((a) => a.decision === 'approve') ? <p className={s.sub}>Waiting for {Math.max(0, (approvals[0]?.required_approvals ?? 1) - approvals.filter((a) => a.decision === 'approve').length)} more approval from a different person.</p> : null}
       <div className={s.actions}>
         {(r.status === 'draft') ? <button className={s.btn} disabled={busy} onClick={() => act(r.expense_id, 'submit')}>Submit for approval</button> : null}
         {rec === 'undecided' && r.status !== 'rejected' && r.status !== 'voided' ? <>
@@ -160,5 +167,20 @@ function CreatePanel({ apartmentId, onDone, onCancel }: { apartmentId: string; o
       <p className={s.sub}>Unpaid vendor invoices and resident-funded expenses are entered from the vendor and resident screens.</p>
       <div className={s.actions}><button className={s.btnQuiet} onClick={onCancel}>Cancel</button><button className={s.btn} disabled={busy} onClick={submit}>Save draft</button></div>
     </aside>
+  )
+}
+
+function PolicyPanel({ apartmentId, isAdmin, policies }: { apartmentId: string; isAdmin: boolean; policies: PolicyRow[] }) {
+  const cur = policies.find((p) => p.is_current)
+  const [open, setOpen] = useState(false)
+  return (
+    <section className={s.panel} aria-label="Approval policy" style={{ marginBottom: '1rem' }}>
+      <p style={{ margin: 0 }}><strong>Approval policy:</strong> {cur ? POLICY_TEXT[cur.mode] : POLICY_TEXT.legacy}{cur?.mode === 'threshold' ? `. Threshold ${cur.threshold}` : ''}</p>
+      {isAdmin ? <div className={s.actions}><button type="button" className={s.btnQuiet} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide policy settings' : 'Change policy'}</button></div> : null}
+      {open && isAdmin ? <OpForm compact path={`apartments/${apartmentId}/ops/approval/set-policy`} submit="Save policy" fields={[
+        { name: 'mode', label: 'Policy', type: 'select', required: true, options: [{ value: 'single', label: 'One authorised approver' }, { value: 'maker_checker', label: 'Independent approval (maker-checker)' }, { value: 'threshold', label: 'Two approvals above an amount' }] },
+        { name: 'threshold', label: 'Amount above which two approvals are needed (threshold policy)', type: 'number' }, { name: 'reason', label: 'Reason for the change', required: true, hint: 'New policies apply to expenses submitted from now on; expenses already submitted keep their policy.' }]} /> : null}
+      {policies.length > 1 ? <details><summary>Policy history</summary><ul>{policies.map((p) => <li key={p.policy_id}>{p.set_at.slice(0, 10)} · {p.mode}{p.threshold ? ` (${p.threshold})` : ''} · {p.reason}</li>)}</ul></details> : null}
+    </section>
   )
 }

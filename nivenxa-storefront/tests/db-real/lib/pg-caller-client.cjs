@@ -6,6 +6,7 @@ const fs = require('fs'), path = require('path')
 const { Client } = require('pg')
 const repo = path.resolve(__dirname, '..', '..', '..')
 const MIGRATIONS = ['20261210100000_living_foundation_identity_regional_ledger.sql', '20261211100000_living_identity_workflows.sql', '20261212100000_living_business_expenses_maintenance_payments.sql', '20261213100000_living_payment_allocation_and_water.sql', '20261214100000_living_readiness_checks.sql']
+const APPROVAL = '20261216100000_living_expense_approval_policy.sql'
 const urlFor = (base, db) => { const u = new URL(base); u.pathname = '/' + db; return u.toString() }
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier'); return s }
 
@@ -34,4 +35,4 @@ function callerClient(c, user) {
     },
   }
 }
-module.exports = { MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }
+module.exports = { APPROVAL, MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }

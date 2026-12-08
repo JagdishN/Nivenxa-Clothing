@@ -65,3 +65,9 @@ test('readView filters: a month (first day), a period id, a flat id and a status
   for (const f of [{ month: '2027-02-15' }, { month: 'x' }, { period_id: 'nope' }, { status: 'a b' }, { owner: 'x' }] as Record<string, string>[]) assert.ok(!(await readView(client, 'waterReadings', APT, f)).ok, JSON.stringify(f))
   assert.deepEqual(seen.filter(([c]) => c === 'month'), [['month', '2027-02-01']])
 })
+
+test('approval/set-policy: mode enum; threshold required for threshold and forbidden otherwise; reason required', () => {
+  assert.ok(validateOperation('approval/set-policy', { mode: 'single', reason: 'small apartment' }).ok)
+  assert.ok(validateOperation('approval/set-policy', { mode: 'threshold', threshold: 10000, reason: 'big spend needs two' }).ok)
+  for (const b of [{ mode: 'threshold', reason: 'abc' }, { mode: 'single', threshold: 5, reason: 'abc' }, { mode: 'weird', reason: 'abc' }, { mode: 'single', reason: 'ab' }, { mode: 'threshold', threshold: 0, reason: 'abc' }, { mode: 'maker_checker' }]) assert.ok(!validateOperation('approval/set-policy', b).ok, JSON.stringify(b))
+})

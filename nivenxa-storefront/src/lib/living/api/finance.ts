@@ -101,6 +101,8 @@ export const FINANCE_VIEWS = {
   allocationHistory: 'biz_v_payment_allocation_history',
   // manager-only tables (row-level security allows managers only): persistent configuration and period inputs
   billPreview: 'biz_v_period_bill_preview',
+  approvalPolicy: 'biz_v_approval_policy',
+  expenseApprovals: 'biz_v_expense_approvals',
   charges: 'biz_maint_charges',
   waterMeters: 'biz_water_meters',
   waterSupply: 'biz_water_supply_entries',
