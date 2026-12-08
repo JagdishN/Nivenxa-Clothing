@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRecoveryLines, eligibleForDraft, instalmentAmount, instalmentNumber } from '../../src/lib/living/recoveryInstalments'
+import { buildRecoveryLines, eligibleForDraft, instalmentAmount, instalmentNumber } from '../../src/lib/living/recovery/instalments'
 import { round2 } from '../../src/lib/living/billing'
 import type { Expense, MaintenanceLineItem } from '../../src/lib/living/types'
 

@@ -1,4 +1,4 @@
-import type { Expense, MaintenanceLineItem } from './types'
+import type { Expense, MaintenanceLineItem } from '../types'
 
 // INTERIM expense-recovery rules (the existing "split across months" mechanism), framework-independent and free of side effects: no database, no network,
 // no mutation of its inputs. The same instalment arithmetic runs inside the database function living_publish_period (supabase/proposed/

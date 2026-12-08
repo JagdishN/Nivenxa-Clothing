@@ -129,7 +129,7 @@ const err = async (fn) => { try { await fn(); return null } catch (e) { return e
   rec('ROUNDING: publishing a whole schedule period by period (20000/3, 100/7, 999.99/12, 0.05/3, 33333.33/9) bills EXACTLY the amount, the counter ends NULL', ok, detail)
 
   // ---- parity: SQL instalment arithmetic equals the TypeScript module on random cases
-  const { instalmentAmount } = (() => { try { return require('tsx/cjs/api').require(path.join(repo, 'src/lib/living/recoveryInstalments.ts'), __filename) } catch { return {} } })()
+  const { instalmentAmount } = (() => { try { return require('tsx/cjs/api').require(path.join(repo, 'src/lib/living/recovery/instalments.ts'), __filename) } catch { return {} } })()
   if (instalmentAmount) {
     let bad = 0; let seed = 11; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
     for (let i = 0; i < 1500; i++) { const amount = Math.round(rnd() * 5_000_000) / 100, n = 1 + Math.floor(rnd() * 36), k = 1 + Math.floor(rnd() * n)

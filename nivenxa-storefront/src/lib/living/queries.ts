@@ -1192,17 +1192,6 @@ export function sumExpenses(expenses: Expense[]): number {
  * each one's amount / carry_forward_months into the new period's line items
  * and decrements carry_forward_remaining by one.
  */
-export async function getCarryForwardExpenses(supabase: SupabaseClient, apartmentId: string): Promise<Expense[]> {
-  const { data } = await supabase
-    .from('living_expenses')
-    .select('*')
-    .eq('apartment_id', apartmentId)
-    .gt('carry_forward_remaining', 0)
-    .gt('carry_forward_months', 0)
-    .is('voided_at', null) // a voided expense is never recovered
-  return data ?? []
-}
-
 /** System categories (apartment_id null — SQL-seeded, shared by every apartment, read-only here) plus this apartment's own — active AND inactive, since the Categories tab needs to show a deactivated one to let it be reactivated. Callers building a picker (Record Expense) filter to is_active themselves. */
 export async function getExpenseCategories(supabase: SupabaseClient, apartmentId: string): Promise<ExpenseCategory[]> {
   const { data } = await supabase

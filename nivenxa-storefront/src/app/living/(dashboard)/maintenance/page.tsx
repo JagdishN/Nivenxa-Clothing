@@ -5,8 +5,10 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatMonthLabel, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { maintenanceGrandTotal, round2, splitMaintenance } from '@/lib/living/billing'
-import { buildRecoveryLines, RECOVERY_CONSUMPTION_AT_PUBLICATION } from '@/lib/living/recoveryInstalments'
-import { computeBillForFlat, seedCarryForwardForPeriod, getAdvanceTransfers, getBillableFlats, getCarryForwardExpenses, getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, getWaterReading, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '@/lib/living/queries'
+import { buildRecoveryLines, RECOVERY_CONSUMPTION_AT_PUBLICATION } from '@/lib/living/recovery/instalments'
+import { getCarryForwardExpenses } from '@/lib/living/recovery/openExpenses'
+import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
+import { computeBillForFlat, seedCarryForwardForPeriod, getAdvanceTransfers, getBillableFlats,  getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '@/lib/living/queries'
 import type { Apartment, AdvanceTransfer, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
@@ -487,50 +489,14 @@ async function deleteAdvanceTransferAction(id: string) {
 async function publishAction() {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
-  const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  if (!current) redirect('/living/maintenance')
-  await assertPeriodNotFinalized(supabase, apartment, current.id)
-
-  // Each billable flat's own water charge (not the removed "Common Water
-  // Bill" line item — that flat's own metered consumption) is part of the
-  // bill residents are about to see the moment this publishes. A flat with
-  // no reading yet, or only a previous reading and no current one, would
-  // publish showing an incomplete/misleading bill — block it instead. Checked
-  // against THIS period's own relevant month (see getRelevantWaterMonth) —
-  // not blindly today, which would wrongly demand an unrelated month's
-  // reading once the period has already ended without a new cycle started.
-  const relevantMonth = getRelevantWaterMonth(current, monthKeyFor(new Date()))
-  const billableFlats = getBillableFlats(await getFlats(supabase, apartment.id))
-  const missingReadings: string[] = []
-  for (const flat of billableFlats) {
-    const reading = await getWaterReading(supabase, flat.id, relevantMonth)
-    if (!reading || reading.previous_reading === null || reading.current_reading === null) missingReadings.push(flat.flat_no)
-  }
-  if (missingReadings.length > 0) {
-    await setLivingError(`Can't publish — water readings are missing or incomplete for: ${missingReadings.join(', ')}. Enter them on the Water page first.`)
+  // A thin adapter: the rules live in the backend service (lib/living/maintenance/publishPeriod.ts), which the versioned API endpoint also calls.
+  const result = await publishCurrentPeriod({ supabase, apartment, userId })
+  if (!result.ok) {
+    await setLivingError(result.error.message)
     redirect('/living/maintenance')
   }
-
-  // ONE database transaction: authorisation, the recovery instalments of this period and the status change succeed or fail together (living_publish_period).
-  const { data: publication, error } = await supabase.rpc('living_publish_period', { p_period_id: current.id })
-  if (error) {
-    await setLivingError(error.code === '42501' ? "You don't have permission to publish this period." : error.code === '55000' ? error.message : 'Could not publish the period. Nothing was changed. Please try again.')
-    redirect('/living/maintenance')
-  }
-  const skippedVoided = (publication as { skipped_voided?: string[] } | null)?.skipped_voided ?? []
-  if (skippedVoided.length > 0) {
-    await setLivingError(`Published. ${skippedVoided.length} voided recovery expense(s) were not consumed; remove their lines from this bill's line items if they should not be billed.`)
-  }
-
-  // maintenance_share stops being 0 the moment this period is published, which
-  // changes every billable flat's own charges — resync each one's advance-applied
-  // payment record against the now-correct total.
-  const published: MaintenanceMonth = { ...current, status: 'published' }
-  const flats = getBillableFlats(await getFlats(supabase, apartment.id))
-  for (const flat of flats) {
-    await syncAdvanceApplicationPayment(supabase, apartment, flat, published, userId)
-  }
-
+  const skipped = result.value.skippedVoidedExpenses.length
+  if (skipped > 0) await setLivingError(`Published. ${skipped} voided recovery expense(s) were not consumed; remove their lines from this bill's line items if they should not be billed.`)
   await setLivingNotice('Published — owners can now see their share.')
   redirect('/living/maintenance')
 }
