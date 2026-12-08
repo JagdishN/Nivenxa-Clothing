@@ -12,6 +12,7 @@ const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!backup || !BASE) { console.error('usage: --backup <folder> and NIVENXA_TEST_DATABASE_URL (local)'); process.exit(2) }
 if (assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('REFUSED: local PostgreSQL only'); process.exit(3) }
 const DB = 'restore_rehearsal'
+const qid = (s) => '"' + String(s).replace(/"/g, '""') + '"'
 const urlFor = (db) => { const u = new URL(BASE); u.pathname = '/' + db; return u.toString() }
 const STUBS = `
  do $$ begin
@@ -65,7 +66,8 @@ const STUBS = `
       for (let i = 0; i < rows.length; i += 200) await c.query('insert into _o select x from unnest($1::jsonb[]) x', [rows.slice(i, i + 200)])
       let loaded = 0, missingInDb = null, extraInDb = null, err = null, fpOk = false
       try {
-        await c.query(`insert into public.${'"' + table + '"'} select * from jsonb_populate_recordset(null::public.${'"' + table + '"'}, (select coalesce(jsonb_agg(j), '[]') from _o))`)
+        const colsq = (await c.query(`select string_agg(quote_ident(attname), ', ' order by attnum) s from pg_attribute where attrelid = $1::regclass and attnum > 0 and not attisdropped and attgenerated = ''`, [`public."${table}"`])).rows[0].s   // generated columns are recomputed, never inserted
+        await c.query(`insert into public.${'"' + table + '"'} (${colsq}) select ${colsq} from jsonb_populate_recordset(null::public.${'"' + table + '"'}, (select coalesce(jsonb_agg(j), '[]') from _o))`)
         loaded = (await c.query(`select count(*)::int n from public.${'"' + table + '"'}`)).rows[0].n
         missingInDb = (await c.query(`select count(*)::int n from (select j from _o except select to_jsonb(t) from public.${'"' + table + '"'} t) x`)).rows[0].n
         // the SAME fingerprint expression the export tool used (a hash of every row, order independent): equality proves the restored table equals the backed-up one
@@ -79,6 +81,16 @@ const STUBS = `
     }
     const bad = Object.entries(res.tables).filter(([, v]) => !v.ok).map(([k]) => k)
     step(`data restored and compared: ${Object.keys(res.tables).length - bad.length} of ${Object.keys(res.tables).length} tables match the manifest row-for-row`, allMatch, bad.join(', '))
+    // identity references: load the exported auth user records (ids only matter here) into the stub, then prove every restored reference to a user still resolves (nothing orphaned)
+    const auf = path.join(backup, 'data', 'auth_users.ndjson')
+    if (fs.existsSync(auf)) {
+      const urows = fs.readFileSync(auf, 'utf8').split(String.fromCharCode(10)).filter((l) => l.trim()).map((l) => JSON.parse(l))
+      for (const u of urows) await c.query('insert into auth.users (id, email, phone) values ($1, $2, $3) on conflict (id) do nothing', [u.id, u.email ?? null, u.phone ?? null])
+      const cols = (await c.query(`select c.relname t, a.attname col from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype and a.attname in ('user_id','created_by','owner_id')`)).rows
+      let orphans = 0, checked = 0
+      for (const r of cols) { const n = (await c.query(`select count(*)::int n from public.${qid(r.t)} x where x.${qid(r.col)} is not null and not exists (select 1 from auth.users u where u.id = x.${qid(r.col)})`)).rows[0].n; orphans += n; checked++ }
+      step(`identity references preserved: ${urows.length} user records restored; ${checked} user-reference columns checked; ${orphans} orphaned references`, orphans === 0)
+    }
     await c.query('set session_replication_role = origin')
     const ri = (await c.query(`select count(*)::int n from (select 1 from pg_constraint c where c.contype = 'f' and c.connamespace = 'public'::regnamespace) x`)).rows[0].n
     res.foreignKeysRestored = ri

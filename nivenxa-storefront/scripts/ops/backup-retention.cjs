@@ -4,7 +4,7 @@
 // Policy (owner decision, disaster-recovery design): daily backups kept 14 days, weekly (the Sunday backup) 8 weeks, monthly (the first backup of a month) 12 months; the newest backup is always kept; a pre-migration backup
 // (name contains "pre-migration") is always kept for 90 days. Names must start with YYYY-MM-DD (UTC date of the backup).
 //   node scripts/ops/backup-retention.cjs --dir <folder of dated backups> [--today YYYY-MM-DD]
-const fs = require('fs'), path = require('path')
+const fs = require('fs')
 const DAY = 86400000
 const DEFAULT = { dailyDays: 14, weeklyWeeks: 8, monthlyMonths: 12, preMigrationDays: 90 }
 function parseDate(name) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(name); if (!m) return null; const t = Date.UTC(+m[1], +m[2] - 1, +m[3]); return Number.isNaN(t) || new Date(t).getUTCDate() !== +m[3] ? null : t }
