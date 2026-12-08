@@ -55,6 +55,10 @@ const CONSENT_VERSION = '2026-10-22-terms'
   await t(`select public.biz_water_add_supply($1,$2,$3,60000,1500)`, [A, NOV, srcM]); await t(`select public.biz_water_add_supply($1,$2,$3,20000,4500,null,'3 private tanker loads')`, [A, NOV, srcT])
   await t(`select public.biz_water_prepare_period($1)`, [pw]); await t(`select public.biz_publish_period($1,'seed-nov-water')`, [pw])
 
+  // payments for November: flat 101 pays in full, flat 102 pays part (oldest first), flat 201 pays more than it owes (an advance)
+  const pay = (key, flat, amount) => t(`select public.biz_record_resident_payment_v2($1,$2,'2026-12-02',$3,$4,'BANK','bank_transfer','manager_confirmed_bank_statement',$5)`, [A, key, flat, amount, 'UTR-SYNTH-' + key])
+  await pay('seed-pay-101', ids[0], 5500); await pay('seed-pay-102', ids[1], 2000); await pay('seed-pay-201', ids[2], 6000)
+
   // December: maintenance draft calculated; water with readings for four flats only (301 and 302 missing) and no tanker cost
   const pd = await val(`public.biz_create_period($1,$2)`, [A, DEC])
   await t(`select public.biz_set_period_charge($1,'General maintenance','equal',18000,'{}')`, [pd]); await t(`select public.biz_calculate_period($1)`, [pd])
