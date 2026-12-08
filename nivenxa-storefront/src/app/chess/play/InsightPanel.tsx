@@ -2,7 +2,7 @@
 import { useId, useState } from 'react'
 import ExplanationBody from '@/components/chess/ExplanationBody'
 import { classificationTone, formatClassification } from '@/lib/chess/moveClassification'
-import { earlierInsights, feedSections, insightForEntry, localizeEntry, moveHeading, observationFor, sectionPlies } from '@/lib/chess/insightFeed'
+import { earlierInsights, feedSections, insightForEntry, localizeEntry, moveHeading, observationFor, observationSource, SOURCE_LABEL, sectionPlies } from '@/lib/chess/insightFeed'
 import type { CurrentInsight } from '@/lib/chess/insightFeed'
 import type { ReplyOption } from '@/lib/chess/checkInfo'
 import type { SkillTier } from '@/lib/chess/skillTiers'
@@ -129,6 +129,11 @@ export default function InsightPanel({ tier, check, entries, history, humanColor
         {shown.kind === 'ready' && (
           <p className={styles.observation} role="status" data-testid={`insight-${id}-observation`}>
             {observation}
+          </p>
+        )}
+        {shown.kind === 'ready' && readyEntry && observationSource(readyEntry) && (
+          <p className={styles.source} data-testid={`insight-${id}-source`} data-source={observationSource(readyEntry) ?? undefined}>
+            {SOURCE_LABEL[observationSource(readyEntry)!]}
           </p>
         )}
         {shown.kind === 'ready' && entry?.explanationSource === 'unavailable' && entry.moveFact && (

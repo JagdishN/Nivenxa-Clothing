@@ -70,6 +70,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.source {
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  letter-spacing: 0.02em;
+  color: rgba(31, 27, 58, 0.55);
+  margin: 0.1rem 0 0;
+}
+
 .observation {
   font-family: var(--font-sans);
   font-size: 0.92rem;

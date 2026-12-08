@@ -24,3 +24,17 @@ export async function checkExplainRateLimit(userId: string): Promise<boolean> {
   }
   return data === true
 }
+
+/** NXP-019 containment: same counter, but any failure THROWS so the caller denies the request (fail closed). */
+export async function checkExplainRateLimitStrict(userId: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAdmin().rpc('chess_ai_rate_limit_increment', {
+    p_user_id: userId,
+    p_limit: EXPLAIN_RATE_LIMIT,
+    p_window_seconds: EXPLAIN_RATE_WINDOW_SECONDS,
+  })
+  if (error) {
+    console.error('checkExplainRateLimitStrict: rpc failed —', error.code)
+    throw new Error('rate limiter unavailable')
+  }
+  return data === true
+}
