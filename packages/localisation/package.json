@@ -1,0 +1,11 @@
+{
+  "name": "@nivenxa/localisation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "NIVENXA shared platform package (framework-independent; no React runtime).",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit -p ." }
+}

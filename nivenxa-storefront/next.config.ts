@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import path from 'node:path'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { STUDIO_REDIRECTS } from './src/lib/studioRedirects'
 
@@ -34,6 +35,8 @@ const nextConfig: NextConfig = {
     ]
   },
   turbopack: {
+    // Shared platform packages live in ../packages (see tsconfig.json paths). They are plain TypeScript with no dependencies, so the bundler may read them directly.
+    root: path.join(__dirname, '..'),
     resolveAlias: {
       'next-intl/config': './src/i18n/request.ts',
     },

@@ -1,9 +1,9 @@
 import { getLivingMembership } from '@/lib/living/auth'
 import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
-import { httpStatusFor, type ApiResponse } from '@/platform/contracts/errors'
-import type { PublishPeriodResponse } from '@/platform/contracts/living/maintenance'
+import { httpStatusFor, type ApiResponse } from '@nivenxa/contracts'
+import type { PublishPeriodResponse } from '@nivenxa/contracts'
 
-// Versioned API v1 (contract: src/platform/contracts/living/maintenance.ts). Calls the SAME service as the web server action, as the signed-in user (row-level
+// Versioned API v1 (contract: packages/contracts/src/living/maintenance.ts). Calls the SAME service as the web server action, as the signed-in user (row-level
 // security applies; no service-role client). The session comes from the cookie today; a bearer token for the mobile apps is a separate, approved step.
 export const dynamic = 'force-dynamic'
 

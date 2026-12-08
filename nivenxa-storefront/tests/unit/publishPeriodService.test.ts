@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { publishCurrentPeriod, type PublishDeps } from '../../src/lib/living/maintenance/publishPeriod'
-import { httpStatusFor, API_ERROR_CODES } from '../../src/platform/contracts/errors'
+import { httpStatusFor, API_ERROR_CODES } from '@nivenxa/contracts'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Apartment, Flat, MaintenanceMonth } from '../../src/lib/living/types'
 

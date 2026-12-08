@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ApiError } from '@/platform/contracts/errors'
-import type { PublishPeriodResponse, PublishPeriodReason } from '@/platform/contracts/living/maintenance'
+import type { ApiError } from '@nivenxa/contracts'
+import type { PublishPeriodResponse, PublishPeriodReason } from '@nivenxa/contracts'
 import { monthKeyFor } from '../format'
 import { getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth, getWaterReading, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '../queries'
 import type { Apartment, MaintenanceMonth } from '../types'
