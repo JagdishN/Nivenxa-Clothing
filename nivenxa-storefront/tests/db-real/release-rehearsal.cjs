@@ -15,7 +15,7 @@ const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(P(f))).dig
 const DB = 'release_rehearsal', url = (() => { const u = new URL(BASE); u.pathname = '/' + DB; return u.toString() })()
 const uid = (n) => `${n}0000000-0000-4000-8000-00000000000${n}`
 const A = 'a0000000-0000-4000-8000-00000000000a', F1 = 'f1000000-0000-4000-8000-000000000001', F2 = 'f2000000-0000-4000-8000-000000000002'
-const FILES = { f: '20261210100000_living_foundation_identity_regional_ledger.sql', i: '20261211100000_living_identity_workflows.sql', b: '20261212100000_living_business_expenses_maintenance_payments.sql' }
+const FILES = { f: '20261210100000_living_foundation_identity_regional_ledger.sql', i: '20261211100000_living_identity_workflows.sql', b: '20261212100000_living_business_expenses_maintenance_payments.sql', w: '20261213100000_living_payment_allocation_and_water.sql' }
 const audit = fs.mkdtempSync(path.join(os.tmpdir(), 'nxrehearsal-'))
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -75,17 +75,21 @@ const uidFn = async (c, user, fn) => { await c.query('begin'); await c.query('se
   r = runner(FILES.b, 'business-pre-check.sql', 'business-post-deploy-verification.sql'); rec('BUSINESS duplicate execution refused (exit 3)', r.status === 3, 'exit ' + r.status)
   v = await verdict(c, 'business-post-deploy-verification.sql'); const skips = 0
   rec('BUSINESS post-verification on its own: PASS (all checks apply)', v.overall === 'PASS' && skips === 0, JSON.stringify(v.rows.filter((x) => x.status !== 'PASS' && x.status !== 'INFO' && Number(x.seq) !== 0)))
+  v = await verdict(c, 'payments-water-pre-check.sql'); rec('PAYMENTS-WATER pre-check: PASS (business module installed, no new object)', v.overall === 'PASS', JSON.stringify(v.rows.filter((x) => x.status === 'FAIL')))
+  r = runner(FILES.w, 'payments-water-pre-check.sql', 'payments-water-post-deploy-verification.sql'); rec('PAYMENTS-WATER migration applied through the runner (pre-check PASS, post-verification PASS inside the transaction)', r.status === 0, r.out.slice(-600))
+  r = runner(FILES.w, 'payments-water-pre-check.sql', 'payments-water-post-deploy-verification.sql'); rec('PAYMENTS-WATER duplicate execution refused (exit 3)', r.status === 3, 'exit ' + r.status)
+  v = await verdict(c, 'payments-water-post-deploy-verification.sql'); rec('PAYMENTS-WATER post-verification on its own: PASS', v.overall === 'PASS', JSON.stringify(v.rows.filter((x) => x.status === 'FAIL')))
   v = await verdict(c, 'foundation-post-deploy-verification.sql'); rec('FOUNDATION post-verification still PASS after the later migrations', v.overall === 'PASS', JSON.stringify(v.rows.filter((x) => x.status === 'FAIL')))
   v = await verdict(c, 'foundation-reconciliation.sql'); rec('FOUNDATION reconciliation still PASS after the later migrations', v.overall === 'PASS')
   // forward recovery covers the later objects too
   await exec(c, 'foundation-forward-recovery.sql'); const off2 = (await c.query(`select (select count(*) from pg_proc p where p.pronamespace='public'::regnamespace and (p.proname like 'fnd\\_%' or p.proname like 'biz\\_%') and has_function_privilege('authenticated', p.oid, 'EXECUTE'))::int fns, (select count(*) from pg_class c where c.relnamespace='public'::regnamespace and (c.relname like 'fnd\\_%' or c.relname like 'biz\\_%') and c.relkind in ('r','v') and has_table_privilege('authenticated', c.oid, 'SELECT'))::int tabs`)).rows[0]
   rec('FORWARD RECOVERY also switches off the identity and business objects', off2.fns === 0 && off2.tabs === 0, JSON.stringify(off2))
-  await exec(c, 'foundation-forward-recovery-reenable.sql'); v = await verdict(c, 'business-post-deploy-verification.sql'); rec('RE-ENABLE restores the business grants: business post-verification PASS', v.overall === 'PASS', JSON.stringify(v.rows.filter((x) => x.status === 'FAIL')))
+  await exec(c, 'foundation-forward-recovery-reenable.sql'); v = await verdict(c, 'payments-water-post-deploy-verification.sql'); rec('RE-ENABLE restores the grants: the latest post-verification (payments and water) PASS', v.overall === 'PASS', JSON.stringify(v.rows.filter((x) => x.status === 'FAIL')))
   // audit evidence has no credentials
   const evid = fs.readdirSync(audit).map((f) => fs.readFileSync(path.join(audit, f), 'utf8')).join('\n'); rec('AUDIT evidence written by the runner holds no connection string or password', !/postgres:\/\//.test(evid) && !new RegExp(new URL(BASE).password || 'x{20}').test(evid) && fs.readdirSync(audit).length >= 3, fs.readdirSync(audit).length + ' files')
   await c.end()
   console.log(`\nPostgreSQL ${pgv}: ${results.filter((x) => x.ok).length} passed, ${fails} failed`)
-  const hashes = Object.fromEntries(['20261210100000_living_foundation_identity_regional_ledger.sql', '20261211100000_living_identity_workflows.sql', '20261212100000_living_business_expenses_maintenance_payments.sql', 'foundation-pre-check.sql', 'foundation-post-deploy-verification.sql', 'foundation-reconciliation.sql', 'foundation-forward-recovery.sql', 'foundation-forward-recovery-reenable.sql', 'identity-pre-check.sql', 'identity-post-deploy-verification.sql', 'business-pre-check.sql', 'business-post-deploy-verification.sql'].map((f) => [f, sha(f)]))
+  const hashes = Object.fromEntries(['20261210100000_living_foundation_identity_regional_ledger.sql', '20261211100000_living_identity_workflows.sql', '20261212100000_living_business_expenses_maintenance_payments.sql', 'foundation-pre-check.sql', 'foundation-post-deploy-verification.sql', 'foundation-reconciliation.sql', 'foundation-forward-recovery.sql', 'foundation-forward-recovery-reenable.sql', 'identity-pre-check.sql', 'identity-post-deploy-verification.sql', 'business-pre-check.sql', 'business-post-deploy-verification.sql', '20261213100000_living_payment_allocation_and_water.sql', 'payments-water-pre-check.sql', 'payments-water-post-deploy-verification.sql'].map((f) => [f, sha(f)]))
   if (out) fs.writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), postgres: pgv, sha256: hashes, passed: results.filter((x) => x.ok).length, failed: fails, results }, null, 1))
   process.exit(fails ? 1 : 0)
 })().catch((e) => { console.error('ERR', e.stack || e.message); process.exit(2) })

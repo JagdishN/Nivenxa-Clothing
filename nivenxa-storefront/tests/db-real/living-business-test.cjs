@@ -8,6 +8,7 @@ const { Client } = require('pg')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const repo = path.resolve(__dirname, '..', '..')
 const FILES = ['20261210100000_living_foundation_identity_regional_ledger.sql', '20261211100000_living_identity_workflows.sql', '20261212100000_living_business_expenses_maintenance_payments.sql']
+if (process.env.WITH_M4) FILES.push('20261213100000_living_payment_allocation_and_water.sql') // regression: the whole suite must still pass with the fourth migration applied
 const SQLS = FILES.map((f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8'))
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 const target = assertTestDatabaseTarget(BASE)
