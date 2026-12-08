@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, ENTRY, WATER6, CYCLE, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -45,6 +45,15 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(CYCLE))
       const rows9 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a, 6b, 6 and 6c: cumulative verification passes with the cycle selection package installed (2 more functions; check 120 passes)', overall(rows9) === 'PASS' && rows9.find((r) => r.seq === 120).status === 'PASS', failing(rows9))
+      await c.query(readMigration(POLICY))
+      const rows10 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a, 6b, 6, 6c and 6d: cumulative verification passes with the maintenance policies package installed (2 tables, 3 views, 12 functions, 4 triggers, 2 policies more; check 130 passes)', overall(rows10) === 'PASS' && rows10.find((r) => r.seq === 130).status === 'PASS', failing(rows10))
+      await c.query(readMigration(REPORT))
+      const rows11 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a, 6b, 6, 6c, 6d and 6e: cumulative verification passes with the period report package installed (1 view and 4 functions more; check 140 passes)', overall(rows11) === 'PASS' && rows11.find((r) => r.seq === 140).status === 'PASS', failing(rows11))
+      await c.query(readMigration(FACILITIES))
+      const rows12 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6f: cumulative verification passes with the facilities and services package installed (2 tables, 2 views, 5 functions, 2 triggers, 2 policies more; check 150 passes)', overall(rows12) === 'PASS' && rows12.find((r) => r.seq === 150).status === 'PASS', failing(rows12))
       last = c
     } else await c.end()
   }
@@ -60,6 +69,14 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a missing water extensions function', 'drop function public.biz_water_map_meter(uuid, date, uuid, text)')
   await t('a client-callable legacy water preparation', 'grant execute on function public.biz_i_water_prepare_legacy(uuid) to authenticated')
   await t('a missing cycle selection function', 'drop function public.biz_expense_cycle_for(uuid, date)')
+  await t('a missing facilities function', 'drop function public.biz_add_custom_facility(uuid, text, text, text)')
+  await t('a client write privilege on the facility register', 'grant insert on public.biz_facilities to authenticated')
+  await t('a facility table gaining a reference to a money table', 'alter table public.biz_facilities add column expense_id uuid references public.biz_expenses (id)')
+  await t('a missing period report function', 'drop function public.biz_period_financial_report(uuid, date) cascade')
+  await t('a client-callable internal report function', 'grant execute on function public.biz_i_period_financial_report(uuid, date) to authenticated')
+  await t('a missing maintenance policy function', 'drop function public.biz_set_maintenance_policy(uuid, date, text, numeric, numeric, jsonb, numeric, text, boolean, integer, text)')
+  await t('a client-callable policy arithmetic helper', 'grant execute on function public.biz_i_charge_amounts(text, numeric, jsonb, text, uuid[], numeric[], text[], integer) to authenticated')
+  await t('a client write privilege on the policy table', 'grant insert on public.biz_maintenance_policies to authenticated')
   await t('a loosened document storage policy (an update policy added)', "create policy biz_expense_documents_update on storage.objects for update to authenticated using (bucket_id = 'expense-documents')")
   await t('a dropped view', 'drop view public.biz_v_period_bill_preview')
   await t('a loosened function search_path', 'alter function public.biz_pay_expense(uuid, text, date, numeric, text) reset search_path')

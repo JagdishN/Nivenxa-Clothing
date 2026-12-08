@@ -118,6 +118,22 @@ export const FINANCE_VIEWS = {
   expenseDocuments: 'biz_v_expense_documents',
   expenseCorrections: 'biz_v_expense_corrections',
   recoveryPlans: 'biz_expense_recovery_plans',
+  // package 6 (water extensions) and 6d (maintenance policies): read-only views for managers
+  waterTariffs: 'biz_v_water_tariffs',
+  waterConfig: 'biz_v_water_config',
+  waterFlatModes: 'biz_v_water_flat_modes',
+  waterMeterExceptions: 'biz_v_water_meter_mappings',
+  waterGapPolicy: 'biz_v_water_gap_policy',
+  waterGapCarryforwards: 'biz_v_water_gap_carryforwards',
+  waterCommonEstimates: 'biz_v_water_common_estimates',
+  waterBillingDetail: 'biz_v_water_billing_detail',
+  commonWaterComponent: 'biz_v_common_water_component',
+  maintenancePolicies: 'biz_v_maintenance_policies',
+  policyExpenseBasis: 'biz_v_policy_expense_basis',
+  maintenancePolicyIssues: 'biz_v_maintenance_policy_issues',
+  periodFinancialReport: 'biz_v_period_financial_report',
+  facilities: 'biz_v_facilities',
+  expenseCategories: 'biz_v_expense_categories',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */

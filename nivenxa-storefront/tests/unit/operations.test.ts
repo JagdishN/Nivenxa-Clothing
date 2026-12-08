@@ -71,3 +71,17 @@ test('approval/set-policy: mode enum; threshold required for threshold and forbi
   assert.ok(validateOperation('approval/set-policy', { mode: 'threshold', threshold: 10000, reason: 'big spend needs two' }).ok)
   for (const b of [{ mode: 'threshold', reason: 'abc' }, { mode: 'single', threshold: 5, reason: 'abc' }, { mode: 'weird', reason: 'abc' }, { mode: 'single', reason: 'ab' }, { mode: 'threshold', threshold: 0, reason: 'abc' }, { mode: 'maker_checker' }]) assert.ok(!validateOperation('approval/set-policy', b).ok, JSON.stringify(b))
 })
+
+test('package 6 and 6d operations: the water tariff, the common-water choices and the maintenance policy are validated by shape; the database decides the rest', () => {
+  const tariff = { effectiveFrom: '2027-01-01', method: 'slab', commonTreatment: 'recover', slabMode: 'progressive', slabs: [{ from: 0, to: 10, rate: 4 }, { from: 10, to: null, rate: 6 }], commonAllocation: 'equal', commonValuation: 'tariff', commonMeterMode: 'consolidated' }
+  assert.ok(validateOperation('water/set-tariff', tariff).ok)
+  assert.ok(!validateOperation('water/set-tariff', { ...tariff, commonMeterMode: undefined }).ok, 'the meter mode must be stated, never defaulted by the screen')
+  assert.ok(!validateOperation('water/set-tariff', { ...tariff, slabs: [{ from: 0, to: 0, rate: 4 }] }).ok && !validateOperation('water/set-tariff', { ...tariff, slabs: [] }).ok)
+  assert.ok(!validateOperation('water/set-tariff', { ...tariff, commonValuation: 'my_formula' }).ok, 'no user-defined formulas')
+  const mp = validateOperation('water/map-meter', { meterId: MET, effectiveFrom: '2027-01-01', flatId: MET, reason: 'two meters, one flat', percentage: 50 }); assert.ok(mp.ok); if (mp.ok) assert.deepEqual(Object.keys(mp.value).sort(), ['p_effective_from', 'p_flat', 'p_meter', 'p_reason'])
+  const pol = (o: Record<string, unknown>) => validateOperation('maintenance/set-policy', { effectiveFrom: '2027-04-01', ...o })
+  assert.ok(pol({ method: 'rate_per_area', ratePerSqft: 3 }).ok && pol({ method: 'actual_expenses', allocation: 'area', expenseLagMonths: 1 }).ok && pol({ method: 'flat_type', flatTypeRates: { '2BHK': 2500, '3BHK': 3500 } }).ok)
+  assert.ok(!pol({ method: 'budget' }).ok && !pol({ method: 'fixed', monthlyAmount: 0 }).ok && !pol({ method: 'actual_expenses', allocation: 'equal', expenseLagMonths: 2 }).ok && !pol({ method: 'flat_type', flatTypeRates: { '2BHK': -1 } }).ok && !pol({ method: 'flat_type', flatTypeRates: {} }).ok)
+  assert.ok(!validateOperation('maintenance/preview-policy', { month: '2027-04-15' }).ok && validateOperation('maintenance/preview-policy', { month: '2027-04-01' }).ok)
+  const rc = validateOperation('period/set-charge', { description: 'Maintenance at 3 per sq ft', method: 'rate_per_area', ratePerSqft: 3 }); assert.ok(rc.ok); if (rc.ok) assert.deepEqual(rc.value.p_params, { rate_per_sqft: 3 })
+})
