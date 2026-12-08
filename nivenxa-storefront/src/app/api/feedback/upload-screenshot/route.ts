@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 
 const BUCKET = 'feedback-screenshots'
 const MAX_BYTES = 5 * 1024 * 1024 // 5MB

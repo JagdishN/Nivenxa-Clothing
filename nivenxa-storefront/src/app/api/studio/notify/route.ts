@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 import { products } from '@/data/products'
 
 // "Notify me when it launches" for coming-soon Studio products. The email is

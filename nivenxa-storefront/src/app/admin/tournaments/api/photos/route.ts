@@ -1,6 +1,6 @@
 import { revalidatePath } from 'next/cache'
 import { NextResponse, type NextRequest } from 'next/server'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 import { watermarkPhoto } from '@/lib/chess/watermark'
 import { PHOTO_BUCKET } from '@/lib/chess/tournamentPhotos'
 import { ADMIN_TOURNAMENTS_COOKIE, isAdminAuthenticated } from '../../_auth'
