@@ -47,15 +47,16 @@ export async function createExpense(supabase: SupabaseClient, apartmentId: strin
   return res.ok ? { ok: true, value: { id: res.value } } : res
 }
 
-const ACTIONS: ExpenseAction[] = ['submit', 'approve', 'reject', 'recognise', 'void', 'decide-recovery']
+const ACTIONS: ExpenseAction[] = ['submit', 'approve', 'reject', 'recognise', 'void', 'decide-recovery', 'pay', 'schedule-recovery']
 export const isExpenseAction = (a: string): a is ExpenseAction => (ACTIONS as string[]).includes(a)
 
-export async function expenseAction(supabase: SupabaseClient, expenseId: string, action: string, body: unknown): Promise<HandlerResult<ActionResponse>> {
+export async function expenseAction(supabase: SupabaseClient, expenseId: string, action: string, body: unknown, idempotencyKey: string | null = null): Promise<HandlerResult<ActionResponse>> {
   if (!isUuid(expenseId)) return bad('expenseId', 'A valid expense id is required.')
   if (!isExpenseAction(action)) return { ok: false, error: { code: 'not_found', reason: 'not_found', message: 'Unknown action.' } }
   const v = validateExpenseAction(action, body)
   if (!v.ok) return bad(v.field, v.message)
   const r: ExpenseActionRequest = v.value
+  if (action === 'pay' && !isIdempotencyKey(idempotencyKey)) return bad('Idempotency-Key', 'An Idempotency-Key header of 8 to 120 characters is required.')
   let res: HandlerResult<unknown>
   switch (action) {
     case 'submit': res = await rpc(supabase, 'biz_submit_expense', { p_expense: expenseId }); break
@@ -63,6 +64,8 @@ export async function expenseAction(supabase: SupabaseClient, expenseId: string,
     case 'reject': res = await rpc(supabase, 'biz_reject_expense', { p_expense: expenseId, p_reason: r.reason }); break
     case 'recognise': res = await rpc(supabase, 'biz_recognise_expense', { p_expense: expenseId }); break
     case 'void': res = await rpc(supabase, 'biz_void_expense', { p_expense: expenseId, p_reason: r.reason, ...(r.date ? { p_date: r.date } : {}) }); break
+    case 'pay': res = await rpc(supabase, 'biz_pay_expense', { p_expense: expenseId, p_key: idempotencyKey, p_date: r.date ?? new Date().toISOString().slice(0, 10), p_amount: r.amount, p_from: r.from ?? 'BANK' }); break
+    case 'schedule-recovery': { const s = await rpc<string>(supabase, 'biz_create_recovery_schedule', { p_expense: expenseId, p_months: r.months ?? null, p_first_cycle: r.firstCycle ?? null, p_allocation: r.allocation ?? 'equal', p_exempt_flats: r.exemptFlatIds ?? [] }); if (!s.ok) return s; return { ok: true, value: { ok: true, scheduleId: s.value } } }
     case 'decide-recovery': res = await rpc(supabase, 'biz_decide_recovery', { p_expense: expenseId, p_decision: r.decision }); break
   }
   if (!res.ok) return res
@@ -84,6 +87,7 @@ export async function publishPeriod(supabase: SupabaseClient, periodId: string, 
 export const FINANCE_VIEWS = {
   contexts: 'biz_v_my_contexts',
   expenditure: 'biz_v_common_expenditure',
+  expenseManagement: 'biz_v_expense_management',
   recovery: 'biz_v_recovery_progress',
   periods: 'biz_v_period_summary',
   bills: 'biz_v_maintenance_bills',

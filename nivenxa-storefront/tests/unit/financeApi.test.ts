@@ -14,6 +14,7 @@ function fake(result: { data?: unknown; error?: { code?: string; message?: strin
   } as unknown as SupabaseClient
   return { client, calls, queries }
 }
+const TXN = '77777777-7777-4777-8777-777777777777'
 const goodBody = { category: 'LIFT', description: 'Lift repair', amount: 20000, expenseDate: '2026-12-01', recognitionDate: '2026-12-01', funding: 'payable', vendorId: VEN }
 
 test('database error codes map to stable API codes and reasons, never by message text; unknown codes do not leak database wording', () => {
@@ -72,4 +73,22 @@ test('readView: reads only the named database view for the named apartment throu
   assert.equal(f.queries[0].table, 'biz_v_common_expenditure'); assert.deepEqual(f.queries[0].filters, [['apartment_id', APT]])
   const c = fake({ data: [] }); await readView(c.client, 'contexts', null); assert.equal(c.queries[0].table, 'biz_v_my_contexts'); assert.deepEqual(c.queries[0].filters, [])
   const b = await readView(c.client, 'bills', 'x'); assert.ok(!b.ok && b.error.code === 'validation_failed'); assert.equal(c.queries.length, 1)
+})
+
+test('validateExpenseAction: pay needs a positive amount; schedule-recovery checks months, first cycle (first of a month), allocation and exempt flats', () => {
+  assert.ok(!validateExpenseAction('pay', {}).ok && !validateExpenseAction('pay', { amount: 0 }).ok && !validateExpenseAction('pay', { amount: -5 }).ok && validateExpenseAction('pay', { amount: 250.5 }).ok)
+  assert.ok(!validateExpenseAction('pay', { amount: 10, from: 'bank account' }).ok && validateExpenseAction('pay', { amount: 10, from: 'CASH' }).ok)
+  assert.ok(validateExpenseAction('schedule-recovery', {}).ok && validateExpenseAction('schedule-recovery', { months: 6, firstCycle: '2027-03-01', allocation: 'area' }).ok)
+  for (const b of [{ months: 0 }, { months: 1.5 }, { months: 121 }, { firstCycle: '2027-03-15' }, { allocation: 'random' }, { exemptFlatIds: ['x'] }]) assert.ok(!validateExpenseAction('schedule-recovery', b).ok, JSON.stringify(b))
+})
+test('expenseAction pay: refuses without an Idempotency-Key before reaching the database; with one it calls biz_pay_expense once with the key and a default BANK source', async () => {
+  const { client, calls } = fake({ data: { payment_id: 'p', txn_id: TXN, replayed: false } })
+  const miss = await expenseAction(client, EXP, 'pay', { amount: 100, date: '2027-01-15' }); assert.ok(!miss.ok && miss.error.code === 'validation_failed'); assert.equal(calls.length, 0)
+  const ok = await expenseAction(client, EXP, 'pay', { amount: 100, date: '2027-01-15' }, 'pay-key-0001'); assert.ok(ok.ok && ok.value.transactionId === TXN)
+  assert.deepEqual(calls.map((c) => c.fn), ['biz_pay_expense']); assert.equal(calls[0].args.p_key, 'pay-key-0001'); assert.equal(calls[0].args.p_from, 'BANK'); assert.equal(calls[0].args.p_amount, 100)
+})
+test('expenseAction schedule-recovery: one database call, returns the schedule id, sends no amounts (the database apportions)', async () => {
+  const { client, calls } = fake({ data: '66666666-6666-4666-8666-666666666666' })
+  const r = await expenseAction(client, EXP, 'schedule-recovery', { months: 4, firstCycle: '2027-03-01' }); assert.ok(r.ok && r.value.scheduleId === '66666666-6666-4666-8666-666666666666')
+  assert.deepEqual(calls.map((c) => c.fn), ['biz_create_recovery_schedule']); assert.ok(!('p_total' in calls[0].args) && !('p_instalments' in calls[0].args)); assert.equal(calls[0].args.p_months, 4)
 })

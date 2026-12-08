@@ -35,7 +35,16 @@ export function validateExpenseAction(action: string, body: unknown): Validation
   if (date !== undefined && !isIsoDate(date)) return fail('date', 'A date (YYYY-MM-DD) is required.')
   if ((action === 'reject' || action === 'void') && (reason === undefined || reason.length < 3 || reason.length > 500)) return fail('reason', 'A reason of 3 to 500 characters is required.')
   if (action === 'decide-recovery' && decision !== 'none' && decision !== 'recover') return fail('decision', 'The decision must be none or recover.')
-  return { ok: true, value: { reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined } }
+  const amount = b.amount
+  if (action === 'pay' && (!isMoneyAmount(amount) || amount <= 0)) return fail('amount', 'An amount greater than zero is required.')
+  if (action === 'pay' && b.from !== undefined && (typeof b.from !== 'string' || !/^[A-Z][A-Z0-9_]{1,40}$/.test(b.from))) return fail('from', 'The paying account code is invalid.')
+  if (action === 'schedule-recovery') {
+    if (b.months !== undefined && (typeof b.months !== 'number' || !Number.isInteger(b.months) || b.months < 1 || b.months > 120)) return fail('months', 'Months must be a whole number from 1 to 120.')
+    if (b.firstCycle !== undefined && (!isIsoDate(b.firstCycle) || !String(b.firstCycle).endsWith('-01'))) return fail('firstCycle', 'The first cycle must be the first day of a month (YYYY-MM-01).')
+    if (b.allocation !== undefined && b.allocation !== 'equal' && b.allocation !== 'area' && b.allocation !== 'fixed') return fail('allocation', 'Allocation must be equal, area or fixed.')
+    if (b.exemptFlatIds !== undefined && (!Array.isArray(b.exemptFlatIds) || b.exemptFlatIds.length > 500 || !b.exemptFlatIds.every(isUuid))) return fail('exemptFlatIds', 'Exempt flats must be a list of valid flat ids.')
+  }
+  return { ok: true, value: { reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined, amount: amount as number | undefined, from: b.from as string | undefined, months: b.months as number | undefined, firstCycle: b.firstCycle as string | undefined, allocation: b.allocation as ExpenseActionRequest['allocation'], exemptFlatIds: b.exemptFlatIds as string[] | undefined } }
 }
 
 /** An idempotency key: 8 to 120 characters of letters, digits, dash, underscore, colon or dot. */

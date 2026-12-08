@@ -5,7 +5,8 @@
 export type ExpenseTreatment = 'operating' | 'capital' | 'prepaid'
 export type ExpenseFunding = 'payable' | 'bank' | 'cash' | 'resident' | 'reserve'
 export type RecoveryDecision = 'none' | 'recover'
-export type ExpenseAction = 'submit' | 'approve' | 'reject' | 'recognise' | 'void' | 'decide-recovery'
+export type ExpenseAction = 'submit' | 'approve' | 'reject' | 'recognise' | 'void' | 'decide-recovery' | 'pay' | 'schedule-recovery'
+export type RecoveryAllocation = 'equal' | 'area' | 'fixed'
 
 export interface CreateExpenseRequest {
   category: string
@@ -27,9 +28,18 @@ export interface ExpenseActionRequest {
   decision?: RecoveryDecision
   /** Optional date of a void's reversal (YYYY-MM-DD). */
   date?: string
+  /** pay: the amount paid now (may be partial). Needs an Idempotency-Key header. */
+  amount?: number
+  /** pay: where the money came from (default BANK). */
+  from?: string
+  /** schedule-recovery: number of monthly instalments (default one per cycle), first cycle (YYYY-MM-01) and allocation. */
+  months?: number
+  firstCycle?: string
+  allocation?: RecoveryAllocation
+  exemptFlatIds?: string[]
 }
 export interface IdResponse { id: string }
-export interface ActionResponse { ok: true; transactionId?: string; replayed?: boolean }
+export interface ActionResponse { ok: true; transactionId?: string; replayed?: boolean; scheduleId?: string }
 export interface PublishMaintenancePeriodResponse { periodId: string; regularTransactionId: string | null; recoveryTransactionId: string | null; totalBilled: number; instalmentsConsumed: number; replayed: boolean }
 
 /** Stable reasons returned in ApiError.reason for database refusals (never parse the message text). */
