@@ -200,7 +200,7 @@ async function saveAction(formData: FormData) {
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
 
-  let lineItems: MaintenanceLineItem[] = current.line_items.map((item, i) => ({
+  const lineItems: MaintenanceLineItem[] = current.line_items.map((item, i) => ({
     description: item.description,
     amount: Number(formData.get(`item_amount_${i}`) ?? 0) || 0,
     comment: String(formData.get(`item_comment_${i}`) ?? ''),

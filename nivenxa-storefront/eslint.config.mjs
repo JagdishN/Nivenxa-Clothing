@@ -33,6 +33,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated or third-party bundled code, not application source (the findings in them are not ours to fix):
+    ".unlighthouse/**", // generated Lighthouse report assets (tracked by mistake in 2026-05; consider untracking)
+    "public/stockfish/**", // the bundled Stockfish engine
+    "playwright-report/**",
+    "test-results/**",
   ]),
   ...boundaries,
 ]);
