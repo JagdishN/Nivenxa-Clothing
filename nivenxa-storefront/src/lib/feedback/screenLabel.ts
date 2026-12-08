@@ -1,6 +1,3 @@
-import { getOpening } from '@/lib/chess/openings/data'
-import { getBasicsLesson } from '@/lib/chess/basics/data'
-import { getTactic } from '@/lib/chess/tactics/data'
 import type { FeedbackApp } from './types'
 
 const SEPARATOR = ' → ' // "→"
@@ -12,18 +9,6 @@ function titleCase(segment: string): string {
     .join(' ')
 }
 
-// Resolves a dynamic [slug] segment to its real content name, where a known
-// content lookup exists (an opening, a Basics lesson, a tactic) — falls back
-// to a prettified version of the slug itself (`italian-game` -> `Italian
-// Game`) everywhere else, so every route gets *some* readable label with no
-// per-page wiring required.
-function resolveChessSlug(parent: string, slug: string): string {
-  if (parent === 'openings') return getOpening(slug)?.name ?? titleCase(slug)
-  if (parent === 'basics') return getBasicsLesson(slug)?.name ?? titleCase(slug)
-  if (parent === 'tactics') return getTactic(slug)?.name ?? titleCase(slug)
-  return titleCase(slug)
-}
-
 /**
  * Turns a raw pathname into a human-readable "Learn -> Openings -> Italian
  * Game"-style label — no per-page opt-in required, so every screen in both
@@ -31,7 +16,13 @@ function resolveChessSlug(parent: string, slug: string): string {
  * override this with something richer (exact move, game id) without
  * changing this fallback's contract.
  */
-export function deriveScreenLabel(app: FeedbackApp, pathname: string): { label: string; route: string } {
+/**
+ * Optional per-application resolver for a dynamic [slug] segment (an opening, a lesson, a tactic): returns the real content name or null. The shared feedback
+ * module knows nothing about any application's content; Chess supplies its own resolver (lib/chess/feedbackScreenLabels.ts). Without one, the slug is prettified.
+ */
+export type SlugResolver = (parent: string, slug: string) => string | null
+
+export function deriveScreenLabel(app: FeedbackApp, pathname: string, resolveSlug?: SlugResolver): { label: string; route: string } {
   const route = pathname || '/'
   const segments = route.split('/').filter(Boolean)
 
@@ -48,8 +39,8 @@ export function deriveScreenLabel(app: FeedbackApp, pathname: string): { label: 
     const segment = meaningful[i]
     const parent = meaningful[i - 1]
     const looksLikeSlug = /-/.test(segment) || (parent && ['openings', 'basics', 'tactics'].includes(parent))
-    if (app === 'chess' && parent && looksLikeSlug) {
-      parts.push(resolveChessSlug(parent, segment))
+    if (resolveSlug && parent && looksLikeSlug) {
+      parts.push(resolveSlug(parent, segment) ?? titleCase(segment))
     } else {
       parts.push(titleCase(segment))
     }
