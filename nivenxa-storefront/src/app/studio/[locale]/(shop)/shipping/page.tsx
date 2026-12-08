@@ -1,5 +1,5 @@
 import { IconCoinRupee, IconMapPin, IconPackage } from '@tabler/icons-react'
-import { SHIPPING_POLICY } from '@/data/shippingPolicy'
+import { SHIPPING_POLICY } from '@/data/studio/shippingPolicy'
 import PolicyStats, { type PolicyStat } from '@/components/policy/PolicyStats'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
 import PolicyHelp from '@/components/policy/PolicyHelp'

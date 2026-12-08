@@ -1,5 +1,5 @@
 import { Link } from '@/i18n/routing'
-import { TERMS_OF_SERVICE } from '@/data/termsOfService'
+import { TERMS_OF_SERVICE } from '@/data/studio/termsOfService'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
 import PolicyHelp from '@/components/policy/PolicyHelp'
 import styles from './Terms.module.scss'

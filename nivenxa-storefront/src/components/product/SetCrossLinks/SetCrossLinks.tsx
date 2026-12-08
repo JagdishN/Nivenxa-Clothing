@@ -1,7 +1,7 @@
 'use client'
 import { Link } from '@/i18n/routing'
 import type { Product } from '@/types/product'
-import { products, getProductById } from '@/data/products'
+import { products, getProductById } from '@/data/studio/products'
 import styles from './SetCrossLinks.module.css'
 
 interface Props {

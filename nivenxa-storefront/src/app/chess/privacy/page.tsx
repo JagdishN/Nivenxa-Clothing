@@ -1,5 +1,5 @@
 import { IconEyeOff, IconMail, IconUserHeart } from '@tabler/icons-react'
-import { CHESS_PRIVACY_POLICY } from '@/data/chessPrivacyPolicy'
+import { CHESS_PRIVACY_POLICY } from '@/lib/chess/policy/chessPrivacyPolicy'
 import { LEGAL_ENTITY } from '@/lib/legalEntity'
 import PolicyStats, { type PolicyStat } from '@/components/policy/PolicyStats'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'

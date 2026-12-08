@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 import { getSupabaseAdmin } from '@/platform/server/supabase'
-import { products } from '@/data/products'
+import { products } from '@/data/studio/products'
 
 // "Notify me when it launches" for coming-soon Studio products. The email is
 // stored in studio_launch_notifications (supabase/migrations/20261022090300_studio_launch_notifications.sql)

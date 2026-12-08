@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CHESS_TERMS_OF_USE } from '@/data/chessTermsOfUse'
+import { CHESS_TERMS_OF_USE } from '@/lib/chess/policy/chessTermsOfUse'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
 import PolicyHelp from '@/components/policy/PolicyHelp'
 import { LEGAL_ENTITY } from '@/lib/legalEntity'

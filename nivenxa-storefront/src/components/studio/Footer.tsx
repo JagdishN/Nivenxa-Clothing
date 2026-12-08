@@ -1,5 +1,5 @@
 import { Link } from '@/i18n/routing'
-import { COLLECTIONS, STORIES, CUSTOMER_CARE, SOCIAL } from '@/data/footer'
+import { COLLECTIONS, STORIES, CUSTOMER_CARE, SOCIAL } from '@/data/studio/footer'
 import styles from './Footer.module.scss'
 
 export default function Footer() {

@@ -1,5 +1,5 @@
 import { IconArrowsExchange, IconClock, IconReceiptRefund } from '@tabler/icons-react'
-import { RETURNS_POLICY } from '@/data/returnsPolicy'
+import { RETURNS_POLICY } from '@/data/studio/returnsPolicy'
 import { LEGAL_ENTITY } from '@/lib/legalEntity'
 import PolicyStats, { type PolicyStat } from '@/components/policy/PolicyStats'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
