@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -36,6 +36,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       const own6 = (await c.query(readMigration(APPROVAL)).then(() => 'applied'))
       const rows6 = (await c.query(cum)).rows
       rec('LEVEL 5 + package 6a: cumulative verification passes with the approval policy package installed (counts adjust by its 3 tables, 2 views, 3 functions, 6 triggers, 3 policies)', own6 === 'applied' && overall(rows6) === 'PASS', failing(rows6))
+      await c.query(readMigration(ENTRY))
+      const rows7 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a and 6b: cumulative verification passes with the expense entry package installed (counts adjust by its 3 tables, 3 views, 6 functions, 3 triggers, 3 policies; check 100 passes)', overall(rows7) === 'PASS' && rows7.find((r) => r.seq === 100).status === 'PASS', failing(rows7))
       last = c
     } else await c.end()
   }
@@ -47,6 +50,8 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a client-callable internal helper', 'grant execute on function public.biz_i_bill_paid(uuid) to authenticated')
   await t('a missing approval policy function', 'drop function public.biz_set_approval_policy(uuid, text, numeric, text)')
   await t('a missing readiness function', 'drop function public.biz_maintenance_readiness(uuid, date)')
+  await t('a missing expense entry function', 'drop function public.biz_correct_expense(uuid, text, numeric, text, text, date)')
+  await t('a loosened document storage policy (an update policy added)', "create policy biz_expense_documents_update on storage.objects for update to authenticated using (bucket_id = 'expense-documents')")
   await t('a dropped view', 'drop view public.biz_v_period_bill_preview')
   await t('a loosened function search_path', 'alter function public.biz_pay_expense(uuid, text, date, numeric, text) reset search_path')
   await t('anon execute on a function', 'grant execute on function public.biz_water_readiness(uuid, date) to anon')
