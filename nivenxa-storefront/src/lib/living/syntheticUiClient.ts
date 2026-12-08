@@ -48,6 +48,7 @@ const wrap = (e: unknown) => {
 
 class Query {
   private filters: [string, string, unknown][] = []
+  private ors: [string, string, unknown][][] = []
   private ord: string[] = []
   private lim = 1000
   private cols = '*'
@@ -84,8 +85,27 @@ class Query {
     this.filters.push([c, v === null ? 'is null' : '=', v])
     return this
   }
-  order(c: string, o?: { ascending?: boolean }) {
-    this.ord.push(`${ident(c)} ${o?.ascending === false ? 'desc' : 'asc'}`)
+  not(c: string, op: string, v: unknown) {
+    if (op === 'is' && v === null) this.filters.push([c, 'is not null', null])
+    else if (op === 'is') this.filters.push([c, '<>', v])
+    else if (op === 'eq') this.filters.push([c, '<>', v])
+    else if (op === 'in') this.filters.push([c, '<> all', v])
+    else throw new Error(`synthetic client: not(${op}) is not supported`)
+    return this
+  }
+  /** Only the simple "col.is.null,col.eq.value" form is supported; anything else throws rather than guessing. */
+  or(expr: string) {
+    this.ors.push(
+      expr.split(',').map((part) => {
+        const m = /^([a-z_][a-z0-9_]*).(is|eq).(.*)$/i.exec(part.trim())
+        if (!m) throw new Error(`synthetic client: or(${part}) is not supported`)
+        return m[2] === 'is' && m[3] === 'null' ? ([m[1], 'is null', null] as [string, string, unknown]) : ([m[1], '=', m[3]] as [string, string, unknown])
+      }),
+    )
+    return this
+  }
+  order(c: string, o?: { ascending?: boolean; nullsFirst?: boolean }) {
+    this.ord.push(`${ident(c)} ${o?.ascending === false ? 'desc' : 'asc'}${o?.nullsFirst === undefined ? '' : o.nullsFirst ? ' nulls first' : ' nulls last'}`)
     return this
   }
   limit(n: number) {
@@ -109,9 +129,20 @@ class Query {
       const params: unknown[] = []
       const where = this.filters.map(([c, op, v]) => {
         if (op === 'is null') return `${ident(c)} is null`
+        if (op === 'is not null') return `${ident(c)} is not null`
         params.push(v)
-        return op === '= any' ? `${ident(c)} = any($${params.length})` : `${ident(c)} ${op} $${params.length}`
+        if (op === '= any') return `${ident(c)} = any($${params.length})`
+        if (op === '<> all') return `${ident(c)} <> all($${params.length})`
+        return `${ident(c)} ${op} $${params.length}`
       })
+      for (const group of this.ors) {
+        const parts = group.map(([c, op, v]) => {
+          if (op === 'is null') return `${ident(c)} is null`
+          params.push(v)
+          return `${ident(c)} = $${params.length}`
+        })
+        where.push(`(${parts.join(' or ')})`)
+      }
       const cols = this.cols.replace(/\s/g, '') === '*' ? '*' : this.cols.split(',').map((x) => ident(x.trim())).join(', ')
       const sql = `select ${cols} from public.${ident(this.table)}${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}`
       const rows = (await withUser(this.user, false, (q) => q(sql, params))).rows
