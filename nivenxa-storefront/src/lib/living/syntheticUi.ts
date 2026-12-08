@@ -1,0 +1,24 @@
+// DEVELOPMENT-ONLY synthetic UI testing mode. It lets the Living screens render against a LOCAL PostgreSQL database seeded with SYNTHETIC apartments and people, so layouts, screenshots, accessibility
+// and workflows can be tested without a Supabase project. It is NOT Supabase Auth and NOT PostgREST: results from it must never be described as genuine authentication or Supabase validation.
+// FAILS CLOSED: it is on only when ALL hold: NODE_ENV is 'development' or 'test', NIVENXA_SYNTHETIC_UI is exactly '1', and the database URL points at localhost. In a production build or on any
+// deployed host it is off, whatever else is set, and the real session client is used unchanged.
+export const SYNTHETIC_USERS: Record<string, string> = {
+  admin: '10000000-0000-4000-8000-000000000001',
+  treasurer: '20000000-0000-4000-8000-000000000002',
+  owner101: '30000000-0000-4000-8000-000000000003',
+  owner102: '40000000-0000-4000-8000-000000000004',
+}
+export const SYNTHETIC_COOKIE = 'nx_synthetic_user'
+
+export function syntheticUiEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') return false
+  if (env.NIVENXA_SYNTHETIC_UI !== '1') return false
+  const url = env.NIVENXA_SYNTHETIC_DATABASE_URL
+  if (!url) return false
+  try {
+    const h = new URL(url).hostname
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]'
+  } catch {
+    return false
+  }
+}

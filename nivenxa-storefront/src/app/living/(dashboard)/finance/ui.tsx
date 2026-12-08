@@ -10,7 +10,7 @@ export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNod
   return <span className={`${s.badge} ${s[tone]}`}><span aria-hidden="true">{GLYPH[tone]}</span>{children}</span>
 }
 /** Financial amount: tabular figures, apartment currency formatting, negative shown with an explicit minus. */
-export function Money({ value }: { value: number | string | null | undefined }) {
+export function Money({ value }: { value: unknown }) {
   const n = Number(value ?? 0)
   return <span className={s.num}>{formatCurrency(n)}</span>
 }

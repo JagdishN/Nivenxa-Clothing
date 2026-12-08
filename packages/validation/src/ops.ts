@@ -25,7 +25,7 @@ export const OPERATIONS: Record<string, Operation> = {
   'period/prepare-water': { scope: 'period', fn: 'biz_water_prepare_period', scopeParam: 'p_period', fields: [] },
   'period/calculate': { scope: 'period', fn: 'biz_calculate_period', scopeParam: 'p_period', fields: [] },
   'period/set-status': { scope: 'period', fn: 'biz_set_period_status', scopeParam: 'p_period', fields: [f('status', 'enum', 'p_status', { required: true, values: ['collection', 'closed'] })] },
-  'period/set-charge': { scope: 'period', fn: 'biz_set_period_charge', scopeParam: 'p_period', fields: [f('description', 'text', 'p_description', { required: true, max: 200 }), f('method', 'enum', 'p_method', { required: true, values: ['equal', 'fixed', 'area', 'flat_type', 'consumption', 'hybrid'] }), f('total', 'money', 'p_total')] },
+  'period/set-charge': { scope: 'period', fn: 'biz_set_period_charge', scopeParam: 'p_period', fields: [f('description', 'text', 'p_description', { required: true, max: 200 }), f('method', 'enum', 'p_method', { required: true, values: ['equal', 'fixed', 'area', 'flat_type', 'consumption', 'hybrid'] }), f('total', 'money', 'p_total'), f('amountPerFlat', 'money', '$params.amount_per_flat', { positive: true }), f('equalShare', 'number', '$params.equal_share')] },
   'period/remove-charge': { scope: 'period', fn: 'biz_remove_period_charge', scopeParam: '', fields: [f('chargeId', 'uuid', 'p_charge', { required: true })] },
   'period/set-consumption': { scope: 'period', fn: 'biz_set_consumption', scopeParam: 'p_period', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('units', 'number', 'p_units', { required: true })] },
   'period/adjust': { scope: 'period', fn: 'biz_post_adjustment', scopeParam: 'p_period', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('direction', 'enum', 'p_direction', { required: true, values: ['charge', 'credit'] }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 })] },
@@ -38,10 +38,10 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
   const op = OPERATIONS[name]
   if (!op) return { ok: false, field: 'operation', message: 'Unknown operation.' }
   const b = isObj(body) ? body : {}
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = {}, params: Record<string, unknown> = {}
   for (const fd of op.fields) {
     const v = b[fd.key]
-    if (v === undefined || v === null) { if (fd.required) return { ok: false, field: fd.key, message: 'This field is required.' }; if (fd.type !== 'bool') out[fd.param] = null; else out[fd.param] = false; continue }
+    if (v === undefined || v === null) { if (fd.required) return { ok: false, field: fd.key, message: 'This field is required.' }; if (fd.param.startsWith('$params.')) continue; if (fd.type !== 'bool') out[fd.param] = null; else out[fd.param] = false; continue }
     let ok = false
     switch (fd.type) {
       case 'uuid': ok = isUuid(v); break
@@ -55,8 +55,10 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
       case 'uuidlist': ok = Array.isArray(v) && v.length <= 500 && v.every(isUuid); break
     }
     if (!ok) return { ok: false, field: fd.key, message: fd.type === 'month' ? 'A month (YYYY-MM-01) is required.' : fd.type === 'enum' ? 'That value is not allowed.' : 'This value is not valid.' }
-    out[fd.param] = typeof v === 'string' && fd.type === 'text' ? v.trim() : v
+    if (fd.param.startsWith('$params.')) params[fd.param.slice(8)] = v
+    else out[fd.param] = typeof v === 'string' && fd.type === 'text' ? v.trim() : v
   }
+  if (op.fields.some((x) => x.param.startsWith('$params.'))) out.p_params = params
   const problem = op.check?.(b); if (problem) return { ok: false, field: problem.field, message: problem.message }
   return { ok: true, value: out }
 }

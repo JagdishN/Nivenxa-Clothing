@@ -109,7 +109,7 @@ export const FINANCE_VIEWS = {
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^d{4}-d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/ }
+const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/ }
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
   let q = supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)

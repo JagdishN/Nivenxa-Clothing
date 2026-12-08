@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   // Next/step controls — it has no equivalent in production, so disabling it
   // costs nothing there and removes a real overlap in dev.
   devIndicators: false,
+  // Lets a second, isolated dev server (synthetic UI testing) use its own build folder so it never shares state with, or disturbs, another dev server. Unset = the normal .next.
+  distDir: process.env.NIVENXA_DIST_DIR || '.next',
   async redirects() {
     // /studio has no page of its own (404); the real entry point is /studio/en. One permanent hop, no chain.
     return [

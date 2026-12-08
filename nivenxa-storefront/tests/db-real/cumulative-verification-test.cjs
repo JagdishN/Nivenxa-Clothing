@@ -1,0 +1,51 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file */
+// Version-aware cumulative verification (supabase/proposed/cumulative-verification.sql) on REAL local PostgreSQL, synthetic: it must PASS after each of the five packages applied in order, detect the right level,
+// and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
+//   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
+const fs = require('fs'), path = require('path')
+const { createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
+const BASE = process.env.NIVENXA_TEST_DATABASE_URL
+if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
+const sql = (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8')
+const results = []; let fails = 0
+const rec = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail) }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 300))) }
+const overall = (rows) => rows.find((r) => r.seq === 0).status
+const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.seq + ':' + r.detail).join(' | ')
+;(async () => {
+  const cum = sql('cumulative-verification.sql'); let last = null
+  for (let n = 1; n <= 5; n++) {
+    const c = await createDb(BASE, 'cumv' + n)
+    await c.query(`insert into auth.users (id, email) values ('10000000-0000-4000-8000-000000000001','a@x.invalid')`)
+    await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ('a0000000-0000-4000-8000-00000000000a','A','x','x','J1','10000000-0000-4000-8000-000000000001')`)
+    await c.query(`insert into public.living_flats (id, apartment_id, flat_no) values ('f1000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-00000000000a','1')`)
+    for (let i = 0; i < n; i++) await c.query(readMigration(MIGRATIONS[i]))
+    const rows = (await c.query(cum)).rows
+    rec(`LEVEL ${n}: cumulative verification passes and detects level ${n}`, overall(rows) === 'PASS' && /level=/.test(rows.find((r) => r.seq === 10).detail) && rows.find((r) => r.seq === 10).detail === 'level=' + n, failing(rows))
+    if (n === 3) {
+      const own = (await c.query(sql('business-post-deploy-verification.sql'))).rows
+      rec('LEVEL 3: package 3\'s own verification passes at its own level', overall(own) === 'PASS', failing(own))
+    }
+    if (n === 4) {
+      const own = (await c.query(sql('business-post-deploy-verification.sql'))).rows
+      rec('LEVEL 4: package 3\'s own verification NO LONGER passes after package 4 (so it must not be reused; the cumulative verification replaces it)', overall(own) === 'FAIL', JSON.stringify(own.map((r) => r.status)))
+      const pw = (await c.query(sql('payments-water-post-deploy-verification.sql'))).rows
+      rec('LEVEL 4: package 4\'s own verification passes', overall(pw) === 'PASS', failing(pw))
+    }
+    if (n === 5) last = c; else await c.end()
+  }
+  // tampering must be detected
+  const t = async (label, stmt) => { await last.query('begin'); try { await last.query(stmt); rec(`TAMPER: ${label} is detected`, overall((await last.query(cum)).rows) === 'FAIL', 'not detected') } catch (e) { rec(`TAMPER: ${label} (statement failed: ${e.message.slice(0, 60)})`, false, e.message) } await last.query('rollback') }
+  await t('a table without row-level security', 'alter table public.biz_expenses disable row level security')
+  await t('a client write privilege', 'grant insert on public.biz_expenses to authenticated')
+  await t('anon access to a view', 'grant select on public.biz_v_common_expenditure to anon')
+  await t('a client-callable internal helper', 'grant execute on function public.biz_i_bill_paid(uuid) to authenticated')
+  await t('a missing readiness function', 'drop function public.biz_maintenance_readiness(uuid, date)')
+  await t('a dropped view', 'drop view public.biz_v_period_bill_preview')
+  await t('a loosened function search_path', 'alter function public.biz_pay_expense(uuid, text, date, numeric, text) reset search_path')
+  await t('anon execute on a function', 'grant execute on function public.biz_water_readiness(uuid, date) to anon')
+  await last.end()
+  const a = new (require('pg').Client)({ connectionString: BASE }); await a.connect(); for (let n = 1; n <= 5; n++) await a.query(`drop database if exists cumv${n} with (force)`); await a.end()
+  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
+  console.log(`\n${results.length - fails}/${results.length} passed`); process.exit(fails ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(1) })

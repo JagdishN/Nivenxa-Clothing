@@ -1,0 +1,55 @@
+-- LIVING FINANCIAL RELEASES (packages 1 to 5): VERSION-AWARE CUMULATIVE VERIFICATION. READ-ONLY: one SELECT. Valid after ANY of the five packages, and again after all of them. It first detects which package is the
+-- highest one installed (by marker objects), then checks the structure that package level must have, plus the security properties that must hold at every level. Use it after each package (together with that
+-- package's own verification) and as the final check after package 5. It never assumes an earlier package's own verification script still holds: package 4 changes package 3 objects, so package 3's counts are
+-- superseded and are checked here at level 4 and above only as the level-4 counts.
+-- Expected counts were measured by applying the packages one after another on a clean copy of the production-state baseline (PostgreSQL 17.6, local), not copied from documentation.
+with
+lvl as (
+  select case when to_regprocedure('public.biz_water_readiness(uuid,date)') is not null then 5
+              when to_regclass('public.biz_water_meters') is not null then 4
+              when to_regclass('public.biz_expenses') is not null then 3
+              when to_regclass('public.biz_join_requests') is not null then 2
+              when to_regclass('public.fnd_ledger_transactions') is not null then 1 else 0 end as n),
+want(n, tables, views, functions, triggers, policies) as (
+  values (1, 19, 5, 32, 11, 19), (2, 21, 7, 45, 11, 21), (3, 37, 21, 85, 24, 37), (4, 45, 26, 104, 28, 45), (5, 45, 27, 106, 28, 45)),
+got as (
+  select (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and (relname like 'fnd\_%' or relname like 'biz\_%')) as tables,
+         (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'v' and (relname like 'fnd\_%' or relname like 'biz\_%')) as views,
+         (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and (proname like 'fnd\_%' or proname like 'biz\_%')) as functions,
+         (select count(*) from pg_trigger t join pg_class k on k.oid = t.tgrelid where k.relnamespace = 'public'::regnamespace and not t.tgisinternal and (k.relname like 'fnd\_%' or k.relname like 'biz\_%')) as triggers,
+         (select count(*) from pg_policies where schemaname = 'public' and (tablename like 'fnd\_%' or tablename like 'biz\_%')) as policies),
+checks(seq, name, status, detail) as (
+  select 10, 'a financial package is installed and the highest installed package level is identified', case when (select n from lvl) between 1 and 5 then 'PASS' else 'FAIL' end, 'level=' || (select n from lvl)
+  union all
+  select 20, 'object counts equal the measured counts for that package level (tables, views, functions, triggers, policies)',
+         case when exists (select 1 from want w, got g, lvl l where w.n = l.n and (w.tables, w.views, w.functions, w.triggers, w.policies) = (g.tables, g.views, g.functions, g.triggers, g.policies)) then 'PASS' else 'FAIL' end,
+         (select 'got ' || g.tables || '/' || g.views || '/' || g.functions || '/' || g.triggers || '/' || g.policies || ' want ' || coalesce(w.tables || '/' || w.views || '/' || w.functions || '/' || w.triggers || '/' || w.policies, 'n/a') from got g, lvl l left join want w on w.n = l.n)
+  union all
+  select 30, 'row-level security is enabled on every fnd_ and biz_ table; anon holds no privilege on any of them; no client holds a write privilege on any of them',
+         case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (c.relname like 'fnd\_%' or c.relname like 'biz\_%') and (not c.relrowsecurity or has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 40, 'every SECURITY DEFINER fnd_/biz_ function has an empty search_path; anon executes none; no client can execute an internal helper (biz_i_*)',
+         case when (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'fnd\_%' or p.proname like 'biz\_%') and p.prosecdef and coalesce(p.proconfig, '{}'::text[]) <> array['search_path=""']) = 0
+                   and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'fnd\_%' or p.proname like 'biz\_%') and has_function_privilege('anon', p.oid, 'EXECUTE')) = 0
+                   and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'biz\_i\_%' and has_function_privilege('authenticated', p.oid, 'EXECUTE')) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 50, 'every fnd_/biz_ view is a security-barrier or security-invoker view (row-level security or its own filter applies) readable by signed-in users and not by anon (the internal state view is not readable by clients)',
+         case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' and (c.relname like 'fnd\_%' or c.relname like 'biz\_%') and c.relname <> 'biz_i_expense_state'
+                      and (not (coalesce(c.reloptions @> array['security_barrier=true'], false) or coalesce(c.reloptions @> array['security_invoker=true'], false)) or not has_table_privilege('authenticated', c.oid, 'SELECT') or has_table_privilege('anon', c.oid, 'SELECT'))) = 0
+                   and (to_regclass('public.biz_i_expense_state') is null or not has_table_privilege('authenticated', 'public.biz_i_expense_state', 'SELECT')) then 'PASS' else 'FAIL' end, ''
+  union all
+  select 60, 'the ledger is protected: the balance constraint triggers exist and no existing transaction is unbalanced',
+         case when (select count(*) from pg_trigger t where t.tgconstraint <> 0 and not t.tgisinternal and t.tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace and relname like 'fnd\_%')) >= 2
+                   and (select count(*) from (select txn_id from public.fnd_ledger_entries group by 1 having sum(case side when 'debit' then amount else -amount end) <> 0) q) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 70, 'level 4 and above: package 4 replacements are in force (billing period kind exists; the replacement uniqueness replaces the package 3 constraint)',
+         case when (select n from lvl) < 4 then 'INFO' when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'biz_maint_periods' and column_name = 'period_kind')
+                   and exists (select 1 from pg_constraint where conname = 'biz_maint_periods_kind_month_seq_key') and not exists (select 1 from pg_constraint where conname = 'biz_maint_periods_apartment_id_month_seq_key') then 'PASS' else 'FAIL' end, ''
+  union all
+  select 80, 'level 5: readiness functions are callable by signed-in users and not by anon', case when (select n from lvl) < 5 then 'INFO'
+         when to_regprocedure('public.biz_water_readiness(uuid,date)') is null or to_regprocedure('public.biz_maintenance_readiness(uuid,date)') is null then 'FAIL'
+         when has_function_privilege('authenticated', 'public.biz_water_readiness(uuid,date)', 'EXECUTE') and has_function_privilege('authenticated', 'public.biz_maintenance_readiness(uuid,date)', 'EXECUTE')
+              and not has_function_privilege('anon', 'public.biz_water_readiness(uuid,date)', 'EXECUTE') then 'PASS' else 'FAIL' end, ''
+)
+select 0 as seq, 'OVERALL: cumulative verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
+union all select seq, name, status, detail from checks order by seq;

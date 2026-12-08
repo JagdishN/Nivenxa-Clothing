@@ -1,4 +1,5 @@
 import { createSessionServerClient } from '@/platform/server/sessionClient'
+import { syntheticUiEnabled } from './syntheticUi'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Distinct from lib/chess/supabase.ts on purpose: chess has no real user
@@ -21,6 +22,8 @@ import { createSessionServerClient } from '@/platform/server/sessionClient'
 
 /** Server Components, Route Handlers, Server Actions — reads/sets the session cookie. Built by the platform session client, so RLS applies as the signed-in user. */
 export async function createLivingServerClient() {
+  // DEVELOPMENT-ONLY synthetic UI testing mode (lib/living/syntheticUi.ts): off unless NODE_ENV is development/test AND explicitly enabled AND the database is local. Never active in production builds.
+  if (syntheticUiEnabled()) return (await import('./syntheticUiClient')).createSyntheticClient()
   return createSessionServerClient({
     notConfiguredMessage:
       'Nivenxa Living is not configured — missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Copy .env.local.example to .env.local and fill in your project credentials.',

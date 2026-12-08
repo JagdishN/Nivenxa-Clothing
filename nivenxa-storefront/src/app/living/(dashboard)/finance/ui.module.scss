@@ -47,4 +47,6 @@
 .dialog { border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; max-width: 420px; color: var(--nx-text); background: var(--nx-surface); }
 .dialog::backdrop { background: rgba(43, 38, 32, 0.45); }
 .dialog button { min-height: var(--nx-min-target); }
+.check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--nx-min-target); cursor: pointer; }
+.check input { width: 24px; height: 24px; accent-color: var(--nx-primary); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
