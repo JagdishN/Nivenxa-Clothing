@@ -13,7 +13,7 @@ function fake(result: { data?: unknown; error?: { code?: string; message?: strin
 
 test('registry: every operation names one database function, a scope, and has unique field keys and parameters', () => {
   for (const [name, op] of Object.entries(OPERATIONS)) {
-    assert.match(op.fn, /^biz_[a-z_]+$/, name); assert.ok(op.scope === 'apartment' || op.scope === 'period', name)
+    assert.match(op.fn, /^(biz|fnd)_[a-z_]+$/, name); assert.ok(op.scope === 'apartment' || op.scope === 'period', name)
     assert.equal(new Set(op.fields.map((f) => f.key)).size, op.fields.length, name); assert.equal(new Set(op.fields.map((f) => f.param)).size, op.fields.length, name)
   }
 })
