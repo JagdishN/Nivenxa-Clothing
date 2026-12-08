@@ -41,10 +41,11 @@ export function validateExpenseAction(action: string, body: unknown): Validation
   if (action === 'schedule-recovery') {
     if (b.months !== undefined && (typeof b.months !== 'number' || !Number.isInteger(b.months) || b.months < 1 || b.months > 120)) return fail('months', 'Months must be a whole number from 1 to 120.')
     if (b.firstCycle !== undefined && (!isIsoDate(b.firstCycle) || !String(b.firstCycle).endsWith('-01'))) return fail('firstCycle', 'The first cycle must be the first day of a month (YYYY-MM-01).')
+    if (b.confirmShift !== undefined && typeof b.confirmShift !== 'boolean') return fail('confirmShift', 'Confirmation must be true or false.')
     if (b.allocation !== undefined && b.allocation !== 'equal' && b.allocation !== 'area' && b.allocation !== 'fixed') return fail('allocation', 'Allocation must be equal, area or fixed.')
     if (b.exemptFlatIds !== undefined && (!Array.isArray(b.exemptFlatIds) || b.exemptFlatIds.length > 500 || !b.exemptFlatIds.every(isUuid))) return fail('exemptFlatIds', 'Exempt flats must be a list of valid flat ids.')
   }
-  return { ok: true, value: { reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined, amount: amount as number | undefined, from: b.from as string | undefined, months: b.months as number | undefined, firstCycle: b.firstCycle as string | undefined, allocation: b.allocation as ExpenseActionRequest['allocation'], exemptFlatIds: b.exemptFlatIds as string[] | undefined } }
+  return { ok: true, value: { reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined, amount: amount as number | undefined, from: b.from as string | undefined, months: b.months as number | undefined, firstCycle: b.firstCycle as string | undefined, confirmShift: b.confirmShift as boolean | undefined, allocation: b.allocation as ExpenseActionRequest['allocation'], exemptFlatIds: b.exemptFlatIds as string[] | undefined } }
 }
 
 /** An idempotency key: 8 to 120 characters of letters, digits, dash, underscore, colon or dot. */

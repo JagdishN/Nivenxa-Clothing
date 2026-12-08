@@ -3,8 +3,8 @@
 import { isIsoDate, isMoneyAmount, isUuid } from './index'
 import type { Validation } from './finance'
 
-type FieldType = 'uuid' | 'date' | 'month' | 'text' | 'money' | 'number' | 'bool' | 'enum' | 'uuidlist' | 'allocations'
-export interface Field { key: string; type: FieldType; required?: boolean; max?: number; values?: readonly string[]; positive?: boolean; param: string }
+type FieldType = 'uuid' | 'date' | 'month' | 'text' | 'money' | 'number' | 'int' | 'bool' | 'enum' | 'uuidlist' | 'allocations'
+export interface Field { key: string; type: FieldType; required?: boolean; max?: number; values?: readonly string[]; positive?: boolean; /** int: inclusive bounds */ lo?: number; hi?: number; param: string }
 export interface Operation { scope: 'apartment' | 'period'; fn: string; scopeParam: string; fields: Field[]; /** the database function needs an idempotency key (header) */ keyParam?: string; /** cross-field rule: return a problem or null */ check?: (b: Record<string, unknown>) => { field: string; message: string } | null }
 
 const f = (key: string, type: FieldType, param: string, extra: Partial<Field> = {}): Field => ({ key, type, param, ...extra })
@@ -25,6 +25,12 @@ export const OPERATIONS: Record<string, Operation> = {
   'vendor/add': { scope: 'apartment', fn: 'fnd_add_party', scopeParam: 'p_apartment', fields: [f('name', 'text', 'p_name', { required: true, max: 200 })] },
   'expense/add-category': { scope: 'apartment', fn: 'biz_add_category', scopeParam: 'p_apartment', fields: [f('code', 'text', 'p_code', { required: true, max: 41 }), f('name', 'text', 'p_name', { required: true, max: 100 }), f('defaultTreatment', 'enum', 'p_default_treatment', { required: true, values: ['operating', 'capital', 'prepaid'] })],
     check: (b) => (typeof b.code === 'string' && !/^[A-Z][A-Z0-9_]{1,40}$/.test(b.code) ? { field: 'code', message: 'A category code is capital letters, digits and underscores, starting with a letter.' } : null) },
+  // package 6b: recovery plan chosen at entry (1 = one cycle; spread 2 to 24), schedule from the plan, correction of a recognised expense, removal of a document (recorded, never a delete)
+  'expense/plan-recovery': { scope: 'apartment', fn: 'biz_plan_expense_recovery', scopeParam: '', fields: [f('expenseId', 'uuid', 'p_expense', { required: true }), f('firstCycle', 'month', 'p_first_cycle', { required: true }), f('months', 'int', 'p_months', { lo: 1, hi: 24 }), f('confirmShift', 'bool', 'p_confirm_shift')] },
+  'expense/schedule-from-plan': { scope: 'apartment', fn: 'biz_create_planned_recovery_schedule', scopeParam: '', fields: [f('expenseId', 'uuid', 'p_expense', { required: true }), f('confirmShift', 'bool', 'p_confirm_shift')] },
+  'expense/correct': { scope: 'apartment', fn: 'biz_correct_expense', scopeParam: '', fields: [f('expenseId', 'uuid', 'p_expense', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 500 }), f('amount', 'money', 'p_amount', { positive: true }), f('description', 'text', 'p_description', { max: 300 }), f('category', 'text', 'p_category', { max: 41 }), f('expenseDate', 'date', 'p_expense_date')],
+    check: (b) => (typeof b.reason === 'string' && b.reason.trim().length < 3 ? { field: 'reason', message: 'A reason of at least 3 characters is required.' } : null) },
+  'expense/remove-document': { scope: 'apartment', fn: 'biz_remove_expense_document', scopeParam: '', fields: [f('documentId', 'uuid', 'p_document', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 })] },
   'expense/reverse-payment': { scope: 'apartment', fn: 'biz_reverse_expense_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 }), f('date', 'date', 'p_date', { required: true })] },
   'payment/record': { scope: 'apartment', fn: 'biz_record_resident_payment_v2', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('into', 'enum', 'p_into', { required: true, values: ['BANK', 'CASH'] }), f('method', 'enum', 'p_method', { required: true, values: ['bank_transfer', 'cash', 'cheque', 'upi', 'other'] }), f('confirmation', 'enum', 'p_confirmation', { required: true, values: ['manager_confirmed_bank_statement', 'manager_confirmed_cash_receipt', 'manager_confirmed_cheque_cleared'] }), f('reference', 'text', 'p_reference', { max: 100 }), f('allocations', 'allocations', 'p_allocations')] },
   'payment/reallocate': { scope: 'apartment', fn: 'biz_reallocate_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('release', 'allocations', 'p_release'), f('allocate', 'allocations', 'p_allocate'), f('reason', 'text', 'p_reason', { required: true, max: 300 })],
@@ -63,6 +69,7 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
       case 'text': ok = typeof v === 'string' && v.trim().length >= 1 && v.length <= (fd.max ?? 500); break
       case 'money': ok = isMoneyAmount(v) && (!fd.positive || v > 0); break
       case 'number': ok = typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e12 && (!fd.positive || v > 0); break
+      case 'int': ok = typeof v === 'number' && Number.isInteger(v) && v >= (fd.lo ?? 0) && v <= (fd.hi ?? 1000000); break
       case 'bool': ok = typeof v === 'boolean'; break
       case 'enum': ok = typeof v === 'string' && (fd.values ?? []).includes(v); break
       case 'allocations': ok = Array.isArray(v) && v.length >= 1 && v.length <= 200 && v.every((x) => isObj(x) && isUuid(x.bill) && typeof x.amount === 'number' && x.amount > 0 && isMoneyAmount(x.amount)) && new Set((v as { bill: string }[]).map((x) => x.bill)).size === v.length; break

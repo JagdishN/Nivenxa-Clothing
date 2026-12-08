@@ -1,3 +1,5 @@
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 import { cookies } from 'next/headers'
 import { Pool, types } from 'pg'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -124,6 +126,27 @@ class Query {
   }
 }
 
+function syntheticBucket(bucket: string, user: string) {
+  const root = path.join(process.cwd(), '.synthetic-storage')
+  const target = (p: string) => { const full = path.join(root, bucket, p); if (!full.startsWith(path.join(root, bucket) + path.sep)) throw new Error('bad path'); return full }
+  return {
+    async upload(p: string, body: Uint8Array) {
+      try {
+        await withUser(user, true, (q) => q(`insert into storage.objects (bucket_id, name, owner) values ($1, $2, $3)`, [bucket, p, user]))
+        const full = target(p); await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, body)
+        return { data: { path: p }, error: null }
+      } catch (e) { return { data: null, error: wrap(e) } }
+    },
+    async download(p: string) {
+      try {
+        const r = await withUser(user, false, (q) => q(`select 1 from storage.objects where bucket_id = $1 and name = $2`, [bucket, p]))
+        if (r.rows.length === 0) return { data: null, error: { message: 'not found' } }
+        return { data: new Blob([new Uint8Array(await fs.readFile(target(p)))]), error: null }
+      } catch (e) { return { data: null, error: wrap(e) } }
+    },
+  }
+}
+
 export async function createSyntheticClient(): Promise<SupabaseClient> {
   if (!syntheticUiEnabled()) throw new Error('synthetic UI mode is not enabled')
   const user = await currentUser()
@@ -133,6 +156,8 @@ export async function createSyntheticClient(): Promise<SupabaseClient> {
       signOut: async () => ({ error: null }),
     },
     from: (t: string) => new Query(t, user),
+    // storage stand-in: the access decision is the REAL storage policy on the local database's storage.objects; the bytes go to a local folder (never to a hosted service)
+    storage: { from: (bucket: string) => syntheticBucket(bucket, user) },
     async rpc(fn: string, args: Record<string, unknown> = {}) {
       try {
         const keys = Object.keys(args)

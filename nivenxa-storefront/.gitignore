@@ -45,3 +45,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /.next-synthetic/
+/.synthetic-storage/

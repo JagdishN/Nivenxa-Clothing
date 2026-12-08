@@ -37,11 +37,13 @@ export interface ExpenseActionRequest {
   firstCycle?: string
   allocation?: RecoveryAllocation
   exemptFlatIds?: string[]
+  /** package 6b: scheduling from the saved plan; true accepts the next open cycle when the planned one has since been published */
+  confirmShift?: boolean
 }
 export interface IdResponse { id: string }
 export interface ActionResponse { ok: true; transactionId?: string; replayed?: boolean; scheduleId?: string }
 export interface PublishMaintenancePeriodResponse { periodId: string; regularTransactionId: string | null; recoveryTransactionId: string | null; totalBilled: number; instalmentsConsumed: number; replayed: boolean }
 
 /** Stable reasons returned in ApiError.reason for database refusals (never parse the message text). */
-export const FINANCE_ERROR_REASONS = ['not_allowed', 'not_found', 'invalid_request', 'duplicate_or_idempotency_conflict', 'state_not_allowed', 'limit_exceeded', 'stale_calculation', 'overlapping_record', 'database_error'] as const
+export const FINANCE_ERROR_REASONS = ['not_allowed', 'not_found', 'invalid_request', 'duplicate_or_idempotency_conflict', 'state_not_allowed', 'limit_exceeded', 'stale_calculation', 'overlapping_record', 'cycle_published', 'database_error'] as const
 export type FinanceErrorReason = (typeof FINANCE_ERROR_REASONS)[number]

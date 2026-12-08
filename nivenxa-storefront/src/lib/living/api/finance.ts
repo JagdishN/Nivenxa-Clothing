@@ -17,6 +17,7 @@ const REASONS: Record<string, { code: ApiError['code']; reason: FinanceErrorReas
   '55000': { code: 'conflict', reason: 'state_not_allowed', message: 'The record is not in a state that allows that.' },
   '23514': { code: 'conflict', reason: 'limit_exceeded', message: 'That would exceed what the records allow.' },
   '40001': { code: 'conflict', reason: 'stale_calculation', message: 'The figures changed; recalculate and try again.' },
+  NXPUB: { code: 'conflict', reason: 'cycle_published', message: 'That billing cycle has already been published. Recovery can start in the next open cycle; confirm to continue.' },
   '23503': { code: 'validation_failed', reason: 'invalid_request', message: 'The request refers to something that does not exist here.' },
 }
 /** Stable mapping by Postgres error CODE (never by message text). Unknown codes are reported as internal without leaking database wording. */
@@ -65,7 +66,8 @@ export async function expenseAction(supabase: SupabaseClient, expenseId: string,
     case 'recognise': res = await rpc(supabase, 'biz_recognise_expense', { p_expense: expenseId }); break
     case 'void': res = await rpc(supabase, 'biz_void_expense', { p_expense: expenseId, p_reason: r.reason, ...(r.date ? { p_date: r.date } : {}) }); break
     case 'pay': res = await rpc(supabase, 'biz_pay_expense', { p_expense: expenseId, p_key: idempotencyKey, p_date: r.date ?? new Date().toISOString().slice(0, 10), p_amount: r.amount, p_from: r.from ?? 'BANK' }); break
-    case 'schedule-recovery': { const s = await rpc<string>(supabase, 'biz_create_recovery_schedule', { p_expense: expenseId, p_months: r.months ?? null, p_first_cycle: r.firstCycle ?? null, p_allocation: r.allocation ?? 'equal', p_exempt_flats: r.exemptFlatIds ?? [] }); if (!s.ok) return s; return { ok: true, value: { ok: true, scheduleId: s.value } } }
+    case 'schedule-recovery': { if (r.months === undefined && r.firstCycle === undefined) { const p = await rpc<string>(supabase, 'biz_create_planned_recovery_schedule', { p_expense: expenseId, p_confirm_shift: r.confirmShift ?? false }); if (!p.ok) return p; return { ok: true, value: { ok: true, scheduleId: p.value } } }
+      const s = await rpc<string>(supabase, 'biz_create_recovery_schedule', { p_expense: expenseId, p_months: r.months ?? null, p_first_cycle: r.firstCycle ?? null, p_allocation: r.allocation ?? 'equal', p_exempt_flats: r.exemptFlatIds ?? [] }); if (!s.ok) return s; return { ok: true, value: { ok: true, scheduleId: s.value } } }
     case 'decide-recovery': res = await rpc(supabase, 'biz_decide_recovery', { p_expense: expenseId, p_decision: r.decision }); break
   }
   if (!res.ok) return res
@@ -111,10 +113,15 @@ export const FINANCE_VIEWS = {
   waterSupply: 'biz_water_supply_entries',
   waterRule: 'biz_water_rules',
   waterSnapshots: 'biz_water_period_snapshots',
+  // package 6b
+  expenseCycle: 'biz_v_expense_cycle',
+  expenseDocuments: 'biz_v_expense_documents',
+  expenseCorrections: 'biz_v_expense_corrections',
+  recoveryPlans: 'biz_expense_recovery_plans',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/ }
+const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i }
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
   let q = supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)
