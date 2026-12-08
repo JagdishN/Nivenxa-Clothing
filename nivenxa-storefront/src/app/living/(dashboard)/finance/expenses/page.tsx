@@ -1,7 +1,7 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
 import { ErrorState, PageHeader } from '../ui'
-import ExpenseWorkspace, { type ApprovalRow, type ExpenseRow, type PolicyRow } from './ExpenseWorkspace'
+import ExpenseWorkspace, { type ApprovalRow, type CategoryRow, type ExpenseRow, type InstalmentRow, type PaymentRow, type PolicyRow, type ReimbursementRow, type ScheduleRow } from './ExpenseWorkspace'
 import s from '../ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -15,13 +15,17 @@ export default async function LedgerExpensesPage() {
   const view = isManager ? 'biz_v_expense_management' : 'biz_v_common_expenditure'
   const { data, error } = await supabase.from(view).select('*').eq('apartment_id', apartment.id).order('expense_date', { ascending: false }).limit(500)
   const loadView = async (v: 'approvalPolicy' | 'expenseApprovals') => { if (!isManager) return []; const r = await readView(supabase, v, apartment.id); return r.ok ? (r.value as Record<string, unknown>[]) : [] }
-  const [policies, approvals] = await Promise.all([loadView('approvalPolicy'), loadView('expenseApprovals')])
+  const loadAny = async (v: 'expensePayments' | 'recoverySchedules' | 'recoveryInstalments' | 'reimbursements') => { if (!isManager && v !== 'reimbursements') return []; const r = await readView(supabase, v, apartment.id); return r.ok ? (r.value as Record<string, unknown>[]) : [] }
+  const [policies, approvals, payments, schedules, instalments, reimbursements] = await Promise.all([loadView('approvalPolicy'), loadView('expenseApprovals'), loadAny('expensePayments'), loadAny('recoverySchedules'), loadAny('recoveryInstalments'), loadAny('reimbursements')])
+  const { data: cats } = await supabase.from('biz_expense_categories').select('code, name, default_treatment').order('name', { ascending: true }).limit(200)
+  const { data: vendors } = isManager ? await supabase.from('fnd_parties').select('id, name').eq('apartment_id', apartment.id).order('name', { ascending: true }).limit(200) : { data: [] }
+  const { data: flats } = await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no', { ascending: true }).limit(500)
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title="Expenses" sub={isManager ? 'Recognition, payment and recovery are separate steps.' : 'Common expenditure recognised for your apartment.'} />
       {error
         ? <ErrorState title="The financial ledger is not available for this apartment yet." hint="Your existing expenses are unaffected. Ask your administrator when the new ledger will be enabled." />
-        : <ExpenseWorkspace apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={(data ?? []) as ExpenseRow[]} policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]} />}
+        : <ExpenseWorkspace apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={(data ?? []) as ExpenseRow[]} policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]} lookups={{ categories: (cats ?? []) as unknown as CategoryRow[], vendors: (vendors ?? []) as unknown as { id: string; name: string }[], flats: (flats ?? []) as unknown as { id: string; flat_no: string }[], payments: payments as unknown as PaymentRow[], schedules: schedules as unknown as ScheduleRow[], instalments: instalments as unknown as InstalmentRow[], reimbursements: reimbursements as unknown as ReimbursementRow[] }} />}
     </div>
   )
 }

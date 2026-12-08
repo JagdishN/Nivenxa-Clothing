@@ -13,6 +13,12 @@ export interface ExpenseRow {
 }
 export interface PolicyRow { policy_id: string; mode: string; threshold: string | number | null; reason: string; set_at: string; is_current: boolean }
 export interface ApprovalRow { expense_id: string; approver: string; decision: string; policy_mode: string; threshold: string | number | null; required_approvals: number; approval_no: number | null; note: string | null; decided_at: string }
+export interface CategoryRow { code: string; name: string; default_treatment: string }
+export interface PaymentRow { id: string; expense_id: string; kind: string; amount: string | number; paid_date: string; status: string; reversal_txn_id: string | null }
+export interface ScheduleRow { id: string; expense_id: string; total_amount: string | number; allocation_method: string; status: string }
+export interface InstalmentRow { id: string; schedule_id: string; seq: number; cycle_month: string; amount: string | number; kind: string; status: string }
+export interface ReimbursementRow { expense_id: string; flat_id: string; description: string; recognition_date: string; amount: string | number; reimbursed: string | number; outstanding: string | number; status: string }
+export interface Lookups { categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[]; reimbursements: ReimbursementRow[] }
 const POLICY_TEXT: Record<string, string> = { single: 'One authorised approver (the submitter may approve their own expense)', maker_checker: 'Independent approval: the approver must be a different person from the submitter', threshold: 'One approval up to the threshold; two independent approvals above it', legacy: 'Standard: the submitter cannot approve their own expense unless they are the only person who can approve' }
 const PAGE = 20
 const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
@@ -24,7 +30,7 @@ const num = (v: unknown) => Number(v ?? 0)
 
 type Pending = { action: 'reject' | 'void'; expenseId: string } | null
 
-export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, policies, approvals }: { apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; policies: PolicyRow[]; approvals: ApprovalRow[] }) {
+export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, policies, approvals, lookups }: { apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; policies: PolicyRow[]; approvals: ApprovalRow[]; lookups: Lookups }) {
   const router = useRouter()
   const [status, setStatus] = useState('all'), [q, setQ] = useState(''), [page, setPage] = useState(0)
   const [sel, setSel] = useState<string | null>(null), [creating, setCreating] = useState(false)
@@ -56,6 +62,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
         {isManager ? <StatCard label="Still to recover from flats" value={<Money value={totals.toRecover} />} /> : null}
         {isManager ? <StatCard label="Waiting for a decision" value={totals.waiting} /> : null}
       </div>
+      {lookups.reimbursements.length > 0 ? <section aria-label="Reimbursements" style={{ marginBottom: '1rem' }}><h2>{isManager ? 'Reimbursements owed to residents' : 'My reimbursements'}</h2><div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Reimbursements</caption><thead><tr><th>Expense</th><th>Flat</th><th className={s.num}>Paid by resident</th><th className={s.num}>Reimbursed</th><th className={s.num}>Still owed</th></tr></thead><tbody>{lookups.reimbursements.map((x) => <tr key={x.expense_id}><td>{x.description}<div className={s.sub}>{x.recognition_date}</div></td><td>{lookups.flats.find((fl) => fl.id === x.flat_id)?.flat_no ?? ''}</td><td className={s.num}><Money value={x.amount} /></td><td className={s.num}><Money value={x.reimbursed} /></td><td className={s.num}><Money value={x.outstanding} /> {Number(x.outstanding) > 0 ? <StatusBadge tone="warn">Owed</StatusBadge> : <StatusBadge tone="ok">Settled</StatusBadge>}</td></tr>)}</tbody></table></div></section> : null}
       <div className={s.toolbar}>
         <label className={s.sr} htmlFor="exp-q">Search expenses</label>
         <input id="exp-q" className={s.input} placeholder="Search description, vendor or category" value={q} onChange={(e) => { setQ(e.target.value); setPage(0) }} />
@@ -86,8 +93,8 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
             <span aria-live="polite">Page {cur + 1} of {pages}</span>
             <button className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button></div> : null}
         </div>
-        {creating ? <CreatePanel apartmentId={apartmentId} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
-        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} onClose={() => setSel(null)} /> : null}
+        {creating ? <CreatePanel apartmentId={apartmentId} lookups={lookups} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
+        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} onClose={() => setSel(null)} /> : null}
       </div>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? 'Void this expense' : 'Reject this expense'}</h2>
@@ -101,7 +108,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   )
 }
 
-function DetailPanel({ r, busy, act, ask, approvals, onClose }: { r: ExpenseRow; approvals: ApprovalRow[]; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
+function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apartmentId, onClose }: { r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
   const [amount, setAmount] = useState(''), [months, setMonths] = useState('')
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
   return (
@@ -116,6 +123,8 @@ function DetailPanel({ r, busy, act, ask, approvals, onClose }: { r: ExpenseRow;
       </dl>
       {approvals.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>Approval record</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{approvals.map((a, i) => <li key={i}>{a.decision === 'approve' ? `Approval ${a.approval_no} of ${a.required_approvals}` : 'Rejected'} · {a.decided_at.slice(0, 10)} · {POLICY_TEXT[a.policy_mode]?.split(':')[0].split(' (')[0] ?? a.policy_mode}{a.note ? ` · ${a.note}` : ''}</li>)}</ul></div> : null}
       {r.status === 'submitted' && approvals.some((a) => a.decision === 'approve') ? <p className={s.sub}>Waiting for {Math.max(0, (approvals[0]?.required_approvals ?? 1) - approvals.filter((a) => a.decision === 'approve').length)} more approval from a different person.</p> : null}
+      {payments.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>Payment history</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{payments.map((p) => <li key={p.id}>{p.paid_date} · <Money value={p.amount} /> · {p.kind.includes('reimbursement') ? (p.kind === 'direct_reimbursement' ? 'direct reimbursement to resident' : 'reimbursement adjusted against bills') : 'vendor payment'} · <StatusBadge tone={p.status === 'posted' ? 'ok' : 'bad'}>{p.status === 'posted' ? 'Paid' : 'Reversed'}</StatusBadge>{p.status === 'posted' ? <OpForm compact needsKey path={`apartments/${apartmentId}/ops/expense/reverse-payment`} submit="Reverse this payment" fixed={{ paymentId: p.id, date: new Date().toISOString().slice(0, 10) }} fields={[{ name: 'reason', label: 'Reason for reversing', required: true }]} /> : null}</li>)}</ul></div> : null}
+      {instalments.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>Recovery schedule</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{instalments.sort((a, b) => a.seq - b.seq).map((i) => <li key={i.id}>{i.cycle_month.slice(0, 7)} · <Money value={i.amount} /> · <StatusBadge tone={i.status === 'published' ? 'ok' : i.status === 'cancelled' ? 'bad' : 'warn'}>{i.status === 'published' ? 'Billed' : i.status === 'cancelled' ? 'Cancelled' : 'Scheduled'}</StatusBadge>{i.kind !== 'scheduled' ? ` · ${i.kind}` : ''}</li>)}</ul></div> : null}
       <div className={s.actions}>
         {(r.status === 'draft') ? <button className={s.btn} disabled={busy} onClick={() => act(r.expense_id, 'submit')}>Submit for approval</button> : null}
         {rec === 'undecided' && r.status !== 'rejected' && r.status !== 'voided' ? <>
@@ -143,29 +152,40 @@ function Field({ id, label, err, children }: { id: string; label: string; err: {
   return <div className={s.field}><label htmlFor={id}>{label}</label>{children}{err?.field === id ? <span className={s.fieldError} role="alert">{err.message}</span> : null}</div>
 }
 
-function CreatePanel({ apartmentId, onDone, onCancel }: { apartmentId: string; onDone: () => void; onCancel: () => void }) {
+function CreatePanel({ apartmentId, lookups, onDone, onCancel }: { apartmentId: string; lookups: Lookups; onDone: () => void; onCancel: () => void }) {
   const today = new Date().toISOString().slice(0, 10)
-  const [f, setF] = useState({ category: 'LIFT', description: '', amount: '', expenseDate: today, funding: 'bank', vendorName: '' })
+  const [f, setF] = useState({ category: lookups.categories[0]?.code ?? '', description: '', amount: '', expenseDate: today, funding: 'bank', treatment: '', vendorId: '', vendorName: '', paidByFlatId: '' })
   const [err, setErr] = useState<{ field?: string; message: string } | null>(null), [busy, setBusy] = useState(false)
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
+  const cat = lookups.categories.find((c) => c.code === f.category)
   async function submit() {
     setBusy(true); setErr(null)
-    const r = await callFinance<{ id: string }>(`apartments/${apartmentId}/expenses`, { category: f.category.trim().toUpperCase(), description: f.description, amount: Number(f.amount), expenseDate: f.expenseDate, recognitionDate: f.expenseDate, funding: f.funding, ...(f.vendorName ? { vendorName: f.vendorName } : {}) })
+    const body: Record<string, unknown> = { category: f.category, description: f.description, amount: Number(f.amount), expenseDate: f.expenseDate, recognitionDate: f.expenseDate, funding: f.funding }
+    if (f.treatment) body.treatment = f.treatment
+    if (f.funding === 'payable') body.vendorId = f.vendorId || undefined
+    else if (f.funding === 'resident') body.paidByFlatId = f.paidByFlatId || undefined
+    else if (f.vendorName) body.vendorName = f.vendorName
+    const r = await callFinance<{ id: string }>(`apartments/${apartmentId}/expenses`, body)
     setBusy(false)
     if (r.ok) onDone(); else setErr({ field: r.field, message: r.message })
   }
   return (
     <aside className={s.panel} aria-label="New expense">
       <h2 className={s.title} style={{ fontSize: '1.1rem' }}>New expense</h2>
-      <Field err={err} id="category" label="Category code"><input id="category" className={s.input} value={f.category} onChange={set('category')} /></Field>
+      <Field err={err} id="category" label="Category"><select id="category" className={s.select} value={f.category} onChange={set('category')}>{lookups.categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></Field>
       <Field err={err} id="description" label="Description"><input id="description" className={s.input} value={f.description} onChange={set('description')} /></Field>
       <Field err={err} id="amount" label="Amount"><input id="amount" className={s.input} inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
       <Field err={err} id="expenseDate" label="Expense date"><input id="expenseDate" className={s.input} type="date" value={f.expenseDate} onChange={set('expenseDate')} /></Field>
-      <Field err={err} id="funding" label="How it was paid"><select id="funding" className={s.select} value={f.funding} onChange={set('funding')}><option value="bank">Paid from bank</option><option value="cash">Paid in cash</option><option value="reserve">Paid from reserve</option></select></Field>
-      <Field err={err} id="vendorName" label="Vendor name (optional)"><input id="vendorName" className={s.input} value={f.vendorName} onChange={set('vendorName')} /></Field>
+      <Field err={err} id="treatment" label="Accounting treatment"><select id="treatment" className={s.select} value={f.treatment} onChange={set('treatment')}><option value="">Category default ({cat?.default_treatment ?? 'operating'})</option><option value="operating">Operating expense</option><option value="capital">Capital expenditure (asset)</option><option value="prepaid">Prepaid expense</option></select></Field>
+      <Field err={err} id="funding" label="How it is paid"><select id="funding" className={s.select} value={f.funding} onChange={set('funding')}><option value="bank">Paid from bank</option><option value="cash">Paid in cash</option><option value="reserve">Paid from reserve</option><option value="payable">Unpaid vendor invoice</option><option value="resident">Paid by a resident (to be reimbursed)</option></select></Field>
+      {f.funding === 'payable' ? <Field err={err} id="vendorId" label="Vendor"><select id="vendorId" className={s.select} value={f.vendorId} onChange={set('vendorId')}><option value="">Choose a vendor…</option>{lookups.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field> : null}
+      {f.funding === 'resident' ? <Field err={err} id="paidByFlatId" label="Flat of the resident who paid"><select id="paidByFlatId" className={s.select} value={f.paidByFlatId} onChange={set('paidByFlatId')}><option value="">Choose a flat…</option>{lookups.flats.map((x) => <option key={x.id} value={x.id}>{x.flat_no}</option>)}</select></Field> : null}
+      {f.funding !== 'payable' && f.funding !== 'resident' ? <Field err={err} id="vendorName" label="Paid to (optional)"><input id="vendorName" className={s.input} value={f.vendorName} onChange={set('vendorName')} /></Field> : null}
       {err && !err.field ? <p className={s.fieldError} role="alert">{err.message}</p> : null}
-      <p className={s.sub}>Unpaid vendor invoices and resident-funded expenses are entered from the vendor and resident screens.</p>
       <div className={s.actions}><button className={s.btnQuiet} onClick={onCancel}>Cancel</button><button className={s.btn} disabled={busy} onClick={submit}>Save draft</button></div>
+      <hr />
+      <OpForm compact title="Add a vendor" path={`apartments/${apartmentId}/ops/vendor/add`} submit="Add vendor" fields={[{ name: 'name', label: 'Vendor name', required: true }]} />
+      <OpForm compact title="Add a custom category" path={`apartments/${apartmentId}/ops/expense/add-category`} submit="Add category" fields={[{ name: 'code', label: 'Code (capital letters, digits, _)', required: true }, { name: 'name', label: 'Name', required: true }, { name: 'defaultTreatment', label: 'Default treatment', type: 'select', required: true, initial: 'operating', options: [{ value: 'operating', label: 'Operating' }, { value: 'capital', label: 'Capital' }, { value: 'prepaid', label: 'Prepaid' }] }]} />
     </aside>
   )
 }

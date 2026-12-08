@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createExpense, expenseAction, readView } from '../../src/lib/living/api/finance'
+import { runOperation } from '../../src/lib/living/api/operations'
 const require = createRequire(import.meta.url)
 const { MIGRATIONS, createDb, callerClient, run, readMigration } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
@@ -77,9 +78,47 @@ async function main() {
     const v = await expenseAction(as(U.adminA), exp, 'void', { reason: 'entered in error' }); const st = (await c.query(`select status from public.biz_expenses where id=$1`, [exp])).rows[0].status
     assert.ok((!v.ok && st === 'recognised') || (v.ok && st === 'voided'), JSON.stringify(v))
   })
+  await step('CUSTOM CATEGORY AND VENDOR: an administrator adds a custom category and a vendor through the API; duplicates and bad codes are refused; residents cannot', async () => {
+    const op = (u: string, name: string, body: unknown, key: string | null = null) => runOperation(as(u), 'apartment', A, name, body, key) as Promise<{ ok: boolean; value?: unknown; error?: { code: string; details?: { field?: string } } }>
+    assert.ok((await op(U.treasA, 'expense/add-category', { code: 'PEST_CONTROL', name: 'Pest control', defaultTreatment: 'operating' })).ok)
+    const dup = await op(U.treasA, 'expense/add-category', { code: 'PEST_CONTROL', name: 'Again', defaultTreatment: 'operating' }); assert.ok(!dup.ok)
+    const bad = await op(U.treasA, 'expense/add-category', { code: 'pest control', name: 'x', defaultTreatment: 'operating' }); assert.ok(!bad.ok && bad.error?.details?.field === 'code')
+    const res = await op(U.owner1, 'expense/add-category', { code: 'RESIDENT_TRY', name: 'x', defaultTreatment: 'operating' }); assert.ok(!res.ok && res.error?.code === 'forbidden')
+    const cats = (await c.query(`select code from public.biz_expense_categories where apartment_id = $1`, [A])).rows as { code: string }[]; assert.deepEqual(cats.map((x) => x.code), ['PEST_CONTROL'])
+    const v = await op(U.treasA, 'vendor/add', { name: 'Synthetic Pest Co' }); assert.ok(v.ok && typeof v.value === 'string')
+  })
+  await step('UNPAID VENDOR INVOICE, PARTIAL PAYMENTS, REVERSAL: invoice recognised as a vendor liability; two part payments; one reversed (idempotent); outstanding and payable follow; the original payment is kept', async () => {
+    const vend = (await c.query(`select id from public.fnd_parties where apartment_id = $1 and name = 'Synthetic Pest Co'`, [A])).rows[0].id as string
+    const e = (await createExpense(as(U.treasA), A, { category: 'PEST_CONTROL', description: 'Quarterly pest control', amount: 6000, expenseDate: '2027-02-01', recognitionDate: '2027-02-01', funding: 'payable', vendorId: vend }) as { ok: true; value: { id: string } }).value.id
+    await expenseAction(as(U.treasA), e, 'submit', {}); await expenseAction(as(U.adminA), e, 'decide-recovery', { decision: 'none' }); assert.ok((await expenseAction(as(U.adminA), e, 'approve', {})).ok); assert.ok((await expenseAction(as(U.adminA), e, 'recognise', {})).ok)
+    const liab = async () => Number((await c.query(`select coalesce(sum(case e.side when 'credit' then e.amount else -e.amount end),0) b from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id join public.fnd_ledger_transactions t on t.id = e.txn_id where a.code = 'VENDOR_PAYABLE' and t.apartment_id = $1 and e.party_id = $2`, [A, vend])).rows[0].b)
+    assert.equal(await liab(), 6000)
+    assert.ok((await expenseAction(as(U.treasA), e, 'pay', { amount: 2000, date: '2027-02-10' }, 'vend-pay-0001')).ok); assert.ok((await expenseAction(as(U.treasA), e, 'pay', { amount: 1500, date: '2027-02-12' }, 'vend-pay-0002')).ok)
+    assert.equal(await liab(), 2500)
+    const pays = (await readView(as(U.treasA), 'expensePayments', A)) as { ok: true; value: { id: string; expense_id: string; amount: string; status: string }[] }; const mine = pays.value.filter((p) => p.expense_id === e); assert.equal(mine.length, 2)
+    const second = mine.find((p) => Number(p.amount) === 1500)!
+    const rev = await runOperation(as(U.treasA), 'apartment', A, 'expense/reverse-payment', { paymentId: second.id, reason: 'cheque bounced', date: '2027-02-15' }, 'rev-pay-0001'); assert.ok(rev.ok, JSON.stringify(rev))
+    const t1 = Number((await c.query(`select count(*) n from public.fnd_ledger_transactions where apartment_id = $1`, [A])).rows[0].n)
+    const again = await runOperation(as(U.treasA), 'apartment', A, 'expense/reverse-payment', { paymentId: second.id, reason: 'cheque bounced', date: '2027-02-15' }, 'rev-pay-0001'); assert.ok(again.ok)
+    assert.equal(Number((await c.query(`select count(*) n from public.fnd_ledger_transactions where apartment_id = $1`, [A])).rows[0].n), t1, 'a repeated reversal posted again')
+    assert.equal(await liab(), 4000)
+    const after = (await readView(as(U.treasA), 'expensePayments', A)) as { ok: true; value: { id: string; status: string }[] }; assert.equal(after.value.find((p) => p.id === second.id)!.status, 'reversed')
+    const noKey = await runOperation(as(U.treasA), 'apartment', A, 'expense/reverse-payment', { paymentId: second.id, reason: 'again', date: '2027-02-16' }, null); assert.ok(!noKey.ok)
+    const row = ((await readView(as(U.treasA), 'expenseManagement', A)) as { ok: true; value: Record<string, unknown>[] }).value.find((x) => x.expense_id === e)!; assert.equal(Number(row.paid_amount), 2000); assert.equal(Number(row.outstanding), 4000)
+  })
+  await step('RESIDENT-FUNDED EXPENSE: recognised as a reimbursement liability to the flat; visible to that flat and managers only; a direct reimbursement settles it and a reimbursement is not a vendor payment', async () => {
+    const e = (await createExpense(as(U.treasA), A, { category: 'LIFT', description: 'Bulbs bought by resident 101', amount: 800, expenseDate: '2027-02-03', recognitionDate: '2027-02-03', funding: 'resident', paidByFlatId: F1 }) as { ok: true; value: { id: string } }).value.id
+    await expenseAction(as(U.treasA), e, 'submit', {}); await expenseAction(as(U.adminA), e, 'decide-recovery', { decision: 'none' }); await expenseAction(as(U.adminA), e, 'approve', {}); assert.ok((await expenseAction(as(U.adminA), e, 'recognise', {})).ok)
+    const mine = (await readView(as(U.owner1), 'reimbursements', A)) as { ok: true; value: { expense_id: string; outstanding: string }[] }; assert.equal(mine.value.filter((x) => x.expense_id === e).length, 1); assert.equal(Number(mine.value.find((x) => x.expense_id === e)!.outstanding), 800)
+    const other = (await readView(as(U.owner2), 'reimbursements', A)) as { ok: true; value: unknown[] }; assert.equal(other.value.length, 0)
+    const outsider = (await readView(as(U.adminB), 'reimbursements', A)) as { ok: true; value: unknown[] }; assert.equal(outsider.value.length, 0)
+    assert.ok((await expenseAction(as(U.treasA), e, 'pay', { amount: 300, date: '2027-02-20' }, 'reimb-0001')).ok)
+    const after = (await readView(as(U.owner1), 'reimbursements', A)) as { ok: true; value: { expense_id: string; outstanding: string; reimbursed: string }[] }; const r = after.value.find((x) => x.expense_id === e)!; assert.equal(Number(r.reimbursed), 300); assert.equal(Number(r.outstanding), 500)
+    assert.equal((await c.query(`select kind from public.biz_expense_payments where expense_id = $1`, [e])).rows[0].kind, 'direct_reimbursement')
+  })
   await step('LEDGER RECONCILES: every transaction of the apartment balances (debits = credits) and the payable for the vendor equals expense minus paid', async () => {
     const bad = await c.query(`select count(*)::int n from (select txn_id from public.fnd_ledger_entries group by 1 having sum(case side when 'debit' then amount else -amount end) <> 0) x`); assert.equal(bad.rows[0].n, 0)
-    const pay = await c.query(`select coalesce(sum(case e.side when 'credit' then e.amount else -e.amount end),0) b from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id join public.fnd_ledger_transactions t on t.id = e.txn_id where a.code = 'VENDOR_PAYABLE' and t.apartment_id = $1`, [A]); assert.equal(Number(pay.rows[0].b), 15000)
+    const pay = await c.query(`select coalesce(sum(case e.side when 'credit' then e.amount else -e.amount end),0) b from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id join public.fnd_ledger_transactions t on t.id = e.txn_id where a.code = 'VENDOR_PAYABLE' and t.apartment_id = $1 and e.party_id = $2`, [A, vendor]); assert.equal(Number(pay.rows[0].b), 15000)
   })
   fs.writeFileSync(process.argv[2] || 'finance-api-integration-results.json', JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
   const fails = results.filter((r) => !r.ok).length; console.log(`\n${results.length - fails}/${results.length} passed`); await c.end(); process.exit(fails ? 1 : 0)

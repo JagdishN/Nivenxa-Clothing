@@ -102,6 +102,9 @@ export const FINANCE_VIEWS = {
   // manager-only tables (row-level security allows managers only): persistent configuration and period inputs
   billPreview: 'biz_v_period_bill_preview',
   approvalPolicy: 'biz_v_approval_policy',
+  expensePayments: 'biz_expense_payments',
+  recoverySchedules: 'biz_recovery_schedules',
+  recoveryInstalments: 'biz_recovery_instalments',
   expenseApprovals: 'biz_v_expense_approvals',
   charges: 'biz_maint_charges',
   waterMeters: 'biz_water_meters',
