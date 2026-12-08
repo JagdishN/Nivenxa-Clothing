@@ -1,8 +1,9 @@
--- D1.1B DRAFT — classification and consent protection. NOT APPROVED, NOT FOR PRODUCTION. Local implementation and testing only.
+-- D1.1B DRAFT, REVISION 2 — classification and consent protection. NOT APPROVED, NOT FOR PRODUCTION. Local implementation and testing only.
+-- REVISION 2 addresses the open review findings: D1-R03 (every function now has an EMPTY search_path), D1-R05 (the authorisation is SINGLE-USE inside a transaction: the audit row AND a transaction-local flag that the
+-- protection trigger clears after one change, so a second change in the same transaction is refused), D1-R02 (a profile cannot be deleted and re-created with another classification: deletes leave an append-only
+-- tombstone and re-creation must match it; TRUNCATE of the table is refused). D1-R04 stays an application rule (a consent version that does not equal the current policy version is treated as no consent), tested in the app unit tests.
 -- Split out of the original combined D1.1 migration so that immediate containment (D1.1A) is not delayed by it.
--- OPEN REVIEW FINDINGS that must be resolved before approval is sought: D1-R02 (delete + reinsert / TRUNCATE bypass), D1-R03 (search_path
--- of the two SECURITY DEFINER functions here), D1-R04 (consent invalidation depends on the application's consent check; NULL flag),
--- D1-R05 (audit-log forgery / reuse within one transaction), D1-R01 (positive privilege checks below still use any-of lists).
+-- STILL OPEN: D1-R01 (positive privilege checks below still use any-of lists); D1-R04 depends on the application's consent check. Raw SQL access (the database owner) can always bypass any trigger; that is outside this protection.
 -- REQUIRES D1.1A to be applied first (row level security on chess_profiles); it refuses to run otherwise.
 
 begin;
@@ -45,7 +46,7 @@ revoke all on table public.chess_profile_classification_log from anon, authentic
 grant select on table public.chess_profile_classification_log to service_role;   -- read-only: the server can never write an audit row
 
 create or replace function public.chess_classification_log_append_only() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql set search_path = '' as $$
 begin
   raise exception 'chess_profile_classification_log is append-only' using errcode = '42501';
 end;
@@ -56,18 +57,20 @@ create trigger chess_classification_log_append_only before update or delete on p
   for each row execute function public.chess_classification_log_append_only();
 
 create or replace function public.chess_profiles_protect() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   if new.user_id is distinct from old.user_id then
     raise exception 'chess_profiles.user_id cannot be changed' using errcode = '42501';
   end if;
   if new.account_type is distinct from old.account_type then
-    if not exists (
+    if coalesce(current_setting('nivenxa.classification_change', true), '') <> old.user_id::text || ':' || new.account_type
+       or not exists (
       select 1 from public.chess_profile_classification_log l
       where l.user_id = old.user_id and l.previous_type = old.account_type and l.new_type = new.account_type and l.txid = txid_current()
     ) then
       raise exception 'chess_profiles.account_type can only be changed by chess_admin_correct_classification()' using errcode = '42501';
     end if;
+    perform set_config('nivenxa.classification_change', '', true);   -- single use: a second change in this transaction needs a new, separately audited correction
   end if;
   return new;
 end;
@@ -77,6 +80,44 @@ revoke all on function public.chess_profiles_protect() from public, anon, authen
 drop trigger if exists chess_profiles_protect on public.chess_profiles;
 create trigger chess_profiles_protect before update on public.chess_profiles
   for each row execute function public.chess_profiles_protect();
+
+-- D1-R02: delete-and-recreate and TRUNCATE cannot be used to change a classification. A delete leaves an append-only tombstone; an insert whose user already has a tombstone with another classification is refused.
+create table if not exists public.chess_profile_deleted_log (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  account_type text not null,
+  deleted_at timestamptz not null default now(),
+  db_session_user text not null default session_user
+);
+alter table public.chess_profile_deleted_log enable row level security;
+revoke all on table public.chess_profile_deleted_log from anon, authenticated, service_role;
+create or replace function public.chess_profiles_tombstone() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then
+    insert into public.chess_profile_deleted_log (user_id, account_type) values (old.user_id, old.account_type);
+    return old;
+  elsif tg_op = 'INSERT' then
+    if exists (select 1 from public.chess_profile_deleted_log d where d.user_id = new.user_id and d.account_type <> new.account_type) then
+      raise exception 'a deleted profile cannot be re-created with a different classification' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  raise exception 'chess_profiles cannot be truncated' using errcode = '42501';
+end;
+$$;
+revoke all on function public.chess_profiles_tombstone() from public, anon, authenticated, service_role;
+create or replace function public.chess_log_append_only2() returns trigger language plpgsql set search_path = '' as $$
+begin raise exception '% is append-only', tg_table_name using errcode = '42501'; end;
+$$;
+revoke all on function public.chess_log_append_only2() from public, anon, authenticated, service_role;
+drop trigger if exists chess_deleted_log_append_only on public.chess_profile_deleted_log;
+create trigger chess_deleted_log_append_only before update or delete on public.chess_profile_deleted_log for each row execute function public.chess_log_append_only2();
+drop trigger if exists chess_profiles_tombstone_del on public.chess_profiles;
+create trigger chess_profiles_tombstone_del before delete on public.chess_profiles for each row execute function public.chess_profiles_tombstone();
+drop trigger if exists chess_profiles_tombstone_ins on public.chess_profiles;
+create trigger chess_profiles_tombstone_ins before insert on public.chess_profiles for each row execute function public.chess_profiles_tombstone();
+drop trigger if exists chess_profiles_no_truncate on public.chess_profiles;
+create trigger chess_profiles_no_truncate before truncate on public.chess_profiles for each statement execute function public.chess_profiles_tombstone();
 
 -- Review point for the owner: a correction INVALIDATES the account's consent by default (p_invalidate_consent = true): the consent text
 -- differs for an adult and for a parent acting for a child, so the account holder is asked to consent again, for the corrected
@@ -89,7 +130,7 @@ create or replace function public.chess_admin_correct_classification(
   p_admin text,
   p_invalidate_consent boolean default true
 ) returns uuid
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = '' as $$
 declare
   v_old public.chess_profiles%rowtype;
   v_log uuid;
@@ -107,6 +148,7 @@ begin
             case when p_invalidate_consent then 'invalidated' else 'kept' end)
     returning id into v_log;
 
+  perform set_config('nivenxa.classification_change', p_user_id::text || ':' || p_new_type, true);
   update public.chess_profiles
     set account_type = p_new_type,
         consent_policy_version = case when p_invalidate_consent then 'reconsent-required' else consent_policy_version end
