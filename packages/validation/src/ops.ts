@@ -3,7 +3,7 @@
 import { isIsoDate, isMoneyAmount, isUuid } from './index'
 import type { Validation } from './finance'
 
-type FieldType = 'uuid' | 'date' | 'month' | 'text' | 'money' | 'number' | 'bool' | 'enum' | 'uuidlist'
+type FieldType = 'uuid' | 'date' | 'month' | 'text' | 'money' | 'number' | 'bool' | 'enum' | 'uuidlist' | 'allocations'
 export interface Field { key: string; type: FieldType; required?: boolean; max?: number; values?: readonly string[]; positive?: boolean; param: string }
 export interface Operation { scope: 'apartment' | 'period'; fn: string; scopeParam: string; fields: Field[]; /** the database function needs an idempotency key (header) */ keyParam?: string; /** cross-field rule: return a problem or null */ check?: (b: Record<string, unknown>) => { field: string; message: string } | null }
 
@@ -26,6 +26,13 @@ export const OPERATIONS: Record<string, Operation> = {
   'expense/add-category': { scope: 'apartment', fn: 'biz_add_category', scopeParam: 'p_apartment', fields: [f('code', 'text', 'p_code', { required: true, max: 41 }), f('name', 'text', 'p_name', { required: true, max: 100 }), f('defaultTreatment', 'enum', 'p_default_treatment', { required: true, values: ['operating', 'capital', 'prepaid'] })],
     check: (b) => (typeof b.code === 'string' && !/^[A-Z][A-Z0-9_]{1,40}$/.test(b.code) ? { field: 'code', message: 'A category code is capital letters, digits and underscores, starting with a letter.' } : null) },
   'expense/reverse-payment': { scope: 'apartment', fn: 'biz_reverse_expense_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 }), f('date', 'date', 'p_date', { required: true })] },
+  'payment/record': { scope: 'apartment', fn: 'biz_record_resident_payment_v2', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('into', 'enum', 'p_into', { required: true, values: ['BANK', 'CASH'] }), f('method', 'enum', 'p_method', { required: true, values: ['bank_transfer', 'cash', 'cheque', 'upi', 'other'] }), f('confirmation', 'enum', 'p_confirmation', { required: true, values: ['manager_confirmed_bank_statement', 'manager_confirmed_cash_receipt', 'manager_confirmed_cheque_cleared'] }), f('reference', 'text', 'p_reference', { max: 100 }), f('allocations', 'allocations', 'p_allocations')] },
+  'payment/reallocate': { scope: 'apartment', fn: 'biz_reallocate_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('release', 'allocations', 'p_release'), f('allocate', 'allocations', 'p_allocate'), f('reason', 'text', 'p_reason', { required: true, max: 300 })],
+    check: (b) => (b.release === undefined && b.allocate === undefined ? { field: 'allocate', message: 'Name the allocations to release or to make.' } : null) },
+  'payment/reverse': { scope: 'apartment', fn: 'biz_reverse_resident_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 }), f('date', 'date', 'p_date', { required: true })] },
+  'advance/apply': { scope: 'apartment', fn: 'biz_apply_advance', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true })] },
+  'advance/refund': { scope: 'apartment', fn: 'biz_refund_advance', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('from', 'enum', 'p_from', { required: true, values: ['BANK', 'CASH'] })] },
+  'reimbursement/apply-to-bill': { scope: 'apartment', fn: 'biz_apply_reimbursement_to_bill', scopeParam: '', keyParam: 'p_key', fields: [f('expenseId', 'uuid', 'p_expense', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true })] },
   'approval/set-policy': { scope: 'apartment', fn: 'biz_set_approval_policy', scopeParam: 'p_apartment', fields: [f('mode', 'enum', 'p_mode', { required: true, values: ['single', 'maker_checker', 'threshold'] }), f('threshold', 'money', 'p_threshold', { positive: true }), f('reason', 'text', 'p_reason', { required: true, max: 500 })],
     check: (b) => (b.mode === 'threshold' && b.threshold === undefined ? { field: 'threshold', message: 'A threshold amount is required for the threshold policy.' } : b.mode !== 'threshold' && b.threshold !== undefined ? { field: 'threshold', message: 'Only the threshold policy has an amount.' } : typeof b.reason === 'string' && b.reason.trim().length < 3 ? { field: 'reason', message: 'A reason of at least 3 characters is required.' } : null) },
   'period/prepare-water': { scope: 'period', fn: 'biz_water_prepare_period', scopeParam: 'p_period', fields: [] },
@@ -58,6 +65,7 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
       case 'number': ok = typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e12 && (!fd.positive || v > 0); break
       case 'bool': ok = typeof v === 'boolean'; break
       case 'enum': ok = typeof v === 'string' && (fd.values ?? []).includes(v); break
+      case 'allocations': ok = Array.isArray(v) && v.length >= 1 && v.length <= 200 && v.every((x) => isObj(x) && isUuid(x.bill) && typeof x.amount === 'number' && x.amount > 0 && isMoneyAmount(x.amount)) && new Set((v as { bill: string }[]).map((x) => x.bill)).size === v.length; break
       case 'uuidlist': ok = Array.isArray(v) && v.length <= 500 && v.every(isUuid); break
     }
     if (!ok) return { ok: false, field: fd.key, message: fd.type === 'month' ? 'A month (YYYY-MM-01) is required.' : fd.type === 'enum' ? 'That value is not allowed.' : 'This value is not valid.' }

@@ -136,7 +136,7 @@ export async function createSyntheticClient(): Promise<SupabaseClient> {
     async rpc(fn: string, args: Record<string, unknown> = {}) {
       try {
         const keys = Object.keys(args)
-        const vals = keys.map((k) => args[k])
+        const vals = keys.map((k) => (Array.isArray(args[k]) && args[k].some((x) => x && typeof x === 'object') ? JSON.stringify(args[k]) : args[k]))
         const r = await withUser(user, true, (q) => q(`select public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) as r`, vals))
         return { data: r.rows[0].r, error: null }
       } catch (e) {

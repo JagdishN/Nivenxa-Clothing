@@ -3,7 +3,9 @@
 // (exactly the identity PostgREST would set), in its own transaction. It supports only what the finance handlers use: rpc(fn, namedArgs) and from(view).select().eq().limit().
 // This lets the real API handler code and the real proposed SQL run together. It is NOT Supabase/PostgREST and proves nothing about them.
 const fs = require('fs'), path = require('path')
-const { Client } = require('pg')
+const { Client, types } = require('pg')
+// PostgREST returns dates as 'YYYY-MM-DD' strings: match that so handler tests see the same shapes as the real API
+types.setTypeParser(1082, (v) => v)
 const repo = path.resolve(__dirname, '..', '..', '..')
 const MIGRATIONS = ['20261210100000_living_foundation_identity_regional_ledger.sql', '20261211100000_living_identity_workflows.sql', '20261212100000_living_business_expenses_maintenance_payments.sql', '20261213100000_living_payment_allocation_and_water.sql', '20261214100000_living_readiness_checks.sql']
 const APPROVAL = '20261216100000_living_expense_approval_policy.sql'
@@ -22,7 +24,7 @@ async function run(c, user, fn, commit) {
 function callerClient(c, user) {
   return {
     async rpc(fn, args) {
-      const keys = Object.keys(args || {}), vals = keys.map((k) => args[k])
+      const keys = Object.keys(args || {}), vals = keys.map((k) => (Array.isArray(args[k]) && args[k].some((x) => x && typeof x === 'object') ? JSON.stringify(args[k]) : args[k]))
       try { const r = await run(c, user, () => c.query(`select public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) as r`, vals), true); return { data: r.rows[0].r, error: null } }
       catch (e) { return { data: null, error: { code: e.code, message: e.message } } }
     },
