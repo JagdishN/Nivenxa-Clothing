@@ -5,6 +5,7 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatMonthLabel, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { maintenanceGrandTotal, round2, splitMaintenance } from '@/lib/living/billing'
+import { buildRecoveryLines, RECOVERY_CONSUMPTION_AT_PUBLICATION } from '@/lib/living/recoveryInstalments'
 import { computeBillForFlat, seedCarryForwardForPeriod, getAdvanceTransfers, getBillableFlats, getCarryForwardExpenses, getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, getWaterReading, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '@/lib/living/queries'
 import type { Apartment, AdvanceTransfer, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
@@ -117,30 +118,13 @@ async function startPeriodAction(formData: FormData) {
     ? priorPeriod.line_items.map((item) => ({ ...item, comment: '' }))
     : TEMPLATE_DESCRIPTIONS.map((description) => ({ description, amount: 0, comment: '', category: '' }))
 
+  // Recovery instalments are OFFERED here (built into the draft's lines) but NOT consumed: the counters change only when the period is published,
+  // inside one database transaction (living_publish_period). An abandoned or superseded draft therefore uses nothing up.
   const carryForwardExpenses = await getCarryForwardExpenses(supabase, apartment.id)
-  if (carryForwardExpenses.length > 0) {
-    const totalsByLabel = new Map<string, number>()
-    for (const expense of carryForwardExpenses) {
-      const label = (expense.category || expense.description).trim()
-      if (!label) continue
-      const perCycle = expense.amount / (expense.carry_forward_months || 1)
-      totalsByLabel.set(label, (totalsByLabel.get(label) ?? 0) + perCycle)
-    }
-    for (const [label, amount] of totalsByLabel) {
-      const existingItem = lineItems.find((item) => item.description.trim().toLowerCase() === label.toLowerCase())
-      if (existingItem) {
-        existingItem.amount = round2(existingItem.amount + amount)
-      } else {
-        lineItems.push({ description: label, amount: round2(amount), comment: '', category: '' })
-      }
-    }
-    for (const expense of carryForwardExpenses) {
-      const remaining = (expense.carry_forward_remaining ?? 1) - 1
-      await supabase
-        .from('living_expenses')
-        .update({ carry_forward_remaining: remaining > 0 ? remaining : null })
-        .eq('id', expense.id)
-    }
+  const recovery = buildRecoveryLines(lineItems, carryForwardExpenses, round2)
+  lineItems.splice(0, lineItems.length, ...recovery.lineItems)
+  if (recovery.skipped.length > 0) {
+    await setLivingError(`${recovery.skipped.length} recovery instalment(s) were left out because their counters are inconsistent. Check the Expenses page before publishing.`)
   }
 
   const { data: inserted, error } = await supabase
@@ -151,6 +135,7 @@ async function startPeriodAction(formData: FormData) {
       period_end: periodEnd,
       line_items: lineItems,
       created_by: userId,
+      recovery_consumption: RECOVERY_CONSUMPTION_AT_PUBLICATION,
     })
     .select()
     .single()
@@ -526,13 +511,15 @@ async function publishAction() {
     redirect('/living/maintenance')
   }
 
-  const { error } = await supabase
-    .from('living_maintenance_months')
-    .update({ status: 'published', published_at: new Date().toISOString() })
-    .eq('id', current.id)
+  // ONE database transaction: authorisation, the recovery instalments of this period and the status change succeed or fail together (living_publish_period).
+  const { data: publication, error } = await supabase.rpc('living_publish_period', { p_period_id: current.id })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(error.code === '42501' ? "You don't have permission to publish this period." : error.code === '55000' ? error.message : 'Could not publish the period. Nothing was changed. Please try again.')
     redirect('/living/maintenance')
+  }
+  const skippedVoided = (publication as { skipped_voided?: string[] } | null)?.skipped_voided ?? []
+  if (skippedVoided.length > 0) {
+    await setLivingError(`Published. ${skippedVoided.length} voided recovery expense(s) were not consumed; remove their lines from this bill's line items if they should not be billed.`)
   }
 
   // maintenance_share stops being 0 the moment this period is published, which

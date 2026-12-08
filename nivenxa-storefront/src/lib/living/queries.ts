@@ -1198,6 +1198,8 @@ export async function getCarryForwardExpenses(supabase: SupabaseClient, apartmen
     .select('*')
     .eq('apartment_id', apartmentId)
     .gt('carry_forward_remaining', 0)
+    .gt('carry_forward_months', 0)
+    .is('voided_at', null) // a voided expense is never recovered
   return data ?? []
 }
 
