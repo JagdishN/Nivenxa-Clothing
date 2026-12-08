@@ -10,6 +10,8 @@ lvl as (
               when to_regclass('public.biz_expenses') is not null then 3
               when to_regclass('public.biz_join_requests') is not null then 2
               when to_regclass('public.fnd_ledger_transactions') is not null then 1 else 0 end as n),
+apr(on_) as (select to_regclass('public.biz_approval_policies') is not null),
+-- the approval policy package (6a) is independent of the water package: when present it adds 3 tables, 2 views, 3 functions, 6 triggers and 3 policies on top of whatever level is installed
 want(n, tables, views, functions, triggers, policies) as (
   values (1, 19, 5, 32, 11, 19), (2, 21, 7, 45, 11, 21), (3, 37, 21, 85, 24, 37), (4, 45, 26, 104, 28, 45), (5, 45, 27, 106, 28, 45)),
 got as (
@@ -22,8 +24,8 @@ checks(seq, name, status, detail) as (
   select 10, 'a financial package is installed and the highest installed package level is identified', case when (select n from lvl) between 1 and 5 then 'PASS' else 'FAIL' end, 'level=' || (select n from lvl)
   union all
   select 20, 'object counts equal the measured counts for that package level (tables, views, functions, triggers, policies)',
-         case when exists (select 1 from want w, got g, lvl l where w.n = l.n and (w.tables, w.views, w.functions, w.triggers, w.policies) = (g.tables, g.views, g.functions, g.triggers, g.policies)) then 'PASS' else 'FAIL' end,
-         (select 'got ' || g.tables || '/' || g.views || '/' || g.functions || '/' || g.triggers || '/' || g.policies || ' want ' || coalesce(w.tables || '/' || w.views || '/' || w.functions || '/' || w.triggers || '/' || w.policies, 'n/a') from got g, lvl l left join want w on w.n = l.n)
+         case when exists (select 1 from want w, got g, lvl l, apr a where w.n = l.n and (w.tables + case when a.on_ then 3 else 0 end, w.views + case when a.on_ then 2 else 0 end, w.functions + case when a.on_ then 3 else 0 end, w.triggers + case when a.on_ then 6 else 0 end, w.policies + case when a.on_ then 3 else 0 end) = (g.tables, g.views, g.functions, g.triggers, g.policies)) then 'PASS' else 'FAIL' end,
+         (select 'got ' || g.tables || '/' || g.views || '/' || g.functions || '/' || g.triggers || '/' || g.policies || ' want ' || coalesce((w.tables + case when a.on_ then 3 else 0 end) || '/' || (w.views + case when a.on_ then 2 else 0 end) || '/' || (w.functions + case when a.on_ then 3 else 0 end) || '/' || (w.triggers + case when a.on_ then 6 else 0 end) || '/' || (w.policies + case when a.on_ then 3 else 0 end), 'n/a') from got g, apr a, lvl l left join want w on w.n = l.n)
   union all
   select 30, 'row-level security is enabled on every fnd_ and biz_ table; anon holds no privilege on any of them; no client holds a write privilege on any of them',
          case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and (c.relname like 'fnd\_%' or c.relname like 'biz\_%') and (not c.relrowsecurity or has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE'))) = 0 then 'PASS' else 'FAIL' end, ''
@@ -50,6 +52,10 @@ checks(seq, name, status, detail) as (
          when to_regprocedure('public.biz_water_readiness(uuid,date)') is null or to_regprocedure('public.biz_maintenance_readiness(uuid,date)') is null then 'FAIL'
          when has_function_privilege('authenticated', 'public.biz_water_readiness(uuid,date)', 'EXECUTE') and has_function_privilege('authenticated', 'public.biz_maintenance_readiness(uuid,date)', 'EXECUTE')
               and not has_function_privilege('anon', 'public.biz_water_readiness(uuid,date)', 'EXECUTE') then 'PASS' else 'FAIL' end, ''
+  union all
+  select 90, 'approval policy package (6a), when installed: the policy functions exist, are callable by signed-in users only, and the three replaced expense functions keep their signatures', case when not (select on_ from apr) then 'INFO'
+         when to_regprocedure('public.biz_set_approval_policy(uuid,text,numeric,text)') is not null and to_regprocedure('public.biz_approve_expense(uuid)') is not null and to_regprocedure('public.biz_submit_expense(uuid)') is not null and to_regprocedure('public.biz_reject_expense(uuid,text)') is not null
+              and has_function_privilege('authenticated', 'public.biz_set_approval_policy(uuid,text,numeric,text)', 'EXECUTE') and not has_function_privilege('anon', 'public.biz_set_approval_policy(uuid,text,numeric,text)', 'EXECUTE') then 'PASS' else 'FAIL' end, ''
 )
 select 0 as seq, 'OVERALL: cumulative verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
 union all select seq, name, status, detail from checks order by seq;

@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -32,7 +32,12 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       const pw = (await c.query(sql('payments-water-post-deploy-verification.sql'))).rows
       rec('LEVEL 4: package 4\'s own verification passes', overall(pw) === 'PASS', failing(pw))
     }
-    if (n === 5) last = c; else await c.end()
+    if (n === 5) {
+      const own6 = (await c.query(readMigration(APPROVAL)).then(() => 'applied'))
+      const rows6 = (await c.query(cum)).rows
+      rec('LEVEL 5 + package 6a: cumulative verification passes with the approval policy package installed (counts adjust by its 3 tables, 2 views, 3 functions, 6 triggers, 3 policies)', own6 === 'applied' && overall(rows6) === 'PASS', failing(rows6))
+      last = c
+    } else await c.end()
   }
   // tampering must be detected
   const t = async (label, stmt) => { await last.query('begin'); try { await last.query(stmt); rec(`TAMPER: ${label} is detected`, overall((await last.query(cum)).rows) === 'FAIL', 'not detected') } catch (e) { rec(`TAMPER: ${label} (statement failed: ${e.message.slice(0, 60)})`, false, e.message) } await last.query('rollback') }
@@ -40,6 +45,7 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a client write privilege', 'grant insert on public.biz_expenses to authenticated')
   await t('anon access to a view', 'grant select on public.biz_v_common_expenditure to anon')
   await t('a client-callable internal helper', 'grant execute on function public.biz_i_bill_paid(uuid) to authenticated')
+  await t('a missing approval policy function', 'drop function public.biz_set_approval_policy(uuid, text, numeric, text)')
   await t('a missing readiness function', 'drop function public.biz_maintenance_readiness(uuid, date)')
   await t('a dropped view', 'drop view public.biz_v_period_bill_preview')
   await t('a loosened function search_path', 'alter function public.biz_pay_expense(uuid, text, date, numeric, text) reset search_path')
