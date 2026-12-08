@@ -18,5 +18,5 @@ checks(seq, name, status, detail) as (
   select 70, 'draft periods superseded by a newer period of the same apartment and marked at_publication (they can never be published; their lines never reached residents; informational)', 'INFO',
          'count=' || count(*) from public.living_maintenance_months m where m.status = 'draft' and m.recovery_consumption = 'at_publication' and exists (select 1 from public.living_maintenance_months n where n.apartment_id = m.apartment_id and n.month > m.month)
 )
-select case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, 'OVERALL' as name, '' as detail, 0 as seq
+select case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, 'OVERALL' as check_name, '' as detail, 0 as seq
 union all select status, name, detail, seq from checks order by seq;

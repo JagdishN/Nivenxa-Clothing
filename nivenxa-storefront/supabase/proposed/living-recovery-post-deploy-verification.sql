@@ -21,7 +21,7 @@ checks(seq, name, status, detail) as (
                    and has_function_privilege('authenticated', f, 'EXECUTE') and has_function_privilege('service_role', f, 'EXECUTE') then 'PASS' else 'FAIL' end,
          case when f is null then 'function missing' else 'anon=' || has_function_privilege('anon', f, 'EXECUTE') || ' authenticated=' || has_function_privilege('authenticated', f, 'EXECUTE') || ' service_role=' || has_function_privilege('service_role', f, 'EXECUTE') end from o
   union all
-  select 50, 'living_publish_period: body is EXACTLY the approved revision-2 text', case when f is not null and (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = f) = '51d5c7337f4c50645f8b74ae47142e14' then 'PASS' else 'FAIL' end, '' from o
+  select 50, 'living_publish_period: body is EXACTLY the approved revision-2 text', case when f is not null and (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = f) = '199621e61f8e349ded35f7dc47e99beb' then 'PASS' else 'FAIL' end, '' from o
   union all
   select 60, 'guard function: body is EXACTLY the approved text, SECURITY INVOKER, empty search_path, not callable by anon, authenticated or PUBLIC',
          case when g is not null and (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = g) = 'e1cc0c4f16c6db7be7174bae25f98d7e'
@@ -32,6 +32,10 @@ checks(seq, name, status, detail) as (
          case when exists (select 1 from pg_trigger tg where tg.tgrelid = 'public.living_maintenance_months'::regclass and tg.tgname = 'living_recovery_consumption_immutable' and not tg.tgisinternal and tg.tgenabled = 'O'
                              and tg.tgtype & 1 = 1 and tg.tgtype & 2 = 2 and tg.tgtype & 16 = 16 and tg.tgfoid = 'public.living_guard_recovery_consumption()'::regprocedure) then 'PASS' else 'FAIL' end, ''
   union all
+  select 75, 'the publish guard trigger exists, is enabled, and calls the approved guard function (body hash c187ff9f81560457b4cf86dc8ded0c77): a corrected draft cannot be published by a direct status update',
+         case when exists (select 1 from pg_trigger tg where tg.tgrelid = 'public.living_maintenance_months'::regclass and tg.tgname = 'living_recovery_publish_guard' and not tg.tgisinternal and tg.tgenabled = 'O' and tg.tgfoid = 'public.living_guard_direct_publication()'::regprocedure
+                             and (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = tg.tgfoid) = 'c187ff9f81560457b4cf86dc8ded0c77') then 'PASS' else 'FAIL' end, ''
+  union all
   select 80, 'every period carries a valid marker; counts by marker (legacy rows must be at_draft_start)',
          case when t is not null and (select count(*) from public.living_maintenance_months where recovery_consumption not in ('at_draft_start', 'at_publication')) = 0 then 'PASS' else 'FAIL' end,
          'at_draft_start=' || (select count(*) from public.living_maintenance_months where recovery_consumption = 'at_draft_start') || ' at_publication=' || (select count(*) from public.living_maintenance_months where recovery_consumption = 'at_publication') from o
@@ -39,5 +43,5 @@ checks(seq, name, status, detail) as (
   select 90, 'no PUBLISHED period is marked at_publication before the corrected application has been deployed (informational: expected 0 until it is)', 'INFO',
          'published_at_publication=' || (select count(*) from public.living_maintenance_months where status = 'published' and recovery_consumption = 'at_publication')
 )
-select case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, 'OVERALL: every check below must be PASS (INFO rows are not verdicts)' as name, '' as detail, 0 as seq
+select case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, 'OVERALL: every check below must be PASS (INFO rows are not verdicts)' as check_name, '' as detail, 0 as seq
 union all select status, name, detail, seq from checks order by seq;

@@ -9,10 +9,12 @@ set local statement_timeout = '60s';
 do $$
 begin
   if to_regprocedure('public.living_publish_period(uuid)') is null or to_regprocedure('public.living_guard_recovery_consumption()') is null or to_regclass('public.living_maintenance_months') is null then raise exception 'a required object is missing: aborting'; end if;
-  if (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) <> '51d5c7337f4c50645f8b74ae47142e14' then raise exception 'living_publish_period is not exactly the approved body: aborting (recovery never accepts another body)'; end if;
+  if (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) <> '199621e61f8e349ded35f7dc47e99beb' then raise exception 'living_publish_period is not exactly the approved body: aborting (recovery never accepts another body)'; end if;
   if (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = 'public.living_guard_recovery_consumption()'::regprocedure) <> 'e1cc0c4f16c6db7be7174bae25f98d7e' then raise exception 'the guard function is not exactly the approved body: aborting'; end if;
   if (select prosecdef from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) or (select prosecdef from pg_proc where oid = 'public.living_guard_recovery_consumption()'::regprocedure) then raise exception 'a recovery function is SECURITY DEFINER: aborting'; end if;
   if not (select coalesce(proconfig, '{}'::text[]) = array['search_path=""'] from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) then raise exception 'living_publish_period does not have exactly an empty search_path: aborting'; end if;
+  if to_regprocedure('public.living_guard_direct_publication()') is null or (select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = 'public.living_guard_direct_publication()'::regprocedure) <> 'c187ff9f81560457b4cf86dc8ded0c77' then raise exception 'the publish guard function is not exactly the approved body: aborting'; end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.living_maintenance_months'::regclass and tgname = 'living_recovery_publish_guard' and not tgisinternal and tgfoid = 'public.living_guard_direct_publication()'::regprocedure) then raise exception 'the publish guard trigger does not exist or points elsewhere: aborting (re-apply the migration instead)'; end if;
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'living_maintenance_months' and column_name = 'recovery_consumption') then raise exception 'the recovery_consumption column is missing: aborting'; end if;
   if not exists (select 1 from pg_trigger where tgrelid = 'public.living_maintenance_months'::regclass and tgname = 'living_recovery_consumption_immutable' and not tgisinternal and tgfoid = 'public.living_guard_recovery_consumption()'::regprocedure) then raise exception 'the guard trigger does not exist or points elsewhere: aborting (re-apply the migration instead)'; end if;
 end $$;
@@ -20,6 +22,7 @@ end $$;
 revoke all on function public.living_publish_period(uuid) from public, anon;
 grant execute on function public.living_publish_period(uuid) to authenticated, service_role;
 alter table public.living_maintenance_months enable trigger living_recovery_consumption_immutable;
+alter table public.living_maintenance_months enable trigger living_recovery_publish_guard;
 
 do $$
 declare f oid := 'public.living_publish_period(uuid)'::regprocedure;

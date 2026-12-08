@@ -28,6 +28,7 @@
 -- REVISION 2 (supersedes revision 1, SHA-256 32041f968b8fe6d8e07b8f45d8f6e2d9bab0033b73548138ef6a0b169d48f066, which was never applied anywhere): adds a guard trigger that makes recovery_consumption IMMUTABLE after the row is
 --   created. Found by test: under revision 1 an administrator (row-level security allows administrators to update their apartment's periods) could flip a legacy draft from at_draft_start to at_publication, so
 --   publishing it would consume its instalments a SECOND time. The marker records history; nobody may rewrite it.
+-- REVISION 2 also adds the PUBLISH GUARD (section 2c): the application-rollback hazard found by test is closed by refusing, not by deleting drafts.
 -- ROLL-OUT ORDER: this migration FIRST, then the application. (The corrected application inserts recovery_consumption explicitly; before this migration that column does not exist
 --   and starting a period fails closed.) Rolling back the application leaves the function and column harmlessly unused.
 
@@ -138,6 +139,8 @@ begin
     if v_seen <> v_expected then raise exception 'could not lock every eligible expense (% of %)', v_seen, v_expected using errcode = '40001'; end if;
   end if;
 
+  -- tell the publish guard trigger (section 2c) that THIS function, not a direct status update, is publishing this period; transaction-local, gone at commit or rollback
+  perform set_config('nivenxa.publish_via_function', v_period.id::text, true);
   update public.living_maintenance_months set status = 'published', published_at = now() where id = v_period.id and status = 'draft';
   get diagnostics v_rows = row_count;
   if v_rows <> 1 then raise exception 'could not publish the period' using errcode = '40001'; end if;
@@ -166,6 +169,30 @@ create trigger living_recovery_consumption_immutable
   before update of recovery_consumption on public.living_maintenance_months
   for each row execute function public.living_guard_recovery_consumption();
 
+-- ── 2c. Compatibility guard for APPLICATION ROLLBACK. A period started by the corrected application ('at_publication') must be published through living_publish_period, which consumes its
+-- instalments. If the OLD application is redeployed it would publish such a draft with a plain status update and consume nothing (the instalment would be offered again next month). This trigger refuses that
+-- direct publication with a clear message: nothing is deleted, nothing is silently under-recovered, the draft stays intact and auditable, and the way forward is to redeploy the corrected application (forward-only
+-- recovery) or to publish through the function. Legacy ('at_draft_start') periods are unaffected. Not a security boundary (it protects financial correctness against an old code path). Invoker rights, empty search_path.
+create or replace function public.living_guard_direct_publication()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('nivenxa.publish_via_function', true), '') <> new.id::text then
+    raise exception 'this period must be published with living_publish_period so its recovery instalments are consumed (update the application)' using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.living_guard_direct_publication() from public, anon, authenticated;
+drop trigger if exists living_recovery_publish_guard on public.living_maintenance_months;
+create trigger living_recovery_publish_guard
+  before update of status on public.living_maintenance_months
+  for each row when (old.status is distinct from new.status and new.status = 'published' and new.recovery_consumption = 'at_publication')
+  execute function public.living_guard_direct_publication();
+
 -- ── 3. Restricted execution (the function is INVOKER: this limits who may CALL it; RLS still limits what it can touch) ──
 revoke all on function public.living_publish_period(uuid) from public, anon;
 grant execute on function public.living_publish_period(uuid) to authenticated, service_role;
@@ -178,6 +205,7 @@ begin
   if (select prosecdef from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) then raise exception 'living_publish_period must be SECURITY INVOKER'; end if;
   if coalesce((select proconfig from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure), '{}'::text[]) <> array['search_path=""'] then raise exception 'search_path is not empty'; end if;
   if not exists (select 1 from pg_trigger where tgrelid = 'public.living_maintenance_months'::regclass and tgname = 'living_recovery_consumption_immutable' and not tgisinternal and tgenabled = 'O') then raise exception 'the recovery_consumption guard trigger is missing or disabled'; end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.living_maintenance_months'::regclass and tgname = 'living_recovery_publish_guard' and not tgisinternal and tgenabled = 'O') then raise exception 'the publish guard trigger is missing or disabled'; end if;
   if (select column_default from information_schema.columns where table_schema = 'public' and table_name = 'living_maintenance_months' and column_name = 'recovery_consumption') not like '''at_draft_start''%' then raise exception 'the default of recovery_consumption is not the safe legacy value'; end if;
 end $$;
 

@@ -1,0 +1,2 @@
+# Keep migration and recovery SQL byte-stable across platforms: the migration runner approves files by the SHA-256 of their raw bytes.
+nivenxa-storefront/supabase/**/*.sql text eol=lf
