@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, ENTRY, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, WATER6, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -39,6 +39,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(ENTRY))
       const rows7 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a and 6b: cumulative verification passes with the expense entry package installed (counts adjust by its 3 tables, 3 views, 6 functions, 3 triggers, 3 policies; check 100 passes)', overall(rows7) === 'PASS' && rows7.find((r) => r.seq === 100).status === 'PASS', failing(rows7))
+      await c.query(readMigration(WATER6))
+      const rows8 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a, 6b and 6: cumulative verification passes with the water extensions package installed (counts adjust by its 5 tables, 5 views, 12 functions, 5 triggers, 5 policies; check 110 passes)', overall(rows8) === 'PASS' && rows8.find((r) => r.seq === 110).status === 'PASS', failing(rows8))
       last = c
     } else await c.end()
   }
@@ -51,6 +54,8 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a missing approval policy function', 'drop function public.biz_set_approval_policy(uuid, text, numeric, text)')
   await t('a missing readiness function', 'drop function public.biz_maintenance_readiness(uuid, date)')
   await t('a missing expense entry function', 'drop function public.biz_correct_expense(uuid, text, numeric, text, text, date)')
+  await t('a missing water extensions function', 'drop function public.biz_water_map_meter(uuid, date, jsonb, text)')
+  await t('a client-callable legacy water preparation', 'grant execute on function public.biz_i_water_prepare_legacy(uuid) to authenticated')
   await t('a loosened document storage policy (an update policy added)', "create policy biz_expense_documents_update on storage.objects for update to authenticated using (bucket_id = 'expense-documents')")
   await t('a dropped view', 'drop view public.biz_v_period_bill_preview')
   await t('a loosened function search_path', 'alter function public.biz_pay_expense(uuid, text, date, numeric, text) reset search_path')
