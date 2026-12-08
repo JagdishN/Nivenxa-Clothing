@@ -3,15 +3,16 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from './ui'
+import { useToast } from './Toast'
 import s from './ui.module.scss'
 
 /** One-click operation (calculate, prepare, publish, close). Money-posting actions pass a key so a retry cannot post twice. A confirmation uses a real dialog (window.confirm is unreliable in this app). */
 export default function ActionButton({ path, label, body = {}, needsKey = false, quiet = false, confirm }: { path: string; label: string; body?: Record<string, unknown>; needsKey?: boolean; quiet?: boolean; confirm?: string }) {
-  const router = useRouter(); const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string } | null>(null); const [key] = useState(newIdempotencyKey)
+  const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string } | null>(null); const [key] = useState(newIdempotencyKey)
   const dlg = useRef<HTMLDialogElement>(null)
   async function go() {
     dlg.current?.close(); setBusy(true); setRes(null); const r = await callFinance(path, body, needsKey ? key : undefined); setBusy(false)
-    if (r.ok) { setRes({ ok: true, message: 'Done.' }); router.refresh() } else setRes({ ok: false, message: r.message })
+    if (r.ok) { notify('ok', `${label}: done.`); setRes({ ok: true, message: 'Done.' }); router.refresh() } else { notify('bad', r.message); setRes({ ok: false, message: r.message }) }
   }
   return (
     <span>

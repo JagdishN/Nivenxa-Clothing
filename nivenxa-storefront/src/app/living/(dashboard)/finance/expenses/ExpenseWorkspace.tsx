@@ -4,6 +4,12 @@ import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { EmptyState, Money, StatCard, StatusBadge, type Tone } from '../ui'
 import OpForm from '../OpForm'
+import { useToast } from '../Toast'
+import ExpenseEntry from './ExpenseEntry'
+import ExpenseDocuments, { type DocumentRow } from './ExpenseDocuments'
+import RecoveryPlanPanel, { type PlanRow } from './RecoveryPlanPanel'
+import ExpenseCorrection from './ExpenseCorrection'
+import type { CycleInfo } from './RecoveryChoice'
 import s from '../ui.module.scss'
 
 export interface ExpenseRow {
@@ -18,7 +24,8 @@ export interface PaymentRow { id: string; expense_id: string; kind: string; amou
 export interface ScheduleRow { id: string; expense_id: string; total_amount: string | number; allocation_method: string; status: string }
 export interface InstalmentRow { id: string; schedule_id: string; seq: number; cycle_month: string; amount: string | number; kind: string; status: string }
 export interface ReimbursementRow { expense_id: string; flat_id: string; description: string; recognition_date: string; amount: string | number; reimbursed: string | number; outstanding: string | number; status: string }
-export interface Lookups { categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[]; reimbursements: ReimbursementRow[] }
+export interface CorrectionRow { original_expense_id: string; replacement_expense_id: string; reason: string; corrected_at: string }
+export interface Lookups { cycle: CycleInfo | null; plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[]; reimbursements: ReimbursementRow[] }
 const POLICY_TEXT: Record<string, string> = { single: 'One authorised approver (the submitter may approve their own expense)', maker_checker: 'Independent approval: the approver must be a different person from the submitter', threshold: 'One approval up to the threshold; two independent approvals above it', legacy: 'Standard: the submitter cannot approve their own expense unless they are the only person who can approve' }
 const PAGE = 20
 const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
@@ -27,11 +34,14 @@ const PAY_LABEL: Record<string, string> = { paid: 'Paid', partially_paid: 'Part 
 const PAY_TONE: Record<string, Tone> = { paid: 'ok', partially_paid: 'warn', unpaid: 'bad', not_applicable: 'neutral' }
 const REC_LABEL: Record<string, string> = { undecided: 'Recovery: not decided', none: 'Recovery: none (apartment bears it)', recover: 'Recovery: from flats' }
 const num = (v: unknown) => Number(v ?? 0)
+// the view's outstanding is amount minus recorded payments; an expense paid at the time (bank, cash, reserve) is already settled, so nothing is owed on it
+const owed = (r: ExpenseRow) => (r.payment_status === 'paid' ? 0 : num(r.outstanding))
+const DONE: Record<string, string> = { submit: 'Expense submitted for approval.', approve: 'Expense approved.', reject: 'Expense rejected.', recognise: 'Expense recognised.', void: 'Expense voided. Its ledger entry was reversed.', pay: 'Payment recorded.', 'decide-recovery': 'Recovery treatment recorded.', 'schedule-recovery': 'Recovery schedule created.' }
 
 type Pending = { action: 'reject' | 'void'; expenseId: string } | null
 
 export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, policies, approvals, lookups }: { apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; policies: PolicyRow[]; approvals: ApprovalRow[]; lookups: Lookups }) {
-  const router = useRouter()
+  const router = useRouter(); const { notify } = useToast()
   const [status, setStatus] = useState('all'), [q, setQ] = useState(''), [page, setPage] = useState(0)
   const [sel, setSel] = useState<string | null>(null), [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null)
@@ -41,14 +51,14 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   const filtered = useMemo(() => rows.filter((r) => (status === 'all' || r.status === status) && (!q.trim() || `${r.description} ${r.vendor_name ?? ''} ${r.category_code}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, status, q])
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE)), cur = Math.min(page, pages - 1), shown = filtered.slice(cur * PAGE, cur * PAGE + PAGE)
   const recognised = rows.filter((r) => r.status === 'recognised')
-  const totals = { spent: recognised.reduce((a, r) => a + num(r.amount), 0), unpaid: recognised.reduce((a, r) => a + num(r.outstanding), 0), toRecover: recognised.reduce((a, r) => a + num(r.recovery_pending), 0), waiting: rows.filter((r) => r.status === 'submitted' || r.status === 'approved').length }
+  const totals = { spent: recognised.reduce((a, r) => a + num(r.amount), 0), unpaid: recognised.reduce((a, r) => a + owed(r), 0), toRecover: recognised.reduce((a, r) => a + num(r.recovery_pending), 0), waiting: rows.filter((r) => r.status === 'submitted' || r.status === 'approved').length }
   const current = rows.find((r) => r.expense_id === sel) ?? null
 
   async function act(expenseId: string, action: string, body: Record<string, unknown> = {}) {
     setBusy(true); setMsg(null)
     const r = await callFinance(`expenses/${expenseId}/${action}`, body, action === 'pay' ? newIdempotencyKey() : undefined)
     setBusy(false)
-    if (r.ok) { setMsg({ tone: 'ok', text: 'Done.' }); router.refresh() } else setMsg({ tone: 'bad', text: r.message })
+    if (r.ok) { setMsg(null); notify('ok', DONE[action] ?? 'Done.'); router.refresh() } else { setMsg({ tone: 'bad', text: r.message }); notify('bad', r.message) }
     return r.ok
   }
   function ask(action: 'reject' | 'void', expenseId: string) { setPending({ action, expenseId }); setReason(''); dlg.current?.showModal() }
@@ -85,7 +95,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
                   <td>{isManager ? <button className={s.linkBtn} onClick={() => { setSel(r.expense_id); setCreating(false) }} aria-label={`Open ${r.description}`}>{r.description}</button> : r.description}<div className={s.sub}>{r.category_code}{r.vendor_name ? ` · ${r.vendor_name}` : ''}</div></td>
                   <td><StatusBadge tone={STATUS_TONE[r.status] ?? 'neutral'}>{STATUS_LABEL[r.status] ?? r.status}</StatusBadge></td>
                   <td className={s.num}><Money value={r.amount} /></td>
-                  {isManager ? <td className={s.num}><Money value={r.outstanding} /></td> : <td>{r.payment_status && PAY_LABEL[r.payment_status] ? <StatusBadge tone={PAY_TONE[r.payment_status]}>{PAY_LABEL[r.payment_status]}</StatusBadge> : null}</td>}
+                  {isManager ? <td className={s.num}><Money value={owed(r)} /></td> : <td>{r.payment_status && PAY_LABEL[r.payment_status] ? <StatusBadge tone={PAY_TONE[r.payment_status]}>{PAY_LABEL[r.payment_status]}</StatusBadge> : null}</td>}
                 </tr>))}</tbody>
             </table></div>)}
           {pages > 1 ? <div className={s.toolbar} style={{ marginTop: '0.75rem' }}>
@@ -93,8 +103,8 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
             <span aria-live="polite">Page {cur + 1} of {pages}</span>
             <button className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button></div> : null}
         </div>
-        {creating ? <CreatePanel apartmentId={apartmentId} lookups={lookups} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
-        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} onClose={() => setSel(null)} /> : null}
+        {creating ? <ExpenseEntry apartmentId={apartmentId} lookups={lookups} cycle={lookups.cycle} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
+        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} cycle={lookups.cycle} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} onClose={() => setSel(null)} /> : null}
       </div>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? 'Void this expense' : 'Reject this expense'}</h2>
@@ -108,8 +118,8 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   )
 }
 
-function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apartmentId, onClose }: { r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
-  const [amount, setAmount] = useState(''), [months, setMonths] = useState('')
+function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, cycle, docs, corrections, onClose }: { plan: PlanRow | null; cycle: CycleInfo | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
+  const [amount, setAmount] = useState('')
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
   return (
     <aside className={s.panel} aria-label="Expense details">
@@ -135,57 +145,14 @@ function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apar
         {r.status === 'recognised' ? <button className={s.btnDanger} disabled={busy} onClick={() => ask('void', r.expense_id)}>Void</button> : null}
       </div>
       {r.status === 'submitted' && rec === 'undecided' ? <p className={s.sub}>Decide the recovery treatment first; approval needs it.</p> : null}
-      {r.status === 'recognised' && num(r.outstanding) > 0 ? (
-        <div className={s.field} style={{ marginTop: '1rem' }}><label htmlFor="pay-amt">Record a payment (outstanding <Money value={r.outstanding} />)</label>
+      {r.status === 'recognised' && owed(r) > 0 ? (
+        <div className={s.field} style={{ marginTop: '1rem' }}><label htmlFor="pay-amt">Record a payment (outstanding <Money value={owed(r)} />)</label>
           <input id="pay-amt" className={s.input} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <button className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > num(r.outstanding)} onClick={async () => { if (await act(r.expense_id, 'pay', { amount: Number(amount) })) setAmount('') }}>Record payment</button></div>) : null}
-      {r.status === 'recognised' && r.recovery_schedule_missing ? (
-        <div className={s.field} style={{ marginTop: '1rem' }}><label htmlFor="rec-months">Recovery schedule: number of monthly instalments</label>
-          <input id="rec-months" className={s.input} inputMode="numeric" value={months} onChange={(e) => setMonths(e.target.value)} />
-          <button className={s.btn} disabled={busy || !(Number(months) >= 1)} onClick={() => act(r.expense_id, 'schedule-recovery', { months: Number(months) })}>Create schedule</button>
-          <span className={s.sub}>A schedule posts nothing; flats are billed when each month is published.</span></div>) : null}
-    </aside>
-  )
-}
-
-function Field({ id, label, err, children }: { id: string; label: string; err: { field?: string; message: string } | null; children: React.ReactNode }) {
-  return <div className={s.field}><label htmlFor={id}>{label}</label>{children}{err?.field === id ? <span className={s.fieldError} role="alert">{err.message}</span> : null}</div>
-}
-
-function CreatePanel({ apartmentId, lookups, onDone, onCancel }: { apartmentId: string; lookups: Lookups; onDone: () => void; onCancel: () => void }) {
-  const today = new Date().toISOString().slice(0, 10)
-  const [f, setF] = useState({ category: lookups.categories[0]?.code ?? '', description: '', amount: '', expenseDate: today, funding: 'bank', treatment: '', vendorId: '', vendorName: '', paidByFlatId: '' })
-  const [err, setErr] = useState<{ field?: string; message: string } | null>(null), [busy, setBusy] = useState(false)
-  const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
-  const cat = lookups.categories.find((c) => c.code === f.category)
-  async function submit() {
-    setBusy(true); setErr(null)
-    const body: Record<string, unknown> = { category: f.category, description: f.description, amount: Number(f.amount), expenseDate: f.expenseDate, recognitionDate: f.expenseDate, funding: f.funding }
-    if (f.treatment) body.treatment = f.treatment
-    if (f.funding === 'payable') body.vendorId = f.vendorId || undefined
-    else if (f.funding === 'resident') body.paidByFlatId = f.paidByFlatId || undefined
-    else if (f.vendorName) body.vendorName = f.vendorName
-    const r = await callFinance<{ id: string }>(`apartments/${apartmentId}/expenses`, body)
-    setBusy(false)
-    if (r.ok) onDone(); else setErr({ field: r.field, message: r.message })
-  }
-  return (
-    <aside className={s.panel} aria-label="New expense">
-      <h2 className={s.title} style={{ fontSize: '1.1rem' }}>New expense</h2>
-      <Field err={err} id="category" label="Category"><select id="category" className={s.select} value={f.category} onChange={set('category')}>{lookups.categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</select></Field>
-      <Field err={err} id="description" label="Description"><input id="description" className={s.input} value={f.description} onChange={set('description')} /></Field>
-      <Field err={err} id="amount" label="Amount"><input id="amount" className={s.input} inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
-      <Field err={err} id="expenseDate" label="Expense date"><input id="expenseDate" className={s.input} type="date" value={f.expenseDate} onChange={set('expenseDate')} /></Field>
-      <Field err={err} id="treatment" label="Accounting treatment"><select id="treatment" className={s.select} value={f.treatment} onChange={set('treatment')}><option value="">Category default ({cat?.default_treatment ?? 'operating'})</option><option value="operating">Operating expense</option><option value="capital">Capital expenditure (asset)</option><option value="prepaid">Prepaid expense</option></select></Field>
-      <Field err={err} id="funding" label="How it is paid"><select id="funding" className={s.select} value={f.funding} onChange={set('funding')}><option value="bank">Paid from bank</option><option value="cash">Paid in cash</option><option value="reserve">Paid from reserve</option><option value="payable">Unpaid vendor invoice</option><option value="resident">Paid by a resident (to be reimbursed)</option></select></Field>
-      {f.funding === 'payable' ? <Field err={err} id="vendorId" label="Vendor"><select id="vendorId" className={s.select} value={f.vendorId} onChange={set('vendorId')}><option value="">Choose a vendor…</option>{lookups.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field> : null}
-      {f.funding === 'resident' ? <Field err={err} id="paidByFlatId" label="Flat of the resident who paid"><select id="paidByFlatId" className={s.select} value={f.paidByFlatId} onChange={set('paidByFlatId')}><option value="">Choose a flat…</option>{lookups.flats.map((x) => <option key={x.id} value={x.id}>{x.flat_no}</option>)}</select></Field> : null}
-      {f.funding !== 'payable' && f.funding !== 'resident' ? <Field err={err} id="vendorName" label="Paid to (optional)"><input id="vendorName" className={s.input} value={f.vendorName} onChange={set('vendorName')} /></Field> : null}
-      {err && !err.field ? <p className={s.fieldError} role="alert">{err.message}</p> : null}
-      <div className={s.actions}><button className={s.btnQuiet} onClick={onCancel}>Cancel</button><button className={s.btn} disabled={busy} onClick={submit}>Save draft</button></div>
-      <hr />
-      <OpForm compact title="Add a vendor" path={`apartments/${apartmentId}/ops/vendor/add`} submit="Add vendor" fields={[{ name: 'name', label: 'Vendor name', required: true }]} />
-      <OpForm compact title="Add a custom category" path={`apartments/${apartmentId}/ops/expense/add-category`} submit="Add category" fields={[{ name: 'code', label: 'Code (capital letters, digits, _)', required: true }, { name: 'name', label: 'Name', required: true }, { name: 'defaultTreatment', label: 'Default treatment', type: 'select', required: true, initial: 'operating', options: [{ value: 'operating', label: 'Operating' }, { value: 'capital', label: 'Capital' }, { value: 'prepaid', label: 'Prepaid' }] }]} />
+          <button className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > owed(r)} onClick={async () => { if (await act(r.expense_id, 'pay', { amount: Number(amount) })) setAmount('') }}>Record payment</button></div>) : null}
+      <RecoveryPlanPanel apartmentId={apartmentId} expenseId={r.expense_id} plan={plan} cycle={cycle} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
+      <ExpenseDocuments apartmentId={apartmentId} expenseId={r.expense_id} docs={docs} canEdit={r.status !== 'rejected' && r.status !== 'voided'} />
+      {corrections.map((c) => <p key={c.replacement_expense_id} className={s.sub}>{c.original_expense_id === r.expense_id ? 'This expense was corrected: it is voided and replaced by a new draft.' : 'This expense replaces a voided one.'} Reason: {c.reason} ({c.corrected_at.slice(0, 10)})</p>)}
+      {r.status === 'recognised' ? <div className={s.actions}><ExpenseCorrection apartmentId={apartmentId} expenseId={r.expense_id} amount={num(r.amount)} description={r.description} /></div> : null}
     </aside>
   )
 }

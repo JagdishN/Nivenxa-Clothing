@@ -50,3 +50,18 @@
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--nx-min-target); cursor: pointer; }
 .check input { width: 24px; height: 24px; accent-color: var(--nx-primary); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* toast notifications: white surface with a coloured edge, status text and glyph (so colour alone never carries meaning); 44px close target */
+.toasts { position: fixed; right: 1rem; bottom: 1rem; left: 1rem; display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; z-index: 60; pointer-events: none; }
+.toasts > div { display: flex; flex-direction: column; gap: 0.5rem; width: min(26rem, 100%); }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; background: var(--nx-surface); color: var(--nx-text); border: 1px solid var(--nx-border); border-left-width: 6px; border-radius: 8px; padding: 0.4rem 0.4rem 0.4rem 0.9rem; box-shadow: 0 6px 20px rgba(43, 38, 32, 0.18); }
+.toast > span:nth-child(2) { flex: 1; }
+.toast_ok { border-left-color: var(--nx-success); }
+.toast_bad { border-left-color: var(--nx-error); }
+.toast_info { border-left-color: var(--nx-primary); }
+.toastClose { min-width: var(--nx-min-target); min-height: var(--nx-min-target); border: 0; background: transparent; font-size: 1.4rem; cursor: pointer; color: var(--nx-text); }
+.radioGroup { border: 0; margin: 0 0 0.75rem; padding: 0; }
+.radioGroup legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
+.radioRow { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
+.infoBox { background: var(--nx-surface); border: 1px solid var(--nx-border); border-left: 6px solid var(--nx-primary); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0 0 0.75rem; }
+.fileRow { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }

@@ -3,7 +3,7 @@
 // one apartment, six flats, four synthetic people, a published November (maintenance with expense recovery, and water) and a December with deliberately missing water readings, so the screens show
 // readiness blockers. Never connects anywhere but a local PostgreSQL (target guard). Not Supabase.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node scripts/dev/synthetic-ui-seed.cjs
-const { createDb, run, MIGRATIONS, readMigration } = require('../../tests/db-real/lib/pg-caller-client.cjs')
+const { createDb, run, MIGRATIONS, APPROVAL, ENTRY, readMigration } = require('../../tests/db-real/lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only (NIVENXA_TEST_DATABASE_URL).'); process.exit(3) }
@@ -24,6 +24,9 @@ const CONSENT_VERSION = '2026-10-22-terms'
   for (const [k, role, flat] of mem) await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id, consent_at, consent_policy_version) values ($1,$2,$3,$4,now(),$5)`, [U[k], A, role, flat, CONSENT_VERSION])
   void names
   for (const m of MIGRATIONS) await c.query(readMigration(m))
+  // optional proposed packages that the screens use: 6a approval policy, 6b expense entry/documents. (Package 6 water extensions are added when built.) Storage: the baseline's stand-in storage schema needs the same grants Supabase gives signed-in users.
+  await c.query(readMigration(APPROVAL)); await c.query('grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'); await c.query(readMigration(ENTRY))
+  require('fs').rmSync(require('path').join(__dirname, '..', '..', '.synthetic-storage'), { recursive: true, force: true })
   const as = async (user, sql, p) => (await run(c, user, () => c.query(sql, p), true)).rows[0]
   await run(c, U.admin, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [A]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-04-01')`, [A]); await c.query('select public.fnd_init_apartment($1)', [A]) }, true)
   const t = (sql, p) => as(U.treasurer, sql, p)
@@ -65,6 +68,8 @@ const CONSENT_VERSION = '2026-10-22-terms'
   await val(`public.biz_create_water_period($1,$2)`, [A, DEC])
   for (let i = 0; i < 3; i++) await t(`select public.biz_water_enter_reading($1,$2,$3,'2026-12-07')`, [meters[i], DEC, open[i] + used[i] + 22])
   await t(`select public.biz_water_enter_reading($1,$2,$3,'2026-12-07',null,true,'meter glass broken, estimated from last 3 months')`, [meters[3], DEC, open[3] + used[3] + 20])
+  // SCENARIO=published-current: the current month's maintenance cycle is already PUBLISHED, so the expense form shows the "included in the next billing cycle" message instead of the current/next choice
+  if (process.env.SYNTH_SCENARIO === 'published-current') { await t(`select public.biz_publish_period($1,'seed-dec-maint')`, [pd]); console.log('scenario: December maintenance published') }
   console.log('synthetic UI database ready: nivenxa_synthetic_ui (apartment "Synthetic Heights", 6 flats, 4 synthetic users)')
   await c.end()
 })().catch((e) => { console.error('FAILED:', e.message); process.exit(1) })

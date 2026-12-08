@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from './ui'
+import { useToast } from './Toast'
 import s from './ui.module.scss'
 
 export interface OpField { name: string; label: string; type?: 'text' | 'number' | 'date' | 'select' | 'checkbox'; options?: { value: string; label: string }[]; required?: boolean; hint?: string; initial?: string }
 /** A form that performs ONE finance API operation. It validates nothing the server does not also validate; it shows the server's refusal against the field it names. */
 export default function OpForm({ title, path, fields, submit, needsKey = false, fixed = {}, compact = false }: { title?: string; path: string; fields: OpField[]; submit: string; needsKey?: boolean; fixed?: Record<string, unknown>; compact?: boolean }) {
-  const router = useRouter()
+  const router = useRouter(); const { notify } = useToast()
   const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? false : (f.initial ?? '')])))
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [key] = useState(newIdempotencyKey)   // one key per form instance: a double click or a retry cannot post twice
@@ -18,7 +19,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
     for (const f of fields) { const x = v[f.name]; if (x === '' || x === undefined) continue; body[f.name] = f.type === 'number' ? Number(x) : x }
     const r = await callFinance(path, body, needsKey ? key : undefined)
     setBusy(false)
-    if (r.ok) { setRes({ ok: true, message: 'Saved.' }); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? false : (x.initial ?? '')]))); router.refresh() } else setRes({ ok: false, message: r.message, field: r.field })
+    if (r.ok) { notify('ok', `${submit}: saved.`); setRes({ ok: true, message: 'Saved.' }); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? false : (x.initial ?? '')]))); router.refresh() } else { setRes({ ok: false, message: r.message, field: r.field }); if (!r.field) notify('bad', r.message) }
   }
   return (
     <form className={compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); void go() }} aria-label={title ?? submit}>
