@@ -1,4 +1,5 @@
 import { createBrowserClient } from '@supabase/ssr'
+import { assertNotProductionInDevelopment } from '../devTargetGuard'
 
 // See supabaseServer.ts for why this is a separate file, not a second
 // export from the same module — this one must never import next/headers.
@@ -16,5 +17,6 @@ export function createLivingBrowserClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   assertConfigured(url, key)
+  assertNotProductionInDevelopment([url])
   return createBrowserClient(url, key!)
 }

@@ -45,6 +45,8 @@ export default function ChessOtpForm({ mode, redirectTo, onSuccess }: { mode: 'l
         } catch {
           // Non-fatal: the account exists and is signed in; a missing row is asked for again at the next login.
         }
+        // A refused result (e.g. an existing account signing up again with a different classification) is also non-fatal here:
+        // the stored classification is kept, and the consent step is shown again at the next login if it is still needed.
         finish()
         return
       }
@@ -65,7 +67,18 @@ export default function ChessOtpForm({ mode, redirectTo, onSuccess }: { mode: 'l
     // Existing account, consenting after verifying — record it and continue.
     setConsentPending(true)
     recordChessConsent(accountType)
-      .then(finish)
+      .then((result) => {
+        if (result.ok) {
+          finish()
+          return
+        }
+        setConsentPending(false)
+        setConsentError(
+          result.reason === 'classification_locked'
+            ? 'This account was set up for someone else on an earlier visit, and that cannot be changed here. Choose the option you picked before, or contact us to change it.'
+            : 'Something went wrong saving that — please try again.'
+        )
+      })
       .catch(() => {
         setConsentPending(false)
         setConsentError('Something went wrong saving that — please try again.')
