@@ -1,8 +1,7 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true, "jsx": "react-jsx", "noEmit": true, "skipLibCheck": true,
-    "baseUrl": ".",
+    "strict": true, "jsx": "react-jsx", "noEmit": true, "skipLibCheck": true, "types": ["node"],
     "paths": { "@nivenxa/*": ["../../../packages/*/src"] }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],

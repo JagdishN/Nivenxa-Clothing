@@ -10,7 +10,7 @@ export default function Ledger() {
   const [load, retry] = useLoad(() => api.ledger(state.flatId!), [state.flatId])
   const label = (x: LedgerTransaction) => (x.kind === 'bill' ? t('ledger.bill') : x.kind === 'payment' ? t('ledger.payment') : x.kind === 'opening' ? t('ledger.opening') : x.kind === 'resident_expense' ? x.description : x.settlementType)
   return (
-    <Screen>
+    <Screen demo={t('common.demoBanner')}>
       <Async load={load} retry={retry}>
         {(l) => (
           <>

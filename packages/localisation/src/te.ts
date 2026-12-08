@@ -15,5 +15,5 @@ export const te: Record<MessageKey, string> = {
   'profile.title': 'ప్రొఫైల్', 'profile.language': 'భాష', 'profile.signOut': 'సైన్ అవుట్', 'profile.role': 'పాత్ర',
   'role.admin': 'నిర్వాహకుడు', 'role.treasurer': 'కోశాధికారి', 'role.owner': 'నివాసి',
   'error.generic': 'ఏదో తప్పు జరిగింది. దయచేసి మళ్లీ ప్రయత్నించండి.', 'error.unauthenticated': 'దయచేసి మళ్లీ సైన్ ఇన్ చేయండి.', 'error.forbidden': 'దీనికి మీకు ప్రాప్యత లేదు.',
-  'common.retry': 'మళ్లీ ప్రయత్నించండి', 'common.loading': 'లోడ్ అవుతోంది', 'common.demo': 'ప్రదర్శన డేటా',
+  'common.retry': 'మళ్లీ ప్రయత్నించండి', 'common.loading': 'లోడ్ అవుతోంది', 'common.demoBanner': 'ప్రదర్శన డేటా: ఇది మీ నిజమైన ఖాతా, బిల్లు లేదా చెల్లింపు కాదు.', 'common.demo': 'ప్రదర్శన డేటా',
 }

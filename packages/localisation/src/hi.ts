@@ -15,5 +15,5 @@ export const hi: Record<MessageKey, string> = {
   'profile.title': 'प्रोफ़ाइल', 'profile.language': 'भाषा', 'profile.signOut': 'साइन आउट', 'profile.role': 'भूमिका',
   'role.admin': 'प्रशासक', 'role.treasurer': 'कोषाध्यक्ष', 'role.owner': 'निवासी',
   'error.generic': 'कुछ गलत हो गया। कृपया फिर प्रयास करें।', 'error.unauthenticated': 'कृपया फिर से साइन इन करें।', 'error.forbidden': 'आपको इसकी अनुमति नहीं है।',
-  'common.retry': 'फिर प्रयास करें', 'common.loading': 'लोड हो रहा है', 'common.demo': 'प्रदर्शन डेटा',
+  'common.retry': 'फिर प्रयास करें', 'common.loading': 'लोड हो रहा है', 'common.demoBanner': 'प्रदर्शन डेटा: यह आपका वास्तविक खाता, बिल या भुगतान नहीं है।', 'common.demo': 'प्रदर्शन डेटा',
 }

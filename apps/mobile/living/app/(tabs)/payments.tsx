@@ -8,7 +8,7 @@ export default function Payments() {
   const { t, state, api, money, date } = useSession()
   const [load, retry] = useLoad(() => api.payments(state.flatId!), [state.flatId])
   return (
-    <Screen>
+    <Screen demo={t('common.demoBanner')}>
       <Async load={load} retry={retry}>
         {(p) => (
           <>

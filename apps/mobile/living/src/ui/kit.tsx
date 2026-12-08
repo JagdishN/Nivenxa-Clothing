@@ -2,10 +2,15 @@ import React from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native'
 import { theme } from '../theme'
 
-export function Screen({ children, scroll = true }: { children: React.ReactNode; scroll?: boolean }) {
+/** Shown on every screen while the data is the built-in demonstration data: nothing here is a real account, bill or payment. */
+export function DemoBanner({ text }: { text: string }) {
+  return <View accessible accessibilityRole="text" accessibilityLabel={text} style={s.banner}><Text style={s.bannerText}>{text}</Text></View>
+}
+export function Screen({ children, scroll = true, demo }: { children: React.ReactNode; scroll?: boolean; demo?: string }) {
+  const body = <>{demo ? <DemoBanner text={demo} /> : null}{children}</>
   return scroll
-    ? <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-    : <View style={[s.screen, s.content]}>{children}</View>
+    ? <ScrollView style={s.screen} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+    : <View style={[s.screen, s.content]}>{body}</View>
 }
 export const Title = ({ children }: { children: React.ReactNode }) => <Text accessibilityRole="header" style={s.title}>{children}</Text>
 export const Body = ({ children, muted }: { children: React.ReactNode; muted?: boolean }) => <Text style={[s.body, muted && { color: theme.muted }]}>{children}</Text>
@@ -72,5 +77,7 @@ const s = StyleSheet.create({
   buttonSecondary: { backgroundColor: 'transparent', borderWidth: 1, borderColor: theme.primary },
   buttonText: { color: theme.primaryText, fontSize: theme.font.base, fontWeight: '600' },
   input: { minHeight: theme.minTarget, borderWidth: 1, borderColor: theme.rule, borderRadius: theme.radius.md, backgroundColor: theme.card, paddingHorizontal: theme.space.md, fontSize: theme.font.base, color: theme.text },
+  banner: { backgroundColor: theme.warnSoft, borderRadius: theme.radius.sm, paddingVertical: theme.space.sm, paddingHorizontal: theme.space.md },
+  bannerText: { color: '#7a5320', fontSize: theme.font.small, fontWeight: '600', textAlign: 'center' },
   badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: theme.space.sm + 2, paddingVertical: theme.space.xs },
 })

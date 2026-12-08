@@ -8,7 +8,7 @@ export default function Water() {
   const { t, state, api, money } = useSession()
   const [load, retry] = useLoad(() => api.water(state.flatId!), [state.flatId])
   return (
-    <Screen>
+    <Screen demo={t('common.demoBanner')}>
       <Async load={load} retry={retry}>
         {(w) => (
           <>

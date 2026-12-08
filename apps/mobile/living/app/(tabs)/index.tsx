@@ -13,7 +13,7 @@ export default function Home() {
   const router = useRouter()
   const [load, retry] = useLoad(() => api.dashboard(state.flatId!), [state.flatId])
   return (
-    <Screen>
+    <Screen demo={t('common.demoBanner')}>
       <Async load={load} retry={retry}>
         {(d) => (
           <>

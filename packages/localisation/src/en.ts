@@ -13,6 +13,6 @@ export const en = {
   'profile.title': 'Profile', 'profile.language': 'Language', 'profile.signOut': 'Sign out', 'profile.role': 'Role',
   'role.admin': 'Administrator', 'role.treasurer': 'Treasurer', 'role.owner': 'Resident',
   'error.generic': 'Something went wrong. Please try again.', 'error.unauthenticated': 'Please sign in again.', 'error.forbidden': 'You do not have access to this.',
-  'common.retry': 'Try again', 'common.loading': 'Loading', 'common.demo': 'Demonstration data',
+  'common.retry': 'Try again', 'common.loading': 'Loading', 'common.demoBanner': 'Demonstration data: this is not your real account, bill or payment.', 'common.demo': 'Demonstration data',
 } as const
 export type MessageKey = keyof typeof en

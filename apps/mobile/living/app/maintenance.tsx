@@ -8,7 +8,7 @@ export default function Maintenance() {
   const { t, state, api, money, date } = useSession()
   const [load, retry] = useLoad(() => api.maintenance(state.flatId!), [state.flatId])
   return (
-    <Screen>
+    <Screen demo={t('common.demoBanner')}>
       <Async load={load} retry={retry}>
         {(m) => (
           <>
