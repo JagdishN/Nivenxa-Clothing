@@ -27,6 +27,7 @@
     "staging:seed": "node scripts/ops/with-env.cjs .env.staging.local --purpose write --require-validation -- node scripts/staging/staging.cjs seed",
     "staging:parity": "node scripts/ops/with-env.cjs .env.staging.local --purpose read --require-validation -- node scripts/staging/staging.cjs parity",
     "staging:apply-missing": "node scripts/ops/with-env.cjs .env.staging.local --purpose write --require-validation -- node scripts/staging/staging.cjs apply-missing",
+    "staging:secret-check": "node scripts/ops/with-env.cjs .env.staging.local --purpose read -- node scripts/staging/secret-check.cjs",
     "staging:probes": "node scripts/ops/with-env.cjs .env.staging.local --purpose read -- node scripts/staging/post-deploy-probes.cjs",
     "test:db:real:staging": "node scripts/ops/with-env.cjs .env.staging.local --purpose destructive -- node tests/db-real/concurrency.cjs",
     "ops:export": "node scripts/ops/export-database.cjs",
