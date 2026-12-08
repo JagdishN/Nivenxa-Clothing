@@ -104,6 +104,13 @@ const fix = (c, u, t, o = {}) => c.query('select public.chess_admin_correct_clas
     rec('FINDING CONFIRMED on the previous draft (D1-R03): both SECURITY DEFINER functions used search_path = public', sp === 2, sp); await c.end()
   } else rec('previous draft available from git history', false, 'git show failed')
 
+  // D1-R01: the positive privilege check is per privilege (a comma list answers TRUE if ANY one privilege is held)
+  for (const priv of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+    const x = await fresh('d11b_r01', null); await x.query(`revoke ${priv} on public.chess_profiles from service_role`)
+    const anyOf = (await x.query(`select has_table_privilege('service_role', 'public.chess_profiles', 'SELECT,INSERT,UPDATE,DELETE') a`)).rows[0].a
+    const e = await err(x, D11B); if (e) await x.query('rollback').catch(() => {})
+    rec(`R01 CLOSED: service_role loses ${priv} on chess_profiles (the others kept): a comma-list check would still say ${anyOf}, but the migration aborts with a precise message`, anyOf === true && e && new RegExp('service_role lost ' + priv).test(e.message), e && e.message); await x.end()
+  }
   console.log(`\nPostgreSQL ${pgv}: ${results.filter((x) => x.ok).length} passed, ${fails} failed`)
   if (out) fs.writeFileSync(out, JSON.stringify({ date: new Date().toISOString(), postgres: pgv, d11b_sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(repo, REL))).digest('hex'), passed: results.filter((x) => x.ok).length, failed: fails, results }, null, 1))
   process.exit(fails ? 1 : 0)

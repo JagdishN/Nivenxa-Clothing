@@ -3,7 +3,7 @@
 -- protection trigger clears after one change, so a second change in the same transaction is refused), D1-R02 (a profile cannot be deleted and re-created with another classification: deletes leave an append-only
 -- tombstone and re-creation must match it; TRUNCATE of the table is refused). D1-R04 stays an application rule (a consent version that does not equal the current policy version is treated as no consent), tested in the app unit tests.
 -- Split out of the original combined D1.1 migration so that immediate containment (D1.1A) is not delayed by it.
--- STILL OPEN: D1-R01 (positive privilege checks below still use any-of lists); D1-R04 depends on the application's consent check. Raw SQL access (the database owner) can always bypass any trigger; that is outside this protection.
+-- D1-R01 is closed (positive privilege checks are per privilege, below). D1-R04 is closed in the application (isConsentCurrent, strict equality, unit-tested). Raw SQL access (the database owner) can always bypass any trigger; that is outside this protection.
 -- REQUIRES D1.1A to be applied first (row level security on chess_profiles); it refuses to run otherwise.
 
 begin;
@@ -159,8 +159,12 @@ $$;
 revoke all on function public.chess_admin_correct_classification(uuid, text, text, text, boolean) from public, anon, authenticated, service_role;
 
 do $$
-declare fix oid := 'public.chess_admin_correct_classification(uuid,text,text,text,boolean)'::regprocedure;
+declare fix oid := 'public.chess_admin_correct_classification(uuid,text,text,text,boolean)'::regprocedure; p text;
 begin
+  -- D1-R01: POSITIVE privilege checks one privilege at a time. A comma-separated list answers TRUE if ANY one of them is held, so it cannot prove that ALL are.
+  foreach p in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+    if not has_table_privilege('service_role', 'public.chess_profiles', p) then raise exception 'service_role lost % on chess_profiles (the application would break)', p; end if;
+  end loop;
   if not (select relrowsecurity from pg_class where oid = 'public.chess_profile_classification_log'::regclass) then raise exception 'classification log RLS is off'; end if;
   if (select count(*) from pg_policies where schemaname = 'public' and tablename = 'chess_profile_classification_log') <> 0 then raise exception 'classification log must have no policy'; end if;
   if has_table_privilege('anon', 'public.chess_profile_classification_log', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

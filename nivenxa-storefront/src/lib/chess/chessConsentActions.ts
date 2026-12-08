@@ -2,7 +2,7 @@
 import { getSupabaseAdmin } from './supabase'
 import { getChessSession } from './chessAuth'
 import { CHESS_CONSENT_POLICY_VERSION } from './chessConsentVersion'
-import { decideConsentWrite, type ChessAccountType } from './consentRules'
+import { decideConsentWrite, isConsentCurrent, type ChessAccountType } from './consentRules'
 
 export type { ChessAccountType } from './consentRules'
 
@@ -27,7 +27,7 @@ export async function hasChessConsent(): Promise<boolean> {
     console.error('hasChessConsent: select failed —', error.message)
     return false
   }
-  return data?.consent_policy_version === CHESS_CONSENT_POLICY_VERSION
+  return isConsentCurrent(data, CHESS_CONSENT_POLICY_VERSION)
 }
 
 export type RecordConsentResult = { ok: true } | { ok: false; reason: 'not_signed_in' | 'invalid_type' | 'classification_locked' | 'failed' }
