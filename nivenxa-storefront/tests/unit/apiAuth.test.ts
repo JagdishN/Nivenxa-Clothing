@@ -141,3 +141,39 @@ test('me mapper lists only memberships whose apartment is visible, and nobody el
   assert.deepEqual(me.memberships.map((m) => m.membershipId), ['m1'])
   assert.equal(me.memberships[0].flat?.flatNo, '101')
 })
+
+// ── hardening round: stable codes, origin protection for cookie writes, conflicting credentials ──
+import { checkCookieWriteOrigin } from '../../src/platform/server/auth'
+
+test('error CODES decide the answer: expired codes refresh, revoked/deleted/unknown codes are token_invalid; bad_jwt needs its message only to tell expiry from a bad signature', () => {
+  for (const code of ['session_expired', 'token_expired']) assert.equal(mapAuthError({ status: 401, code, message: 'whatever' }).reason, 'token_expired')
+  assert.equal(mapAuthError({ status: 403, code: 'bad_jwt', message: 'invalid JWT: token is expired' }).reason, 'token_expired')
+  assert.equal(mapAuthError({ status: 403, code: 'bad_jwt', message: 'invalid JWT: signature is invalid' }).reason, 'token_invalid')
+  for (const code of ['session_not_found', 'user_not_found', 'refresh_token_not_found', 'user_banned']) assert.equal(mapAuthError({ status: 403, code, message: 'expired' }).reason, 'token_invalid', code + ' stays invalid even if its text mentions expiry')
+  assert.equal(mapAuthError({ status: 401, code: 'something_new', message: 'expired' }).reason, 'token_invalid', 'an unknown code fails closed, never as expired')
+  assert.equal(mapAuthError({ status: 401, message: 'expired' }).reason, 'token_invalid', 'no code and no bad_jwt: message text alone is never trusted')
+})
+const post2 = (headers: Record<string, string>) => new Request('https://app.example.test/api/v1/living/maintenance/current/publish', { method: 'POST', headers })
+test('cookie writes: same-origin passes; cross-site, foreign Origin, missing Origin and a malformed Origin are refused (403) before any cookie is read', async () => {
+  assert.equal(checkCookieWriteOrigin(post2({ 'sec-fetch-site': 'same-origin', host: 'app.example.test' })), null)
+  assert.equal(checkCookieWriteOrigin(post2({ origin: 'https://app.example.test', host: 'app.example.test' })), null)
+  assert.equal(checkCookieWriteOrigin(post2({ origin: 'https://app.example.test', 'x-forwarded-host': 'app.example.test', host: 'internal:3000' })), null)
+  for (const h of [{ 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site', origin: 'https://app.example.test' }, { origin: 'https://evil.test', host: 'app.example.test' }, { origin: 'null', host: 'app.example.test' }, { origin: 'not a url', host: 'app.example.test' }, { host: 'app.example.test' }] as Record<string, string>[]) {
+    const e = checkCookieWriteOrigin(post2(h)); assert.ok(e && e.code === 'forbidden', JSON.stringify(h))
+  }
+  assert.equal(checkCookieWriteOrigin(new Request('https://app.example.test/api/v1/living/me', { method: 'GET' })), null, 'safe methods are never blocked')
+  const { d, calls } = deps(good, good)
+  const r = await authenticateRequest(post2({ origin: 'https://evil.test', host: 'app.example.test' }), d)
+  assert.ok(!r.ok && r.error.code === 'forbidden' && r.error.reason === 'cross_origin'); assert.equal(calls.cookie, 0, 'the cookie client was never consulted')
+})
+test('bearer writes are exempt from the origin rule (a token is never attached by a browser on its own), and a bearer is never mixed with a cookie identity', async () => {
+  const { d, calls } = deps(async () => ({ data: { user: { id: 'bearer-user', email: 'b@example.test' } }, error: null }), async () => ({ data: { user: { id: 'cookie-user', email: 'c@example.test' } }, error: null }))
+  const r = await authenticateRequest(post2({ authorization: `Bearer ${JWT}`, origin: 'https://evil.test', host: 'app.example.test', cookie: 'sb-session=abc' }), d)
+  assert.ok(r.ok && r.identity.userId === 'bearer-user' && r.identity.via === 'bearer'); assert.equal(calls.cookie, 0)
+})
+test('a deleted account (user_not_found) and a revoked session are 401 token_invalid', async () => {
+  for (const e of [{ status: 403, code: 'user_not_found', message: 'User from sub claim in JWT does not exist' }, { status: 403, code: 'session_not_found', message: 'Session from session_id claim in JWT does not exist' }]) {
+    const r = await authenticateRequest(req({ authorization: `Bearer ${JWT}` }), deps(async () => ({ data: { user: null }, error: e })).d)
+    assert.ok(!r.ok && r.error.code === 'unauthenticated' && r.error.reason === 'token_invalid')
+  }
+})
