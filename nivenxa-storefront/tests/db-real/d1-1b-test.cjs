@@ -92,7 +92,7 @@ const fix = (c, u, t, o = {}) => c.query('select public.chess_admin_correct_clas
   rec('PRIVILEGES: no application role can read or write the tombstone log', !sec.a && !sec.b && !sec.s, JSON.stringify(sec)); await c.end()
 
   // the PREVIOUS draft: the findings are real
-  let prev = null; try { prev = execSync(`git show a2259800533b8ec15349c3a4781d9782339c3dd4:nivenxa-storefront/${REL}`, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch { /* history unavailable */ }
+  let prev = null; try { const first = execSync(`git log --diff-filter=A --format=%H -- ${REL}`, { cwd: repo, encoding: 'utf8' }).trim().split(/\r?\n/).pop(); if (!first) throw new Error('no history') /* the commit that first added the draft: survives history rewrites */; prev = execSync(`git show ${first}:nivenxa-storefront/${REL}`, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }) } catch { /* history unavailable */ }
   if (prev) {
     c = await fresh('d11b_prev', prev)
     await c.query('begin'); await fix(c, U3, 'child'); await fix(c, U3, 'adult'); const reuse0 = await err(c, `update public.chess_profiles set account_type = 'child' where user_id = $1`, [U3]); await c.query('rollback')
