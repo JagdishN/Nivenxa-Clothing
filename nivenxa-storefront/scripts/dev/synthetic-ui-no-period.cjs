@@ -17,6 +17,7 @@ const ADMIN = '90000000-0000-4000-8000-000000000009', TREAS = 'b1000000-0000-400
   await page.goto(BASE + '/living/home', { waitUntil: 'networkidle' }); await page.waitForTimeout(500)
   check('the synthetic test-mode banner is visible on the dashboard (every page of the app, not only the finance screens)', /SYNTHETIC UI TEST MODE/.test(await text()))
   await page.getByRole('link', { name: 'Expenses', exact: true }).first().click(); await page.waitForURL('**/living/finance/expenses', { timeout: 60000 }); await page.waitForTimeout(800)
+  await page.getByText(/No expenses/).first().waitFor({ timeout: 30000 }).catch(() => undefined)
   let t = await text()
   check('the Expenses navigation link opens the finance expenses screen', /\/living\/finance\/expenses$/.test(page.url()))
   check('no billing period exists, yet there is no "Start a billing period" dead end', !/Start a billing period/i.test(t))

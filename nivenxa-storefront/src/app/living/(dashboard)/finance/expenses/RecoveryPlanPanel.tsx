@@ -1,10 +1,10 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '../ui'
 import { useToast } from '../Toast'
-import RecoveryChoice, { DEFAULT_RECOVERY, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
+import RecoveryChoice, { DEFAULT_RECOVERY, loadCycle, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
 import s from '../ui.module.scss'
 
 export interface PlanRow { expense_id: string; first_cycle: string; months: number }
@@ -12,10 +12,12 @@ type Next = { kind: 'plan'; plan: { firstCycle: string; months: number } } | { k
 
 /** Recovery plan of one expense: shows the saved plan, lets a manager set one (cycle, spread), and creates the schedule from it once the expense is recognised. The database re-checks publication at every step; if a cycle was
  *  published meanwhile the user is asked before recovery moves to the next open cycle. */
-export default function RecoveryPlanPanel({ apartmentId, expenseId, plan, cycle, status, decision, scheduleMissing }: { apartmentId: string; expenseId: string; plan: PlanRow | null; cycle: CycleInfo | null; status: string; decision: string; scheduleMissing: boolean }) {
+export default function RecoveryPlanPanel({ apartmentId, expenseId, expenseDate, plan, status, decision, scheduleMissing }: { apartmentId: string; expenseId: string; expenseDate: string; plan: PlanRow | null; status: string; decision: string; scheduleMissing: boolean }) {
   const router = useRouter(); const { notify } = useToast()
   const [rc, setRc] = useState<RecoveryValue>(DEFAULT_RECOVERY), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [pending, setPending] = useState<Next | null>(null), [shiftMonth, setShiftMonth] = useState('')
   const dlg = useRef<HTMLDialogElement>(null)
+  const [cycle, setCycle] = useState<CycleInfo | null>(null)
+  useEffect(() => { let live = true; void loadCycle(apartmentId, expenseDate).then((r) => { if (live && r.ok) setCycle(r.data) }); return () => { live = false } }, [apartmentId, expenseDate])
   if (decision !== 'recover' || status === 'rejected' || status === 'voided') return null
 
   async function run(next: Next, confirmShift: boolean) {
@@ -26,8 +28,8 @@ export default function RecoveryPlanPanel({ apartmentId, expenseId, plan, cycle,
     setBusy(false)
     if (r.ok) { dlg.current?.close(); notify('ok', next.kind === 'plan' ? 'Recovery plan saved.' : 'Recovery schedule created.'); router.refresh(); return }
     if (r.reason === 'cycle_published') {
-      const v = await (await import('@/lib/living/api/clientFinance')).readFinance<{ first_open_month: string }[]>(`apartments/${apartmentId}/expenseCycle`)
-      setShiftMonth(v.ok && v.data[0] ? v.data[0].first_open_month : (cycle?.next_month ?? '')); setPending(next); dlg.current?.showModal(); return
+      const v = await loadCycle(apartmentId, expenseDate)
+      setShiftMonth(v.ok ? v.data.default_month : (cycle?.next_month ?? '')); setPending(next); dlg.current?.showModal(); return
     }
     setErr(r.message); notify('bad', r.message)
   }

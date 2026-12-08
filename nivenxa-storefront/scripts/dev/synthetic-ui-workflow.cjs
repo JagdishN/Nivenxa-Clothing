@@ -57,6 +57,7 @@ const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail });
   // a resident cannot use the manager workspace
   const rctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await rctx.addCookies([{ name: 'nx_synthetic_user', value: '30000000-0000-4000-8000-000000000003', url: BASE }])
   const rp = await rctx.newPage(); await rp.goto(BASE + '/living/finance/water?tab=billing&month=2026-12', { waitUntil: 'networkidle', timeout: 120000 })
+  await rp.waitForURL((u) => !/\/finance\/water/.test(u.toString()), { timeout: 30000 }).catch(() => undefined)   // the redirect is delivered to the browser after the first render
   check('a resident is redirected away from the water workspace', !/\/finance\/water/.test(rp.url()), rp.url())
   await browser.close()
   fs.writeFileSync(path.join(out, 'workflow-results.json'), JSON.stringify({ note: 'SYNTHETIC UI TEST MODE: synthetic data, local database, not real authentication or Supabase', log }, null, 1))

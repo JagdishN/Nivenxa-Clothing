@@ -14,7 +14,10 @@ const FLATS = ['101', '102', '201', '202', '301', '302']
 const CONSENT_VERSION = '2026-10-22-terms'
 
 ;(async () => {
-  const c = await createDb(BASE, 'nivenxa_synthetic_ui')
+  // SYNTH_DB_NAME builds a SEPARATE database (for automated browser tests) so the owner's manual-testing database is never touched or reseeded; the default is the owner's database
+  const DBNAME = process.env.SYNTH_DB_NAME || 'nivenxa_synthetic_ui'
+  if (!/^nivenxa_synthetic_[a-z0-9_]+$/.test(DBNAME)) throw new Error('the database name must look like nivenxa_synthetic_<name>')
+  const c = await createDb(BASE, DBNAME)
   const names = { admin: 'Synthetic Admin', treasurer: 'Synthetic Treasurer', owner101: 'Synthetic Owner 101', owner102: 'Synthetic Owner 102' }
   for (const [k, id] of Object.entries(U)) await c.query(`insert into auth.users (id, email) values ($1,$2)`, [id, `${k}@synthetic.invalid`])
   await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,'Synthetic Heights','1 Synthetic Road','admin@synthetic.invalid','SYNTH1',$2)`, [A, U.admin])
@@ -26,7 +29,7 @@ const CONSENT_VERSION = '2026-10-22-terms'
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   // optional proposed packages that the screens use: 6a approval policy, 6b expense entry/documents. (Package 6 water extensions are added when built.) Storage: the baseline's stand-in storage schema needs the same grants Supabase gives signed-in users.
   await c.query(readMigration(APPROVAL)); await c.query('grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'); await c.query(readMigration(ENTRY)); await c.query(readMigration(WATER6)); await c.query(readMigration(CYCLE))
-  require('fs').rmSync(require('path').join(__dirname, '..', '..', '.synthetic-storage'), { recursive: true, force: true })
+  if (DBNAME === 'nivenxa_synthetic_ui') require('fs').rmSync(require('path').join(__dirname, '..', '..', '.synthetic-storage'), { recursive: true, force: true })   // only the owner's database owns the storage folder
   const as = async (user, sql, p) => (await run(c, user, () => c.query(sql, p), true)).rows[0]
   await run(c, U.admin, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [A]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-04-01')`, [A]); await c.query('select public.fnd_init_apartment($1)', [A]) }, true)
   const t = (sql, p) => as(U.treasurer, sql, p)
@@ -151,6 +154,6 @@ const CONSENT_VERSION = '2026-10-22-terms'
   if (process.env.SYNTH_SCENARIO === 'published-current') console.log('NOTE: SYNTH_SCENARIO=published-current also publishes Heights\' current month; Gardens and Court are unaffected.')
   // SCENARIO=published-current: the current month's maintenance cycle is already PUBLISHED, so the expense form shows the "included in the next billing cycle" message instead of the current/next choice
   if (process.env.SYNTH_SCENARIO === 'published-current') { await t(`select public.biz_publish_period($1,'seed-dec-maint')`, [pd]); console.log('scenario: December maintenance published') }
-  console.log('synthetic UI database ready: nivenxa_synthetic_ui (apartment "Synthetic Heights", 6 flats, 4 synthetic users)')
+  console.log(`synthetic UI database ready: ${DBNAME} (apartment "Synthetic Heights", 6 flats, 4 synthetic users)`)
   await c.end()
 })().catch((e) => { console.error('FAILED:', e.message); process.exit(1) })

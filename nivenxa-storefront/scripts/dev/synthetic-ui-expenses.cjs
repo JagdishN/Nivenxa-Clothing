@@ -21,7 +21,7 @@ const monthName = (offset) => { const d = new Date(); return new Date(Date.UTC(d
   const t = await open(TREAS); const panel = () => t.page.getByRole('complementary', { name: 'New expense' })
   await t.go('/living/finance/expenses')
   await t.page.getByRole('button', { name: 'New expense' }).click(); await t.page.waitForTimeout(300)
-  await panel().getByLabel('Recover from flats in maintenance').check()
+  await panel().getByLabel('Recover from flats in maintenance').check(); await t.page.waitForFunction(() => !/Checking the billing cycles/.test(document.body.innerText), null, { timeout: 60000 }).catch(() => undefined); await t.page.waitForTimeout(500)
   let pt = await t.text()
   if (!published) {
     check('current cycle unpublished: the Include expense in radios show the actual months', /Include expense in:/.test(pt) && pt.includes(`Current billing cycle (${monthName(0)})`) && pt.includes(`Next billing cycle (${monthName(1)})`), pt.slice(0, 300))

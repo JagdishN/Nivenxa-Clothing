@@ -1,10 +1,10 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '../ui'
 import { useToast } from '../Toast'
 import OpForm from '../OpForm'
-import RecoveryChoice, { DEFAULT_RECOVERY, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
+import RecoveryChoice, { DEFAULT_RECOVERY, loadCycle, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
 import s from '../ui.module.scss'
 
 // The expense entry form. Saves are explicit: Save creates the draft, records who bears the cost, saves the recovery plan and attaches the documents, in that order. Nothing is reported as saved until the server
@@ -20,7 +20,7 @@ function Field({ id, label, err, children, hint }: { id: string; label: string; 
   return <div className={s.field}><label htmlFor={id}>{label}</label>{children}{hint ? <span className={s.sub}>{hint}</span> : null}{err?.field === id ? <span className={s.fieldError} role="alert">{err.message}</span> : null}</div>
 }
 
-export default function ExpenseEntry({ apartmentId, lookups, cycle, onDone, onCancel }: { apartmentId: string; lookups: EntryLookups; cycle: CycleInfo | null; onDone: () => void; onCancel: () => void }) {
+export default function ExpenseEntry({ apartmentId, lookups, onDone, onCancel }: { apartmentId: string; lookups: EntryLookups; onDone: () => void; onCancel: () => void }) {
   const { notify } = useToast()
   const today = new Date().toISOString().slice(0, 10)
   const init = { category: '', description: '', amount: '', expenseDate: today, funding: 'bank', treatment: '', vendorId: '', vendorName: '', paidByFlatId: '' }
@@ -31,6 +31,15 @@ export default function ExpenseEntry({ apartmentId, lookups, cycle, onDone, onCa
   const created = useRef<string | null>(null), done = useRef({ ...ZERO, uploaded: [] as string[] })
   const discard = useRef<HTMLDialogElement>(null), shift = useRef<HTMLDialogElement>(null), shiftResolve = useRef<((ok: boolean) => void) | null>(null)
   const [shiftMonth, setShiftMonth] = useState('')
+  const [loaded, setLoaded] = useState<{ key: string; cycle: CycleInfo | null; err: string | null } | null>(null)
+  // the billing-cycle options follow the expense DATE (package 6c): the database decides from the date, the billing context and publication status
+  useEffect(() => {
+    if (who !== 'recover') return
+    let live = true
+    void loadCycle(apartmentId, f.expenseDate).then((r) => { if (live) setLoaded({ key: f.expenseDate, cycle: r.ok ? r.data : null, err: r.ok ? null : r.message }) })
+    return () => { live = false }
+  }, [apartmentId, f.expenseDate, who])
+  const cycle = loaded && loaded.key === f.expenseDate ? loaded.cycle : null, cycleErr = loaded && loaded.key === f.expenseDate ? loaded.err : null
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const cat = lookups.categories.find((c) => c.code === f.category)
   const dirty = createdId === null && (JSON.stringify(f) !== JSON.stringify(init) || who !== 'later' || files.length > 0)
@@ -85,7 +94,7 @@ export default function ExpenseEntry({ apartmentId, lookups, cycle, onDone, onCa
         let r = await callFinance(`apartments/${apartmentId}/ops/expense/plan-recovery`, { expenseId: id, firstCycle: plan.firstCycle, months: plan.months })
         if (!r.ok && r.reason === 'cycle_published') {
           // another administrator published the cycle while this form was open: published bills are never changed; recovery moves to the next open cycle only if the user agrees
-          const nextOpen = await readNextOpen(apartmentId, plan.firstCycle)
+          const nextOpen = await readNextOpen(apartmentId, f.expenseDate, plan.firstCycle)
           if (await askShift(nextOpen)) r = await callFinance(`apartments/${apartmentId}/ops/expense/plan-recovery`, { expenseId: id, firstCycle: plan.firstCycle, months: plan.months, confirmShift: true })
           else problems.push('Recovery plan not saved: the chosen billing cycle was published meanwhile. Set the plan again from the expense details.')
         }
@@ -128,7 +137,7 @@ export default function ExpenseEntry({ apartmentId, lookups, cycle, onDone, onCa
         </div>
         <span className={s.sub}>Only expenses marked for recovery, and then approved, enter common maintenance.</span>
       </fieldset>
-      {who === 'recover' && cycle ? <RecoveryChoice cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : null}
+      {who === 'recover' ? (cycle ? <RecoveryChoice cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : <p className={s.sub} role="status">{cycleErr ?? 'Checking the billing cycles…'}</p>) : null}
 
       <details style={{ marginBottom: '0.75rem' }}>
         <summary>Accounting treatment (usually automatic)</summary>
@@ -163,11 +172,9 @@ export default function ExpenseEntry({ apartmentId, lookups, cycle, onDone, onCa
   )
 }
 
-/** The first open cycle at or after a month, from the manager view (the database decides; this is only for the confirmation wording). */
-async function readNextOpen(apartmentId: string, from: string): Promise<string> {
-  const { readFinance } = await import('@/lib/living/api/clientFinance')
-  const r = await readFinance<{ first_open_month: string; next_month: string }[]>(`apartments/${apartmentId}/expenseCycle`)
-  if (!r.ok || r.data.length === 0) return from
-  const v = r.data[0]
-  return v.first_open_month >= from ? v.first_open_month : v.next_month
+/** The first open cycle for the expense on or after a month (the database decides; this is only for the confirmation wording). */
+async function readNextOpen(apartmentId: string, expenseDate: string, from: string): Promise<string> {
+  const r = await loadCycle(apartmentId, expenseDate)
+  if (!r.ok) return from
+  return r.data.default_month >= from ? r.data.default_month : r.data.next_month
 }

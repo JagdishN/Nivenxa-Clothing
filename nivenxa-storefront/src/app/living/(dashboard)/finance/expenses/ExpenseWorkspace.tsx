@@ -9,7 +9,6 @@ import ExpenseEntry from './ExpenseEntry'
 import ExpenseDocuments, { type DocumentRow } from './ExpenseDocuments'
 import RecoveryPlanPanel, { type PlanRow } from './RecoveryPlanPanel'
 import ExpenseCorrection from './ExpenseCorrection'
-import type { CycleInfo } from './RecoveryChoice'
 import s from '../ui.module.scss'
 
 export interface ExpenseRow {
@@ -25,7 +24,7 @@ export interface ScheduleRow { id: string; expense_id: string; total_amount: str
 export interface InstalmentRow { id: string; schedule_id: string; seq: number; cycle_month: string; amount: string | number; kind: string; status: string }
 export interface ReimbursementRow { expense_id: string; flat_id: string; description: string; recognition_date: string; amount: string | number; reimbursed: string | number; outstanding: string | number; status: string }
 export interface CorrectionRow { original_expense_id: string; replacement_expense_id: string; reason: string; corrected_at: string }
-export interface Lookups { cycle: CycleInfo | null; plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[]; reimbursements: ReimbursementRow[] }
+export interface Lookups { plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[]; reimbursements: ReimbursementRow[] }
 const POLICY_TEXT: Record<string, string> = { single: 'One authorised approver (the submitter may approve their own expense)', maker_checker: 'Independent approval: the approver must be a different person from the submitter', threshold: 'One approval up to the threshold; two independent approvals above it', legacy: 'Standard: the submitter cannot approve their own expense unless they are the only person who can approve' }
 const PAGE = 20
 const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
@@ -103,8 +102,8 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
             <span aria-live="polite">Page {cur + 1} of {pages}</span>
             <button className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button></div> : null}
         </div>
-        {creating ? <ExpenseEntry apartmentId={apartmentId} lookups={lookups} cycle={lookups.cycle} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
-        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} cycle={lookups.cycle} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} onClose={() => setSel(null)} /> : null}
+        {creating ? <ExpenseEntry apartmentId={apartmentId} lookups={lookups} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} /> : null}
+        {current ? <DetailPanel r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} onClose={() => setSel(null)} /> : null}
       </div>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? 'Void this expense' : 'Reject this expense'}</h2>
@@ -118,7 +117,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   )
 }
 
-function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, cycle, docs, corrections, onClose }: { plan: PlanRow | null; cycle: CycleInfo | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
+function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, docs, corrections, onClose }: { plan: PlanRow | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, a: string, b?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void; onClose: () => void }) {
   const [amount, setAmount] = useState('')
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
   return (
@@ -149,7 +148,7 @@ function DetailPanel({ r, busy, act, ask, approvals, payments, instalments, apar
         <div className={s.field} style={{ marginTop: '1rem' }}><label htmlFor="pay-amt">Record a payment (outstanding <Money value={owed(r)} />)</label>
           <input id="pay-amt" className={s.input} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           <button className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > owed(r)} onClick={async () => { if (await act(r.expense_id, 'pay', { amount: Number(amount) })) setAmount('') }}>Record payment</button></div>) : null}
-      <RecoveryPlanPanel apartmentId={apartmentId} expenseId={r.expense_id} plan={plan} cycle={cycle} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
+      <RecoveryPlanPanel apartmentId={apartmentId} expenseId={r.expense_id} expenseDate={r.expense_date} plan={plan} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
       <ExpenseDocuments apartmentId={apartmentId} expenseId={r.expense_id} docs={docs} canEdit={r.status !== 'rejected' && r.status !== 'voided'} />
       {corrections.map((c) => <p key={c.replacement_expense_id} className={s.sub}>{c.original_expense_id === r.expense_id ? 'This expense was corrected: it is voided and replaced by a new draft.' : 'This expense replaces a voided one.'} Reason: {c.reason} ({c.corrected_at.slice(0, 10)})</p>)}
       {r.status === 'recognised' ? <div className={s.actions}><ExpenseCorrection apartmentId={apartmentId} expenseId={r.expense_id} amount={num(r.amount)} description={r.description} /></div> : null}
