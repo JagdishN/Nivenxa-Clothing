@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- the smoke test loads the two Supabase clients lazily inside page.evaluate-free node code on purpose (the packages are CommonJS-compatible and the spec must not import them at module load) */
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
