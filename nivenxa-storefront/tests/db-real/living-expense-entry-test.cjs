@@ -135,6 +135,12 @@ const SHA = (n) => String(n).padStart(64, '0').replace(/[^0-9a-f]/g, 'a')
   // ordering
   const fnBody = async (n) => (await S(`select pg_get_functiondef(p.oid) d from pg_proc p where p.proname = $1 and p.pronamespace = 'public'::regnamespace`, [n]))[0].d
   const afterEntryOnly = /biz_expense_policy_applied/.test(await fnBody('biz_approve_expense'))
+
+  { const P = (f) => require('path').join(__dirname, '..', '..', 'supabase', 'proposed', f), verdict = async (f) => (await c.query(fs.readFileSync(P(f), 'utf8'))).rows.find((r) => Number(r.seq) === 0).status
+    rec('RECONCILIATION on the worked data: the expense entry reconciliation PASS', (await verdict('expense-entry-reconciliation.sql')) === 'PASS')
+    await c.query('begin'); await c.query('set local session_replication_role = replica'); await c.query('delete from public.biz_expense_documents where id = (select document_id from public.biz_expense_document_removals limit 1)'); const st = await verdict('expense-entry-reconciliation.sql'); await c.query('rollback')
+    rec('RECONCILIATION DETECTS a deleted document that has a recorded removal', st === 'FAIL')
+  }
   rec('ORDER: with package 6b alone, the approval function is still the package 3 version (6b does not install 6a)', afterEntryOnly === false)
   await c.end()
   for (const order of ['approval-then-entry', 'entry-then-approval']) {

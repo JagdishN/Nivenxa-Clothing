@@ -295,6 +295,15 @@ const same = (a, b) => J(a) === J(b)
   // ───────── custom charge protection ─────────
   { const wp = await period('2027-11-01'); await W(U.treas, `public.biz_set_period_charge($1,'mismatch','custom',100,$2::jsonb)`, [wp, J({ amounts: { [FL[101]]: 30 } })])
     rec('CUSTOM CHARGE: per-flat amounts that do not add up to the total are refused at calculation (22023)', (await code(U.treas, 'public.biz_calculate_period($1)', [wp])) === '22023') }
+
+  { const P = (f) => require('path').join(__dirname, '..', '..', 'supabase', 'proposed', f), verdict = async (f) => (await c.query(fs.readFileSync(P(f), 'utf8'))).rows.find((r) => Number(r.seq) === 0).status
+    rec('RECONCILIATION on the worked data: the water reconciliation PASS', (await verdict('water-extensions-reconciliation.sql')) === 'PASS')
+    const tamper = async (label, sql) => { await c.query('begin'); await c.query('set local session_replication_role = replica'); await c.query(sql); const st = await verdict('water-extensions-reconciliation.sql'); await c.query('rollback'); rec('RECONCILIATION DETECTS ' + label, st === 'FAIL') }   // test-only: the immutability triggers are bypassed to plant the fault
+    await tamper('a snapshot whose items no longer add up to the cost', `update public.biz_water_period_snapshots set gap = gap + 5 where month = '2027-03-01' and tariff_id is not null`)
+    await tamper('common water recorded on a water bill (double recovery)', `update public.biz_maint_bill_items set inputs = jsonb_set(inputs, '{method}', '"common_water"') where id = (select i.id from public.biz_maint_bill_items i join public.biz_maint_bills b on b.id = i.bill_id join public.biz_maint_periods p on p.id = b.period_id where p.period_kind = 'water' limit 1)`)
+    await tamper('a published maintenance bill whose common-water line differs from the water month', `update public.biz_maint_bill_items set amount = amount + 1 where id = (select i.id from public.biz_maint_bill_items i join public.biz_maint_bills b on b.id = i.bill_id join public.biz_maint_periods p on p.id = b.period_id where p.period_kind = 'maintenance' and p.status = 'published' and i.inputs->>'method' = 'common_water' limit 1)`)
+    await tamper('an additional meter without a reason', `update public.biz_water_meters set exception_reason = null where additional`)
+  }
   await c.end()
 
   // ───────── migration order: all six orders of 6, 6a, 6b ─────────

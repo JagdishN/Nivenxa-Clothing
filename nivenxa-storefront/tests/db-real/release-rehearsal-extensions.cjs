@@ -1,0 +1,94 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file */
+// DRESS REHEARSAL of the optional packages 6a (approval policy), 6b (expense entry), 6 (water extensions) and 6c (cycle selection) on a LOCAL PostgreSQL copy of the production-state baseline (synthetic data): each is applied through the real migration
+// runner (scripts/ops/migrate.cjs) with its read-only pre-check and post-verification inside the transaction; duplicate execution is refused; the package-scoped forward-recovery switch is exercised and reversed; the pre-checks and verifications
+// are shown to catch a missing prerequisite and a weakened database. NOT Supabase; NOT staging; NOT production.
+//   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/release-rehearsal-extensions.cjs [results.json]
+const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { spawnSync } = require('child_process')
+const { Client } = require('pg')
+const { MIGRATIONS, readMigration, APPROVAL, ENTRY, WATER6, CYCLE } = require('./lib/pg-caller-client.cjs')
+const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
+const repo = path.resolve(__dirname, '..', '..'), P = (f) => path.join(repo, 'supabase', 'proposed', f)
+const BASE = process.env.NIVENXA_TEST_DATABASE_URL
+if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
+const out = process.argv[2], results = []; let fails = 0
+const rec = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail || '') }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '   -> ' + String(detail).slice(0, 500))) }
+const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(P(f))).digest('hex')
+const DB = 'release_rehearsal_ext', url = (() => { const u = new URL(BASE); u.pathname = '/' + DB; return u.toString() })()
+const audit = fs.mkdtempSync(path.join(os.tmpdir(), 'nxrehearsal-ext-'))
+const STUB = 'grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'
+const PK = [
+  { k: '6a', slug: 'approval-policy', file: APPROVAL },
+  { k: '6b', slug: 'expense-entry', file: ENTRY, before: STUB },
+  { k: '6', slug: 'water-extensions', file: WATER6 },
+  { k: '6c', slug: 'cycle-selection', file: CYCLE },
+]
+function runner(file, pre, post, expectPre = 'PASS') {
+  const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', env: { ...process.env, NIVENXA_MIGRATE_DATABASE_URL: url, NIVENXA_DB_SSL: '0' } })
+  return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }
+}
+async function verdict(c, file) { const rows = (await c.query(fs.readFileSync(P(file), 'utf8'))).rows; return { overall: rows.find((x) => Number(x.seq) === 0).status, rows } }
+const exec = (c, file) => c.query(fs.readFileSync(P(file), 'utf8'))
+const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.seq + ':' + String(x.check_name).slice(0, 60)).join(' | ')
+
+;(async () => {
+  console.log('== Release dress rehearsal of packages 6a, 6b, 6 and 6c (local PostgreSQL, synthetic data) ==')
+  const adm = new Client({ connectionString: BASE }); await adm.connect()
+  await adm.query(`drop database if exists ${DB} with (force)`); await adm.query(`create database ${DB} template nivenxa_baseline_production encoding 'UTF8'`); await adm.end()
+  const c = new Client({ connectionString: url }); await c.connect()
+  for (const m of MIGRATIONS) await c.query(readMigration(m))
+
+  // a missing prerequisite is caught BEFORE anything changes: 6c needs 6b
+  let v = await verdict(c, 'cycle-selection-pre-check.sql')
+  rec('PRE-CHECK catches a missing prerequisite: the cycle selection pre-check FAILS before the expense entry package exists', v.overall === 'FAIL' && v.rows.some((x) => Number(x.seq) === 10 && x.status === 'FAIL'), failing(v))
+  const refused = runner(CYCLE, 'cycle-selection-pre-check.sql', 'cycle-selection-post-deploy-verification.sql')
+  rec('THE RUNNER REFUSES to apply it (pre-check not met) and changes nothing', refused.status !== 0 && (await c.query(`select to_regprocedure('public.biz_expense_cycle_for(uuid,date)') as f`)).rows[0].f === null, 'exit ' + refused.status + ' ' + refused.out.slice(-300))
+
+  for (const p of PK) {
+    if (p.before) await c.query(p.before)
+    v = await verdict(c, `${p.slug}-pre-check.sql`)
+    rec(`${p.k} pre-check on the prior state: PASS`, v.overall === 'PASS', failing(v))
+    let r = runner(p.file, `${p.slug}-pre-check.sql`, `${p.slug}-post-deploy-verification.sql`)
+    rec(`${p.k} applied through the runner (pre-check PASS, one transaction, post-verification PASS inside it, commit)`, r.status === 0, r.out.slice(-700))
+    r = runner(p.file, `${p.slug}-pre-check.sql`, `${p.slug}-post-deploy-verification.sql`)
+    rec(`${p.k} DUPLICATE EXECUTION is refused by the pre-check (exit 3) and changes nothing`, r.status === 3, 'exit ' + r.status + ' ' + r.out.slice(-300))
+    v = await verdict(c, `${p.slug}-post-deploy-verification.sql`)
+    rec(`${p.k} post-verification run on its own: PASS`, v.overall === 'PASS', failing(v))
+  }
+
+  // package-scoped forward recovery: switch off ONE package, the others keep working, then re-enable and compare the exact privilege state
+  const priv = async () => (await c.query(`select md5(string_agg(x, '|' order by x)) m, count(*)::int n from (
+      select 'f:' || p.oid::regprocedure::text || ':' || has_function_privilege('authenticated', p.oid, 'EXECUTE') x from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'biz\\_%' or p.proname like 'fnd\\_%')
+      union all select 't:' || c.relname || ':' || has_table_privilege('authenticated', c.oid, 'SELECT') || has_table_privilege('authenticated', c.oid, 'INSERT') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v') and (c.relname like 'biz\\_%' or c.relname like 'fnd\\_%')) q`)).rows[0]
+  const before = await priv()
+  const callable = async (sig) => (await c.query(`select has_function_privilege('authenticated', $1::regprocedure, 'EXECUTE') as ok`, [sig])).rows[0].ok
+  await exec(c, 'water-extensions-forward-recovery.sql')
+  rec('FORWARD RECOVERY of package 6: its client functions and tables are switched off for signed-in users (tariff preparation and legacy preparation both stop)', !(await callable('public.biz_water_prepare_period(uuid)')) && !(await callable('public.biz_water_set_tariff(uuid,date,text,text,numeric,text,jsonb,text,text,numeric,numeric,text,numeric,text,text,numeric,text,jsonb,text)')) && !(await c.query(`select has_table_privilege('authenticated','public.biz_water_tariffs','SELECT') as ok`)).rows[0].ok)
+  rec('FORWARD RECOVERY is scoped: the other packages and the earlier water functions stay callable (expense entry, approval policy, cycle selection, water readings)', (await callable('public.biz_plan_expense_recovery(uuid,date,integer,boolean)')) && (await callable('public.biz_expense_cycle_for(uuid,date)')) && (await callable('public.biz_set_approval_policy(uuid,text,numeric,text)')) && (await callable('public.biz_water_enter_reading(uuid,date,numeric,date,numeric,boolean,text)')))
+  await exec(c, 'water-extensions-forward-recovery.sql'); rec('FORWARD RECOVERY is idempotent (a second run succeeds)', true)
+  await exec(c, 'water-extensions-forward-recovery-reenable.sql')
+  const after = await priv()
+  rec('RE-ENABLE restores exactly the original privileges of every function, table and view (identical fingerprint)', after.m === before.m && after.n === before.n, JSON.stringify({ before, after }))
+  for (const s of ['approval-policy', 'expense-entry', 'cycle-selection']) { await exec(c, `${s}-forward-recovery.sql`); await exec(c, `${s}-forward-recovery-reenable.sql`) }
+  rec('THE OTHER THREE PACKAGE SWITCHES also run and reverse to the identical privilege state', (await priv()).m === before.m)
+  // the re-enable refuses a weakened database
+  await c.query('alter table public.biz_water_tariffs disable row level security')
+  const weak = await exec(c, 'water-extensions-forward-recovery-reenable.sql').then(() => 'ran', (e) => e.message); await c.query('rollback').catch(() => {})
+  await c.query('alter table public.biz_water_tariffs enable row level security')
+  rec('RE-ENABLE REFUSES a weakened database (row-level security off on a package table)', /do not re-enable/.test(weak), weak)
+  // the post-verification catches a weakened database
+  await c.query('grant insert on public.biz_water_tariffs to authenticated')
+  v = await verdict(c, 'water-extensions-post-deploy-verification.sql')
+  rec('POST-VERIFICATION catches a client write privilege on a package table', v.overall === 'FAIL', failing(v))
+  await c.query('revoke insert on public.biz_water_tariffs from authenticated')
+  await c.query('grant execute on function public.biz_i_water_prepare_legacy(uuid) to authenticated')
+  v = await verdict(c, 'water-extensions-post-deploy-verification.sql')
+  rec('POST-VERIFICATION catches an internal helper callable by clients', v.overall === 'FAIL', failing(v))
+  await c.query('revoke execute on function public.biz_i_water_prepare_legacy(uuid) from authenticated')
+  v = await verdict(c, 'water-extensions-post-deploy-verification.sql'); rec('...and passes again once restored', v.overall === 'PASS', failing(v))
+  // reconciliation scripts run on a clean install (nothing to reconcile yet)
+  for (const s of ['water-extensions-reconciliation.sql', 'expense-entry-reconciliation.sql']) { v = await verdict(c, s); rec(`${s} runs read-only on a fresh install: PASS`, v.overall === 'PASS', failing(v)) }
+  await c.end()
+  if (out) fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
+  console.log(`\n${results.length - fails}/${results.length} passed`); process.exit(fails ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(1) })
