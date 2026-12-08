@@ -1,8 +1,10 @@
-import { accents, brand } from '@nivenxa/brand-tokens'
-// Living screens use the brand base with the Living accent. Colours come from @nivenxa/brand-tokens only.
+import { brand, livingTheme } from '@nivenxa/brand-tokens'
+// Living mobile theme: every colour derives from the SAME shared definitions as the web CSS variables (@nivenxa/brand-tokens livingTheme). No hex values here.
 export const theme = {
-  bg: brand.color.bgPrimary, card: accents.living.paperRaised, text: brand.color.textPrimary, muted: accents.living.inkSoft,
-  rule: accents.living.rule, primary: brand.color.ctaForest, primaryText: brand.color.ctaText, accent: accents.living.water,
-  ok: accents.living.ok, okSoft: accents.living.okSoft, warn: accents.living.brass, warnSoft: accents.living.brassSoft, flag: accents.living.flag, flagSoft: accents.living.flagSoft,
-  space: brand.space, radius: brand.radius, font: brand.font, minTarget: brand.hit.minTarget,
+  bg: livingTheme.background, card: livingTheme.surface, text: livingTheme.text, muted: livingTheme.textMuted, textSecondary: livingTheme.textSecondary,
+  rule: livingTheme.border, inputBorder: livingTheme.inputBorder, heading: livingTheme.heading,
+  primary: livingTheme.primary, primaryPressed: livingTheme.primaryHover, primaryText: livingTheme.onPrimary, accent: livingTheme.primary, accentSoft: livingTheme.accentSoft,
+  disabledBg: livingTheme.disabledBackground, disabledText: livingTheme.disabledText,
+  ok: livingTheme.success, okSoft: livingTheme.surface, warn: livingTheme.warning, warnSoft: livingTheme.surface, flag: livingTheme.error, flagSoft: livingTheme.surface, info: livingTheme.information, neutral: livingTheme.neutral,
+  space: brand.space, radius: brand.radius, font: brand.font, minTarget: livingTheme.minTarget,
 }

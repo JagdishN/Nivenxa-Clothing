@@ -3,8 +3,8 @@ import { formatCurrency } from '@/lib/living/format'
 import s from './ui.module.scss'
 
 // Shared Living finance interface primitives (server- and client-safe, no hooks). Status is always conveyed by TEXT and an icon glyph as well as colour.
-export type Tone = 'ok' | 'warn' | 'bad' | 'neutral'
-const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•' }
+export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
+const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i' }
 
 export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`${s.badge} ${s[tone]}`}><span aria-hidden="true">{GLYPH[tone]}</span>{children}</span>

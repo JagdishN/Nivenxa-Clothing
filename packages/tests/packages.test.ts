@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { API_ERROR_CODES, httpStatusFor } from '@nivenxa/contracts'
 import { bearerTokenFrom, isEmail, isIsoDate, isMoneyAmount, isOtpCode, isUuid } from '@nivenxa/validation'
 import { LOCALES, createTranslator, messages, resolveLocale } from '@nivenxa/localisation'
-import { accents, brand, contrastRatio } from '@nivenxa/brand-tokens'
+import { accents, brand, contrastRatio, cssVariables, livingContrastPairs, livingContrastRestrictions, livingTheme, palette } from '@nivenxa/brand-tokens'
 import { formatMoney } from '@nivenxa/formatting'
 import { ApiRequestError, createApiClient, type FetchLike } from '@nivenxa/api-client'
 
@@ -92,4 +92,18 @@ test('api client turns a non-JSON server failure into a stable internal error', 
   const fetchImpl = (async () => new Response('<html>bad gateway</html>', { status: 502 })) as unknown as FetchLike
   const api = createApiClient({ baseUrl: 'https://x.test', getAccessToken: () => null, fetchImpl })
   await assert.rejects(() => api.me(), (e: unknown) => e instanceof ApiRequestError && e.error.code === 'internal' && e.status === 502)
+})
+
+test('brand palette: approved values are exact and web variables derive from the same definitions as the mobile theme', () => {
+  assert.equal(palette.parent.deepJamun, '#4E2A3F'); assert.equal(palette.living.peacock, '#316977'); assert.equal(palette.living.peacockHover, '#26535E'); assert.equal(palette.living.deepPeacock, '#214650')
+  assert.equal(palette.apps.chess, '#6B4A32'); assert.equal(palette.semantic.error, '#B42318'); assert.equal(palette.common.inputBorder, '#93858D')
+  const v = cssVariables(); assert.equal(v['--nx-primary'], palette.living.peacock); assert.equal(v['--nx-text'], palette.parent.deepJamun); assert.equal(v['--nx-heading'], palette.living.deepPeacock); assert.equal(v['--nx-min-target'], '44px')
+  assert.equal(livingTheme.minTarget, 44); assert.notEqual(livingTheme.text.toLowerCase(), '#000000')
+})
+test('brand contrast (WCAG 2.x): every Living text, status, hover, input-border and disabled combination meets its threshold', () => {
+  for (const p of livingContrastPairs) assert.ok(contrastRatio(p.fg, p.bg) >= p.min, p.name + ' ' + contrastRatio(p.fg, p.bg).toFixed(2))
+})
+test('brand contrast restriction: success, warning and neutral text are below 4.5:1 on the warm background, so they are only allowed on white', () => {
+  assert.equal(livingContrastRestrictions.length, 3)
+  for (const p of livingContrastRestrictions) { assert.ok(contrastRatio(p.fg, p.bg) < p.min, p.name); assert.ok(contrastRatio(p.fg, palette.common.surface) >= 4.5, p.name + ' on white') }
 })

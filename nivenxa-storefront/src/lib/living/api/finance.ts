@@ -93,12 +93,28 @@ export const FINANCE_VIEWS = {
   bills: 'biz_v_maintenance_bills',
   advances: 'biz_v_advances',
   reimbursements: 'biz_v_reimbursements',
+  billItems: 'biz_v_bill_items',
+  waterReadings: 'biz_v_water_readings',
+  waterSources: 'biz_v_water_sources',
+  waterRecovery: 'biz_v_water_consumption_recovery',
+  paymentHistory: 'biz_v_resident_payments',
+  allocationHistory: 'biz_v_payment_allocation_history',
+  // manager-only tables (row-level security allows managers only): persistent configuration and period inputs
+  billPreview: 'biz_v_period_bill_preview',
+  charges: 'biz_maint_charges',
+  waterMeters: 'biz_water_meters',
+  waterSupply: 'biz_water_supply_entries',
+  waterRule: 'biz_water_rules',
+  waterSnapshots: 'biz_water_period_snapshots',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
-export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null): Promise<HandlerResult<unknown[]>> {
+/** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
+const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^d{4}-d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/ }
+export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
   let q = supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)
   if (apartmentId) q = q.eq('apartment_id', apartmentId)
+  for (const [k, v] of Object.entries(filters)) { if (!FILTERS[k] || !FILTERS[k].test(v)) return bad(k, 'That filter is not valid.'); q = q.eq(k, v) }
   const { data, error } = await q
   if (error) return { ok: false, error: mapDbError(error) }
   return { ok: true, value: data ?? [] }
