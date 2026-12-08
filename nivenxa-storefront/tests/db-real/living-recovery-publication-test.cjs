@@ -44,6 +44,8 @@ async function as(c, uid, fn, role = 'authenticated') {
   await c.query('begin'); await c.query(`set local role ${role}`); if (uid) await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid]); await c.query(`select set_config('request.jwt.claim.role', $1, true)`, [role])
   try { return await fn() } finally { await c.query('rollback') }
 }
+// the marker is immutable for every normal role (guard trigger); the TEST FIXTURE rewrites it as the superuser with triggers off, to set up a legacy period
+const setMarker = async (c, id, v) => { await c.query('set session_replication_role = replica'); await c.query('update public.living_maintenance_months set recovery_consumption = $2 where id = $1', [id, v]); await c.query('set session_replication_role = origin') }
 const call = (c, p) => c.query('select public.living_publish_period($1) as r', [per(p)]).then((x) => x.rows[0].r)
 const err = async (fn) => { try { await fn(); return null } catch (e) { return e } }
 
@@ -87,10 +89,10 @@ const err = async (fn) => { try { await fn(); return null } catch (e) { return e
   r = await as(c, U.adminA, async () => { const x = await call(c, 1); return { x, r1: await remaining(c, 1), r2: await remaining(c, 2), r3: await remaining(c, 3) } })
   rec('VOIDED: a voided expense is not consumed and is reported in skipped_voided', r.r2 === 3 && JSON.stringify(r.x.skipped_voided) === JSON.stringify([exp(2)]), r)
   rec('ELIGIBILITY: an expense recorded AFTER the draft started is not consumed; the eligible one is; closed or non-split expenses are ignored', r.r3 === 3 && r.r1 === 2 && r.x.consumed.length === 1, r)
-  await c.query(`update public.living_maintenance_months set recovery_consumption = 'at_draft_start' where id = $1`, [per(1)])
+  await setMarker(c, per(1), 'at_draft_start')
   r = await as(c, U.adminA, async () => ({ x: await call(c, 1), rem: await remaining(c, 1) }))
   rec('LEGACY: a period started by the OLD application (consumed at draft start) is published WITHOUT consuming again (no double consumption across the roll-out)', r.x.result === 'published' && r.rem === 3 && r.x.consumed.length === 0, r)
-  await c.query(`update public.living_maintenance_months set recovery_consumption = 'at_publication' where id = $1`, [per(1)])
+  await setMarker(c, per(1), 'at_publication')
 
   // ---- only the current period
   await period(c, 2, APT.A, '2026-05-01', { mode: 'at_publication', createdAt: '2026-04-01T00:00:00Z' })

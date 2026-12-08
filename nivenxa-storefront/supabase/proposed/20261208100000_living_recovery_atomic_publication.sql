@@ -25,6 +25,9 @@
 --   * No historical row is modified: existing periods and expenses are untouched; no balance is repaired.
 -- COMPATIBILITY WITH THE PERMANENT RELATIONAL RECOVERY SCHEDULE: this adds one marker column and one function; it creates no recovery data of its own. The permanent design will
 --   migrate each expense's counters into schedule rows and can drop the function and the column afterwards; nothing here conflicts with that.
+-- REVISION 2 (supersedes revision 1, SHA-256 32041f968b8fe6d8e07b8f45d8f6e2d9bab0033b73548138ef6a0b169d48f066, which was never applied anywhere): adds a guard trigger that makes recovery_consumption IMMUTABLE after the row is
+--   created. Found by test: under revision 1 an administrator (row-level security allows administrators to update their apartment's periods) could flip a legacy draft from at_draft_start to at_publication, so
+--   publishing it would consume its instalments a SECOND time. The marker records history; nobody may rewrite it.
 -- ROLL-OUT ORDER: this migration FIRST, then the application. (The corrected application inserts recovery_consumption explicitly; before this migration that column does not exist
 --   and starting a period fails closed.) Rolling back the application leaves the function and column harmlessly unused.
 
@@ -79,6 +82,8 @@ declare
   v_rows integer;
   v_k integer;
   v_amount numeric;
+  v_expected integer;
+  v_seen integer := 0;
   r record;
 begin
   if v_uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
@@ -104,6 +109,9 @@ begin
   end if;
 
   if v_period.recovery_consumption = 'at_publication' then
+    -- how many expenses are eligible AS THE CALLER CAN SEE THEM (read rights only); the locking loop below needs UPDATE rights too, and if row-level security hides any of them from it the call must FAIL, never silently skip an instalment
+    select count(*) into v_expected from public.living_expenses e
+      where e.apartment_id = v_period.apartment_id and e.carry_forward_months > 0 and e.carry_forward_remaining > 0 and e.created_at < v_period.created_at;
     for r in
       select e.id, e.amount, e.carry_forward_months as n, e.carry_forward_remaining as rem, e.voided_at
       from public.living_expenses e
@@ -114,6 +122,7 @@ begin
       order by e.id
       for update
     loop
+      v_seen := v_seen + 1;
       if r.voided_at is not null then
         v_skipped := v_skipped || to_jsonb(r.id);
         continue;
@@ -126,6 +135,7 @@ begin
       if v_rows <> 1 then raise exception 'could not update expense %', r.id using errcode = '40001'; end if;
       v_consumed := v_consumed || jsonb_build_object('expense_id', r.id, 'instalment_no', v_k, 'of', r.n, 'amount', v_amount);
     end loop;
+    if v_seen <> v_expected then raise exception 'could not lock every eligible expense (% of %)', v_seen, v_expected using errcode = '40001'; end if;
   end if;
 
   update public.living_maintenance_months set status = 'published', published_at = now() where id = v_period.id and status = 'draft';
@@ -135,6 +145,26 @@ begin
   return jsonb_build_object('result', 'published', 'period_id', v_period.id, 'recovery_consumption', v_period.recovery_consumption, 'consumed', v_consumed, 'skipped_voided', v_skipped);
 end;
 $$;
+
+-- ── 2b. The marker records WHEN a period consumed its instalments: it must never change after the row exists (see REVISION 2 above). Invoker rights, empty search_path. ──
+create or replace function public.living_guard_recovery_consumption()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.recovery_consumption is distinct from old.recovery_consumption then
+    raise exception 'recovery_consumption cannot be changed after the period is created' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.living_guard_recovery_consumption() from public, anon, authenticated;
+drop trigger if exists living_recovery_consumption_immutable on public.living_maintenance_months;
+create trigger living_recovery_consumption_immutable
+  before update of recovery_consumption on public.living_maintenance_months
+  for each row execute function public.living_guard_recovery_consumption();
 
 -- ── 3. Restricted execution (the function is INVOKER: this limits who may CALL it; RLS still limits what it can touch) ──
 revoke all on function public.living_publish_period(uuid) from public, anon;
@@ -147,6 +177,7 @@ begin
   if not has_function_privilege('authenticated', 'public.living_publish_period(uuid)'::regprocedure, 'EXECUTE') then raise exception 'authenticated cannot execute living_publish_period'; end if;
   if (select prosecdef from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure) then raise exception 'living_publish_period must be SECURITY INVOKER'; end if;
   if coalesce((select proconfig from pg_proc where oid = 'public.living_publish_period(uuid)'::regprocedure), '{}'::text[]) <> array['search_path=""'] then raise exception 'search_path is not empty'; end if;
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.living_maintenance_months'::regclass and tgname = 'living_recovery_consumption_immutable' and not tgisinternal and tgenabled = 'O') then raise exception 'the recovery_consumption guard trigger is missing or disabled'; end if;
   if (select column_default from information_schema.columns where table_schema = 'public' and table_name = 'living_maintenance_months' and column_name = 'recovery_consumption') not like '''at_draft_start''%' then raise exception 'the default of recovery_consumption is not the safe legacy value'; end if;
 end $$;
 
