@@ -1,0 +1,13 @@
+# Backup and recovery (design objectives and what exists)
+Adopted objectives (owner, 2026-12-08): **RPO 24 hours; RTO 4 hours subject to a demonstrated restore**; daily database backups; daily incremental and weekly full storage backups; mandatory pre-migration backup; AES-256 authenticated encryption; independent storage following 3-2-1; quarterly restore rehearsals. No paid backup service is introduced.
+
+## What exists and is tested locally
+| Piece | Tool | Status |
+|---|---|---|
+| Logical export of the public schema, auth user records, storage files | `scripts/ops/export-database.cjs` | exists; manual; one backup taken (3 Dec); unencrypted, same drive |
+| Restore rehearsal into a throwaway local database | `scripts/ops/restore-rehearsal.cjs` | 3 Dec backup restored 586/586 statements, 41/41 tables matched |
+| Encryption, verification, decryption, two-copy comparison | `scripts/ops/backup-crypto.cjs`, `tests/backup-crypto-test.cjs` | **Tested locally, 10/10, synthetic data only**: AES-256-GCM, per-file random nonce, path bound as authenticated data, encrypted manifest with plaintext SHA-256, tamper/rename/truncate/wrong-key all FAIL, key never printed, key refused inside the backup folder |
+## Procedure (manual until a schedule is approved)
+1. `node scripts/ops/export-database.cjs ...` into a dated folder. 2. `node scripts/ops/backup-crypto.cjs keygen --out <path on removable media or vault> --avoid <backup folder>` once; keep the KEY apart from every backup and keep **two independent copies of the key** (losing it loses every encrypted backup). 3. `... encrypt --in <backup> --out <encrypted>`; `... verify`. 4. Copy the encrypted folder to two more independent places (3 copies, 2 media types, 1 off-site); `... compare` proves the copies hold identical content. 5. Only after verify passes, the plaintext backup folder may be removed by the OWNER (this tool never deletes anything). 6. Pre-migration: backup + verify + restore rehearsal are mandatory before any production migration; record the manifest hash with the migration.
+## Not done / needs the owner
+Scheduling (needs a decision where the production database password lives for an unattended job); where the second and third copies and the off-site copy live; encrypting or moving the EXISTING 3 Dec backup (not touched; needs your authorisation and a recovery procedure); key custody; authentication recovery: **recreating Auth users while preserving their ids has not been tested** (staging only, after credential rotation); Supabase project settings, bucket definitions, roles and extensions are not in the export; a full restore into a real Supabase project is untested; the 4-hour RTO is a target, not a demonstrated result.
