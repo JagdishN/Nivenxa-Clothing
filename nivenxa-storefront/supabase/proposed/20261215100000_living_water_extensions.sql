@@ -21,7 +21,9 @@
 -- FUNCTIONS REPLACED: biz_calculate_period (the earlier body plus method 'custom' and the common-water component of a regular maintenance period); biz_water_prepare_period (renamed biz_i_water_prepare_legacy, still used for the
 --   legacy basis; a new function of the same name uses tariffs). biz_i_water_prepare_legacy is internal. TABLE CHANGES: biz_maint_charges accepts method 'custom'; biz_water_period_snapshots gains columns with defaults;
 --   biz_water_meters gains additional/exception_reason; the one-live-meter-per-flat unique index becomes a partial index that excludes additional meters.
--- ASSUMPTIONS FOR OWNER CONFIRMATION: (a) a slab covers (from, to]; (b) common meters are charged under the same tariff as one billing unit; (c) money-based non-metered amounts (fixed/equal/area/hybrid) are stated per month on the tariff.
+-- v2.1 (owner direction): percentage splitting of a meter was REMOVED (several meters may belong to one flat; each is calculated separately and consolidated on the flat); common water valuation is configurable (residential tariff, separate flat rate,
+--   separate common-area slabs; several common meters consolidated or independent); a gap-approval policy is established at apartment configuration, a sole operator defaults to single_admin, and weakening a stricter policy needs explicit confirmation.
+-- ASSUMPTIONS FOR OWNER CONFIRMATION: (a) a slab covers (from, to]; (b) money-based non-metered amounts (fixed/equal/area/hybrid) are stated per month on the tariff.
 do $$
 begin
   if to_regclass('public.biz_water_meters') is null or to_regclass('public.biz_water_period_snapshots') is null then raise exception 'the payment allocation and water migration (20261213) must be applied first'; end if;
@@ -41,6 +43,10 @@ create table public.biz_water_tariffs (
   slab_mode text check (slab_mode in ('progressive', 'whole_volume')),
   common_treatment text not null check (common_treatment in ('not_applicable', 'recover', 'absorb')),
   common_allocation text not null default 'equal' check (common_allocation in ('equal', 'area')),   -- how the recovered common water is shared in common maintenance
+  common_valuation text not null default 'tariff' check (common_valuation in ('tariff', 'flat_rate', 'slabs')),   -- how common-area units are valued: the residential tariff, a separate rate per unit, or separate common-area slabs
+  common_rate numeric(20, 6) check (common_rate is null or common_rate > 0),
+  common_slab_mode text check (common_slab_mode in ('progressive', 'whole_volume')),
+  common_meter_mode text not null default 'consolidated' check (common_meter_mode in ('consolidated', 'independent')),   -- several common meters: one consolidated quantity, or each valued independently
   nonmetered_basis text check (nonmetered_basis in ('equal', 'area', 'hybrid', 'fixed', 'deemed')),
   nonmetered_amount numeric(20, 3) check (nonmetered_amount is null or nonmetered_amount >= 0),    -- fixed: per flat; equal, area, hybrid: the monthly total shared by the non-metered flats
   hybrid_equal_share numeric check (hybrid_equal_share is null or (hybrid_equal_share >= 0 and hybrid_equal_share <= 1)),
@@ -51,6 +57,9 @@ create table public.biz_water_tariffs (
   created_at timestamptz not null default now(),
   check ((method = 'rate') = (rate_per_unit is not null)),
   check ((method = 'slab') = (slab_mode is not null)),
+  check ((common_valuation = 'flat_rate') = (common_rate is not null)),
+  check ((common_valuation = 'slabs') = (common_slab_mode is not null)),
+  check (method <> 'cost_recovery' or common_valuation = 'tariff'),
   check (nonmetered_basis is null or nonmetered_basis = 'deemed' or nonmetered_amount is not null),
   check (nonmetered_basis is distinct from 'hybrid' or hybrid_equal_share is not null),
   check (nonmetered_basis is distinct from 'deemed' or deemed_source is not null),
@@ -61,11 +70,12 @@ create table public.biz_water_tariffs (
 create table public.biz_water_tariff_slabs (
   tariff_id uuid not null,
   apartment_id uuid not null,
+  scope text not null default 'individual' check (scope in ('individual', 'common')),
   slab_no int not null check (slab_no >= 1),
   from_units numeric not null check (from_units >= 0),
   to_units numeric check (to_units is null or to_units > from_units),
   rate numeric(20, 6) not null check (rate > 0),
-  primary key (tariff_id, slab_no),
+  primary key (tariff_id, scope, slab_no),
   foreign key (tariff_id, apartment_id) references public.biz_water_tariffs (id, apartment_id) on delete restrict
 );
 create table public.biz_water_config (
@@ -94,7 +104,7 @@ create table public.biz_water_meter_mappings (
   meter_id uuid not null,
   effective_from date not null check (effective_from = date_trunc('month', effective_from)::date),
   flat_id uuid,                                                   -- null = a revert-to-default marker (no exception from this month)
-  share numeric not null check (share > 0 and share <= 1),        -- 1 for a normal mapping; below 1 only for the optional advanced split
+  share numeric not null default 1 check (share = 1),             -- a meter is assigned to one actual flat as a whole; there is no percentage splitting
   reason text not null check (length(trim(reason)) >= 3),
   created_by uuid not null,
   created_at timestamptz not null default now(),
@@ -120,7 +130,9 @@ create table public.biz_water_gap_policies (
   reason text not null check (length(trim(reason)) >= 3),
   set_by uuid not null,
   set_at timestamptz not null default now(),
-  check ((mode = 'threshold') = (threshold is not null))
+  check ((mode = 'threshold') = (threshold is not null)),
+  weakened boolean not null default false,        -- recorded when a stricter policy was weakened in an apartment with more than one operator
+  previous_mode text
 );
 create table public.biz_water_gap_carryforwards (
   id uuid primary key default gen_random_uuid(),
@@ -308,11 +320,11 @@ begin
   if t.method = 'rate' then return round(p_units * t.rate_per_unit, p_digits); end if;
   if t.method <> 'slab' then return null; end if;
   if t.slab_mode = 'progressive' then
-    for s in select * from public.biz_water_tariff_slabs where tariff_id = t.id order by slab_no loop
+    for s in select * from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'individual' order by slab_no loop
       if p_units > s.from_units then v := v + (least(p_units, coalesce(s.to_units, p_units)) - s.from_units) * s.rate; end if;
     end loop;
   else
-    select rate into r from public.biz_water_tariff_slabs where tariff_id = t.id and p_units > from_units and (to_units is null or p_units <= to_units);
+    select rate into r from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'individual' and p_units > from_units and (to_units is null or p_units <= to_units);
     v := p_units * coalesce(r, 0);
   end if;
   return round(v, p_digits);
@@ -322,10 +334,42 @@ create function public.biz_water_common_meter_in_service(p_apartment uuid, p_mon
 $$;
 
 -- ═══ 4. Configuration functions ═══
+create function public.biz_i_water_validate_slabs(p_slabs jsonb) returns void language plpgsql immutable set search_path = '' as $$
+declare s jsonb; k int := 0; v_prev numeric := 0; v_n int := coalesce(jsonb_array_length(p_slabs), 0); v_from numeric; v_to numeric; v_rate numeric;
+begin
+  if v_n < 1 then raise exception 'at least one slab is required' using errcode = '22023'; end if;
+  for s in select value from jsonb_array_elements(p_slabs) loop
+    k := k + 1; v_from := (s->>'from')::numeric; v_to := (s->>'to')::numeric; v_rate := (s->>'rate')::numeric;
+    if v_from is null or v_rate is null or v_rate <= 0 then raise exception 'slab %: from and a rate above zero are required', k using errcode = '22023'; end if;
+    if v_from <> v_prev then raise exception 'slab %: it must start where the previous one ends (%) and the first must start at 0', k, v_prev using errcode = '22023'; end if;
+    if k < v_n and (v_to is null or v_to <= v_from) then raise exception 'slab %: it needs an upper limit above its start', k using errcode = '22023'; end if;
+    if k = v_n and v_to is not null then raise exception 'the last slab must be open-ended (no upper limit)' using errcode = '22023'; end if;
+    v_prev := coalesce(v_to, v_from);
+  end loop;
+end $$;
+-- the value of COMMON-AREA units under the tariff's common valuation: the residential tariff, a separate flat rate per unit, or separate common-area slabs
+create function public.biz_i_water_common_charge(p_tariff uuid, p_units numeric, p_digits int) returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare t public.biz_water_tariffs; s record; v numeric := 0; r numeric;
+begin
+  select * into t from public.biz_water_tariffs where id = p_tariff;
+  if t.id is null or p_units <= 0 then return 0; end if;
+  if t.common_valuation = 'tariff' then return public.biz_i_water_slab_charge(t.id, p_units, p_digits); end if;
+  if t.common_valuation = 'flat_rate' then return round(p_units * t.common_rate, p_digits); end if;
+  if t.common_slab_mode = 'progressive' then
+    for s in select * from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'common' order by slab_no loop
+      if p_units > s.from_units then v := v + (least(p_units, coalesce(s.to_units, p_units)) - s.from_units) * s.rate; end if;
+    end loop;
+  else
+    select rate into r from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'common' and p_units > from_units and (to_units is null or p_units <= to_units);
+    v := p_units * coalesce(r, 0);
+  end if;
+  return round(v, p_digits);
+end $$;
 create function public.biz_water_set_tariff(p_apartment uuid, p_effective_from date, p_method text, p_common_treatment text, p_rate numeric default null, p_slab_mode text default null, p_slabs jsonb default null, p_common_allocation text default 'equal', p_nonmetered_basis text default null, p_nonmetered_amount numeric default null,
-  p_hybrid_equal_share numeric default null, p_deemed_source text default null, p_deemed_units numeric default null, p_note text default null) returns uuid
+  p_hybrid_equal_share numeric default null, p_deemed_source text default null, p_deemed_units numeric default null, p_note text default null,
+  p_common_valuation text default 'tariff', p_common_rate numeric default null, p_common_slab_mode text default null, p_common_slabs jsonb default null, p_common_meter_mode text default 'consolidated') returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare v uuid; s jsonb; k int := 0; v_prev numeric := 0; v_n int; v_from numeric; v_to numeric; v_rate numeric;
+declare v uuid; s jsonb; k int := 0;
 begin
   if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if not public.fnd_can_post(p_apartment) then raise exception 'not allowed' using errcode = '42501'; end if;
@@ -333,36 +377,38 @@ begin
   if coalesce(p_method, '') not in ('cost_recovery', 'rate', 'slab') then raise exception 'unknown tariff method' using errcode = '22023'; end if;
   if p_method = 'rate' and (p_rate is null or p_rate <= 0) then raise exception 'a rate per unit above zero is required' using errcode = '22023'; end if;
   if p_method <> 'rate' and p_rate is not null then raise exception 'a rate is only used by the single-rate method' using errcode = '22023'; end if;
-  if p_method = 'slab' and p_slab_mode not in ('progressive', 'whole_volume') then raise exception 'slab mode must be progressive or whole_volume' using errcode = '22023'; end if;
+  if p_method = 'slab' and coalesce(p_slab_mode, '') not in ('progressive', 'whole_volume') then raise exception 'slab mode must be progressive or whole_volume' using errcode = '22023'; end if;
   if p_method <> 'slab' and (p_slab_mode is not null or coalesce(jsonb_array_length(p_slabs), 0) > 0) then raise exception 'slabs are only used by the slab method' using errcode = '22023'; end if;
   if coalesce(p_common_treatment, '') not in ('not_applicable', 'recover', 'absorb') then raise exception 'common-area water must be not_applicable, recover or absorb' using errcode = '22023'; end if;
   if coalesce(p_common_allocation, '') not in ('equal', 'area') then raise exception 'common water is shared equally or by area' using errcode = '22023'; end if;
+  if coalesce(p_common_valuation, '') not in ('tariff', 'flat_rate', 'slabs') then raise exception 'common water is valued by the tariff, a flat rate or common-area slabs' using errcode = '22023'; end if;
+  if coalesce(p_common_meter_mode, '') not in ('consolidated', 'independent') then raise exception 'several common meters are consolidated or calculated independently' using errcode = '22023'; end if;
+  if p_common_valuation = 'flat_rate' and (p_common_rate is null or p_common_rate <= 0) then raise exception 'a common-water rate above zero is required' using errcode = '22023'; end if;
+  if p_common_valuation <> 'flat_rate' and p_common_rate is not null then raise exception 'a common-water rate is only used by the flat-rate valuation' using errcode = '22023'; end if;
+  if p_common_valuation = 'slabs' and coalesce(p_common_slab_mode, '') not in ('progressive', 'whole_volume') then raise exception 'common-area slabs are progressive or whole_volume' using errcode = '22023'; end if;
+  if p_common_valuation <> 'slabs' and (p_common_slab_mode is not null or coalesce(jsonb_array_length(p_common_slabs), 0) > 0) then raise exception 'common-area slabs are only used by the slab valuation' using errcode = '22023'; end if;
+  if p_method = 'cost_recovery' and p_common_valuation <> 'tariff' then raise exception 'with cost recovery the common water is valued from the cost, not by a rate or slabs' using errcode = '22023'; end if;
+  if p_common_treatment = 'not_applicable' and p_common_valuation <> 'tariff' then raise exception 'common water is not applicable, so it has no valuation' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended('biz:watercfg:' || p_apartment::text, 0));
-  if p_method = 'slab' then
-    v_n := coalesce(jsonb_array_length(p_slabs), 0);
-    if v_n < 1 then raise exception 'a slab tariff needs at least one slab' using errcode = '22023'; end if;
-    for s in select value from jsonb_array_elements(p_slabs) loop
-      k := k + 1; v_from := (s->>'from')::numeric; v_to := (s->>'to')::numeric; v_rate := (s->>'rate')::numeric;
-      if v_from is null or v_rate is null or v_rate <= 0 then raise exception 'slab %: from and a rate above zero are required', k using errcode = '22023'; end if;
-      if v_from <> v_prev then raise exception 'slab %: it must start where the previous one ends (%) and the first must start at 0', k, v_prev using errcode = '22023'; end if;
-      if k < v_n and (v_to is null or v_to <= v_from) then raise exception 'slab %: it needs an upper limit above its start', k using errcode = '22023'; end if;
-      if k = v_n and v_to is not null then raise exception 'the last slab must be open-ended (no upper limit)' using errcode = '22023'; end if;
-      v_prev := coalesce(v_to, v_from);
-    end loop;
-  end if;
+  if p_method = 'slab' then perform public.biz_i_water_validate_slabs(p_slabs); end if;
+  if p_common_valuation = 'slabs' then perform public.biz_i_water_validate_slabs(p_common_slabs); end if;
   if p_nonmetered_basis is not null and p_nonmetered_basis not in ('equal', 'area', 'hybrid', 'fixed', 'deemed') then raise exception 'unknown non-metered basis' using errcode = '22023'; end if;
   if p_nonmetered_basis in ('equal', 'area', 'hybrid', 'fixed') and (p_nonmetered_amount is null or p_nonmetered_amount < 0) then raise exception 'this non-metered basis needs an amount (per flat for fixed, the monthly total for equal, area and hybrid)' using errcode = '22023'; end if;
   if p_nonmetered_basis = 'hybrid' and (p_hybrid_equal_share is null or p_hybrid_equal_share < 0 or p_hybrid_equal_share > 1) then raise exception 'the hybrid basis needs an equal share between 0 and 1' using errcode = '22023'; end if;
   if p_nonmetered_basis = 'deemed' and coalesce(p_deemed_source, '') not in ('fixed_units', 'metered_average', 'area_rate') then raise exception 'deemed consumption needs a source: fixed_units, metered_average or area_rate' using errcode = '22023'; end if;
   if p_nonmetered_basis = 'deemed' and p_deemed_source = 'fixed_units' and (p_deemed_units is null or p_deemed_units < 0) then raise exception 'fixed deemed units are required' using errcode = '22023'; end if;
   perform public.biz_i_water_month_guard(p_apartment, p_effective_from);
-  insert into public.biz_water_tariffs (apartment_id, effective_from, method, rate_per_unit, slab_mode, common_treatment, common_allocation, nonmetered_basis, nonmetered_amount, hybrid_equal_share, deemed_source, deemed_units, note, created_by)
-  values (p_apartment, p_effective_from, p_method, p_rate, p_slab_mode, p_common_treatment, p_common_allocation, p_nonmetered_basis, p_nonmetered_amount, p_hybrid_equal_share, p_deemed_source, p_deemed_units, p_note, auth.uid()) returning id into v;
+  insert into public.biz_water_tariffs (apartment_id, effective_from, method, rate_per_unit, slab_mode, common_treatment, common_allocation, common_valuation, common_rate, common_slab_mode, common_meter_mode, nonmetered_basis, nonmetered_amount, hybrid_equal_share, deemed_source, deemed_units, note, created_by)
+  values (p_apartment, p_effective_from, p_method, p_rate, p_slab_mode, p_common_treatment, p_common_allocation, p_common_valuation, p_common_rate, p_common_slab_mode, p_common_meter_mode, p_nonmetered_basis, p_nonmetered_amount, p_hybrid_equal_share, p_deemed_source, p_deemed_units, p_note, auth.uid()) returning id into v;
   if p_method = 'slab' then
     k := 0;
-    for s in select value from jsonb_array_elements(p_slabs) loop k := k + 1; insert into public.biz_water_tariff_slabs (tariff_id, apartment_id, slab_no, from_units, to_units, rate) values (v, p_apartment, k, (s->>'from')::numeric, (s->>'to')::numeric, (s->>'rate')::numeric); end loop;
+    for s in select value from jsonb_array_elements(p_slabs) loop k := k + 1; insert into public.biz_water_tariff_slabs (tariff_id, apartment_id, scope, slab_no, from_units, to_units, rate) values (v, p_apartment, 'individual', k, (s->>'from')::numeric, (s->>'to')::numeric, (s->>'rate')::numeric); end loop;
   end if;
-  perform public.fnd_audit(p_apartment, 'water_tariff_set', 'water_tariff', v::text, jsonb_build_object('effective_from', p_effective_from, 'method', p_method, 'slab_mode', p_slab_mode, 'common_treatment', p_common_treatment, 'nonmetered_basis', p_nonmetered_basis));
+  if p_common_valuation = 'slabs' then
+    k := 0;
+    for s in select value from jsonb_array_elements(p_common_slabs) loop k := k + 1; insert into public.biz_water_tariff_slabs (tariff_id, apartment_id, scope, slab_no, from_units, to_units, rate) values (v, p_apartment, 'common', k, (s->>'from')::numeric, (s->>'to')::numeric, (s->>'rate')::numeric); end loop;
+  end if;
+  perform public.fnd_audit(p_apartment, 'water_tariff_set', 'water_tariff', v::text, jsonb_build_object('effective_from', p_effective_from, 'method', p_method, 'slab_mode', p_slab_mode, 'common_treatment', p_common_treatment, 'common_valuation', p_common_valuation, 'common_meter_mode', p_common_meter_mode, 'nonmetered_basis', p_nonmetered_basis));
   return v;
 end $$;
 
@@ -407,8 +453,8 @@ begin
   return v;
 end $$;
 
-create function public.biz_i_water_map_write(p_meter uuid, p_from date, p_targets jsonb, p_reason text) returns int language plpgsql security definer set search_path = '' as $$
-declare m public.biz_water_meters; x jsonb; v_sum numeric := 0; v_n int := 0;
+create function public.biz_i_water_map_write(p_meter uuid, p_from date, p_flat uuid, p_reason text) returns int language plpgsql security definer set search_path = '' as $$
+declare m public.biz_water_meters;
 begin
   select * into m from public.biz_water_meters where id = p_meter;
   if m.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
@@ -417,42 +463,26 @@ begin
   if m.scope <> 'flat' then raise exception 'only a flat meter can be assigned to another flat' using errcode = '22023'; end if;
   if p_from is null or p_from <> date_trunc('month', p_from)::date then raise exception 'a mapping takes effect on the first day of a month' using errcode = '22023'; end if;
   if p_reason is null or length(trim(p_reason)) < 3 then raise exception 'a reason is required' using errcode = '22023'; end if;
+  if p_flat is not null and not exists (select 1 from public.living_flats where id = p_flat and apartment_id = m.apartment_id) then raise exception 'the flat is not in this apartment' using errcode = '22023'; end if;
   perform pg_advisory_xact_lock(hashtextextended('biz:watercfg:' || m.apartment_id::text, 0));
   if exists (select 1 from public.biz_water_meter_mappings where meter_id = m.id and effective_from = p_from) then raise exception 'this meter already has a mapping effective that month; use a later month' using errcode = '23505'; end if;
   perform public.biz_i_water_month_guard(m.apartment_id, p_from);
-  if jsonb_array_length(p_targets) = 0 then
-    insert into public.biz_water_meter_mappings (apartment_id, meter_id, effective_from, flat_id, share, reason, created_by) values (m.apartment_id, m.id, p_from, null, 1, p_reason, auth.uid());
-  else
-    for x in select value from jsonb_array_elements(p_targets) loop
-      if (x->>'flat') is null or (x->>'share') is null or (x->>'share')::numeric <= 0 or (x->>'share')::numeric > 1 then raise exception 'each target needs a flat and a share above 0 up to 1' using errcode = '22023'; end if;
-      if not exists (select 1 from public.living_flats where id = (x->>'flat')::uuid and apartment_id = m.apartment_id) then raise exception 'a target flat is not in this apartment' using errcode = '22023'; end if;
-      if (select count(*) from jsonb_array_elements(p_targets) y where y->>'flat' = x->>'flat') > 1 then raise exception 'a flat appears twice in the targets' using errcode = '22023'; end if;
-      v_sum := v_sum + (x->>'share')::numeric; v_n := v_n + 1;
-      insert into public.biz_water_meter_mappings (apartment_id, meter_id, effective_from, flat_id, share, reason, created_by) values (m.apartment_id, m.id, p_from, (x->>'flat')::uuid, (x->>'share')::numeric, p_reason, auth.uid());
-    end loop;
-    if v_sum <> 1 then raise exception 'the shares must add up to exactly 1 (they add up to %)', v_sum using errcode = '22023'; end if;
-  end if;
-  perform public.fnd_audit(m.apartment_id, 'water_meter_mapped', 'water_meter', m.id::text, jsonb_build_object('effective_from', p_from, 'targets', p_targets, 'reason', p_reason));
-  return v_n;
+  insert into public.biz_water_meter_mappings (apartment_id, meter_id, effective_from, flat_id, share, reason, created_by) values (m.apartment_id, m.id, p_from, p_flat, 1, p_reason, auth.uid());
+  perform public.fnd_audit(m.apartment_id, 'water_meter_mapped', 'water_meter', m.id::text, jsonb_build_object('effective_from', p_from, 'flat', p_flat, 'reason', p_reason));
+  return 1;
 end $$;
--- the normal exception: this meter's consumption is billed to ONE other actual flat from the month
+-- the exception: this meter's consumption is billed to ONE other actual flat from the month (several meters may belong to one flat; each is calculated separately and consolidated on that flat)
 create function public.biz_water_map_meter(p_meter uuid, p_effective_from date, p_flat uuid, p_reason text) returns int language plpgsql security definer set search_path = '' as $$
 declare own uuid;
 begin
   select flat_id into own from public.biz_water_meters where id = p_meter;
   if p_flat is null then raise exception 'a flat is required' using errcode = '22023'; end if;
   if p_flat = own then raise exception 'that is the meter''s own flat; use biz_water_unmap_meter to end an exception' using errcode = '22023'; end if;
-  return public.biz_i_water_map_write(p_meter, p_effective_from, jsonb_build_array(jsonb_build_object('flat', p_flat, 'share', 1)), p_reason);
+  return public.biz_i_water_map_write(p_meter, p_effective_from, p_flat, p_reason);
 end $$;
 create function public.biz_water_unmap_meter(p_meter uuid, p_effective_from date, p_reason text) returns int language sql security definer set search_path = '' as $$
-  select public.biz_i_water_map_write(p_meter, p_effective_from, '[]'::jsonb, p_reason)
+  select public.biz_i_water_map_write(p_meter, p_effective_from, null, p_reason)
 $$;
--- OPTIONAL ADVANCED function (not part of normal configuration): split one meter's consumption across flats by shares that add up to 1
-create function public.biz_water_split_meter(p_meter uuid, p_effective_from date, p_targets jsonb, p_reason text) returns int language plpgsql security definer set search_path = '' as $$
-begin
-  if p_targets is null or jsonb_typeof(p_targets) <> 'array' or jsonb_array_length(p_targets) < 2 then raise exception 'a split needs at least two target flats; use biz_water_map_meter for one' using errcode = '22023'; end if;
-  return public.biz_i_water_map_write(p_meter, p_effective_from, p_targets, p_reason);
-end $$;
 
 create function public.biz_water_preview_charge(p_apartment uuid, p_month date, p_units numeric) returns numeric language plpgsql stable security definer set search_path = '' as $$
 declare t uuid;
@@ -486,23 +516,48 @@ begin
 end $$;
 
 -- ═══ 6. Recovery-gap carry-forward with a configurable approval policy ═══
-create function public.biz_water_set_gap_policy(p_apartment uuid, p_mode text, p_threshold numeric, p_reason text) returns uuid language plpgsql security definer set search_path = '' as $$
-declare v uuid;
+-- people who can post (administrators and treasurers) in the apartment: a sole operator cannot satisfy maker-checker
+create function public.biz_i_water_operator_count(p_apartment uuid) returns int language sql stable security definer set search_path = '' as $$
+  select count(distinct m.user_id)::int from public.fnd_management_roles r join public.fnd_memberships m on m.id = r.membership_id and m.apartment_id = r.apartment_id
+   where m.apartment_id = p_apartment and m.status = 'active' and m.valid_during @> current_date and r.valid_during @> current_date and r.role in ('admin', 'treasurer')
+$$;
+-- the unilateral amount an administrator may approve alone: maker_checker 0; threshold = the threshold; single_admin unlimited. A policy is WEAKER when this grows.
+create function public.biz_i_water_policy_limit(p_mode text, p_threshold numeric) returns numeric language sql immutable set search_path = '' as $$
+  select case p_mode when 'maker_checker' then 0::numeric when 'threshold' then p_threshold else 1e18::numeric end
+$$;
+-- the policy in force: the latest recorded one; with none, a sole operator is single_admin (maker-checker cannot be satisfied by one person) and everyone else is maker_checker
+create function public.biz_i_water_gap_policy_now(p_apartment uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare p public.biz_water_gap_policies;
+begin
+  select * into p from public.biz_water_gap_policies where apartment_id = p_apartment order by set_at desc, id desc limit 1;
+  if p.id is null then return jsonb_build_object('mode', case when public.biz_i_water_operator_count(p_apartment) <= 1 then 'single_admin' else 'maker_checker' end, 'threshold', null, 'recorded', false); end if;
+  return jsonb_build_object('mode', p.mode, 'threshold', p.threshold, 'recorded', true);
+end $$;
+-- the policy is established during apartment configuration. WEAKENING an existing or default stricter policy in an apartment with more than one operator needs explicit confirmation and a reason of at least 10 characters,
+-- and is recorded as weakened; strengthening and a sole operator's choice need none. Nothing is weakened silently.
+create function public.biz_water_set_gap_policy(p_apartment uuid, p_mode text, p_threshold numeric, p_reason text, p_confirm_weaken boolean default false) returns uuid language plpgsql security definer set search_path = '' as $$
+declare v uuid; cur jsonb; v_weak boolean; v_ops int;
 begin
   if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
   if not public.fnd_is_admin(p_apartment) then raise exception 'not allowed' using errcode = '42501'; end if;
   if coalesce(p_mode, '') not in ('single_admin', 'maker_checker', 'threshold') then raise exception 'the policy is single_admin, maker_checker or threshold' using errcode = '22023'; end if;
   if (p_mode = 'threshold') <> (p_threshold is not null) or (p_threshold is not null and p_threshold <= 0) then raise exception 'a threshold above zero goes with the threshold policy only' using errcode = '22023'; end if;
   if p_reason is null or length(trim(p_reason)) < 3 then raise exception 'a reason is required' using errcode = '22023'; end if;
-  insert into public.biz_water_gap_policies (apartment_id, mode, threshold, reason, set_by) values (p_apartment, p_mode, p_threshold, p_reason, auth.uid()) returning id into v;
-  perform public.fnd_audit(p_apartment, 'water_gap_policy_set', 'apartment', p_apartment::text, jsonb_build_object('mode', p_mode, 'threshold', p_threshold, 'reason', p_reason));
+  perform pg_advisory_xact_lock(hashtextextended('biz:watercfg:' || p_apartment::text, 0));
+  cur := public.biz_i_water_gap_policy_now(p_apartment); v_ops := public.biz_i_water_operator_count(p_apartment);
+  v_weak := public.biz_i_water_policy_limit(p_mode, p_threshold) > public.biz_i_water_policy_limit(cur->>'mode', (cur->>'threshold')::numeric);
+  if v_weak and v_ops > 1 and not (coalesce(p_confirm_weaken, false) and length(trim(p_reason)) >= 10) then
+    raise exception 'this weakens the approval policy (now %); confirm it and give a reason of at least 10 characters', cur->>'mode' using errcode = '55000'; end if;
+  insert into public.biz_water_gap_policies (apartment_id, mode, threshold, reason, set_by, weakened, previous_mode) values (p_apartment, p_mode, p_threshold, p_reason, auth.uid(), v_weak and v_ops > 1, cur->>'mode') returning id into v;
+  perform public.fnd_audit(p_apartment, 'water_gap_policy_set', 'apartment', p_apartment::text, jsonb_build_object('mode', p_mode, 'threshold', p_threshold, 'previous', cur, 'weakened', v_weak and v_ops > 1, 'reason', p_reason));
   return v;
 end $$;
--- the rule that applies to ONE amount: single_admin (an administrator may approve, including their own proposal) or maker_checker (a different manager approves). No policy set = maker_checker.
-create function public.biz_i_water_gap_rule(p_apartment uuid, p_amount numeric) returns text language sql stable security definer set search_path = '' as $$
-  select case when p.mode is null then 'maker_checker' when p.mode = 'single_admin' then 'single_admin' when p.mode = 'maker_checker' then 'maker_checker' when p_amount <= p.threshold then 'single_admin' else 'maker_checker' end
-    from (select 1) x left join lateral (select * from public.biz_water_gap_policies where apartment_id = p_apartment order by set_at desc, id desc limit 1) p on true
-$$;
+-- the rule that applies to ONE amount: single_admin (an administrator may approve, including their own proposal) or maker_checker (a different manager approves)
+create function public.biz_i_water_gap_rule(p_apartment uuid, p_amount numeric) returns text language plpgsql stable security definer set search_path = '' as $$
+declare cur jsonb := public.biz_i_water_gap_policy_now(p_apartment);
+begin
+  return case when cur->>'mode' = 'single_admin' then 'single_admin' when cur->>'mode' = 'maker_checker' then 'maker_checker' when p_amount <= (cur->>'threshold')::numeric then 'single_admin' else 'maker_checker' end;
+end $$;
 create function public.biz_water_propose_gap_carry(p_apartment uuid, p_source_month date, p_amount numeric, p_target_month date, p_reason text) returns uuid language plpgsql security definer set search_path = '' as $$
 declare sn public.biz_water_period_snapshots; per public.biz_maint_periods; v uuid; v_src date := date_trunc('month', p_source_month)::date; v_tgt date := date_trunc('month', p_target_month)::date; v_digits int; v_rule text;
 begin
@@ -574,10 +629,10 @@ create function public.biz_i_water_prepare_core(p_period uuid, p_commit boolean)
 declare per public.biz_maint_periods; t public.biz_water_tariffs; v_t uuid; v_digits int;
   flats uuid[]; nos text[]; areas numeric[]; nm boolean[]; n int; i int; k int; q int;
   bu_flat uuid[] := '{}'; bu_root uuid[] := '{}'; bu_units numeric[] := '{}'; bu_amt numeric[]; nbu int := 0;
-  m record; rd record; tg record; v_mf date; v_units numeric; v_root uuid; v_est int := 0; v_missing text := '';
+  m record; rd record; tg record; cr record; v_mf date; v_units numeric; v_root uuid; v_est int := 0; v_missing text := '';
   fu numeric[]; nmc numeric[]; fa numeric[]; v_cnt int := 0; v_summ numeric := 0; v_areasum numeric := 0; v_common numeric := 0; v_cmeter boolean; v_cost numeric; v_ind_units numeric;
   v_cvalue numeric := 0; v_crec numeric := 0; v_cfund numeric := 0; v_cest boolean := false; v_cest_amt numeric; v_ind numeric; v_pool numeric; v_nmmoney numeric := 0; v_gap numeric := 0; v_carry numeric := 0;
-  nmidx int[] := '{}'; w numeric[]; part numeric[]; part2 numeric[]; v_eq numeric; v_deemed numeric; v_detail jsonb; v_slabs jsonb; v_params jsonb; v_ca numeric[]; v_mpub boolean; v_mamt numeric; v_gapmonth text;
+  nmidx int[] := '{}'; w numeric[]; part numeric[]; part2 numeric[]; v_eq numeric; v_deemed numeric; v_detail jsonb; v_slabs jsonb; v_cslabs jsonb; v_params jsonb; v_ca numeric[]; v_mpub boolean; v_mamt numeric; v_gapmonth text;
 begin
   select * into per from public.biz_maint_periods where id = p_period for update;
   if per.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
@@ -658,8 +713,12 @@ begin
       if t.method = 'cost_recovery' then
         if v_cost <= 0 then raise exception 'no water cost was recorded for the month' using errcode = '22023'; end if;
         v_cvalue := case when v_ind_units + v_common > 0 then round(v_cost * v_common / (v_ind_units + v_common), v_digits) else 0 end;
-      else
-        v_cvalue := public.biz_i_water_slab_charge(t.id, v_common, v_digits);
+      elsif t.common_meter_mode = 'consolidated' then
+        v_cvalue := public.biz_i_water_common_charge(t.id, v_common, v_digits);
+      else   -- several common meters valued independently (a replacement continues its predecessor)
+        for cr in select sum(r.closing - r.opening) as u from public.biz_water_readings r join public.biz_water_meters mt on mt.id = r.meter_id where mt.apartment_id = per.apartment_id and mt.scope = 'common' and r.month = per.month group by public.biz_i_water_meter_root(mt.id) loop
+          v_cvalue := v_cvalue + public.biz_i_water_common_charge(t.id, cr.u, v_digits);
+        end loop;
       end if;
     else
       select amount into v_cest_amt from public.biz_water_common_estimates where apartment_id = per.apartment_id and month = per.month;
@@ -712,10 +771,11 @@ begin
     values (per.apartment_id, per.id, 'Water recovery carried forward', 'custom', v_carry, jsonb_build_object('amounts', v_params, 'carried_from', v_gapmonth));
     update public.biz_water_gap_carryforwards set applied_period_id = per.id where apartment_id = per.apartment_id and target_month = per.month and status = 'approved' and applied_period_id is null;
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('from', from_units, 'to', to_units, 'rate', rate) order by slab_no), '[]'::jsonb) into v_slabs from public.biz_water_tariff_slabs where tariff_id = t.id;
+  select coalesce(jsonb_agg(jsonb_build_object('from', from_units, 'to', to_units, 'rate', rate) order by slab_no), '[]'::jsonb) into v_slabs from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'individual';
+  select coalesce(jsonb_agg(jsonb_build_object('from', from_units, 'to', to_units, 'rate', rate) order by slab_no), '[]'::jsonb) into v_cslabs from public.biz_water_tariff_slabs where tariff_id = t.id and scope = 'common';
   delete from public.biz_water_period_snapshots where period_id = per.id;
   insert into public.biz_water_period_snapshots (period_id, apartment_id, month, rule, total_cost, recoverable, gap, common_units, flat_units, estimated_readings, prepared_by, tariff_id, carried_in, flat_detail, individual_charges, common_value, common_recovered, association_funded, common_estimated)
-  values (per.id, per.apartment_id, per.month, (to_jsonb(t) - 'created_by' - 'created_at') || jsonb_build_object('slabs', v_slabs), v_cost, v_ind + v_crec, v_gap, v_common,
+  values (per.id, per.apartment_id, per.month, (to_jsonb(t) - 'created_by' - 'created_at') || jsonb_build_object('slabs', v_slabs, 'common_slabs', v_cslabs), v_cost, v_ind + v_crec, v_gap, v_common,
           (select jsonb_agg(jsonb_build_object('flat', flats[x], 'flat_no', nos[x], 'units', fu[x], 'weight', fu[x]) order by x) from generate_series(1, n) x), v_est, auth.uid(), t.id, v_carry, v_detail, v_ind, v_cvalue, v_crec, v_cfund, v_cest);
   update public.biz_maint_periods set status = 'draft' where id = per.id and status = 'calculated';
   update public.biz_maint_periods set status = 'draft' where apartment_id = per.apartment_id and period_kind = 'maintenance' and seq = 1 and month = per.month and status = 'calculated';   -- the common component may have changed
@@ -791,8 +851,9 @@ create trigger biz_common_water_publication_guard before update on public.biz_ma
 
 -- ═══ 8. Views ═══
 create view public.biz_v_water_tariffs with (security_barrier = true) as
-  select t.id as tariff_id, t.apartment_id, t.effective_from, t.method, t.rate_per_unit, t.slab_mode, t.common_treatment, t.common_allocation, t.nonmetered_basis, t.nonmetered_amount, t.hybrid_equal_share, t.deemed_source, t.deemed_units, t.note,
-         (select coalesce(jsonb_agg(jsonb_build_object('slab', s.slab_no, 'from', s.from_units, 'to', s.to_units, 'rate', s.rate) order by s.slab_no), '[]'::jsonb) from public.biz_water_tariff_slabs s where s.tariff_id = t.id) as slabs,
+  select t.id as tariff_id, t.apartment_id, t.effective_from, t.method, t.rate_per_unit, t.slab_mode, t.common_treatment, t.common_allocation, t.common_valuation, t.common_rate, t.common_slab_mode, t.common_meter_mode, t.nonmetered_basis, t.nonmetered_amount, t.hybrid_equal_share, t.deemed_source, t.deemed_units, t.note,
+         (select coalesce(jsonb_agg(jsonb_build_object('slab', s.slab_no, 'from', s.from_units, 'to', s.to_units, 'rate', s.rate) order by s.slab_no), '[]'::jsonb) from public.biz_water_tariff_slabs s where s.tariff_id = t.id and s.scope = 'individual') as slabs,
+         (select coalesce(jsonb_agg(jsonb_build_object('slab', s.slab_no, 'from', s.from_units, 'to', s.to_units, 'rate', s.rate) order by s.slab_no), '[]'::jsonb) from public.biz_water_tariff_slabs s where s.tariff_id = t.id and s.scope = 'common') as common_slabs,
          (t.id = public.biz_water_tariff_in_force(t.apartment_id, current_date)) as in_force
     from public.biz_water_tariffs t where public.fnd_is_member(t.apartment_id);
 create view public.biz_v_water_config with (security_barrier = true) as

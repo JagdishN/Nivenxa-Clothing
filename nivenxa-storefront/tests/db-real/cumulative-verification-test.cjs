@@ -41,7 +41,7 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       rec('LEVEL 5 + packages 6a and 6b: cumulative verification passes with the expense entry package installed (counts adjust by its 3 tables, 3 views, 6 functions, 3 triggers, 3 policies; check 100 passes)', overall(rows7) === 'PASS' && rows7.find((r) => r.seq === 100).status === 'PASS', failing(rows7))
       await c.query(readMigration(WATER6))
       const rows8 = (await c.query(cum)).rows
-      rec('LEVEL 5 + packages 6a, 6b and 6: cumulative verification passes with the water extensions package installed (counts adjust by its 8 tables, 9 views, 27 functions, 8 triggers, 8 policies; check 110 passes)', overall(rows8) === 'PASS' && rows8.find((r) => r.seq === 110).status === 'PASS', failing(rows8))
+      rec('LEVEL 5 + packages 6a, 6b and 6: cumulative verification passes with the water extensions package installed (counts adjust by its 8 tables, 9 views, 31 functions, 8 triggers, 8 policies; check 110 passes)', overall(rows8) === 'PASS' && rows8.find((r) => r.seq === 110).status === 'PASS', failing(rows8))
       await c.query(readMigration(CYCLE))
       const rows9 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a, 6b, 6 and 6c: cumulative verification passes with the cycle selection package installed (2 more functions; check 120 passes)', overall(rows9) === 'PASS' && rows9.find((r) => r.seq === 120).status === 'PASS', failing(rows9))
