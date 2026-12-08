@@ -10,7 +10,7 @@ if (e.NIVENXA_TARGET !== 'staging' || !String(e.SUPABASE_URL || '').includes(REF
 const i = process.argv.indexOf('--port')
 const port = i >= 0 ? process.argv[i + 1] : '3101'
 if (!/^\d{4,5}$/.test(port) || port === '3000') { console.error('REFUSED: choose a port other than 3000 (the owner\'s dev server)'); process.exit(3) }
-const env = { ...e, ANTHROPIC_API_KEY: 'mock-key-not-real', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4010', NEXT_TELEMETRY_DISABLED: '1' }
+const env = { ...e, ANTHROPIC_API_KEY: 'mock-key-not-real', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4010', NEXT_TELEMETRY_DISABLED: '1' } // secret-guard:allow synthetic mock-AI value
 delete env.ANTHROPIC_AUTH_TOKEN
 if (process.argv.includes('--bad-secret')) env.SUPABASE_SECRET_KEY = 'invalid-service-key-for-fail-closed-test'
 const child = spawn('npx', ['next', 'dev', '-p', port], { env, stdio: 'inherit', shell: true })

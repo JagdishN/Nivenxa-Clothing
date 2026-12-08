@@ -12,8 +12,8 @@ let pass = 0
 let fail = 0
 function check(name, ok, detail) { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); if (ok) pass++; else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) } }
 const SECRET_PW = 'Zq8!vT4rLm2#Xe9w'
-const SECRET_KEY = 'sb_secret_9fA2kLm4QxZ7vB1nC8dE3gH5'
-const SECRET_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.abcDEF123ghiJKL456mnoPQR'
+const SECRET_KEY = 'sb_secret_9fA2kLm4QxZ7vB1nC8dE3gH5' // secret-guard:allow synthetic test value
+const SECRET_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.abcDEF123ghiJKL456mnoPQR' // secret-guard:allow synthetic test value
 const ALL = [SECRET_PW, SECRET_KEY, SECRET_JWT]
 
 function repo(files, { ignore = '.env*\n!.env*.example\n' } = {}) {
@@ -30,7 +30,7 @@ const t = (name, files, expectFail, re, opts) => { const d = repo(files, opts); 
 
 const TPL_OK = '# template\nNIVENXA_TARGET=staging\nSUPABASE_URL=\nSUPABASE_host=\nSUPABASE_port=5432\nSUPABASE_database=postgres\nSUPABASE_DB_PASSWORD=\nSUPABASE_SECRET_KEY=\nSUPABASE_CA_CERT_FILE=\n'
 t('names-only template passes', { '.env.staging.example': TPL_OK }, false, /env hygiene ok/)
-t('placeholders and safe defaults pass', { '.env.staging.example': 'SUPABASE_SECRET_KEY=sb_secret_xxxxxxxxxxxxxxxxxxxx\nSUPABASE_URL=https://your-project-ref.supabase.co\nSUPABASE_port=5432\n' }, false, /env hygiene ok/)
+t('placeholders and safe defaults pass', { '.env.staging.example': 'SUPABASE_SECRET_KEY=sb_secret_xxxxxxxxxxxxxxxxxxxx\nSUPABASE_URL=https://your-project-ref.supabase.co\nSUPABASE_port=5432\n' }, false, /env hygiene ok/) // secret-guard:allow synthetic test value
 t('a real-looking password under a secret-named key is rejected (name and length only)', { '.env.staging.example': `SUPABASE_DB_PASSWORD=${SECRET_PW}\n` }, true, /SUPABASE_DB_PASSWORD has a value \(16 characters\)/)
 t('a Supabase secret key is rejected and identified as such', { '.env.staging.example': `SUPABASE_SECRET_KEY=${SECRET_KEY}\n` }, true, /looks like a Supabase API key/)
 t('a Supabase key hidden under an INNOCENT variable name is still rejected (shape check)', { '.env.staging.example': `FOO_SETTING=${SECRET_KEY}\n` }, true, /looks like a Supabase API key/)

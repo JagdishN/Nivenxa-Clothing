@@ -13,7 +13,7 @@ const results = []
 let pass = 0
 let fail = 0
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? undefined : detail }); if (ok) pass++; else { fail++; console.log('FAIL', name, detail === undefined ? '' : JSON.stringify(detail).slice(0, 300)) } }
-const SECRET = 'Zq8vT4rLm2Xe9wQp'
+const SECRET = 'Zq8vT4rLm2Xe9wQp' // secret-guard:allow synthetic test value
 const PROD = 'pbntpdlvaikwmqagqnyi'
 const STG = 'ynmqvpkkygbekowbodun'
 const mig = path.join(tmp, 'm.sql'); fs.writeFileSync(mig, 'begin;\nselect 1;\ncommit;\n')

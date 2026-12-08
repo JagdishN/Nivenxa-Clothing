@@ -75,7 +75,7 @@ const lingering = async () => (await sql(`select pid, state from pg_stat_activit
   check('TLS: no insecure option exists in the runner sources (no rejectUnauthorized:false, no NODE_TLS_REJECT_UNAUTHORIZED)', !/rejectUnauthorized\s*:\s*false/.test(src) && !/NODE_TLS_REJECT_UNAUTHORIZED/.test(src))
 
   // 5 credentials
-  r = await run('select 1 as x', { password: 'definitely-wrong-password-' + Date.now() })
+  r = await run('select 1 as x', { password: 'definitely-wrong-password-' + Date.now() }) // secret-guard:allow synthetic test value
   const txt = JSON.stringify(r.summary)
   check('CREDENTIALS: a wrong password fails (exit 1) and neither the real nor the wrong password appears in any output', r.code === 1 && secretsIn(txt).length === 0 && !txt.includes('definitely-wrong-password'), r.summary.outcome)
   check('CREDENTIALS: the successful summary contains no password or connection string', secretsIn(JSON.stringify((await run('select 1 as x')).summary)).length === 0)

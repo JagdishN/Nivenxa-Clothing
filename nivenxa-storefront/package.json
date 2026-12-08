@@ -44,7 +44,12 @@
     "add-tournament": "tsx scripts/add-nivenxa-tournament.ts",
     "upload-tournament-qr": "tsx scripts/upload-tournament-qr.ts",
     "apply-studio-notify-schema": "tsx scripts/apply-schema.ts supabase/migrations/20261022090300_studio_launch_notifications.sql",
-    "purge-launch-notifications": "tsx scripts/purge-launch-notifications.ts"
+    "purge-launch-notifications": "tsx scripts/purge-launch-notifications.ts",
+    "secrets:install": "node scripts/ops/secret-guard.cjs install",
+    "secrets:doctor": "node scripts/ops/secret-guard.cjs doctor",
+    "secrets:scan": "node scripts/ops/secret-guard.cjs repo",
+    "secrets:examples": "node scripts/ops/secret-guard.cjs examples",
+    "secrets:history": "node scripts/ops/secret-scan.cjs --out secret-scan-history.json"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.122.0",
