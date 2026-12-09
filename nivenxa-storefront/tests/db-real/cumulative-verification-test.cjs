@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -57,6 +57,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(TIMING)); await c.query(readMigration(RESPONSIBILITY))
       const rows13 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6h: cumulative verification passes with the billing timing package (3 tables, 5 views, 9 functions, 5 triggers, 3 policies) and the responsibility and funding package (6 tables, 4 views, 12 functions, 6 triggers, 6 policies) installed; checks 160 and 170 pass', overall(rows13) === 'PASS' && rows13.find((r) => r.seq === 160).status === 'PASS' && rows13.find((r) => r.seq === 170).status === 'PASS', failing(rows13))
+      await c.query(readMigration(COMPLETION))
+      const rows14 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6i: cumulative verification passes with the billing timing completion package (2 tables, 3 views, 6 functions, 3 triggers, 2 policies more) installed; check 180 passes', overall(rows14) === 'PASS' && rows14.find((r) => r.seq === 180).status === 'PASS', failing(rows14))
       last = c
     } else await c.end()
   }

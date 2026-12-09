@@ -3,7 +3,7 @@
 // history, permissions and audit, the actual-expense basis rules (D2), no double recovery of an expense or of common water, published bills never changing. LOCAL ONLY; NOT Supabase.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/living-maintenance-policy-test.cjs [results.json]
 const fs = require('fs')
-const { APPROVAL, ENTRY, CYCLE, WATER6, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, MIGRATIONS, createDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, CYCLE, WATER6, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, MIGRATIONS, createDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -197,8 +197,8 @@ const basisIds = async (p) => (await S('select expense_id from public.biz_policy
   // ── installation orders: 6d and 6e need 6; 6c needs 6b; the others are independent ──
   const STUB = 'grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'
   const cumulative = readMigration('cumulative-verification.sql')
-  const orders = [['6', '6d', '6a', '6b', '6c', '6e', '6f', '6g', '6h'], ['6f', '6a', '6', '6d', '6h', '6e', '6b', '6g', '6c'], ['6a', '6b', '6', '6c', '6d', '6g', '6e', '6f', '6h'], ['6b', '6a', '6', '6e', '6d', '6h', '6c', '6g', '6f'], ['6', '6e', '6d', '6g', '6f', '6b', '6h', '6c', '6a']]
-  const file = { 6: WATER6, '6a': APPROVAL, '6b': ENTRY, '6c': CYCLE, '6d': POLICY, '6e': REPORT, '6f': FACILITIES, '6g': TIMING, '6h': RESPONSIBILITY }
+  const orders = [['6', '6d', '6a', '6b', '6c', '6e', '6f', '6g', '6i', '6h'], ['6f', '6a', '6', '6d', '6h', '6e', '6b', '6g', '6i', '6c'], ['6a', '6b', '6', '6c', '6d', '6g', '6i', '6e', '6f', '6h'], ['6b', '6a', '6', '6e', '6d', '6h', '6c', '6g', '6f', '6i'], ['6', '6e', '6d', '6g', '6i', '6f', '6b', '6h', '6c', '6a']]
+  const file = { 6: WATER6, '6a': APPROVAL, '6b': ENTRY, '6c': CYCLE, '6d': POLICY, '6e': REPORT, '6f': FACILITIES, '6g': TIMING, '6h': RESPONSIBILITY, '6i': COMPLETION }
   for (const [i, ord] of orders.entries()) {
     const x = await createDb(BASE, 'mp_ord' + i); let ok = true, why = ''
     try { for (const m of MIGRATIONS) await x.query(readMigration(m)); for (const k of ord) { if (k === '6b') await x.query(STUB); await x.query(readMigration(file[k])) }
