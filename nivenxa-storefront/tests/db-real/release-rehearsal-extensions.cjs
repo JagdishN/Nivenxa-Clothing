@@ -31,6 +31,8 @@ const PK = [
   { k: '6k', slug: 'reallocation-ledger', file: REALLOC },
   { k: '6l', slug: 'budget-maintenance', file: BUDGET },
   { k: '6m', slug: 'water-configuration-impact', file: WATERCFG },
+  { k: '6n', slug: 'reading-evidence-drafts', file: '20261228100000_living_reading_evidence_drafts.sql' },
+  { k: '6o', slug: 'meter-faults', file: '20261229100000_living_meter_faults.sql' },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]

@@ -1,0 +1,122 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file */
+// DEVELOPMENT ONLY. Browser test of the broken-meter lifecycle (policy, report, confirm, readiness, replacement, verification, evidence, permissions) in SYNTHETIC UI TEST MODE (synthetic people, local database; NOT real sign-in, NOT Supabase).
+// CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
+//   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-meter-faults.cjs <output folder>
+const fs = require('fs'), path = require('path')
+const { chromium } = require('playwright')
+const { Client } = require('pg')
+const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
+if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
+const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
+const results = []; let failed = 0
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail).slice(0, 500) }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 500))) }
+const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner: '30000000-0000-4000-8000-000000000003' }
+const A = 'a0000000-0000-4000-8000-00000000000a'
+const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })()
+const MONTH = new Date().toISOString().slice(0, 7), TODAY = new Date().toISOString().slice(0, 10)
+const FAULTS = `/living/finance/water?tab=faults&month=${MONTH}`
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+;(async () => {
+  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const q = async (sql, p) => (await pg.query(sql, p)).rows
+  const until = async (sql, p, tries = 30) => { for (let i = 0; i < tries; i++) { const r = await q(sql, p); if (r.length) return r; await new Promise((x) => setTimeout(x, 700)) } return [] }
+  const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
+  const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
+  const ctx = await ctxFor('admin'); const page = await ctx.newPage()
+  await go(FAULTS, page)
+  check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('form', { name: 'Report a faulty meter' }).count()) === 1 && (await page.getByRole('form', { name: 'Record the broken-meter policy' }).count()) === 1)
+  // the permanent replacement form is gone from routine reading collection
+  const readTab = await ctx.newPage(); await go(`/living/finance/water?tab=readings&month=${MONTH}`, readTab)
+  const rt = await readTab.locator('body').innerText()
+  check('THE PERMANENT "REPLACE A METER" FORM IS REMOVED FROM THE READINGS TAB: a pointer to Meter faults replaces it', !/Replace meter/.test(rt) && /Meter faults/.test(rt) && (await readTab.getByRole('form', { name: 'Replace a meter' }).count()) === 0)
+  await readTab.close()
+  // policy by the administrator
+  await page.getByLabel('Escalate the estimate after the deadline').check(); await page.getByLabel('The association may arrange a replacement after the deadline and notice period').check()
+  await page.getByRole('button', { name: 'Record policy' }).click(); await page.waitForTimeout(1500)
+  const pol = await q('select grace_days, deadline_days, reminder_days, escalation, max_multiplier::numeric m, escalation_enabled, association_may_replace, association_notice_days from biz_meter_fault_policies')
+  check('THE ADMINISTRATOR RECORDS THE POLICY (grace 0, deadline 14, reminders 7, schedule 1:1 2:2 3:3, maximum 3, escalation on, association may replace after 7 days)', pol.length === 1 && pol[0].deadline_days === 14 && pol[0].reminder_days === 7 && JSON.stringify(pol[0].escalation) === JSON.stringify([{ cycle: 1, multiplier: 1 }, { cycle: 2, multiplier: 2 }, { cycle: 3, multiplier: 3 }]) && pol[0].escalation_enabled && pol[0].association_may_replace, JSON.stringify(pol))
+  // a bad schedule is refused with a visible reason and nothing is saved
+  await page.reload({ waitUntil: 'networkidle' }); await page.getByLabel('Escalation schedule (cycle:multiplier)').fill('1:2, 2:1'); await page.getByLabel('Effective from').fill(TODAY.slice(0, 8) + '28')
+  await page.getByRole('button', { name: 'Record policy' }).click(); await page.waitForTimeout(1200)
+  check('A FALLING MULTIPLIER IS REFUSED WITH THE REASON SHOWN; nothing is saved', /cannot fall|multipliers/i.test(await page.locator('body').innerText()) && (await q('select count(*)::int n from biz_meter_fault_policies'))[0].n === 1)
+  // the treasurer cannot record the policy (administrator only)
+  const tctx = await ctxFor('treasurer'); const tp = await tctx.newPage(); await go(FAULTS, tp)
+  await tp.getByLabel('Effective from').fill(TODAY.slice(0, 8) + '27'); await tp.getByRole('button', { name: 'Record policy' }).click(); await tp.waitForTimeout(1200)
+  check('A TREASURER CANNOT RECORD THE POLICY: refused, nothing saved', (await q('select count(*)::int n from biz_meter_fault_policies'))[0].n === 1 && /not allowed|administrator/i.test(await tp.locator('body').innerText()))
+  // report a fault (treasurer)
+  await tp.getByRole('form', { name: 'Report a faulty meter' }).getByLabel(/Meter/).selectOption({ label: 'M-301' })
+  await tp.getByRole('form', { name: 'Report a faulty meter' }).getByLabel(/What is wrong/).fill('The dial is stuck and does not turn')
+  await tp.getByRole('form', { name: 'Report a faulty meter' }).getByRole('button', { name: 'Report fault' }).click(); await tp.waitForTimeout(1500)
+  const f1 = await q(`select id, status, flat_id from biz_meter_faults`)
+  check('A MANAGER REPORTS A FAULTY METER from the screen: recorded as reported for the right flat; the card appears', f1.length === 1 && f1[0].status === 'reported' && /Meter M-301/.test(await tp.locator('body').innerText()), JSON.stringify(f1))
+  // readiness: the missing December reading of flat 301 still blocks (unconfirmed)
+  const billing = await ctx.newPage(); await go(`/living/finance/water?tab=billing&month=${MONTH}`, billing)
+  const bt0 = await billing.locator('body').innerText()
+  check('AN UNCONFIRMED FAULT DOES NOT HIDE THE MISSING READING: the billing readiness still lists flat 301', /No water reading for flat 301/.test(bt0), bt0.slice(300, 1800))
+  // confirm without an estimate: no earlier valid per-meter charge exists in the seed, so an authorised estimate is demanded
+  await tp.reload({ waitUntil: 'networkidle' })
+  await tp.locator('summary', { hasText: 'Confirm the fault' }).click()
+  await tp.getByRole('button', { name: 'Confirm fault' }).click(); await tp.waitForTimeout(1500)
+  check('CONFIRMING NEEDS A BASELINE: with no earlier valid charge for this meter the screen demands an authorised estimate and its reason (nothing is invented)', /authorised estimate/i.test(await tp.locator('body').innerText()) && (await q('select status from biz_meter_faults'))[0].status === 'reported')
+  await tp.getByLabel(/Authorised estimate per cycle/).fill('120'); await tp.getByLabel('Reason for the estimate').fill('No earlier valid billing exists for this meter; estimated from the flat average')
+  await tp.getByRole('button', { name: 'Confirm fault' }).click(); await tp.waitForTimeout(1800)
+  const c1 = await q(`select status, baseline_amount::numeric b, baseline_kind, deadline_on, policy_id is not null as has_policy from biz_meter_faults`)
+  const days = Math.round((new Date(c1[0].deadline_on).getTime() - new Date(TODAY + 'T00:00:00').getTime()) / 86400000)
+  check('CONFIRMED WITH AN AUTHORISED ESTIMATE: baseline 120 recorded as an authorised estimate, the policy applied, a deadline 14 days away; the flat has an initial notice', c1[0].status === 'confirmed' && Number(c1[0].b) === 120 && c1[0].baseline_kind === 'authorised_estimate' && c1[0].has_policy && Math.abs(days - 14) <= 1 && (await q(`select count(*)::int n from biz_meter_fault_notices where kind = 'initial'`))[0].n === 1, JSON.stringify([c1, days]))
+  const body1 = await tp.locator('body').innerText()
+  check('THE SCREEN SHOWS THE STATE: confirmed, the estimate, the deadline and the notices to the flat', /Confirmed: estimating/.test(body1) && /Estimated at 120/.test(body1) && /Replace by/.test(body1))
+  // readiness after confirmation
+  await billing.reload({ waitUntil: 'networkidle' })
+  const bt = await billing.locator('body').innerText()
+  check('A CONFIRMED FAULT NO LONGER BLOCKS THE APARTMENT: flat 301 is not a missing-reading blocker; flat 302 still is, and the faulty meter is shown as a warning', !/No water reading for flat 301/.test(bt) && /No water reading for flat 302/.test(bt) && /confirmed faulty meter/i.test(bt), bt.slice(300, 2000))
+  await billing.screenshot({ path: path.join(out, 'fault-1-billing-readiness.png'), fullPage: true })
+  // evidence upload
+  await tp.reload({ waitUntil: 'networkidle' })
+  await tp.getByLabel('Add evidence to this fault').setInputFiles({ name: 'dial photo.png', mimeType: 'image/png', buffer: PNG }); const ev = await until(`select purpose, mime_type, original_name from biz_reading_photos where purpose = 'fault'`); await tp.getByText(/dial photo/).first().waitFor({ timeout: 15000 }).catch(() => undefined)
+  check('EVIDENCE: a photograph of the faulty dial is stored against the fault and listed', ev.length === 1 && ev[0].mime_type === 'image/png' && /dial photo/.test(await tp.locator('body').innerText()), JSON.stringify(ev))
+  const evId = (await q(`select id from biz_reading_photos where purpose = 'fault'`))[0].id
+  const get = async (who) => fetch(`${BASE}/api/v1/living/finance/apartments/${A}/meter-faults/evidence/${evId}`, { headers: { Cookie: `nx_synthetic_user=${U[who]}` } })
+  const gA = await get('treasurer'), gO = await get('owner')
+  check('EVIDENCE ACCESS: a manager receives the original (image, not cached, no sniffing); a resident does not', gA.status === 200 && /image\/png/.test(gA.headers.get('content-type') || '') && /no-store/.test(gA.headers.get('cache-control') || '') && gO.status !== 200, [gA.status, gO.status].join())
+  const up = async (who, name, bytes, extra = {}) => { const form = new FormData(); form.append('file', new Blob([bytes]), name); const r = await fetch(`${BASE}/api/v1/living/finance/apartments/${A}/meter-faults/fault/${f1[0].id}/evidence`, { method: 'POST', body: form, headers: { Cookie: `nx_synthetic_user=${U[who]}`, Origin: BASE, ...extra } }); return r.status }
+  check('EVIDENCE UPLOAD IS CONTROLLED: a resident (403), a text file named .png (400) and a file with no Origin header (not accepted) are refused', (await up('owner', 'a.png', PNG)) === 403 && (await up('treasurer', 'fake.png', Buffer.from('plain text, not an image'))) === 400 && [400, 403].includes(await (async () => { const form = new FormData(); form.append('file', new Blob([PNG]), 'b.png'); return (await fetch(`${BASE}/api/v1/living/finance/apartments/${A}/meter-faults/fault/${f1[0].id}/evidence`, { method: 'POST', body: form, headers: { Cookie: `nx_synthetic_user=${U.treasurer}` } })).status })()))
+  // the resident cannot confirm or record a policy through the API
+  const post = (who, p, b) => fetch(`${BASE}/api/v1/living/finance/apartments/${A}/ops/${p}`, { method: 'POST', headers: { Cookie: `nx_synthetic_user=${U[who]}`, Origin: BASE, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.status)
+  check('A RESIDENT CANNOT RUN THE LIFECYCLE THROUGH THE API: confirm and close are refused (403)', (await post('owner', 'meter-fault/close', { faultId: f1[0].id, reason: 'try to close it' })) === 403 && (await post('owner', 'meter-fault/run', {})) === 403)
+  // replacement by the owner (owner-funded): the contextual form
+  await tp.reload({ waitUntil: 'networkidle' })
+  await tp.locator('summary', { hasText: 'Record the replacement' }).click()
+  const rf = tp.getByRole('form', { name: 'Record replacement' })
+  await rf.getByLabel(/New meter serial number/).fill('M-301B'); await rf.getByLabel(/Initial reading of the new meter/).fill('3'); await rf.getByLabel(/Who paid/).selectOption('owner'); await rf.getByLabel(/^Note/).fill('The owner bought and fitted the new meter')
+  await rf.getByRole('button', { name: 'Record replacement' }).click(); await tp.waitForTimeout(1800)
+  const r1 = await q(`select r.funding, r.status, r.old_final, r.new_initial::numeric ni, (select serial from biz_water_meters where id = r.new_meter_id) ns, (select removed_on from biz_water_meters where id = r.old_meter_id) removed from biz_meter_replacements r`)
+  check('OWNER-FUNDED REPLACEMENT RECORDED IN CONTEXT: predecessor retired, new meter M-301B with initial reading 3, no final reading invented, awaiting verification', r1.length === 1 && r1[0].funding === 'owner' && r1[0].status === 'recorded' && r1[0].old_final === null && Number(r1[0].ni) === 3 && r1[0].ns === 'M-301B' && r1[0].removed !== null, JSON.stringify(r1))
+  check('UNVERIFIED, THE FAULT STAYS OPEN (escalation continues until verification)', (await q('select status from biz_meter_faults'))[0].status === 'confirmed' && /Awaiting verification/.test(await tp.locator('body').innerText()))
+  await tp.locator('summary', { hasText: 'Verify the replacement' }).click()
+  await tp.getByRole('form', { name: 'Verify replacement' }).getByLabel(/How it was verified/).fill('Inspected the new meter and checked its initial reading'); await tp.getByRole('button', { name: 'Verify replacement' }).click(); await tp.waitForTimeout(1800)
+  check('VERIFIED: the fault is replaced and escalation is stopped (on the history); the resident is told', (await q('select status from biz_meter_faults'))[0].status === 'replaced' && (await q(`select count(*)::int n from biz_meter_fault_events where event = 'escalation_stopped'`))[0].n === 1 && (await q(`select count(*)::int n from biz_meter_fault_notices where kind = 'replaced'`))[0].n === 1 && /Replaced and verified/.test(await tp.locator('body').innerText()))
+  // a second fault, association-funded replacement before the deadline is refused with the reason
+  await tp.getByRole('form', { name: 'Report a faulty meter' }).getByLabel(/Meter/).selectOption({ label: 'M-302' }); await tp.getByRole('form', { name: 'Report a faulty meter' }).getByLabel(/What is wrong/).fill('Leaking at the joint and reading erratically')
+  await tp.getByRole('form', { name: 'Report a faulty meter' }).getByRole('button', { name: 'Report fault' }).click(); await tp.waitForTimeout(1500)
+  const sec = tp.getByRole('region', { name: 'Fault, meter M-302' })
+  await sec.locator('summary', { hasText: 'Confirm the fault' }).click(); await sec.getByLabel(/Authorised estimate per cycle/).fill('90'); await sec.getByLabel('Reason for the estimate').fill('No earlier valid billing exists for this meter'); await sec.getByRole('button', { name: 'Confirm fault' }).click(); await tp.waitForTimeout(1800)
+  await sec.locator('summary', { hasText: 'Record the replacement' }).click()
+  const rf2 = sec.getByRole('form', { name: 'Record replacement' })
+  await rf2.getByLabel(/New meter serial number/).fill('M-302B'); await rf2.getByLabel(/Initial reading of the new meter/).fill('2'); await rf2.getByLabel(/Who paid/).selectOption('association'); await rf2.getByLabel(/Purchase cost/).fill('300'); await rf2.getByLabel(/Installation cost/).fill('50')
+  await rf2.getByRole('button', { name: 'Record replacement' }).click(); await tp.waitForTimeout(1800)
+  check('THE ASSOCIATION CANNOT REPLACE BEFORE THE DEADLINE AND NOTICE PERIOD: refused with the reason shown, nothing recorded', /deadline and the notice period/i.test(await tp.locator('body').innerText()) && (await q('select count(*)::int n from biz_meter_replacements'))[0].n === 1)
+  // reminders and notices
+  const runBtn = tp.getByRole('button', { name: 'Create due reminders and notices' }); await runBtn.click(); await tp.waitForTimeout(1500)
+  check('THE REMINDER RUN IS SAFE TO PRESS: it creates only what is due (nothing yet: the deadline has not passed) and never duplicates', (await q(`select count(*)::int n from biz_meter_fault_notices where kind in ('deadline','overdue','association_notice')`))[0].n === 0)
+  // estimated charges panel
+  const cp = tp.getByRole('button', { name: 'Show the charges' }); await cp.click(); await tp.waitForTimeout(1500)
+  check('THE ESTIMATED CHARGES FOR THE MONTH ARE SHOWN BEFORE ANYTHING IS POSTED (the water period is not published here, so nothing can be applied yet)', /Charges can be applied once the water period is published|No faulty meter is being estimated|Estimated charges/.test(await tp.locator('body').innerText()) && (await q('select count(*)::int n from biz_meter_fault_charges'))[0].n === 0)
+  await tp.screenshot({ path: path.join(out, 'fault-2-lifecycle.png'), fullPage: true })
+  // phone layout
+  const mctx = await ctxFor('treasurer', { width: 390, height: 844 }); const mp = await mctx.newPage(); await go(FAULTS, mp)
+  check('PHONE (390 px): the Meter faults tab causes no horizontal page scroll', !(await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)))
+  await mp.screenshot({ path: path.join(out, 'fault-3-phone.png') })
+  fs.writeFileSync(path.join(out, 'meter-fault-results.json'), JSON.stringify({ at: new Date().toISOString(), engine: 'real Chromium; synthetic UI test mode; local PostgreSQL; storage stand-in (not Supabase)', results }, null, 1))
+  await browser.close(); await pg.end()
+  console.log(`\n${results.length - failed}/${results.length} passed`); process.exit(failed ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(2) })

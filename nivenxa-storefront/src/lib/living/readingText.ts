@@ -1,8 +1,8 @@
 // Turns pasted spreadsheet text (tab or comma separated, with or without a header row) or a parsed sheet into meter-reading rows. Pure: no network, no database. The database still validates every row.
-export interface ReadingRow { serial: string; flat_no: string; closing: string; opening: string; date: string; estimated: boolean; note: string; /** the closing reading the grid was loaded with ('' = none yet); sent so a reading changed meanwhile by someone else is refused */ expected?: string }
+export interface ReadingRow { serial: string; flat_no: string; closing: string; opening: string; date: string; estimated: boolean; note: string; /** the closing reading the grid was loaded with ('' = none yet); sent so a reading changed meanwhile by someone else is refused */ expected?: string; /** the extracted photograph item this value came from (evidence), and whether the user checked it against the photograph */ item?: string; reviewed?: boolean }
 export const emptyRow = (): ReadingRow => ({ serial: '', flat_no: '', closing: '', opening: '', date: '', estimated: false, note: '' })
-type HeaderKey = Exclude<keyof ReadingRow, 'expected'>
-const HEADERS: Record<Exclude<keyof ReadingRow, 'expected'>, string[]> = {
+type HeaderKey = Exclude<keyof ReadingRow, 'expected' | 'item' | 'reviewed'>
+const HEADERS: Record<HeaderKey, string[]> = {
   serial: ['serial', 'serial no', 'serial number', 'meter', 'meter no', 'meter number', 'meter serial'],
   flat_no: ['flat', 'flat no', 'flat number', 'unit', 'flat/meter'],
   closing: ['closing', 'closing reading', 'current', 'current reading', 'reading', 'present reading', 'new reading'],
@@ -51,6 +51,12 @@ export function toApiRows(rows: ReadingRow[], defaultDate: string) {
   return rows.filter(isPending).map((r) => ({
     ...(r.serial.trim() ? { serial: r.serial.trim() } : r.flat_no.trim() ? { flat_no: r.flat_no.trim() } : {}),
     closing: r.closing.trim(), date: (r.date.trim() || defaultDate),
-    ...(r.opening.trim() ? { opening: r.opening.trim() } : {}), ...(r.estimated ? { estimated: true } : {}), ...(r.note.trim() ? { note: r.note.trim() } : {}), ...(r.expected !== undefined ? { expected: r.expected } : {}),
+    ...(r.opening.trim() ? { opening: r.opening.trim() } : {}), ...(r.estimated ? { estimated: true } : {}), ...(r.note.trim() ? { note: r.note.trim() } : {}), ...(r.expected !== undefined ? { expected: r.expected } : {}), ...(r.item ? { item: r.item } : {}), ...(r.item && r.reviewed ? { reviewed: true } : {}),
   }))
+}
+
+/** The inverse of toApiRows, for rows kept in a shared draft: what was saved is put back into the grid's own row shape. */
+export function fromApiRows(api: Record<string, unknown>[]): ReadingRow[] {
+  const t = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
+  return api.map((a) => ({ serial: t(a.serial), flat_no: t(a.flat_no), closing: t(a.closing), opening: t(a.opening), date: t(a.date), estimated: a.estimated === true, note: t(a.note), expected: a.expected === undefined ? undefined : t(a.expected), ...(typeof a.item === 'string' ? { item: a.item } : {}), ...(a.reviewed === true ? { reviewed: true } : {}) }))
 }

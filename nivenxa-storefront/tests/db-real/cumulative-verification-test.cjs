@@ -69,6 +69,13 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(require('./lib/pg-caller-client.cjs').WATERCFG))
       const rows17 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6m: cumulative verification passes with the water configuration impact package (1 table, 1 view, 2 functions, 1 trigger, 1 policy) installed; check 220 passes', overall(rows17) === 'PASS' && rows17.find((r) => r.seq === 220).status === 'PASS', failing(rows17))
+      const pkf = (k) => require('../../scripts/lib/migration-manifest.cjs').load().packages.find((p) => p.key === k).file
+      await c.query(readMigration(pkf('6n')))
+      const rows18 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6n: cumulative verification passes with the reading evidence package (4 tables, 5 views, 10 functions, 3 triggers, 4 policies) installed; check 230 passes', overall(rows18) === 'PASS' && rows18.find((r) => r.seq === 230).status === 'PASS', failing(rows18))
+      await c.query(readMigration(pkf('6o')))
+      const rows19 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6o: cumulative verification passes with the broken-meter lifecycle package (6 tables, 8 views, 19 functions, 6 triggers, 6 policies) installed; check 240 passes', overall(rows19) === 'PASS' && rows19.find((r) => r.seq === 240).status === 'PASS', failing(rows19))
       last = c
     } else await c.end()
   }

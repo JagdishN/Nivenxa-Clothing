@@ -171,6 +171,26 @@
         "6j"
       ],
       "released": false
+    },
+    {
+      "key": "6n",
+      "file": "20261228100000_living_reading_evidence_drafts.sql",
+      "sha256": "f7883f3e489a37fd4ff10eed2742a19280e488521097c93597751f8e76de8526",
+      "requires": [
+        "6m"
+      ],
+      "released": false
+    },
+    {
+      "key": "6o",
+      "file": "20261229100000_living_meter_faults.sql",
+      "sha256": "84eeb6a2f7cf690493e06d61dac405fb3520d2ce889ff8a0d0b49b0179108df0",
+      "requires": [
+        "6n",
+        "6i",
+        "6h"
+      ],
+      "released": false
     }
   ]
 }

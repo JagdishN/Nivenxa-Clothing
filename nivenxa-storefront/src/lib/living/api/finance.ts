@@ -123,6 +123,19 @@ export const FINANCE_VIEWS = {
   // package 6 (water extensions) and 6d (maintenance policies): read-only views for managers
   waterTariffs: 'biz_v_water_tariffs',
   waterConfig: 'biz_v_water_config',
+  readingPhotos: 'biz_v_reading_photos',
+  readingPhotoItems: 'biz_v_reading_photo_items',
+  readingPhotoEvents: 'biz_v_reading_photo_events',
+  extractionUsage: 'biz_v_extraction_usage',
+  readingDrafts: 'biz_v_reading_drafts',
+  meterFaults: 'biz_v_meter_faults',
+  meterFaultNotices: 'biz_v_meter_fault_notices',
+  meterFaultCharges: 'biz_v_meter_fault_charges',
+  meterReplacements: 'biz_v_meter_replacements',
+  meterFaultEvents: 'biz_v_meter_fault_events',
+  meterFaultPolicy: 'biz_v_meter_fault_policy',
+  meterHealth: 'biz_v_meter_health',
+  meterEvidence: 'biz_v_meter_evidence',
   waterFlatModes: 'biz_v_water_flat_modes',
   waterMeterExceptions: 'biz_v_water_meter_mappings',
   waterGapPolicy: 'biz_v_water_gap_policy',
@@ -160,7 +173,7 @@ export const FINANCE_VIEWS = {
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i }
+const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i }
 /** Reads a view. By default the first 500 rows. With opts.all the view is read in pages of 500 by opts.order until it ends (up to 20 pages, 10,000 rows), so an apartment with hundreds of flats is never silently cut off. */
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}, opts: { all?: boolean; order?: string } = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')

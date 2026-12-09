@@ -197,8 +197,8 @@ const basisIds = async (p) => (await S('select expense_id from public.biz_policy
   // ── installation orders: 6d and 6e need 6; 6c needs 6b; the others are independent ──
   const STUB = 'grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'
   const cumulative = readMigration('cumulative-verification.sql')
-  const orders = [['6k', '6', '6d', '6a', '6b', '6c', '6e', '6f', '6g', '6i', '6h', '6j', '6l', '6m'], ['6f', '6a', '6', '6d', '6h', '6e', '6b', '6g', '6i', '6j', '6l', '6c', '6m'], ['6a', '6b', '6', '6c', '6d', '6g', '6i', '6e', '6f', '6h', '6j', '6m'], ['6b', '6a', '6', '6e', '6d', '6h', '6c', '6g', '6f', '6i', '6j', '6m'], ['6', '6e', '6d', '6g', '6i', '6f', '6b', '6h', '6j', '6c', '6a', '6k', '6m']]
-  const file = { 6: WATER6, '6a': APPROVAL, '6b': ENTRY, '6c': CYCLE, '6d': POLICY, '6e': REPORT, '6f': FACILITIES, '6g': TIMING, '6h': RESPONSIBILITY, '6i': COMPLETION, '6j': LIFECYCLE, '6k': REALLOC, '6l': BUDGET, '6m': WATERCFG }
+  const orders = [['6k', '6', '6d', '6a', '6b', '6c', '6e', '6f', '6g', '6i', '6h', '6j', '6l', '6m', '6n', '6o'], ['6f', '6a', '6', '6d', '6h', '6e', '6b', '6g', '6i', '6j', '6l', '6c', '6m', '6n', '6o'], ['6a', '6b', '6', '6c', '6d', '6g', '6i', '6e', '6f', '6h', '6j', '6m', '6n', '6o'], ['6b', '6a', '6', '6e', '6d', '6h', '6c', '6g', '6f', '6i', '6j', '6m', '6n', '6o'], ['6', '6e', '6d', '6g', '6i', '6f', '6b', '6h', '6j', '6c', '6a', '6k', '6m', '6n', '6o']]
+  const file = { 6: WATER6, '6a': APPROVAL, '6b': ENTRY, '6c': CYCLE, '6d': POLICY, '6e': REPORT, '6f': FACILITIES, '6g': TIMING, '6h': RESPONSIBILITY, '6i': COMPLETION, '6j': LIFECYCLE, '6k': REALLOC, '6l': BUDGET, '6m': WATERCFG, '6n': '20261228100000_living_reading_evidence_drafts.sql', '6o': '20261229100000_living_meter_faults.sql' }
   for (const [i, ord] of orders.entries()) {
     const x = await createDb(BASE, 'mp_ord' + i); let ok = true, why = ''
     try { for (const m of MIGRATIONS) await x.query(readMigration(m)); for (const k of ord) { if (k === '6b') await x.query(STUB); await x.query(readMigration(file[k])) }

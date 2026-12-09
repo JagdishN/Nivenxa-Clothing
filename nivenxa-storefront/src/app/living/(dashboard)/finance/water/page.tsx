@@ -8,13 +8,14 @@ import { MonthPicker, Readiness, Tabs, monthParam, type ReadinessResult } from '
 import ChangeRequests from '../ChangeRequests'
 import { MetersTab, TariffTab } from './WaterSetup'
 import BulkReadings from './BulkReadings'
+import MeterFaults from './MeterFaults'
 import s from '../ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Unified water workspace: Supply, Readings, Billing, History. Everything shown is read through the caller's own client (the database decides what they may see) and every figure comes from the database
 // (readiness, prepare-and-calculate, snapshots); this page computes nothing. If the financial migrations are not applied the page says so and touches no legacy table.
 export const dynamic = 'force-dynamic'
-const TABS = [{ id: 'supply', label: 'Supply' }, { id: 'readings', label: 'Readings' }, { id: 'billing', label: 'Billing' }, { id: 'history', label: 'History' }, { id: 'tariff', label: 'Tariff' }, { id: 'meters', label: 'Flats and meters' }, { id: 'approvals', label: 'Approvals' }]
+const TABS = [{ id: 'supply', label: 'Supply' }, { id: 'readings', label: 'Readings' }, { id: 'billing', label: 'Billing' }, { id: 'history', label: 'History' }, { id: 'tariff', label: 'Tariff' }, { id: 'meters', label: 'Flats and meters' }, { id: 'approvals', label: 'Approvals' }, { id: 'faults', label: 'Meter faults' }]
 type Row = Record<string, string | number | boolean | null>
 const BASE = '/living/finance/water'
 
@@ -26,6 +27,8 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const get = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const r = await readView(supabase, v, apartment.id, f, o); return r.ok ? (r.value as Row[]) : null }
   const [sources, meters, rule, supply, readings, snaps, recovery] = await Promise.all([get('waterSources'), get('waterMeters', {}, { all: true, order: 'serial' }), get('waterRule'), get('waterSupply', { month }), get('waterReadings', { month }, { all: true, order: 'reading_id' }), get('waterSnapshots'), get('waterRecovery')])
   const [tariffs, supplyModes, wconfig, flatModes, exceptions, changes, impacts] = ['tariff', 'meters', 'approvals'].includes(tab) ? await Promise.all([get('waterTariffs'), get('waterSupplyModes'), get('waterConfig'), get('waterFlatModes'), get('waterMeterExceptions'), get('changeRequests'), get('changeImpact')]) : [null, null, null, null, null, null, null]
+  const [rPhotos, rItems, rDrafts] = tab === 'readings' ? await Promise.all([get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), get('readingDrafts', { month })]) : [null, null, null]
+  const [fFaults, fNotices, fCharges, fReps, fEvidence, fPolicy, fHealth, fExpenses] = tab === 'faults' ? await Promise.all([get('meterFaults', {}, { order: 'reported_on' }), get('meterFaultNotices', {}, { order: 'due_on' }), get('meterFaultCharges', {}, { order: 'month' }), get('meterReplacements'), get('meterEvidence'), get('meterFaultPolicy', {}, { order: 'effective_from' }), get('meterHealth'), get('expenseManagement')]) : [null, null, null, null, null, null, null, null]
   const flatRows = tab === 'meters' || tab === 'readings' ? ((await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no')).data ?? []) as { id: string; flat_no: string }[] : []
   const flats = flatRows.map((x) => ({ value: x.id, label: `Flat ${x.flat_no}` }))
   const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
@@ -72,7 +75,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
             { name: 'flatId', label: 'Flat id (flat meters)' }, { name: 'sourceId', label: 'Source', type: 'select', options: srcOpts }, { name: 'serial', label: 'Serial number', required: true }, { name: 'installedOn', label: 'Installed on', type: 'date', required: true }]} />
         </div></div> : null}
 
-      {tab === 'readings' ? <div><BulkReadings key={month} apartmentId={apartment.id} month={month} meters={bulkLines} /><div className={s.layout}>
+      {tab === 'readings' ? <div><BulkReadings key={month} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} /><div className={s.layout}>
         <div>
           <Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} />
           <h2>Readings for the month</h2>
@@ -85,9 +88,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
             { name: 'meterId', label: 'Meter', type: 'select', required: true, options: meterOpts }, { name: 'opening', label: 'Opening (first reading only)', type: 'number', hint: 'Leave empty to carry forward the previous closing reading.' },
             { name: 'closing', label: 'Closing reading', type: 'number', required: true }, { name: 'date', label: 'Reading date', type: 'date', required: true },
             { name: 'estimated', label: 'This is an estimate (broken or unreadable meter)', type: 'checkbox' }, { name: 'note', label: 'Reason for the estimate' }]} />
-          <OpForm title="Replace a meter" path={`${A}/replace-meter`} submit="Replace meter" fields={[
-            { name: 'meterId', label: 'Meter being replaced', type: 'select', required: true, options: meterOpts }, { name: 'newSerial', label: 'New serial number', required: true }, { name: 'on', label: 'Date of replacement', type: 'date', required: true },
-            { name: 'oldFinal', label: 'Final reading of the old meter', type: 'number', required: true }, { name: 'newOpening', label: 'Opening reading of the new meter', type: 'number', required: true }, { name: 'reason', label: 'Reason', required: true }]} />
+          <p className={s.sub}>A faulty or old meter is replaced from <a href={`${BASE}?tab=faults&month=${month}`}>Meter faults</a>, where the replacement is recorded with its reason, costs and evidence.</p>
         </div></div></div> : null}
 
       {tab === 'billing' ? <div>
@@ -107,6 +108,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
 
       {tab === 'tariff' ? <TariffTab apartmentId={apartment.id} month={month} tariffs={tariffs} supplyModes={supplyModes} config={wconfig} /> : null}
       {tab === 'meters' ? <MetersTab apartmentId={apartment.id} flats={flats} meters={meters ?? []} modes={flatModes} exceptions={exceptions} /> : null}
+      {tab === 'faults' ? <MeterFaults apartmentId={apartment.id} today={new Date().toISOString().slice(0, 10)} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} /> : null}
       {tab === 'approvals' ? <div><h2>Water changes waiting for a decision</h2><ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} kinds={['water_tariff', 'water_supply_mode']} /></div> : null}
 
       {tab === 'history' ? <div>

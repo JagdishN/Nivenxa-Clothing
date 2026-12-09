@@ -142,3 +142,22 @@ test('bulk meter readings (6m): one to 500 flat rows of scalars, the commit flag
   assert.ok(!validateOperation('water/bulk-readings', { month: '2027-04-01', rows, commit: 'yes' }).ok)
   assert.ok(validateOperation('change/propose-water-tariff', { effectiveFrom: '2027-05-01', method: 'slab', commonTreatment: 'not_applicable', slabMode: 'progressive', slabs: [{ from: 0, to: 15, rate: 4 }, { from: 15, to: null, rate: 8 }], commonAllocation: 'equal', commonValuation: 'tariff', commonMeterMode: 'consolidated', changeReason: 'slab revision' }).ok)
 })
+
+test('evidence, drafts and the broken-meter lifecycle (6n, 6o): the operations map to their one database function and validate their fields', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const rows = [{ serial: 'SN-1', closing: '18', date: '2027-04-30', item: id, reviewed: true, expected: '' }]
+  const c = validateOperation('water/bulk-confirm', { month: '2027-04-01', rows }); assert.ok(c.ok); if (c.ok) assert.deepEqual(Object.keys(c.value).sort(), ['p_confirm_warnings', 'p_month', 'p_rows'])
+  assert.ok(!validateOperation('water/bulk-confirm', { month: '2027-04-01', rows: [] }).ok)
+  assert.ok(validateOperation('water/reading-draft-save', { month: '2027-04-01', rows, expectedVersion: 0 }).ok && !validateOperation('water/reading-draft-save', { month: '2027-04-01', rows, expectedVersion: -1 }).ok)
+  assert.ok(validateOperation('water/reading-draft-discard', { month: '2027-04-01', expectedVersion: 2 }).ok)
+  assert.ok(validateOperation('water/reading-photo-reject', { itemId: id, reason: 'not a meter' }).ok && !validateOperation('water/reading-photo-reject', { itemId: 'x' }).ok)
+  const pol = { effectiveFrom: '2027-05-01', graceDays: 0, deadlineDays: 14, reminderDays: 7, escalation: [{ cycle: 1, multiplier: 1 }, { cycle: 2, multiplier: 2 }], maxMultiplier: 3, escalationEnabled: true, associationMayReplace: true, associationNoticeDays: 7 }
+  assert.ok(validateOperation('meter-fault/set-policy', pol).ok && !validateOperation('meter-fault/set-policy', { ...pol, deadlineDays: 0 }).ok && !validateOperation('meter-fault/set-policy', { ...pol, reminderDays: 91 }).ok && !validateOperation('meter-fault/set-policy', { ...pol, escalation: [] }).ok)
+  assert.ok(validateOperation('meter-fault/report', { meterId: id, reportedOn: '2027-04-05', reason: 'the dial is stuck' }).ok && !validateOperation('meter-fault/report', { meterId: id, reportedOn: '2027-04-05' }).ok)
+  assert.ok(validateOperation('meter-fault/confirm', { faultId: id }).ok && validateOperation('meter-fault/confirm', { faultId: id, authorisedEstimate: 120, estimateReason: 'no earlier charge' }).ok)
+  const rep = { faultId: id, newSerial: 'SN-1B', replacedOn: '2027-04-20', newInitial: 3, funding: 'association', purchaseCost: 300, installationCost: 50 }
+  const r = validateOperation('meter-fault/replace', rep); assert.ok(r.ok); if (r.ok) assert.equal(r.value.p_funding, 'association')
+  assert.ok(!validateOperation('meter-fault/replace', { ...rep, funding: 'tenant' }).ok && !validateOperation('meter-fault/replace', { faultId: id, newSerial: 'SN-1B' }).ok)
+  assert.ok(validateOperation('meter-fault/verify-replacement', { replacementId: id, note: 'inspected on site' }).ok && !validateOperation('meter-fault/verify-replacement', { replacementId: id }).ok)
+  assert.ok(validateOperation('meter-fault/authorise-recovery', { replacementId: id, note: 'policy and notice' }).ok && validateOperation('meter-fault/link-expense', { replacementId: id, expenseId: id }).ok && validateOperation('meter-fault/close', { faultId: id, reason: 'repaired' }).ok && validateOperation('meter-fault/run', {}).ok)
+})
