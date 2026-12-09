@@ -42,9 +42,9 @@ function callerClient(c, user) {
       catch (e) { return { data: null, error: { code: e.code, message: e.message } } }
     },
     from(view) {
-      const filters = []; let lim = 1000
-      const b = { select: () => b, limit: (n) => { lim = n; return b }, eq: (col, v) => { filters.push([ident(col), v]); return b },
-        then(res, rej) { return run(c, user, () => c.query(`select * from public.${ident(view)} ${filters.length ? 'where ' + filters.map(([k], i) => `${k} = $${i + 1}`).join(' and ') : ''} limit ${Number(lim)}`, filters.map(([, v]) => v)), false)
+      const filters = []; let lim = 1000, off = 0, ord = ''
+      const b = { select: () => b, limit: (n) => { lim = n; return b }, order: (col) => { ord = ` order by ${ident(col)}`; return b }, range: (from, to) => { off = Number(from); lim = Number(to) - Number(from) + 1; return b }, eq: (col, v) => { filters.push([ident(col), v]); return b },
+        then(res, rej) { return run(c, user, () => c.query(`select * from public.${ident(view)} ${filters.length ? 'where ' + filters.map(([k], i) => `${k} = $${i + 1}`).join(' and ') : ''}${ord} limit ${Number(lim)} offset ${Number(off)}`, filters.map(([, v]) => v)), false)
           .then((r) => ({ data: r.rows, error: null }), (e) => ({ data: null, error: { code: e.code, message: e.message } })).then(res, rej) } }
       return b
     },

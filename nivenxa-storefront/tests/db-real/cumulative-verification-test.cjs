@@ -76,6 +76,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6o')))
       const rows19 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6o: cumulative verification passes with the broken-meter lifecycle package (6 tables, 8 views, 19 functions, 6 triggers, 6 policies) installed; check 240 passes', overall(rows19) === 'PASS' && rows19.find((r) => r.seq === 240).status === 'PASS', failing(rows19))
+      await c.query(readMigration(pkf('6p')))
+      const rows20 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6p: cumulative verification passes with the monthly billing workspace package (7 tables, 6 views, 12 functions, 3 triggers, 0 policies) installed; check 250 passes', overall(rows20) === 'PASS' && rows20.find((r) => r.seq === 250).status === 'PASS', failing(rows20))
       last = c
     } else await c.end()
   }

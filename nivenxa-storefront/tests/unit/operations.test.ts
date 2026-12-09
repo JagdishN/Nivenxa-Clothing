@@ -161,3 +161,15 @@ test('evidence, drafts and the broken-meter lifecycle (6n, 6o): the operations m
   assert.ok(validateOperation('meter-fault/verify-replacement', { replacementId: id, note: 'inspected on site' }).ok && !validateOperation('meter-fault/verify-replacement', { replacementId: id }).ok)
   assert.ok(validateOperation('meter-fault/authorise-recovery', { replacementId: id, note: 'policy and notice' }).ok && validateOperation('meter-fault/link-expense', { replacementId: id, expenseId: id }).ok && validateOperation('meter-fault/close', { faultId: id, reason: 'repaired' }).ok && validateOperation('meter-fault/run', {}).ok)
 })
+
+test('package 6p operations: month and step are validated, publishing the month needs an idempotency key, an authorised estimate needs a reason', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.ok(validateOperation('billing/workspace', { month: '2026-04-01' }).ok && !validateOperation('billing/workspace', {}).ok && !validateOperation('billing/workspace', { month: 'April' }).ok)
+  assert.ok(validateOperation('billing/step', { month: '2026-04-01', step: 'meter_readings', status: 'complete' }).ok && !validateOperation('billing/step', { month: '2026-04-01', step: 'review_publish', status: 'complete' }).ok && !validateOperation('billing/step', { month: '2026-04-01', step: 'water_supply', status: 'done' }).ok)
+  assert.ok(validateOperation('billing/calculate', { month: '2026-04-01' }).ok && validateOperation('billing/calculate', { month: '2026-04-01', kind: 'water' }).ok && !validateOperation('billing/calculate', { month: '2026-04-01', kind: 'everything' }).ok)
+  assert.equal(OPERATIONS['billing/publish-month'].keyParam, 'p_key')
+  assert.ok(validateOperation('notification/mark', { source: 'fault', id, acknowledge: true }).ok && !validateOperation('notification/mark', { source: 'sms', id, acknowledge: true }).ok)
+  assert.ok(validateOperation('utility-fault/report', { meterId: id, reportedOn: '2026-06-05', reason: 'pointer stuck' }).ok && !validateOperation('utility-fault/report', { meterId: id, reportedOn: '2026-06-05' }).ok)
+  assert.ok(validateOperation('utility-fault/confirm', { faultId: id }).ok && validateOperation('utility-fault/confirm', { faultId: id, units: 50, note: 'based on tanker deliveries' }).ok && !validateOperation('utility-fault/confirm', { faultId: id, units: 50 }).ok && !validateOperation('utility-fault/confirm', { faultId: id, units: 50, note: 'short' }).ok)
+  assert.ok(validateOperation('utility-fault/apply-estimate', { faultId: id, month: '2026-06-01' }).ok && validateOperation('utility-fault/replace', { faultId: id, newSerial: 'SN-2', on: '2026-07-02', oldFinal: 650, newOpening: 0, reason: 'stopped' }).ok)
+})

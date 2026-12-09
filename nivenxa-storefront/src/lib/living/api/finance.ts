@@ -123,6 +123,12 @@ export const FINANCE_VIEWS = {
   // package 6 (water extensions) and 6d (maintenance policies): read-only views for managers
   waterTariffs: 'biz_v_water_tariffs',
   waterConfig: 'biz_v_water_config',
+  billingConsolidated: 'biz_v_billing_consolidated',
+  apartmentDashboard: 'biz_v_apartment_dashboard',
+  flatLedger: 'biz_v_flat_ledger',
+  flatPosition: 'biz_v_flat_position',
+  myNotifications: 'biz_v_my_notifications',
+  utilityMeterFaults: 'biz_v_utility_meter_faults',
   readingPhotos: 'biz_v_reading_photos',
   readingPhotoItems: 'biz_v_reading_photo_items',
   readingPhotoEvents: 'biz_v_reading_photo_events',

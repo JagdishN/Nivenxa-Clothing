@@ -191,6 +191,16 @@
         "6h"
       ],
       "released": false
+    },
+    {
+      "key": "6p",
+      "file": "20261230100000_living_billing_workspace_ledgers_notifications.sql",
+      "sha256": "35b83753b00bee9f982f96e9ac2234613db2d8f220db2b0603891db203f57a02",
+      "requires": [
+        "6o",
+        "6n"
+      ],
+      "released": false
     }
   ]
 }

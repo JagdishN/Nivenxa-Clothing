@@ -22,7 +22,7 @@ const group = (label: string, overviewHref: string | null, sections: NavSection[
 // had). The small caret next to each opens a mega-menu with the rest of
 // that area's pages, grouped the way they're actually used together.
 // Where the financial module is on, the four legacy billing pages are replaced by the finance screens (the legacy Expenses page cannot record anything until a legacy billing period exists)
-const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments' }
+const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger' }
 const withFinance = (entries: NavEntry[]): NavEntry[] => entries.map((e) => e.kind === 'link' ? { ...e, href: FINANCE_HREF[e.href] ?? e.href } : { ...e, sections: e.sections.map((sec) => ({ ...sec, links: sec.links.map((l) => ({ ...l, href: FINANCE_HREF[l.href] ?? l.href })) })) })
 
 const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
@@ -30,6 +30,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
     link('/living/home', 'Overview'),
     group('Billing', '/living/billing', [
       { heading: 'Monthly Billing', links: [
+        { href: '/living/finance/billing', label: 'Monthly Billing' },
         { href: '/living/maintenance', label: 'Maintenance' },
         { href: '/living/water', label: 'Water' },
         { href: '/living/bills', label: 'Bills' },
@@ -39,6 +40,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
         { href: '/living/billing/ledgers', label: 'Flat Ledgers' },
       ] },
       { heading: 'Reporting', links: [
+        { href: '/living/finance/dashboard', label: 'Financial Dashboard' },
         { href: '/living/statements', label: 'Financial Statements' },
       ] },
     ]),
@@ -72,6 +74,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
     link('/living/home', 'Overview'),
     group('Billing', '/living/billing', [
       { heading: 'Monthly Billing', links: [
+        { href: '/living/finance/billing', label: 'Monthly Billing' },
         { href: '/living/maintenance', label: 'Maintenance' },
         { href: '/living/bills', label: 'Bills' },
       ] },
@@ -80,6 +83,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
         { href: '/living/billing/ledgers', label: 'Flat Ledgers' },
       ] },
       { heading: 'Reporting', links: [
+        { href: '/living/finance/dashboard', label: 'Financial Dashboard' },
         { href: '/living/statements', label: 'Financial Statements' },
       ] },
     ]),
@@ -124,6 +128,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
       { links: [
         { href: '/living/documents', label: 'Documents' },
         { href: '/living/my-account', label: 'Account History' },
+        { href: '/living/finance/notifications', label: 'Notifications' },
         { href: '/living/my-flat', label: 'My Flat' },
       ] },
     ]),

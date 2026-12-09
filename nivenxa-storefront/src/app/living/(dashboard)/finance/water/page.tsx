@@ -9,6 +9,7 @@ import ChangeRequests from '../ChangeRequests'
 import { MetersTab, TariffTab } from './WaterSetup'
 import BulkReadings from './BulkReadings'
 import MeterFaults from './MeterFaults'
+import UtilityFaults from './UtilityFaults'
 import s from '../ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -29,6 +30,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const [tariffs, supplyModes, wconfig, flatModes, exceptions, changes, impacts] = ['tariff', 'meters', 'approvals'].includes(tab) ? await Promise.all([get('waterTariffs'), get('waterSupplyModes'), get('waterConfig'), get('waterFlatModes'), get('waterMeterExceptions'), get('changeRequests'), get('changeImpact')]) : [null, null, null, null, null, null, null]
   const [rPhotos, rItems, rDrafts] = tab === 'readings' ? await Promise.all([get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), get('readingDrafts', { month })]) : [null, null, null]
   const [fFaults, fNotices, fCharges, fReps, fEvidence, fPolicy, fHealth, fExpenses] = tab === 'faults' ? await Promise.all([get('meterFaults', {}, { order: 'reported_on' }), get('meterFaultNotices', {}, { order: 'due_on' }), get('meterFaultCharges', {}, { order: 'month' }), get('meterReplacements'), get('meterEvidence'), get('meterFaultPolicy', {}, { order: 'effective_from' }), get('meterHealth'), get('expenseManagement')]) : [null, null, null, null, null, null, null, null]
+  const uFaults = tab === 'faults' ? await get('utilityMeterFaults', {}, { order: 'reported_on' }) : null
   const flatRows = tab === 'meters' || tab === 'readings' ? ((await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no')).data ?? []) as { id: string; flat_no: string }[] : []
   const flats = flatRows.map((x) => ({ value: x.id, label: `Flat ${x.flat_no}` }))
   const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
@@ -109,6 +111,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
       {tab === 'tariff' ? <TariffTab apartmentId={apartment.id} month={month} tariffs={tariffs} supplyModes={supplyModes} config={wconfig} /> : null}
       {tab === 'meters' ? <MetersTab apartmentId={apartment.id} flats={flats} meters={meters ?? []} modes={flatModes} exceptions={exceptions} /> : null}
       {tab === 'faults' ? <MeterFaults apartmentId={apartment.id} today={new Date().toISOString().slice(0, 10)} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} /> : null}
+      {tab === 'faults' ? <UtilityFaults apartmentId={apartment.id} today={new Date().toISOString().slice(0, 10)} month={month} meters={meters ?? []} faults={uFaults ?? []} /> : null}
       {tab === 'approvals' ? <div><h2>Water changes waiting for a decision</h2><ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} kinds={['water_tariff', 'water_supply_mode']} /></div> : null}
 
       {tab === 'history' ? <div>
