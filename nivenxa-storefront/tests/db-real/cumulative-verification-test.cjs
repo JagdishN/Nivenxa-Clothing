@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, LIFECYCLE, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -60,6 +60,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(COMPLETION))
       const rows14 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6i: cumulative verification passes with the billing timing completion package (6 tables, 5 views, 17 functions, 8 triggers, 6 policies more) installed; check 180 passes', overall(rows14) === 'PASS' && rows14.find((r) => r.seq === 180).status === 'PASS', failing(rows14))
+      await c.query(readMigration(LIFECYCLE))
+      const rows15 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6j: cumulative verification passes with the approval lifecycle package (14 tables, 2 views, 20 functions, 14 triggers, 14 policies) installed; check 190 passes', overall(rows15) === 'PASS' && rows15.find((r) => r.seq === 190).status === 'PASS', failing(rows15))
       last = c
     } else await c.end()
   }

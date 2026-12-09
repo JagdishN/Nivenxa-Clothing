@@ -10,6 +10,7 @@ const ORDER = [
   ['6c', '20261218100000_living_expense_cycle_selection.sql', ['6b']], ['6d', '20261219100000_living_maintenance_policies.sql', ['6']], ['6e', '20261220100000_living_period_financial_report.sql', ['6']],
   ['6f', '20261221100000_living_facilities_services.sql', ['3']], ['6g', '20261222100000_living_billing_timing.sql', ['6d']], ['6h', '20261223100000_living_responsibility_and_funding.sql', ['6d']],
   ['6i', '20261224100000_living_billing_timing_completion.sql', ['6g', '6']],
+  ['6j', '20261225100000_living_approval_lifecycle.sql', ['6i', '6h']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

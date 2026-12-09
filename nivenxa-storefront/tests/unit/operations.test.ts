@@ -108,3 +108,13 @@ test('service-period transition operations: preview needs the timing, a decision
   assert.ok(validateOperation('billing/decide-service-gap', { gapId: g, decision: 'spread', reason: 'agreed at the AGM', targetMonth: '2028-02-01', instalments: 3, confirm: true }).ok)
   assert.ok(!validateOperation('billing/decide-service-gap', { gapId: g, decision: 'forgive', reason: 'x', confirm: true }).ok && !validateOperation('billing/decide-service-gap', { gapId: g, decision: 'waive', reason: 'absorbed by the association' }).ok && !validateOperation('billing/decide-service-gap', { gapId: g, decision: 'spread', reason: 'agreed', instalments: 99, confirm: true }).ok)
 })
+
+test('approval lifecycle operations (6j): proposals carry a reason, decisions and applications need explicit confirmation, role lists are validated', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  assert.ok(validateOperation('change/propose-billing-config', { effectiveFrom: '2028-02-01', dueMode: 'days_after_publication', dueDays: 10, minDaysAfterPublication: 0, maintenanceTiming: 'current', waterFixedTiming: 'current', reason: 'agreed at the AGM' }).ok)
+  assert.ok(!validateOperation('change/propose-billing-config', { effectiveFrom: '2028-02-01', dueMode: 'days_after_publication', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }).ok, 'a reason is required')
+  assert.ok(validateOperation('change/propose-approval-rule', { ruleClass: 'monetary', effectiveFrom: '2028-03-01', mode: 'threshold', thresholdAmount: 500, selfApproval: true, proposerRoles: ['admin'], deciderRoles: ['admin', 'secretary'], reason: 'a threshold of 500 agreed' }).ok)
+  assert.ok(!validateOperation('change/propose-approval-rule', { ruleClass: 'monetary', effectiveFrom: '2028-03-01', mode: 'threshold', selfApproval: true, proposerRoles: [], deciderRoles: ['admin'], reason: 'empty proposer roles' }).ok && !validateOperation('change/propose-approval-rule', { ruleClass: 'other', effectiveFrom: '2028-03-01', mode: 'maker_checker', selfApproval: false, proposerRoles: ['admin'], deciderRoles: ['admin'], reason: 'unknown class' }).ok)
+  assert.ok(validateOperation('change/decide', { requestId: id, approve: true, note: 'approved', confirm: true }).ok && !validateOperation('change/decide', { requestId: id, approve: true, note: 'approved' }).ok)
+  assert.ok(validateOperation('change/apply', { requestId: id, confirm: true }).ok && !validateOperation('change/apply', { requestId: 'x', confirm: true }).ok && validateOperation('change/withdraw', { requestId: id, reason: 'not needed' }).ok)
+})

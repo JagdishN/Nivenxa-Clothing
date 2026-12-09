@@ -141,6 +141,8 @@ export const FINANCE_VIEWS = {
   billDues: 'biz_v_bill_dues',
   flatDueExtensions: 'biz_v_flat_due_extensions',
   serviceGaps: 'biz_v_service_gaps',
+  changeRequests: 'biz_v_change_requests',
+  approvalRules: 'biz_v_approval_rules',
   serviceGapSchedule: 'biz_v_service_gap_schedule',
   skippedService: 'biz_v_skipped_service',
   supplementaryPeriods: 'biz_v_supplementary_periods',

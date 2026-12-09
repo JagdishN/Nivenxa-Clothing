@@ -36,13 +36,16 @@ async function main() {
   const as = (u: string) => callerClient(c, u) as unknown as SupabaseClient
   const ops = (u: string, op: string, body: unknown, apt = A) => runOperation(as(u), 'apartment', apt, op, body, null) as Promise<R>
   const per = (u: string, id: string, op: string, body: unknown = {}) => runOperation(as(u), 'period', id, op, body, null) as Promise<R>
+  // financial configuration now changes only through the change-request lifecycle (package 6j): propose, decide, apply
+  const life = async (u: string, propose: string, body: Record<string, unknown>) => { const p = val(await ops(u, propose, body)); const id = typeof p === 'string' ? p : p.id; val(await ops(U.adminA, 'change/decide', { requestId: id, approve: true, note: 'approved after review', confirm: true })); const ar = await ops(U.adminA, 'change/apply', { requestId: id, confirm: true }); const a = val(ar); assert.equal(a.applied, true, 'apply of ' + propose + ' returned ' + JSON.stringify(ar)); return a.result as string }
   const publish = async (u: string, id: string, key: string) => { const r = await (as(u) as unknown as { rpc: (f: string, a: unknown) => Promise<{ error: { code: string } | null }> }).rpc('biz_publish_period', { p_period: id, p_key: key }); assert.equal(r.error, null, JSON.stringify(r.error)) }
   const today = (await c.query(`select (now() at time zone 'UTC')::date::text d`)).rows[0].d as string
 
   await step('TIMING CONFIGURATION THROUGH THE API (6g): the administrator sets ten days after publication; a treasurer is forbidden; an impossible mix is a validation or database refusal', async () => {
-    val(await ops(U.adminA, 'billing/set-config', { effectiveFrom: '2027-01-01', dueMode: 'days_after_publication', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }))
-    const t = await ops(U.treasA, 'billing/set-config', { effectiveFrom: '2027-02-01', dueMode: 'days_after_publication', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }); assert.ok(!t.ok && t.error.code === 'forbidden')
-    const bad = await ops(U.adminA, 'billing/set-config', { effectiveFrom: '2027-02-01', dueMode: 'fixed_day', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }); assert.ok(!bad.ok)
+    const direct = await ops(U.adminA, 'billing/set-config', { effectiveFrom: '2027-01-01', dueMode: 'days_after_publication', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }); assert.ok(!direct.ok && direct.error.code === 'forbidden', 'the direct operation is gated: ' + JSON.stringify(direct))
+    await life(U.adminA, 'change/propose-billing-config', { effectiveFrom: '2027-01-01', dueMode: 'days_after_publication', dueDays: 10, minDaysAfterPublication: 0, maintenanceTiming: 'current', waterFixedTiming: 'current', reason: 'ten days after publication, agreed at the AGM' })
+    const t = await ops(U.treasA, 'change/propose-billing-config', { effectiveFrom: '2027-02-01', dueMode: 'days_after_publication', dueDays: 10, minDaysAfterPublication: 0, maintenanceTiming: 'current', waterFixedTiming: 'current', reason: 'treasurer attempting a proposal' }); assert.ok(!t.ok && t.error.code === 'forbidden')
+    const bad = await ops(U.adminA, 'change/propose-billing-config', { effectiveFrom: '2027-02-01', dueMode: 'fixed_day', dueDays: 10, minDaysAfterPublication: 0, maintenanceTiming: 'current', waterFixedTiming: 'current', reason: 'an impossible mix of due modes' }); assert.ok(!bad.ok)
     const cfg = val(await readView(as(U.treasA), 'billingConfig', A)); assert.equal(cfg.length, 1)
   })
   let janP = ''
@@ -64,21 +67,34 @@ async function main() {
     const t = await ops(U.treasA, 'period/open-supplementary', body); assert.ok(!t.ok && t.error.code === 'forbidden')
     const v = await ops(U.adminA, 'period/open-supplementary', { ...body, reason: 'x' }); assert.ok(!v.ok)
     const legacy = await ops(U.treasA, 'maintenance/open-period', { month: '2027-01-01', supplementary: true }); assert.ok(!legacy.ok, 'the blanket route is closed')
-    const s1 = val(await ops(U.adminA, 'period/open-supplementary', body)); const id1 = typeof s1 === 'string' ? s1 : s1.id
-    const dup = await ops(U.adminA, 'period/open-supplementary', body); assert.ok(!dup.ok && dup.error.code === 'conflict', JSON.stringify(dup))
+    const direct = await ops(U.adminA, 'period/open-supplementary', body); assert.ok(!direct.ok && direct.error.code === 'forbidden', 'the direct operation is gated: ' + JSON.stringify(direct))
+    const sup = (ref: string) => life(U.adminA, 'change/propose-supplementary-period', { month: '2027-01-01', reference: ref, periodReason: body.reason, reason: 'levy approved at the AGM and minuted' })
+    const id1 = await sup('SUP-LIFT-1')
+    const dup = await ops(U.adminA, 'change/propose-supplementary-period', { month: '2027-01-01', reference: 'SUP-LIFT-1', periodReason: body.reason, reason: 'the same levy submitted twice' }); assert.ok(!dup.ok && dup.error.code === 'conflict', JSON.stringify(dup))
     val(await per(U.treasA, id1, 'period/set-charge', { description: 'General maintenance', method: 'equal', total: 600 })); val(await per(U.treasA, id1, 'period/calculate'))
     const r = await (as(U.treasA) as unknown as { rpc: (f: string, a: unknown) => Promise<{ error: { code: string } | null }> }).rpc('biz_publish_period', { p_period: id1, p_key: 'ti-sup-dup' }); assert.ok(r.error && r.error.code === '23505', JSON.stringify(r.error))
-    const s2 = val(await ops(U.adminA, 'period/open-supplementary', { ...body, reference: 'SUP-LIFT-2' })); const id2 = typeof s2 === 'string' ? s2 : s2.id
+    const id2 = await sup('SUP-LIFT-2')
     val(await per(U.treasA, id2, 'period/set-charge', { description: 'Lift AMC levy', method: 'equal', total: 900 })); val(await per(U.treasA, id2, 'period/calculate')); await publish(U.treasA, id2, 'ti-sup-ok')
     const list = val(await readView(as(U.adminA), 'supplementaryPeriods', A)); assert.equal(list.length, 2)
   })
   await step('RESPONSIBILITY AND FUNDING OPERATIONS (6h): water-supply mode and a category policy are set through the API and read back; a treasurer is forbidden', async () => {
-    val(await ops(U.adminA, 'water/set-supply-mode', { effectiveFrom: '2028-01-01', mode: 'maintenance_pool', reason: 'water supply is part of maintenance in this apartment' }))
-    const t = await ops(U.treasA, 'water/set-supply-mode', { effectiveFrom: '2028-02-01', mode: 'water_billing', reason: 'attempted change by treasurer' }); assert.ok(!t.ok && t.error.code === 'forbidden')
+    await life(U.adminA, 'change/propose-supply-mode', { effectiveFrom: '2028-01-01', mode: 'maintenance_pool', reason: 'water supply is part of maintenance in this apartment' })
+    const t = await ops(U.treasA, 'change/propose-supply-mode', { effectiveFrom: '2028-02-01', mode: 'water_billing', reason: 'attempted change by treasurer' }); assert.ok(!t.ok && t.error.code === 'forbidden')
     const m = val(await readView(as(U.adminA), 'waterSupplyModes', A)); assert.ok(m.length >= 1)
   })
+  await step('THE APPROVAL LIFECYCLE THROUGH THE API (6j): a maker-checker rule is proposed with role lists, a policy change is proposed, the proposer cannot approve it, the treasurer (a decider) can, the administrator applies it, and the requests and the rule are read back through the views', async () => {
+    await life(U.adminA, 'change/propose-approval-rule', { ruleClass: 'structural', effectiveFrom: '2028-03-01', mode: 'maker_checker', selfApproval: false, proposerRoles: ['admin'], deciderRoles: ['treasurer'], reason: 'the committee asked for a second approver on structural changes (the first policy is structural)' })
+    const bad = await ops(U.adminA, 'change/propose-approval-rule', { ruleClass: 'monetary', effectiveFrom: '2028-04-01', mode: 'threshold', selfApproval: false, proposerRoles: ['admin'], deciderRoles: ['admin'], reason: 'a threshold rule without a threshold' }); assert.ok(!bad.ok, 'a threshold rule needs a threshold')
+    const p = val(await ops(U.adminA, 'change/propose-maintenance-policy', { effectiveFrom: '2028-03-01', method: 'fixed', monthlyAmount: 1000, changeReason: 'fixed maintenance of 1,000 per flat agreed at the AGM' })); const id = typeof p === 'string' ? p : p.id
+    const self = await ops(U.adminA, 'change/decide', { requestId: id, approve: true, note: 'approving my own proposal', confirm: true }); assert.ok(!self.ok && self.error.code === 'forbidden', JSON.stringify(self))
+    val(await ops(U.treasA, 'change/decide', { requestId: id, approve: true, note: 'approved by the treasurer', confirm: true }))
+    const unconfirmed = await ops(U.adminA, 'change/apply', { requestId: id, confirm: false }); assert.ok(!unconfirmed.ok)
+    assert.equal(val(await ops(U.adminA, 'change/apply', { requestId: id, confirm: true })).applied, true)
+    const reqs = val(await readView(as(U.treasA), 'changeRequests', A)); assert.ok(reqs.some((r: { kind: string; status: string }) => r.kind === 'maintenance_policy' && r.status === 'applied'))
+    const rules = val(await readView(as(U.treasA), 'approvalRules', A)); assert.equal(rules.length, 1); assert.deepEqual(rules[0].decider_roles, ['treasurer'])
+  })
   await step('ANOTHER APARTMENT SEES NONE OF THIS: the other administrator reads empty timing and extension views', async () => {
-    for (const v of ['billingConfig', 'billDues', 'flatDueExtensions', 'skippedService', 'supplementaryPeriods'] as const) assert.equal(val(await readView(as(U.adminB), v, A)).length, 0, v)
+    for (const v of ['billingConfig', 'billDues', 'flatDueExtensions', 'skippedService', 'supplementaryPeriods', 'changeRequests', 'approvalRules'] as const) assert.equal(val(await readView(as(U.adminB), v, A)).length, 0, v)
   })
   void FB; void B
   await c.end()

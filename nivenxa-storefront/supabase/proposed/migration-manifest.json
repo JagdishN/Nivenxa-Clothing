@@ -134,6 +134,16 @@
         "6"
       ],
       "released": false
+    },
+    {
+      "key": "6j",
+      "file": "20261225100000_living_approval_lifecycle.sql",
+      "sha256": "8367a33db6520581b3997ecff4199056fa166efca27978c57ed713559a39fa9d",
+      "requires": [
+        "6i",
+        "6h"
+      ],
+      "released": false
     }
   ]
 }
