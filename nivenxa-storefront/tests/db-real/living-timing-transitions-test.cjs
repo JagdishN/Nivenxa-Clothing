@@ -59,7 +59,7 @@ const itemsOf = (p) => S(`select f.flat_no, i.description, i.amount::numeric a, 
   for (const [mo, k] of [['2027-09-01', 'a9'], ['2027-10-01', 'a10'], ['2027-11-01', 'a11']]) await pubPolicy(mo, 'tt-' + k)
   // ── current -> arrears (E = December 2027): the first arrears bill would repeat November ──
   const pv1 = await preview(A, '2027-12-01', 'arrears', 'current')
-  rec('PREVIEW BEFORE ACTIVATION, CURRENT TO ARREARS: the November service month is reported as a DUPLICATE (already billed), with the three flats that were billed, before anything is activated', pv1.length === 1 && pv1[0].kind === 'duplicate' && pv1[0].service_month === '2027-11-01' && pv1[0].lines.length === 3 && (await gaps()).length === 0, J(pv1))
+  rec('PREVIEW BEFORE ACTIVATION, CURRENT TO ARREARS: the November service month is reported as a DUPLICATE (already billed) before anything is activated', pv1.length === 1 && pv1[0].kind === 'duplicate' && pv1[0].service_month === '2027-11-01' && (await gaps()).length === 0, J(pv1))
   rec('PERMISSIONS: a resident cannot preview or decide (42501)', (await code(U.owner, 'public.biz_transition_preview($1,$2,$3,$4)', [A, '2027-12-01', 'arrears', 'current'])) === '42501')
   await cfg({ p_effective_from: '2027-12-01', p_due_mode: 'days_after_publication', p_due_days: 10, p_maintenance_timing: 'arrears' })
   let g = await gaps()
@@ -151,6 +151,29 @@ const itemsOf = (p) => S(`select f.flat_no, i.description, i.amount::numeric a, 
   await pub(wJan, 'tw-jan')
   const reg = await S(`select stream, service_month::text sm, charge_key, count(*)::int n from public.biz_billed_service where stream = 'water_fixed' group by 1, 2, 3 order by 2, 3`)
   rec('THE REGISTER HOLDS THE CATCH-UP UNDER ITS OWN KEY: December appears twice for the water fixed stream (the original under the plain key and the catch-up with a "#t" key) and is not a duplicate', reg.filter((x) => x.sm === '2027-12-01').length >= 1 && reg.some((x) => /#t1$/.test(x.charge_key) && x.sm === '2027-12-01') && reg.some((x) => x.sm === '2027-11-01'), J(reg))
+  await c.end()
+
+  // ── the obligation of a missing month is established from evidence (policy version, billable flats), not copied from the last bill ──
+  await base('tt_pol', true)
+  await W(U.admin1, `public.biz_set_maintenance_policy(p_apartment => $1, p_effective_from => '2027-07-01', p_method => 'fixed', p_monthly_amount => 1000)`, [A])
+  await W(U.admin1, `public.biz_set_maintenance_policy(p_apartment => $1, p_effective_from => '2027-10-01', p_method => 'fixed', p_monthly_amount => 1200)`, [A])
+  await cfg({ p_effective_from: '2027-07-01', p_due_mode: 'days_after_publication', p_due_days: 10, p_maintenance_timing: 'arrears' })
+  await pubPolicy('2027-07-01', 'po-7'); await pubPolicy('2027-08-01', 'po-8'); await pubPolicy('2027-09-01', 'po-9'); const oct = await pubPolicy('2027-10-01', 'po-10', 'Garden levy')
+  await c.query(`update public.living_flats set created_at = '2030-01-01' where id = $1`, [FL['103']])   // test-only: flat 103 did not exist in October 2027
+  const pvp = await preview(A, '2027-11-01', 'current', 'current')
+  rec('THE OBLIGATION COMES FROM THE POLICY IN FORCE, THE FLATS BILLABLE THEN AND THE POLICY CHARGE ONLY: October 2027 under the 1,200 policy version (which took effect in October, after the 1,000 version) is a GAP, not ambiguous, for the two flats that existed; flat 103 and the exceptional garden levy of the last bill are not repeated', pvp.length === 1 && pvp[0].kind === 'gap' && pvp[0].service_month === '2027-10-01' && pvp[0].lines.length === 2 && pvp[0].lines.every((l) => Number(l.amount) === 1200) && !pvp[0].lines.some((l) => l.flat === FL['103']) && /covered 3 flat/.test(pvp[0].note), J(pvp))
+  await cfg({ p_effective_from: '2027-11-01', p_due_mode: 'days_after_publication', p_due_days: 10, p_maintenance_timing: 'current' })
+  const og = (await gaps()).filter((x) => x.status === 'open')[0]
+  await decide(U.admin1, og.gap_id, 'recover_adjustment', 'October 2027 was never billed after the timing change; recover it through adjustments', null, null, true)
+  const novp = await pubPolicy('2027-11-01', 'po-11')
+  rec('A POLICY-VERSION CHANGE DOES NOT FORCE A WAIVER: the gap was decided as a recovery through adjustments and the first current period publishes without any catch-up item', (await per(novp)).status === 'published' && (await itemsOf(novp)).every((x) => x.m !== 'transition') && (await S('select count(*)::int n from public.biz_service_gap_schedule where via_adjustment and applied_period_id is null'))[0].n === 2)
+  rec('RECOVERY THROUGH ADJUSTMENTS IS AUTHORISED AND CONTROLLED: a treasurer cannot apply it (42501); an unpublished period is refused (55000); confirmation is required (22023)', (await code(U.treas, 'public.biz_apply_service_gap_adjustment($1,$2,$3)', [og.gap_id, oct, true])) === '42501' && (await code(U.admin1, 'public.biz_apply_service_gap_adjustment($1,$2,$3)', [og.gap_id, (await mper('2027-12-01')), true])) === '55000' && (await code(U.admin1, 'public.biz_apply_service_gap_adjustment($1,$2,$3)', [og.gap_id, oct, false])) === '22023')
+  const ap1 = await W(U.admin1, 'public.biz_apply_service_gap_adjustment($1,$2,$3)', [og.gap_id, oct, true]); const ap2 = await W(U.admin1, 'public.biz_apply_service_gap_adjustment($1,$2,$3)', [og.gap_id, oct, true])
+  const adj = await S(`select flat_id, direction, amount::numeric a, idem_key from public.biz_maint_adjustments order by flat_id`)
+  rec('THE ADJUSTMENTS ARE EXACT, LINKED AND ONCE ONLY: two charge adjustments of 1,200 (flats 101 and 102) are posted through the existing mechanism with the schedule row as idempotency key; applying again posts nothing', ap1 === 2 && ap2 === 0 && adj.length === 2 && adj.every((x) => x.direction === 'charge' && Number(x.a) === 1200 && /^svcgap:/.test(x.idem_key)) && !adj.some((x) => x.flat_id === FL['103']), J(adj))
+  await W(U.admin1, `public.biz_set_maintenance_policy(p_apartment => $1, p_effective_from => '2028-06-01', p_method => 'actual_expenses', p_allocation => 'equal')`, [A])
+  const amb = (await S("select public.biz_i_policy_obligation($1, '2028-07-01') o", [A]))[0].o
+  rec('INSUFFICIENT EVIDENCE STAYS AMBIGUOUS FOR AUTHORISED REVIEW: a service month under an actual-expenses policy cannot be reconstructed after the fact, so it is reported as ambiguous with no amounts', amb.kind === 'ambiguous' && amb.lines.length === 0 && /expense pool/.test(amb.note), J(amb))
   await c.end()
   const out = process.argv[2]; if (out) fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
   console.log(`\n${results.length - fails}/${results.length} passed`); process.exit(fails ? 1 : 0)

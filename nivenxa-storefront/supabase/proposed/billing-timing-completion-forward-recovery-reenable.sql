@@ -15,7 +15,7 @@ begin
   foreach s in array array['public.biz_v_flat_due_extensions', 'public.biz_v_service_gap_schedule', 'public.biz_v_service_gaps', 'public.biz_v_skipped_service', 'public.biz_v_supplementary_periods'] loop
     if to_regclass(s) is not null then execute format('grant select on %s to authenticated', s); end if;
   end loop;
-  foreach s in array array['public.biz_create_supplementary_period(uuid,date,text,text,boolean)', 'public.biz_decide_service_gap(uuid,text,text,date,integer,boolean)', 'public.biz_extend_flat_due_date(uuid,date,text,boolean)', 'public.biz_transition_preview(uuid,date,text,text)'] loop
+  foreach s in array array['public.biz_apply_service_gap_adjustment(uuid,uuid,boolean)', 'public.biz_create_supplementary_period(uuid,date,text,text,boolean)', 'public.biz_decide_service_gap(uuid,text,text,date,integer,boolean)', 'public.biz_extend_flat_due_date(uuid,date,text,boolean)', 'public.biz_transition_preview(uuid,date,text,text)'] loop
     if to_regprocedure(s) is not null then execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end if;
   end loop;
 end $$;
