@@ -98,8 +98,11 @@ const ready = async (mo, desc, total, key) => { const p = await mper(mo); await 
   const jb = await S(`select b.total::numeric t, f.flat_no from public.biz_maint_bills b join public.living_flats f on f.id = b.flat_id where b.period_id = $1 order by 2`, [janM])
   rec('ONE JANUARY BILL, TWO SERVICE PERIODS: flat 101 owes January maintenance 1,000 and December common water 100 on the January bill; the water bill for December (100) is a separate water period billed in the same month', jb.every((x) => Number(x.t) === 1100), J(jb))
   // January water billed in February, fixed timing "current" from February 2028
+  // a NEW tariff takes effect in February (rate 8): January's consumption, although billed in February, must still use the tariff in force for JANUARY (rate 5)
+  await W(U.treas, `public.biz_water_set_tariff(p_apartment => $1, p_effective_from => '2028-02-01', p_method => 'rate', p_rate => 8, p_common_treatment => 'recover', p_common_allocation => 'equal', p_nonmetered_basis => 'fixed', p_nonmetered_amount => 70)`, [A])
   await W(U.treas, 'public.biz_set_water_billing_month($1,$2)', [janW, '2028-02-01']); await W(U.treas, 'public.biz_water_prepare_period($1)', [janW])
   const wj = await items(janW)
+  rec('CONSUMPTION USES THE TARIFF OF ITS OWN CONSUMPTION MONTH: January consumption billed in February under a February tariff of 8 per unit is still charged at the January rate of 5 (20 units = 100)', Number(wj.find((x) => x.flat_no === '101').a) === 100, J(wj))
   rec('FIXED AND CONSUMPTION TIMING ARE INDEPENDENT (hybrid): with fixed timing "current" from February, January consumption billed in February is FOR January while its fixed 50 is FOR February', wj.find((x) => x.flat_no === '101').sm === '2028-01-01' && wj.filter((x) => x.comp === 'fixed').every((x) => x.sm === '2028-02-01'), J(wj))
   const tot = (await S(`select (select coalesce(sum(total), 0) from public.biz_maint_bills where period_id = $1)::numeric t, (select individual_charges from public.biz_water_period_snapshots where period_id = $1)::numeric r`, [janW]))[0]
   rec('THE SPLIT CHANGES NOTHING FINANCIAL: the bills of the water period still add up to the individual charges of the snapshot', Number(tot.t) === 200 && Number(tot.r) === 200, J(tot))
