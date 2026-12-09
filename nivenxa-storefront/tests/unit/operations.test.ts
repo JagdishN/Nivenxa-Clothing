@@ -118,3 +118,15 @@ test('approval lifecycle operations (6j): proposals carry a reason, decisions an
   assert.ok(validateOperation('change/decide', { requestId: id, approve: true, note: 'approved', confirm: true }).ok && !validateOperation('change/decide', { requestId: id, approve: true, note: 'approved' }).ok)
   assert.ok(validateOperation('change/apply', { requestId: id, confirm: true }).ok && !validateOperation('change/apply', { requestId: 'x', confirm: true }).ok && validateOperation('change/withdraw', { requestId: id, reason: 'not needed' }).ok)
 })
+
+test('budget operations (6l): lines are validated (categories, positive amounts, no duplicates), the method list has no budget method, outcomes name an enumerated outcome', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const base = { startMonth: '2026-04-01', months: 9, frequency: 'monthly', allocation: 'equal', lines: [{ category: 'SECURITY', amount: 22500 }, { category: 'MAINTENANCE_REPAIR', amount: 45000 }], changeReason: 'budget approved at the general meeting' }
+  assert.ok(validateOperation('change/propose-budget', base).ok)
+  assert.ok(!validateOperation('change/propose-budget', { ...base, lines: [{ category: 'SECURITY', amount: 1 }, { category: 'SECURITY', amount: 2 }] }).ok, 'duplicate categories')
+  assert.ok(!validateOperation('change/propose-budget', { ...base, lines: [{ category: 'security', amount: 1 }] }).ok && !validateOperation('change/propose-budget', { ...base, lines: [{ category: 'SECURITY', amount: 0 }] }).ok && !validateOperation('change/propose-budget', { ...base, lines: [] }).ok)
+  assert.ok(!validateOperation('change/propose-budget', { ...base, frequency: 'weekly' }).ok && !validateOperation('change/propose-budget', { ...base, months: 37 }).ok && !validateOperation('change/propose-budget', { ...base, allocation: 'flat_type' }).ok)
+  assert.ok(!validateOperation('change/propose-maintenance-policy', { effectiveFrom: '2028-01-01', method: 'budget', changeReason: 'try the budget method directly' }).ok, 'the budget method is not a maintenance policy method')
+  assert.ok(validateOperation('budget/record-reconciliation', { budgetId: id, windowStart: '2026-04-01' }).ok && !validateOperation('budget/record-reconciliation', { budgetId: id, windowStart: '2026-04-15' }).ok)
+  assert.ok(validateOperation('change/propose-budget-outcome', { reconciliationId: id, outcome: 'carry_forward', amount: 0, reason: 'carry the surplus forward' }).ok && !validateOperation('change/propose-budget-outcome', { reconciliationId: id, outcome: 'refund', amount: 5, reason: 'not an offered outcome' }).ok)
+})

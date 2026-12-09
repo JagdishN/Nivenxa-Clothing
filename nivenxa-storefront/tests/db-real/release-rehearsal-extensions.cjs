@@ -5,7 +5,7 @@
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/release-rehearsal-extensions.cjs [results.json]
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { spawnSync } = require('child_process')
 const { Client } = require('pg')
-const { MIGRATIONS, readMigration, APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, LIFECYCLE, REALLOC } = require('./lib/pg-caller-client.cjs')
+const { MIGRATIONS, readMigration, APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, LIFECYCLE, REALLOC, BUDGET } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const repo = path.resolve(__dirname, '..', '..'), P = (f) => path.join(repo, 'supabase', 'proposed', f)
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
@@ -29,6 +29,7 @@ const PK = [
   { k: '6i', slug: 'billing-timing-completion', file: COMPLETION },
   { k: '6j', slug: 'approval-lifecycle', file: LIFECYCLE },
   { k: '6k', slug: 'reallocation-ledger', file: REALLOC },
+  { k: '6l', slug: 'budget-maintenance', file: BUDGET },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -40,7 +41,7 @@ const exec = (c, file) => c.query(fs.readFileSync(P(file), 'utf8'))
 const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.seq + ':' + String(x.check_name).slice(0, 60)).join(' | ')
 
 ;(async () => {
-  console.log('== Release dress rehearsal of packages 6a, 6b, 6, 6c, 6d, 6e, 6f, 6g, 6h, 6i, 6j and 6k (local PostgreSQL, synthetic data) ==')
+  console.log('== Release dress rehearsal of packages 6a, 6b, 6, 6c, 6d, 6e, 6f, 6g, 6h, 6i, 6j, 6k and 6l (local PostgreSQL, synthetic data) ==')
   const adm = new Client({ connectionString: BASE }); await adm.connect()
   await adm.query(`drop database if exists ${DB} with (force)`); await adm.query(`create database ${DB} template nivenxa_baseline_production encoding 'UTF8'`); await adm.end()
   const c = new Client({ connectionString: url }); await c.connect()

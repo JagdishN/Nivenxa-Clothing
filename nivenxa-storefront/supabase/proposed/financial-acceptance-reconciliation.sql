@@ -1,9 +1,11 @@
 -- LIVING FINANCIAL ACCEPTANCE RECONCILIATION (strict). READ-ONLY: one SELECT. Run as the database owner AFTER the business packages (and any time after). Changes nothing; a FAIL names the check and the number of offending records, nothing is corrected automatically.
--- Every comparison is EXACT to the apartment's currency precision (round(x, digits) on both sides): there is no tolerance and no "informational" difference. An unexplained difference is an acceptance FAILURE.
+-- (Needs package 6l for check 110.) A reallocation made before package 6k posted nothing to the ledger: such a batch is reported as HISTORICAL (check 25, overall HISTORICAL when nothing else is wrong), is allowed for in checks 30 and 40 only by its exact net amount, and any other difference is a FAIL (a new integrity failure). A correction must be posted under the idempotency key biz:realloc:<batch>:<payment> to be recognised. Every comparison is EXACT to the apartment's currency precision (round(x, digits) on both sides): there is no tolerance and no "informational" difference. An unexplained difference is an acceptance FAILURE.
 -- It reconciles, per apartment (and per flat where the ledger is per flat): the ledger trial balance, every transaction's balance, the maintenance receivable, resident advances (including advance applications and refunds), vendor payables, reimbursement liabilities, cash and bank against
 -- payments, expense payments and refunds, fund balances, recovery schedules and published water periods. Cross-period payments, partial payments, reallocations, reversals and bill corrections are covered because each side is recomputed from its own records, never from the other.
 with d as (select a.id as apartment_id, public.biz_i_digits(a.id, current_date) as dg from public.living_apartments a),
 acct as (select e.apartment_id, e.flat_id, ac.code, fu.kind as fund_kind, case e.side when 'debit' then e.amount else -e.amount end as signed, e.txn_id from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_funds fu on fu.id = e.fund_id),
+hist as (select p.flat_id, p.apartment_id, count(*) as batches, sum(b.net) as net from (select e.apartment_id, e.payment_id, e.batch_key, sum(case e.kind when 'release' then e.amount else -e.amount end) as net from public.biz_allocation_events e where e.mode in ('release', 'reallocation') group by e.apartment_id, e.payment_id, e.batch_key) b join public.biz_resident_payments p on p.id = b.payment_id
+           where b.net <> 0 and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = b.apartment_id and t.idempotency_key = 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text) group by p.flat_id, p.apartment_id),
 checks(seq, name, status, detail) as (
   select 10, 'every ledger transaction balances: total debits equal total credits',
          case when n = 0 then 'PASS' else 'FAIL' end, 'unbalanced_transactions=' || n
@@ -14,24 +16,28 @@ checks(seq, name, status, detail) as (
     from (select count(*) n from (select apartment_id from acct group by apartment_id having sum(signed) <> 0) x) a,
          (select count(*) n from (select apartment_id, fund_kind from acct group by apartment_id, fund_kind having sum(signed) <> 0) y) b
   union all
+  select 25, 'HISTORICAL DISCREPANCIES (not a new failure): payment reallocations made before package 6k posted nothing to the ledger; each such batch is listed by historical-reallocation-evidence.sql for a separate authorisation and is never corrected automatically. Checks 30 and 40 allow for exactly these amounts and nothing else',
+         case when n = 0 then 'PASS' else 'HISTORICAL' end, 'flats=' || n || ' batches=' || m
+    from (select count(*) n, coalesce(sum(batches), 0) m from hist) q
+  union all
   select 30, 'RECEIVABLE per flat: the ledger balance equals published bills plus charge adjustments minus credit adjustments minus what posted payments hold against the bills (partial, cross-period, reallocated, advance-applied and reimbursement-adjusted payments all arrive as allocations)',
          case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
     from (select count(*) n from (
-      select f.id, f.apartment_id, d.dg,
+      select f.id, f.apartment_id, d.dg, coalesce((select h.net from hist h where h.flat_id = f.id), 0) as h,
              coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'MAINT_RECEIVABLE'), 0) as ledger,
              coalesce((select sum(b.total - public.biz_i_bill_paid(b.id)) from public.biz_maint_bills b where b.flat_id = f.id and b.status = 'published'), 0)
                + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0) as sub
-        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
   union all
   select 40, 'ADVANCES per flat: the ledger balance equals the unallocated part of posted payments (amount minus what the allocations and reallocation events hold), minus advances applied to dues, minus advances refunded',
          case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
     from (select count(*) n from (
-      select f.id, d.dg,
+      select f.id, d.dg, coalesce((select h.net from hist h where h.flat_id = f.id), 0) as h,
              -coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'RESIDENT_ADVANCE'), 0) as ledger,
              coalesce((select sum(p.amount - public.biz_i_payment_allocated(p.id)) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
                - coalesce((select sum(p.amount) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method = 'advance'), 0)
                - coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.flat_id = f.id and acct.code = 'RESIDENT_ADVANCE' and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
-        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
   union all
   select 50, 'VENDOR PAYABLES per apartment: the ledger balance equals the recognised vendor-payable expenses minus what has been paid against them',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
@@ -74,6 +80,13 @@ checks(seq, name, status, detail) as (
     from (select count(*) n from public.biz_maint_bills b where b.status = 'published' and b.total <> (select coalesce(sum(i.amount), 0) from public.biz_maint_bill_items i where i.bill_id = b.id)) a,
          (select count(*) n from public.biz_resident_payments p where p.status = 'posted' and public.biz_i_payment_allocated(p.id) > p.amount) b,
          (select count(*) n from public.biz_maint_bills bl where public.biz_i_bill_paid(bl.id) > bl.total) c
+  union all
+  select 110, 'BUDGET OUTCOMES: every applied charge or credit outcome equals the controlled adjustments it posted (by its request), never exceeds the recorded variance and has the right sign (a charge only for a shortfall, a credit only for a surplus); an outcome that moves no money posted nothing',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'outcomes_with_difference=' || n
+    from (select count(*) n from public.biz_budget_outcomes o join d on d.apartment_id = o.apartment_id
+           where round(coalesce((select sum(x.amount) from public.biz_maint_adjustments x where x.idem_key like 'budget:' || o.request_id::text || ':%'), 0), d.dg) <> case when o.outcome in ('charge_flats', 'credit_flats') then round(o.amount, d.dg) else 0 end
+              or (o.outcome = 'charge_flats' and (o.amount > -o.signed_variance)) or (o.outcome = 'credit_flats' and (o.amount > o.signed_variance))
+              or (o.outcome in ('accept_variance', 'carry_forward') and round(o.amount, d.dg) <> round(abs(o.signed_variance), d.dg))) q
 )
-select 0 as seq, 'OVERALL: financial acceptance reconciliation' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
+select 0 as seq, 'OVERALL: financial acceptance reconciliation' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' when exists (select 1 from checks where status = 'HISTORICAL') then 'HISTORICAL' else 'PASS' end as status, '' as detail
 union all select seq, name, status, detail from checks order by seq;

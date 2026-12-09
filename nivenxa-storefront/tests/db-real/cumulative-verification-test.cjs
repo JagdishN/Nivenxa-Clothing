@@ -63,6 +63,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(LIFECYCLE))
       const rows15 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6j: cumulative verification passes with the approval lifecycle package (14 tables, 2 views, 20 functions, 14 triggers, 14 policies) installed; check 190 passes', overall(rows15) === 'PASS' && rows15.find((r) => r.seq === 190).status === 'PASS', failing(rows15))
+      await c.query(readMigration(require('./lib/pg-caller-client.cjs').BUDGET))
+      const rows16 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6l: cumulative verification passes with the budget maintenance package (8 tables, 4 views, 11 functions, 9 triggers, 8 policies) installed; check 210 passes', overall(rows16) === 'PASS' && rows16.find((r) => r.seq === 210).status === 'PASS', failing(rows16))
       last = c
     } else await c.end()
   }

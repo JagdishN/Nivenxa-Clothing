@@ -153,6 +153,15 @@
         "4"
       ],
       "released": false
+    },
+    {
+      "key": "6l",
+      "file": "20261227100000_living_budget_maintenance.sql",
+      "sha256": "65525cf0b3494bc3e76cb038d1de48abd463dddd07d27c1896813e489cb24280",
+      "requires": [
+        "6j"
+      ],
+      "released": false
     }
   ]
 }
