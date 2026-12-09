@@ -59,7 +59,7 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       rec('LEVEL 5 + packages 6a to 6h: cumulative verification passes with the billing timing package (3 tables, 5 views, 9 functions, 5 triggers, 3 policies) and the responsibility and funding package (6 tables, 4 views, 12 functions, 6 triggers, 6 policies) installed; checks 160 and 170 pass', overall(rows13) === 'PASS' && rows13.find((r) => r.seq === 160).status === 'PASS' && rows13.find((r) => r.seq === 170).status === 'PASS', failing(rows13))
       await c.query(readMigration(COMPLETION))
       const rows14 = (await c.query(cum)).rows
-      rec('LEVEL 5 + packages 6a to 6i: cumulative verification passes with the billing timing completion package (2 tables, 3 views, 6 functions, 3 triggers, 2 policies more) installed; check 180 passes', overall(rows14) === 'PASS' && rows14.find((r) => r.seq === 180).status === 'PASS', failing(rows14))
+      rec('LEVEL 5 + packages 6a to 6i: cumulative verification passes with the billing timing completion package (6 tables, 5 views, 12 functions, 8 triggers, 6 policies more) installed; check 180 passes', overall(rows14) === 'PASS' && rows14.find((r) => r.seq === 180).status === 'PASS', failing(rows14))
       last = c
     } else await c.end()
   }

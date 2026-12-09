@@ -100,3 +100,11 @@ test('package 6g and 6h operations: due-date configuration, extension, responsib
   assert.ok(validateOperation('water/set-supply-mode', { effectiveFrom: '2027-05-01', mode: 'maintenance_pool', reason: 'water is part of maintenance' }).ok && !validateOperation('water/set-supply-mode', { effectiveFrom: '2027-05-01', mode: 'free', reason: 'x' }).ok)
   assert.ok(!validateOperation('expense/override-recovery', { expenseId: EXP, decision: 'maybe' }).ok && validateOperation('expense/override-recovery', { expenseId: EXP, decision: 'none', reason: 'sponsor paid' }).ok)
 })
+
+test('service-period transition operations: preview needs the timing, a decision needs its reason and confirmation, the target month and instalments are optional', () => {
+  assert.ok(validateOperation('billing/transition-preview', { effectiveFrom: '2028-02-01', maintenanceTiming: 'current', waterFixedTiming: 'arrears' }).ok && !validateOperation('billing/transition-preview', { effectiveFrom: '2028-02-01', maintenanceTiming: 'soon', waterFixedTiming: 'arrears' }).ok)
+  const g = '11111111-1111-4111-8111-111111111111'
+  assert.ok(validateOperation('billing/decide-service-gap', { gapId: g, decision: 'waive', reason: 'absorbed by the association', confirm: true }).ok)
+  assert.ok(validateOperation('billing/decide-service-gap', { gapId: g, decision: 'spread', reason: 'agreed at the AGM', targetMonth: '2028-02-01', instalments: 3, confirm: true }).ok)
+  assert.ok(!validateOperation('billing/decide-service-gap', { gapId: g, decision: 'forgive', reason: 'x', confirm: true }).ok && !validateOperation('billing/decide-service-gap', { gapId: g, decision: 'waive', reason: 'absorbed by the association' }).ok && !validateOperation('billing/decide-service-gap', { gapId: g, decision: 'spread', reason: 'agreed', instalments: 99, confirm: true }).ok)
+})

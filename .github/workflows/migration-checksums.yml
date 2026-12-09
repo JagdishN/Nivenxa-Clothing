@@ -1,0 +1,24 @@
+# Migration checksum consistency (first-party actions only, no database, no secrets, no deployment). PREPARED LOCALLY; it runs only once the repository is pushed, which has not been authorised.
+# On a fresh Linux checkout it proves the proposed migrations are LF, UTF-8, BOM-free, equal to the canonical manifest, and that the committed blobs and the index agree.
+name: migration-checksums
+on:
+  pull_request:
+    paths: ['nivenxa-storefront/supabase/**', 'nivenxa-storefront/scripts/ops/*migration*', '.gitattributes']
+  push:
+    branches: ['**']
+    paths: ['nivenxa-storefront/supabase/**', 'nivenxa-storefront/scripts/ops/*migration*', '.gitattributes']
+permissions:
+  contents: read
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Manifest and committed bytes agree (fresh checkout)
+        working-directory: nivenxa-storefront
+        run: node scripts/ops/verify-migration-consistency.cjs
+      - name: No migration or recovery SQL has carriage returns
+        run: "! grep -rl $'\r' nivenxa-storefront/supabase/proposed/*.sql"

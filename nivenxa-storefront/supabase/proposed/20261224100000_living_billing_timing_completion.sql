@@ -102,9 +102,9 @@ begin
   for r in
     select x.flat_id, x.stream, x.sm, x.k, sum(x.amount) as amt from (
       select b.flat_id,
-             case when new.period_kind = 'water' and i.kind <> 'recovery' and i.inputs->'params'->>'component' = 'fixed' then 'water_fixed' when new.period_kind = 'water' then 'water_consumption' when i.kind = 'recovery' then 'recovery' when i.inputs->>'method' = 'common_water' then 'common_water' else 'maintenance' end as stream,
+             case when i.inputs->>'method' = 'transition' then i.inputs->>'stream' when new.period_kind = 'water' and i.kind <> 'recovery' and i.inputs->'params'->>'component' = 'fixed' then 'water_fixed' when new.period_kind = 'water' then 'water_consumption' when i.kind = 'recovery' then 'recovery' when i.inputs->>'method' = 'common_water' then 'common_water' else 'maintenance' end as stream,
              coalesce(i.service_month, new.month) as sm,
-             case when i.kind = 'recovery' then i.instalment_id::text when new.period_kind = 'water' and i.inputs->'params'->>'component' = 'fixed' then 'water_fixed' when new.period_kind = 'water' then 'water' when i.inputs->>'method' = 'common_water' then 'common_water' else coalesce(i.inputs->'params'->>'policy_id', lower(i.description)) end as k,
+             case when i.inputs->>'method' = 'transition' then (i.inputs->>'charge_key') || '#t' || (i.inputs->>'instalment') when i.kind = 'recovery' then i.instalment_id::text when new.period_kind = 'water' and i.inputs->'params'->>'component' = 'fixed' then 'water_fixed' when new.period_kind = 'water' then 'water' when i.inputs->>'method' = 'common_water' then 'common_water' else coalesce(i.inputs->'params'->>'policy_id', lower(i.description)) end as k,
              i.amount
         from public.biz_maint_bill_items i join public.biz_maint_bills b on b.id = i.bill_id where b.period_id = new.id) x
      group by x.flat_id, x.stream, x.sm, x.k having sum(x.amount) > 0 loop
@@ -117,6 +117,7 @@ begin
       raise exception 'duplicate billing: a regular charge, a water consumption month or a recovery instalment in this period has already been billed to a flat; an authorised supplementary period is for additional charges only' using errcode = '23505';
     end;
   end loop;
+  update public.biz_service_gap_schedule s set applied_period_id = new.id, applied_at = now() where s.applied_period_id is null and s.id in (select (i.inputs->>'schedule')::uuid from public.biz_maint_bill_items i join public.biz_maint_bills b on b.id = i.bill_id where b.period_id = new.id and i.inputs->>'method' = 'transition');
   return null;
 end $$;
 -- supplementary rows are unique too (a second identical supplementary submission is refused by the database)
@@ -188,29 +189,275 @@ begin
   perform public.fnd_audit(b.apartment_id, 'flat_due_date_extended', 'maintenance_bill', b.id::text, jsonb_build_object('flat', b.flat_id, 'period', per.id, 'original_due_date', (select h.new_due_date from public.biz_due_date_history h where h.period_id = per.id and h.kind = 'set' order by h.changed_at, h.id limit 1), 'from', v_eff, 'to', p_new_due_date, 'reason', trim(p_reason)));
 end $$;
 
--- ═══ 5. Water: fixed component as its own charge ═══
+-- ═══ 4b. Billing timing TRANSITIONS: missing and duplicate service periods are found when a timing change is activated; every missing one needs an authorised decision ═══
+-- Switching to arrears bills the previous month again (a DUPLICATE of an already billed service month: the calculation skips it and it is recorded as covered). Switching back to current leaves a month nobody billed (a GAP). A gap is created
+-- OPEN with the amounts of the last billed period of the same charges (the flats and components that period billed), blocks publication of the stream's periods from the change onward, and is closed only by an explicit decision:
+-- recover (one instalment), defer (one instalment later), spread (2 to 24 instalments) or waive; coverage that cannot be established (no billed reference, or a different policy version) is AMBIGUOUS and can only be waived or confirmed as covered.
+-- Nothing is charged automatically: a decision creates scheduled instalments that enter ONE later period of the stream, each registered like any other charge.
+create table public.biz_service_gaps (
+  id uuid primary key default gen_random_uuid(),
+  apartment_id uuid not null references public.living_apartments (id) on delete restrict,
+  config_id uuid not null references public.biz_billing_config (id) on delete restrict,
+  stream text not null check (stream in ('maintenance', 'water_fixed')),
+  service_month date not null check (service_month = date_trunc('month', service_month)::date),
+  kind text not null check (kind in ('gap', 'duplicate', 'ambiguous')),
+  status text not null check (status in ('open', 'decided', 'covered')),
+  note text,
+  created_at timestamptz not null default now(),
+  unique (config_id, stream, service_month),
+  unique (id, apartment_id),
+  check ((kind = 'duplicate') = (status = 'covered'))
+);
+create table public.biz_service_gap_lines (
+  gap_id uuid not null references public.biz_service_gaps (id) on delete restrict,
+  apartment_id uuid not null,
+  flat_id uuid not null,
+  charge_key text not null check (length(charge_key) between 1 and 200),
+  description text not null,
+  amount numeric(20, 3) not null check (amount > 0),
+  policy_id uuid,
+  primary key (gap_id, flat_id, charge_key),
+  foreign key (flat_id, apartment_id) references public.living_flats (id, apartment_id) on delete restrict
+);
+create table public.biz_service_gap_decisions (
+  id uuid primary key default gen_random_uuid(),
+  gap_id uuid not null unique references public.biz_service_gaps (id) on delete restrict,
+  apartment_id uuid not null,
+  decision text not null check (decision in ('recover', 'defer', 'spread', 'waive', 'confirm_covered')),
+  reason text not null check (length(trim(reason)) between 10 and 300),
+  target_month date check (target_month is null or target_month = date_trunc('month', target_month)::date),
+  instalments int check (instalments is null or instalments between 1 and 24),
+  decided_by uuid not null,
+  decided_at timestamptz not null default now()
+);
+create table public.biz_service_gap_schedule (
+  id uuid primary key default gen_random_uuid(),
+  gap_id uuid not null references public.biz_service_gaps (id) on delete restrict,
+  decision_id uuid not null references public.biz_service_gap_decisions (id) on delete restrict,
+  apartment_id uuid not null,
+  flat_id uuid not null,
+  charge_key text not null,
+  description text not null,
+  instalment_no int not null check (instalment_no >= 1),
+  target_month date not null check (target_month = date_trunc('month', target_month)::date),
+  amount numeric(20, 3) not null check (amount > 0),
+  applied_period_id uuid,
+  applied_at timestamptz,
+  foreign key (flat_id, apartment_id) references public.living_flats (id, apartment_id) on delete restrict,
+  unique (gap_id, flat_id, charge_key, instalment_no)
+);
+create trigger biz_service_gap_decisions_immutable before update or delete on public.biz_service_gap_decisions for each row execute function public.biz_i_forbid_change();
+create trigger biz_service_gap_lines_immutable before update or delete on public.biz_service_gap_lines for each row execute function public.biz_i_forbid_change();
+create function public.biz_i_gap_rows_guard() returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' then raise exception 'service-period transition records are never deleted' using errcode = '55000'; end if;
+  if tg_table_name = 'biz_service_gaps' and (to_jsonb(new) - 'status') is distinct from (to_jsonb(old) - 'status') then raise exception 'only the status of a service gap can change' using errcode = '55000'; end if;
+  if tg_table_name = 'biz_service_gap_schedule' and (to_jsonb(new) - 'applied_period_id' - 'applied_at') is distinct from (to_jsonb(old) - 'applied_period_id' - 'applied_at') then raise exception 'only the application of a scheduled instalment can change' using errcode = '55000'; end if;
+  return new;
+end $$;
+create trigger biz_service_gaps_guard before update or delete on public.biz_service_gaps for each row execute function public.biz_i_gap_rows_guard();
+create trigger biz_service_gap_schedule_guard before update or delete on public.biz_service_gap_schedule for each row execute function public.biz_i_gap_rows_guard();
+
+-- what a timing change to (p_maint, p_water) effective on p_effective would find, as a list of {stream, service_month, kind, note, lines}; read only
+create function public.biz_i_transition_scan(p_apartment uuid, p_effective date, p_maint text, p_water text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare prev public.biz_billing_config; res jsonb := '[]'; s text; d0 int; d1 int; j int; n int; gm date; ref uuid; lines jsonb; kind text; note text; e date := date_trunc('month', p_effective)::date; v_any boolean; v_bad boolean;
+begin
+  select * into prev from public.biz_billing_config where apartment_id = p_apartment and effective_from < e order by effective_from desc limit 1;
+  foreach s in array array['maintenance', 'water_fixed'] loop
+    d0 := case when s = 'maintenance' then (prev.maintenance_timing = 'arrears')::int else (prev.water_fixed_timing = 'arrears')::int end;
+    d0 := coalesce(d0, 0);
+    d1 := case when s = 'maintenance' then (p_maint = 'arrears')::int else (p_water = 'arrears')::int end;
+    continue when d0 = d1;
+    n := abs(d1 - d0);
+    select exists (select 1 from public.biz_maint_periods p where p.apartment_id = p_apartment and p.period_kind = case when s = 'maintenance' then 'maintenance' else 'water' end and p.status in ('published', 'collection', 'closed')) into v_any;
+    continue when not v_any;
+    for j in 0..n - 1 loop
+      if d1 > d0 then gm := (e - make_interval(months => d1) + make_interval(months => j))::date;   -- the months the first new bill covers that were already billed
+      else gm := (e - make_interval(months => d0) + make_interval(months => j))::date; end if;       -- the months that fall between the last old bill and the first new one
+      select p.id into ref from public.biz_maint_periods p where p.apartment_id = p_apartment and p.seq = 1 and p.period_kind = case when s = 'maintenance' then 'maintenance' else 'water' end
+         and coalesce(p.billing_month, p.month) = (e - interval '1 month')::date and p.status in ('published', 'collection', 'closed') limit 1;
+      if ref is null then
+        continue when d1 > d0;   -- nothing was billed under the previous timing for the month before the change: there is nothing to repeat
+        res := res || jsonb_build_array(jsonb_build_object('stream', s, 'service_month', gm, 'kind', 'ambiguous', 'note', 'no published bill exists for the month before the change, so what was billed for this service month cannot be established', 'lines', '[]'::jsonb)); continue; end if;
+      -- only charges whose service month the timing configuration actually moves: policy-driven maintenance and the fixed component of water
+      select coalesce(jsonb_agg(jsonb_build_object('flat', x.flat_id, 'key', x.k, 'description', x.d, 'amount', x.a, 'policy', x.pol) order by x.flat_id, x.k), '[]'::jsonb) into lines from (
+        select b.flat_id, case when s = 'water_fixed' then 'water_fixed' else i.inputs->'params'->>'policy_id' end as k, min(i.description) as d, sum(i.amount) as a, min(i.inputs->'params'->>'policy_id') as pol
+          from public.biz_maint_bill_items i join public.biz_maint_bills b on b.id = i.bill_id
+         where b.period_id = ref and i.kind = 'regular' and coalesce(i.inputs->>'method', '') not in ('common_water', 'transition')
+           and ((s = 'maintenance' and i.inputs->'params'->>'policy_id' is not null) or (s = 'water_fixed' and i.inputs->'params'->>'component' = 'fixed'))
+         group by 1, 2 having sum(i.amount) > 0) x;
+      if jsonb_array_length(lines) = 0 then continue; end if;
+      if d1 > d0 then res := res || jsonb_build_array(jsonb_build_object('stream', s, 'service_month', gm, 'kind', 'duplicate', 'note', 'already billed under the previous timing; the calculation skips it and records that it did', 'lines', lines)); continue; end if;
+      kind := 'gap'; note := 'the service month falls between the last bill of the previous timing and the first bill of the new one; the amounts are those of the last billed period';
+      select exists (select 1 from jsonb_array_elements(lines) l where l->>'policy' is not null and l->>'policy' is distinct from coalesce(public.biz_i_policy_for(p_apartment, gm)::text, '')) into v_bad;
+      if v_bad then kind := 'ambiguous'; note := 'the maintenance policy in force for this service month differs from the one the last bill used; the amount cannot be taken from that bill'; end if;
+      res := res || jsonb_build_array(jsonb_build_object('stream', s, 'service_month', gm, 'kind', kind, 'note', note, 'lines', lines));
+    end loop;
+  end loop;
+  return res;
+end $$;
+-- the preview an administrator or treasurer sees BEFORE activating a timing change
+create function public.biz_transition_preview(p_apartment uuid, p_effective_from date, p_maintenance_timing text, p_water_fixed_timing text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not public.fnd_can_post(p_apartment) then raise exception 'not allowed' using errcode = '42501'; end if;
+  if coalesce(p_maintenance_timing, '') not in ('current', 'arrears') or coalesce(p_water_fixed_timing, '') not in ('current', 'arrears') then raise exception 'timing is current or arrears' using errcode = '22023'; end if;
+  return public.biz_i_transition_scan(p_apartment, p_effective_from, p_maintenance_timing, p_water_fixed_timing);
+end $$;
+create function public.biz_i_detect_transition(p_config uuid) returns int language plpgsql security definer set search_path = '' as $$
+declare c public.biz_billing_config; e jsonb; l jsonb; v_gap uuid; n int := 0;
+begin
+  select * into c from public.biz_billing_config where id = p_config;
+  for e in select * from jsonb_array_elements(public.biz_i_transition_scan(c.apartment_id, c.effective_from, c.maintenance_timing, c.water_fixed_timing)) loop
+    insert into public.biz_service_gaps (apartment_id, config_id, stream, service_month, kind, status, note)
+    values (c.apartment_id, c.id, e->>'stream', (e->>'service_month')::date, e->>'kind', case when e->>'kind' = 'duplicate' then 'covered' else 'open' end, e->>'note') returning id into v_gap;
+    for l in select * from jsonb_array_elements(e->'lines') loop
+      insert into public.biz_service_gap_lines (gap_id, apartment_id, flat_id, charge_key, description, amount, policy_id)
+      values (v_gap, c.apartment_id, (l->>'flat')::uuid, l->>'key', l->>'description', (l->>'amount')::numeric, case when l->>'policy' ~ '^[0-9a-f-]{36}$' then (l->>'policy')::uuid end);
+    end loop;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+-- the authorised decision on one open service gap
+create function public.biz_decide_service_gap(p_gap uuid, p_decision text, p_reason text, p_target_month date, p_instalments int, p_confirm boolean) returns uuid language plpgsql security definer set search_path = '' as $$
+declare g public.biz_service_gaps; cfg public.biz_billing_config; v uuid; v_start date; v_n int; j int; r record; v_digits int; amts numeric[];
+begin
+  select * into g from public.biz_service_gaps where id = p_gap for update;
+  if g.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not public.fnd_is_admin(g.apartment_id) then raise exception 'a service-period decision is taken by an administrator' using errcode = '42501'; end if;
+  if g.status <> 'open' then raise exception 'this service gap is already %', g.status using errcode = '55000'; end if;
+  if p_confirm is distinct from true then raise exception 'confirm the decision explicitly' using errcode = '22023'; end if;
+  if p_reason is null or length(trim(p_reason)) < 10 then raise exception 'a reason of at least 10 characters is required' using errcode = '22023'; end if;
+  if coalesce(p_decision, '') not in ('recover', 'defer', 'spread', 'waive', 'confirm_covered') then raise exception 'decision is recover, defer, spread, waive or confirm_covered' using errcode = '22023'; end if;
+  select * into cfg from public.biz_billing_config where id = g.config_id;
+  if g.kind = 'ambiguous' and p_decision not in ('waive', 'confirm_covered') then raise exception 'coverage of this service month could not be established, so no amount can be taken from earlier bills; waive it, confirm it was covered, or bill it through an authorised supplementary period' using errcode = '22023'; end if;
+  if g.kind = 'gap' and p_decision = 'confirm_covered' then raise exception 'a gap has no earlier coverage to confirm' using errcode = '22023'; end if;
+  v_n := case p_decision when 'recover' then 1 when 'defer' then 1 when 'spread' then p_instalments else null end;
+  if p_decision in ('recover', 'defer', 'spread') then
+    v_start := case when p_decision = 'recover' then coalesce(p_target_month, cfg.effective_from) else p_target_month end;
+    if v_start is null or v_start <> date_trunc('month', v_start)::date then raise exception 'a target month (first day of a month) is required' using errcode = '22023'; end if;
+    if v_start < cfg.effective_from or (p_decision = 'defer' and v_start <= cfg.effective_from) or v_start > (cfg.effective_from + interval '24 months')::date then raise exception 'the target month must not precede the change and must be within 24 months of it (a deferral is later than the change month)' using errcode = '22023'; end if;
+    if p_decision = 'spread' and (v_n is null or v_n not between 2 and 24) then raise exception 'a spread needs 2 to 24 instalments' using errcode = '22023'; end if;
+    if exists (select 1 from public.biz_maint_periods p where p.apartment_id = g.apartment_id and p.seq = 1 and p.period_kind = case when g.stream = 'maintenance' then 'maintenance' else 'water' end and coalesce(p.billing_month, p.month) >= v_start and p.status in ('published', 'collection', 'closed')) then
+      raise exception 'a period from the target month onwards is already published; choose a later month' using errcode = '55000'; end if;
+  end if;
+  insert into public.biz_service_gap_decisions (gap_id, apartment_id, decision, reason, target_month, instalments, decided_by) values (g.id, g.apartment_id, p_decision, trim(p_reason), v_start, v_n, auth.uid()) returning id into v;
+  if p_decision in ('recover', 'defer', 'spread') then
+    v_digits := public.biz_i_digits(g.apartment_id, g.service_month);
+    for r in select * from public.biz_service_gap_lines where gap_id = g.id order by flat_id, charge_key loop
+      amts := public.biz_i_apportion(r.amount, array_fill(1::numeric, array[v_n]), v_digits);
+      for j in 1..v_n loop
+        continue when amts[j] <= 0;
+        insert into public.biz_service_gap_schedule (gap_id, decision_id, apartment_id, flat_id, charge_key, description, instalment_no, target_month, amount)
+        values (g.id, v, g.apartment_id, r.flat_id, r.charge_key, r.description, j, (v_start + make_interval(months => j - 1))::date, amts[j]);
+      end loop;
+    end loop;
+  end if;
+  update public.biz_service_gaps set status = 'decided' where id = g.id;
+  perform public.fnd_audit(g.apartment_id, 'service_gap_decided', 'service_gap', g.id::text, jsonb_build_object('stream', g.stream, 'service_month', g.service_month, 'kind', g.kind, 'decision', p_decision, 'target_month', v_start, 'instalments', v_n, 'reason', trim(p_reason)));
+  return v;
+end $$;
+-- publication of a stream's period from the change onwards waits for every open service gap of that stream
+create function public.biz_i_open_gap_guard() returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if new.status = 'published' and old.status is distinct from 'published' and new.seq = 1 and exists (
+       select 1 from public.biz_service_gaps g join public.biz_billing_config c on c.id = g.config_id
+        where g.apartment_id = new.apartment_id and g.status = 'open' and g.stream = case when new.period_kind = 'water' then 'water_fixed' else 'maintenance' end and c.effective_from <= coalesce(new.billing_month, new.month)) then
+    raise exception 'an open service-period transition decision (a missing or ambiguous service month after a billing timing change) must be decided before this period is published' using errcode = '55000'; end if;
+  return new;
+end $$;
+create trigger biz_open_gap_guard before update on public.biz_maint_periods for each row execute function public.biz_i_open_gap_guard();
+
+-- the billing configuration function of package 6g, now detecting transitions when a configuration is activated
+create or replace function public.biz_set_billing_config(p_apartment uuid, p_effective_from date, p_due_mode text, p_due_days int default null, p_due_day int default null, p_min_days_after_publication int default 0,
+  p_maintenance_timing text default 'current', p_water_fixed_timing text default 'current', p_note text default null) returns uuid language plpgsql security definer set search_path = '' as $$
+declare v uuid;
+begin
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not public.fnd_is_admin(p_apartment) then raise exception 'not allowed' using errcode = '42501'; end if;
+  if p_effective_from is null or p_effective_from <> date_trunc('month', p_effective_from)::date then raise exception 'a billing configuration takes effect on the first day of a month' using errcode = '22023'; end if;
+  if coalesce(p_due_mode, '') not in ('days_after_publication', 'fixed_day') then raise exception 'the due date is a number of days after publication or a fixed day of the billing month' using errcode = '22023'; end if;
+  if p_due_mode = 'days_after_publication' and (p_due_days is null or p_due_days not between 0 and 120 or p_due_day is not null or coalesce(p_min_days_after_publication, 0) <> 0) then raise exception 'days after publication needs a number of days (0 to 120) and nothing else' using errcode = '22023'; end if;
+  if p_due_mode = 'fixed_day' and (p_due_day is null or p_due_day not between 1 and 31 or p_due_days is not null or coalesce(p_min_days_after_publication, 0) not between 0 and 60) then raise exception 'a fixed day needs a day of the month (1 to 31) and a minimum number of days after publication (0 to 60)' using errcode = '22023'; end if;
+  if coalesce(p_maintenance_timing, '') not in ('current', 'arrears') or coalesce(p_water_fixed_timing, '') not in ('current', 'arrears') then raise exception 'timing is current or arrears' using errcode = '22023'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('biz:billingcfg:' || p_apartment::text, 0));
+  if exists (select 1 from public.biz_maint_periods where apartment_id = p_apartment and coalesce(billing_month, month) >= p_effective_from and status in ('published', 'collection', 'closed')) then
+    raise exception 'a period from that month onwards is already published; billing timing applies only prospectively, from a later month' using errcode = '55000'; end if;
+  update public.biz_maint_periods set status = 'draft' where apartment_id = p_apartment and coalesce(billing_month, month) >= p_effective_from and status = 'calculated';
+  insert into public.biz_billing_config (apartment_id, effective_from, due_mode, due_days, due_day, min_days_after_publication, maintenance_timing, water_fixed_timing, note, created_by)
+  values (p_apartment, p_effective_from, p_due_mode, p_due_days, p_due_day, case when p_due_mode = 'fixed_day' then coalesce(p_min_days_after_publication, 0) else 0 end, p_maintenance_timing, p_water_fixed_timing, p_note, auth.uid()) returning id into v;
+  perform public.biz_i_detect_transition(v);
+  perform public.fnd_audit(p_apartment, 'billing_config_set', 'billing_config', v::text, jsonb_build_object('effective_from', p_effective_from, 'due_mode', p_due_mode, 'due_days', p_due_days, 'due_day', p_due_day, 'maintenance_timing', p_maintenance_timing, 'water_fixed_timing', p_water_fixed_timing));
+  return v;
+end $$;
+
+-- ═══ 5. Water: the consumption and the fixed component are resolved independently, each by the tariff of its OWN service period ═══
+-- consumption: the tariff in force for the consumption month (unchanged, taken by the preparation). fixed (non-metered money basis): the tariff in force for the month the fixed charge is FOR (the billing month, or the month before it in arrears).
+-- The service month, the tariff version and the calculation basis of each component are stored on its charge (and so on its bill items) and on the snapshot.
+alter table public.biz_water_period_snapshots add column fixed_tariff_id uuid, add column fixed_service_month date, add column fixed_basis text;
 create function public.biz_i_water_split_fixed(p_period uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare per public.biz_maint_periods; sn public.biz_water_period_snapshots; c public.biz_maint_charges; v_fsum numeric; v_fixed jsonb; v_cons jsonb; v_ctot numeric;
+declare per public.biz_maint_periods; sn public.biz_water_period_snapshots; c public.biz_maint_charges; tc public.biz_water_tariffs; tf public.biz_water_tariffs; cfg public.biz_billing_config;
+  v_bm date; v_fsvc date; v_digits int; n int; k int; i int; flats uuid[]; nos text[]; nm boolean[]; oldf numeric[]; oldamt numeric[]; areas numeric[]; nf numeric[]; cons jsonb := '{}'; fx jsonb := '{}'; v_old numeric; v_new numeric; v_ctot numeric;
+  idx int[] := '{}'; w numeric[] := '{}'; part numeric[]; part2 numeric[]; v_eq numeric; detail jsonb; v_delta numeric;
 begin
   select * into per from public.biz_maint_periods where id = p_period for update;
   if per.id is null or per.period_kind <> 'water' then return; end if;
   select * into sn from public.biz_water_period_snapshots where period_id = per.id;
   if sn.period_id is null then return; end if;
-  select coalesce(sum((e->>'non_metered_charge')::numeric), 0) into v_fsum from jsonb_array_elements(sn.flat_detail) e;
-  if v_fsum <= 0 then return; end if;
   select * into c from public.biz_maint_charges where period_id = per.id and description like 'Water charges %' and method = 'custom' and params ? 'amounts' order by created_at, id limit 1;
   if c.id is null then return; end if;
-  select jsonb_object_agg(e->>'flat', (e->>'non_metered_charge')::numeric) into v_fixed from jsonb_array_elements(sn.flat_detail) e where (e->>'non_metered_charge')::numeric > 0;
-  select jsonb_object_agg(k, (c.params->'amounts'->>k)::numeric - coalesce((v_fixed->>k)::numeric, 0)) into v_cons from jsonb_object_keys(c.params->'amounts') k;
-  v_ctot := c.total_amount - v_fsum;
-  update public.biz_maint_periods set status = 'draft' where id = per.id and status = 'calculated';
-  if v_ctot > 0 then
-    update public.biz_maint_charges set total_amount = v_ctot, params = c.params || jsonb_build_object('amounts', v_cons, 'component', 'consumption') where id = c.id;
-    insert into public.biz_maint_charges (apartment_id, period_id, description, method, total_amount, params)
-    values (per.apartment_id, per.id, 'Water fixed charges ' || to_char(per.month, 'Mon YYYY'), 'custom', v_fsum, jsonb_build_object('amounts', v_fixed, 'component', 'fixed', 'tariff', c.params->'tariff'));
-  else
-    update public.biz_maint_charges set description = 'Water fixed charges ' || to_char(per.month, 'Mon YYYY'), params = c.params || jsonb_build_object('amounts', v_fixed, 'component', 'fixed') where id = c.id;
+  select * into tc from public.biz_water_tariffs where id = sn.tariff_id;
+  v_bm := coalesce(per.billing_month, per.month);
+  select * into cfg from public.biz_billing_config where apartment_id = per.apartment_id and effective_from <= date_trunc('month', v_bm)::date order by effective_from desc limit 1;
+  v_fsvc := case when cfg.water_fixed_timing = 'arrears' then (v_bm - interval '1 month')::date else v_bm end;
+  select * into tf from public.biz_water_tariffs where id = public.biz_water_tariff_in_force(per.apartment_id, v_fsvc);
+  if tf.id is null then raise exception 'no water tariff is in force for %, the month the fixed water charge is for', to_char(v_fsvc, 'Mon YYYY') using errcode = '22023'; end if;
+  v_digits := public.biz_i_digits(per.apartment_id, per.month);
+  select array_agg((e.v->>'flat')::uuid order by e.o), array_agg(e.v->>'flat_no' order by e.o), array_agg((e.v->>'non_metered')::boolean order by e.o), array_agg(coalesce((e.v->>'non_metered_charge')::numeric, 0) order by e.o), array_agg((e.v->>'amount')::numeric order by e.o)
+    into flats, nos, nm, oldf, oldamt from jsonb_array_elements(sn.flat_detail) with ordinality e(v, o);
+  n := coalesce(array_length(flats, 1), 0);
+  if n = 0 then return; end if;
+  select array_agg(f.sq_ft order by x.o) into areas from unnest(flats) with ordinality x(id, o) join public.living_flats f on f.id = x.id;
+  nf := oldf;
+  if tf.id <> tc.id and exists (select 1 from unnest(nm) z where z) then
+    if tc.nonmetered_basis = 'deemed' or tf.nonmetered_basis = 'deemed' or tf.nonmetered_basis is null then
+      raise exception 'the tariff for the consumption month (%) and the tariff for the fixed-charge month (%) treat non-metered flats differently (deemed consumption or no basis); state a billing month for which one tariff applies to both, or review the tariff change', to_char(per.month, 'Mon YYYY'), to_char(v_fsvc, 'Mon YYYY') using errcode = '22023'; end if;
+    nf := array_fill(0::numeric, array[n]);
+    for i in 1..n loop if nm[i] then idx := idx || i; w := w || coalesce(areas[i], 0); if tf.nonmetered_basis in ('area', 'hybrid') and areas[i] is null then raise exception 'the area share needs the area of flat %', nos[i] using errcode = '22023'; end if; end if; end loop;
+    if tf.nonmetered_basis = 'fixed' then
+      foreach i in array idx loop nf[i] := tf.nonmetered_amount; end loop;
+    else
+      v_eq := case tf.nonmetered_basis when 'equal' then tf.nonmetered_amount when 'area' then 0 else round(tf.nonmetered_amount * tf.hybrid_equal_share, v_digits) end;
+      part := case when v_eq > 0 then public.biz_i_apportion(v_eq, array_fill(1::numeric, array[array_length(idx, 1)]), v_digits) else array_fill(0::numeric, array[array_length(idx, 1)]) end;
+      part2 := case when tf.nonmetered_amount - v_eq > 0 then public.biz_i_apportion(tf.nonmetered_amount - v_eq, w, v_digits) else array_fill(0::numeric, array[array_length(idx, 1)]) end;
+      for k in 1..array_length(idx, 1) loop nf[idx[k]] := part[k] + part2[k]; end loop;
+    end if;
   end if;
+  select coalesce(sum(x), 0) into v_old from unnest(oldf) x; select coalesce(sum(x), 0) into v_new from unnest(nf) x;
+  v_delta := v_new - v_old;
+  for i in 1..n loop
+    if oldamt[i] - oldf[i] > 0 then cons := cons || jsonb_build_object(flats[i]::text, oldamt[i] - oldf[i]); end if;
+    if nf[i] > 0 then fx := fx || jsonb_build_object(flats[i]::text, nf[i]); end if;
+  end loop;
+  select coalesce(sum((e.value)::numeric), 0) into v_ctot from jsonb_each_text(cons) e;
+  update public.biz_maint_periods set status = 'draft' where id = per.id and status = 'calculated';
+  -- the consumption component keeps the consumption month, its tariff and its basis
+  if v_ctot > 0 then
+    update public.biz_maint_charges set total_amount = v_ctot, params = c.params || jsonb_build_object('amounts', cons, 'component', 'consumption', 'tariff', tc.id, 'service_month', per.month, 'basis', tc.method) where id = c.id;
+    if v_new > 0 then
+      insert into public.biz_maint_charges (apartment_id, period_id, description, method, total_amount, params)
+      values (per.apartment_id, per.id, 'Water fixed charges ' || to_char(per.month, 'Mon YYYY'), 'custom', v_new, jsonb_build_object('amounts', fx, 'component', 'fixed', 'tariff', tf.id, 'service_month', v_fsvc, 'basis', tf.nonmetered_basis, 'tariff_effective_from', tf.effective_from));
+    end if;
+  elsif v_new > 0 then
+    update public.biz_maint_charges set description = 'Water fixed charges ' || to_char(per.month, 'Mon YYYY'), total_amount = v_new, params = c.params || jsonb_build_object('amounts', fx, 'component', 'fixed', 'tariff', tf.id, 'service_month', v_fsvc, 'basis', tf.nonmetered_basis, 'tariff_effective_from', tf.effective_from) where id = c.id;
+  else
+    raise exception 'nothing to bill' using errcode = '22023';
+  end if;
+  -- the snapshot keeps the resolved fixed component; a changed fixed amount moves the recovered total and, under cost recovery, the gap
+  select jsonb_agg(jsonb_set(jsonb_set(e.v, '{non_metered_charge}', to_jsonb(nf[e.o::int])), '{amount}', to_jsonb(oldamt[e.o::int] - oldf[e.o::int] + nf[e.o::int])) order by e.o) into detail from jsonb_array_elements(sn.flat_detail) with ordinality e(v, o);
+  update public.biz_water_period_snapshots set flat_detail = detail, individual_charges = individual_charges + v_delta, recoverable = recoverable + v_delta, gap = gap - v_delta, fixed_tariff_id = tf.id, fixed_service_month = v_fsvc, fixed_basis = tf.nonmetered_basis where period_id = per.id;
   perform public.biz_calculate_period(per.id);
 end $$;
 create or replace function public.biz_water_prepare_period(p_period uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -455,7 +702,7 @@ begin
     end if;
     if per.period_kind = 'water' then
       -- consumption-based water is always billed in arrears for its consumption month; a FIXED component follows the configured water_fixed_timing (current: the billing month; arrears: the month before it)
-      if c.params->>'component' = 'fixed' then v_svc := case when v_cfg.water_fixed_timing = 'arrears' then (v_bm - interval '1 month')::date else v_bm end; v_stream := 'water_fixed'; v_key := 'water_fixed';
+      if c.params->>'component' = 'fixed' then v_svc := coalesce(nullif(c.params->>'service_month', '')::date, case when v_cfg.water_fixed_timing = 'arrears' then (v_bm - interval '1 month')::date else v_bm end); v_stream := 'water_fixed'; v_key := 'water_fixed';
       else v_svc := per.month; v_stream := 'water_consumption'; v_key := 'water'; end if;
     else
       v_svc := public.biz_i_item_service_month(per.apartment_id, per.month, nullif(c.params->>'policy_id', '')::uuid); v_stream := 'maintenance'; v_key := coalesce(c.params->>'policy_id', lower(c.description));
@@ -520,6 +767,18 @@ begin
       v_items := v_items + 1;
     end loop;
   end loop;
+  -- decided service-period transition instalments scheduled for this billing month (only explicit decisions create them)
+  if per.seq = 1 then
+    for r in select s.*, g.service_month as gap_month from public.biz_service_gap_schedule s join public.biz_service_gaps g on g.id = s.gap_id
+              where s.apartment_id = per.apartment_id and s.applied_period_id is null and s.target_month = v_bm and g.stream = case when per.period_kind = 'water' then 'water_fixed' else 'maintenance' end order by s.flat_id, s.charge_key, s.instalment_no loop
+      if not exists (select 1 from public.living_flats f where f.id = r.flat_id and not f.excluded_from_billing and f.merged_into_flat_id is null) then raise exception 'a scheduled service-period instalment belongs to a flat that is no longer billable (flat %); review the decision', r.flat_id using errcode = '22023'; end if;
+      insert into public.biz_maint_bills (apartment_id, period_id, flat_id) values (per.apartment_id, per.id, r.flat_id) on conflict (period_id, flat_id) do update set total = 0 returning id into v_bill;
+      insert into public.biz_maint_bill_items (apartment_id, bill_id, kind, description, amount, service_month, inputs)
+      values (per.apartment_id, v_bill, 'regular', 'Service-period catch-up: ' || left(r.description, 100) || ' (' || to_char(r.gap_month, 'Mon YYYY') || ', instalment ' || r.instalment_no || ')', r.amount, r.gap_month,
+              jsonb_build_object('method', 'transition', 'stream', case when per.period_kind = 'water' then 'water_fixed' else 'maintenance' end, 'charge_key', r.charge_key, 'instalment', r.instalment_no, 'schedule', r.id, 'gap', r.gap_id));
+      v_items := v_items + 1;
+    end loop;
+  end if;
   update public.biz_maint_bills b set total = (select coalesce(sum(i.amount), 0) from public.biz_maint_bill_items i where i.bill_id = b.id) where b.period_id = per.id;
   if v_items = 0 then raise exception '%', case when v_nskip > 0 then 'nothing to bill: everything in this period is already billed for its service month (' || v_nskip || ' item(s) skipped, listed in the skipped-service register of this period)' else 'nothing to bill: add a charge or schedule a recovery instalment for this month' end using errcode = '22023'; end if;
   update public.biz_maint_periods set status = 'calculated', calc_hash = public.biz_i_hash_period(per.id), calculated_at = now() where id = per.id;
@@ -564,4 +823,33 @@ begin
     execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f);
   end loop;
   if has_table_privilege('authenticated', 'public.biz_flat_due_extensions', 'INSERT, UPDATE, DELETE') or has_table_privilege('authenticated', 'public.biz_period_skipped_service', 'INSERT, UPDATE, DELETE') or has_function_privilege('authenticated', 'public.biz_i_service_billed(uuid,uuid,text,date,text,uuid)', 'EXECUTE') then raise exception 'unexpected privileges'; end if;
+end $$;
+
+-- ═══ 9. Transition views, row-level security and privileges ═══
+create view public.biz_v_service_gaps with (security_barrier = true) as
+  select g.id as gap_id, g.apartment_id, g.config_id, c.effective_from as change_effective_from, g.stream, g.service_month, g.kind, g.status, g.note, g.created_at,
+         (select count(*) from public.biz_service_gap_lines l where l.gap_id = g.id)::int as flat_lines, (select coalesce(sum(l.amount), 0) from public.biz_service_gap_lines l where l.gap_id = g.id) as reference_total,
+         d.decision, d.reason as decision_reason, d.target_month, d.instalments, d.decided_by, d.decided_at
+    from public.biz_service_gaps g join public.biz_billing_config c on c.id = g.config_id left join public.biz_service_gap_decisions d on d.gap_id = g.id where public.fnd_is_manager(g.apartment_id);
+create view public.biz_v_service_gap_schedule with (security_barrier = true) as
+  select s.*, f.flat_no, g.stream, g.service_month from public.biz_service_gap_schedule s join public.biz_service_gaps g on g.id = s.gap_id join public.living_flats f on f.id = s.flat_id where public.fnd_is_manager(s.apartment_id);
+do $$
+declare t text; v text; f text;
+begin
+  foreach t in array array['biz_service_gaps', 'biz_service_gap_lines', 'biz_service_gap_decisions', 'biz_service_gap_schedule'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on table public.%I from public, anon, authenticated', t);
+    execute format('grant select on table public.%I to authenticated', t);
+    execute format('create policy %I on public.%I for select to authenticated using (public.fnd_is_manager(apartment_id))', t || '_manager_read', t);
+  end loop;
+  foreach v in array array['biz_v_service_gaps', 'biz_v_service_gap_schedule'] loop
+    execute format('revoke all on public.%I from public, anon, authenticated', v); execute format('grant select on public.%I to authenticated', v);
+  end loop;
+  foreach f in array array['biz_i_gap_rows_guard()', 'biz_i_transition_scan(uuid,date,text,text)', 'biz_i_detect_transition(uuid)', 'biz_i_open_gap_guard()'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array['biz_transition_preview(uuid,date,text,text)', 'biz_decide_service_gap(uuid,text,text,date,integer,boolean)'] loop
+    execute format('revoke all on function public.%s from public, anon', f); execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  if has_table_privilege('authenticated', 'public.biz_service_gaps', 'INSERT, UPDATE, DELETE') or has_table_privilege('authenticated', 'public.biz_service_gap_schedule', 'INSERT, UPDATE, DELETE') or has_function_privilege('authenticated', 'public.biz_i_detect_transition(uuid)', 'EXECUTE') then raise exception 'unexpected privileges'; end if;
 end $$;

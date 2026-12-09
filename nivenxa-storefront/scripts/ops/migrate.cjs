@@ -182,8 +182,13 @@ create table if not exists nivenxa_ops.migration_history (
   started_at timestamptz not null,
   finished_at timestamptz not null default now()
 );
+alter table nivenxa_ops.migration_history add column if not exists executed_by text, add column if not exists package_key text, add column if not exists requires text[];
+create or replace function nivenxa_ops.migration_history_immutable() returns trigger language plpgsql as $f$ begin raise exception 'the migration history is append-only' using errcode = '55000'; end $f$;
+drop trigger if exists migration_history_immutable on nivenxa_ops.migration_history;
+create trigger migration_history_immutable before update or delete on nivenxa_ops.migration_history for each row execute function nivenxa_ops.migration_history_immutable();
 alter table nivenxa_ops.migration_history enable row level security;
-revoke all on table nivenxa_ops.migration_history from public, anon, authenticated;`
+revoke all on table nivenxa_ops.migration_history from public, anon, authenticated;
+revoke all on function nivenxa_ops.migration_history_immutable() from public, anon, authenticated;`
 
 /** Creates the durable history table (explicit, separate step; it is itself a schema change and obeys the same policy). Idempotent. */
 async function initHistory(opts, env = process.env) {
@@ -208,6 +213,13 @@ async function runMigration(opts, env = process.env) {
     if (opts.preVerify) { const v = loadScript(opts.preVerify, 'the pre-check script', opts.preVerifySha256 || ''); preSql = v.text; rec.preVerifySha256 = v.sha }
     if (opts.postVerify) { const v = loadScript(opts.postVerify, 'the post-check script', opts.postVerifySha256 || ''); postSql = v.text; rec.postVerifySha256 = v.sha }
     pol = checkPolicy(opts, env)
+    if (opts.packageKey) {
+      const mm = require('../lib/migration-manifest.cjs'); const entry = mm.load().packages.find((p) => p.key === opts.packageKey)
+      if (!entry) throw new Error('refused: --package ' + opts.packageKey + ' is not in the canonical migration manifest')
+      if (entry.file !== path.basename(opts.file)) throw new Error('refused: the file is not the manifest file of package ' + opts.packageKey)
+      if (entry.sha256 !== f.sha) throw new Error('refused: the file checksum differs from the canonical manifest checksum of package ' + opts.packageKey)
+      rec.packageKey = entry.key; rec.requires = entry.requires; rec.requiredShas = Object.fromEntries(entry.requires.map((r) => [r, mm.load().packages.find((p) => p.key === r).sha256]))
+    }
     rec.target = pol.target; rec.ref = pol.ref || null; rec.connectionMode = pol.mode
     prepared = prepareBody(mainSql)
     rec.statementCount = prepared.statementCount; rec.fileHadBegin = prepared.hadBegin; rec.fileHadCommit = prepared.hadCommit
@@ -220,7 +232,7 @@ async function runMigration(opts, env = process.env) {
   let phase = 'connect'
   let lockHeld = false
   const record = async (status, error) => { // best-effort durable row for runs that did NOT commit (a committed run writes its row INSIDE its own transaction)
-    try { const c = newClient(opts); await c.connect(); try { if (await histTableExists(c)) await c.query('insert into nivenxa_ops.migration_history (run_id, file_name, sha256, approval_ref, target, project_ref, status, error, pg_version, runner_version, transaction_id, started_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict do nothing', [runId, rec.file, rec.sha256, rec.approvalRef, rec.target, rec.ref, status, error ? String(error).slice(0, 500) : null, rec.pgVersion || null, RUNNER_VERSION, xid, rec.startedAtUtc]); else rec.historyNote = 'history table not present; run not recorded in the database (audit file only)' } finally { await c.end().catch(() => {}) } } catch (e2) { rec.historyError = redact(e2.message, secrets, env) }
+    try { const c = newClient(opts); await c.connect(); try { if (await histTableExists(c)) await c.query('insert into nivenxa_ops.migration_history (run_id, file_name, sha256, approval_ref, target, project_ref, status, error, pg_version, runner_version, transaction_id, started_at, executed_by, package_key, requires) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, current_user, $13, $14) on conflict do nothing', [runId, rec.file, rec.sha256, rec.approvalRef, rec.target, rec.ref, status, error ? String(error).slice(0, 500) : null, rec.pgVersion || null, RUNNER_VERSION, xid, rec.startedAtUtc, rec.packageKey || null, rec.requires || null]); else rec.historyNote = 'history table not present; run not recorded in the database (audit file only)' } finally { await c.end().catch(() => {}) } } catch (e2) { rec.historyError = redact(e2.message, secrets, env) }
   }
   try {
     await client.connect()
@@ -235,6 +247,13 @@ async function runMigration(opts, env = process.env) {
     const hasHistory = await histTableExists(client)
     rec.historyTable = hasHistory
     if (!hasHistory && !opts.noHistory) throw new Error('refused: the durable history table nivenxa_ops.migration_history does not exist (run --init-history first, or --no-history for a local test)')
+    if (rec.packageKey) {
+      if (!hasHistory) throw new Error('refused: dependency checks need the durable history table (nivenxa_ops.migration_history); run --init-history first')
+      for (const [r, sha] of Object.entries(rec.requiredShas)) {
+        const dep = await client.query("select 1 from nivenxa_ops.migration_history where package_key = $1 and sha256 = $2 and target = $3 and status = 'committed' limit 1", [r, sha, rec.target])
+        if (!dep.rows.length) throw new Error('refused: package ' + rec.packageKey + ' needs package ' + r + ', which is not recorded as committed with the manifest checksum on this target')
+      }
+    }
     if (hasHistory && !opts.allowRerun) {
       const prior = await client.query("select run_id from nivenxa_ops.migration_history where sha256 = $1 and target = $2 and status = 'committed' limit 1", [rec.sha256, rec.target])
       if (prior.rows.length) throw new Error('refused: this exact file (same SHA-256) is already recorded as committed on this target (run ' + prior.rows[0].run_id + '); use --allow-rerun only if re-applying is intended')
@@ -261,7 +280,7 @@ async function runMigration(opts, env = process.env) {
       if (post.verdict.status !== (opts.postExpect || 'PASS')) throw new Error('the in-transaction verification returned ' + post.verdict.status + ' (expected ' + (opts.postExpect || 'PASS') + '); rolling back')
     }
     phase = 'commit'
-    if (hasHistory) await client.query("insert into nivenxa_ops.migration_history (run_id, file_name, sha256, approval_ref, target, project_ref, status, pg_version, runner_version, transaction_id, started_at) values ($1,$2,$3,$4,$5,$6,'committed',$7,$8,$9,$10)", [runId, rec.file, rec.sha256, rec.approvalRef, rec.target, rec.ref, rec.pgVersion, RUNNER_VERSION, xid, rec.startedAtUtc]) // atomic with the migration: it exists if and only if the commit happened
+    if (hasHistory) await client.query("insert into nivenxa_ops.migration_history (run_id, file_name, sha256, approval_ref, target, project_ref, status, pg_version, runner_version, transaction_id, started_at, executed_by, package_key, requires) values ($1,$2,$3,$4,$5,$6,'committed',$7,$8,$9,$10, current_user, $11, $12)", [runId, rec.file, rec.sha256, rec.approvalRef, rec.target, rec.ref, rec.pgVersion, RUNNER_VERSION, xid, rec.startedAtUtc, rec.packageKey || null, rec.requires || null]) // atomic with the migration: it exists if and only if the commit happened
     if (opts.beforeCommit) await opts.beforeCommit(client) // test hook only
     await client.query('commit')
     rec.outcome = 'committed'
@@ -340,7 +359,7 @@ if (require.main === module) {
       ...base, file: path.resolve(get('--file')), sha256: get('--sha256'),
       preVerify: get('--pre-verify') && path.resolve(get('--pre-verify')), preVerifySha256: get('--pre-verify-sha256'), preExpect: get('--pre-expect'),
       postVerify: get('--post-verify') && path.resolve(get('--post-verify')), postVerifySha256: get('--post-verify-sha256'),
-      lockTimeout: get('--lock-timeout'), statementTimeout: get('--statement-timeout'), dryRun: has('--dry-run'), allowRerun: has('--allow-rerun'), noHistory: has('--no-history'),
+      lockTimeout: get('--lock-timeout'), statementTimeout: get('--statement-timeout'), dryRun: has('--dry-run'), allowRerun: has('--allow-rerun'), noHistory: has('--no-history'), packageKey: get('--package'),
     }).then((r) => {
       const { preVerification, postVerificationFreshConnection, reconciliation, ...brief } = r
       console.log(JSON.stringify({ ...brief, preVerificationVerdict: preVerification && preVerification.verdict, postVerificationVerdict: postVerificationFreshConnection && postVerificationFreshConnection.verdict }, null, 2))
