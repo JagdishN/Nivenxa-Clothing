@@ -144,6 +144,15 @@
         "6h"
       ],
       "released": false
+    },
+    {
+      "key": "6k",
+      "file": "20261226100000_living_reallocation_ledger.sql",
+      "sha256": "7c2ddfc48dde15dd84692bd93ba0c05f5bdb358dca2314c146513acebc7c4a43",
+      "requires": [
+        "4"
+      ],
+      "released": false
     }
   ]
 }

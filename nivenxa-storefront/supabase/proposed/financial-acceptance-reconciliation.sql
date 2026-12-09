@@ -1,0 +1,79 @@
+-- LIVING FINANCIAL ACCEPTANCE RECONCILIATION (strict). READ-ONLY: one SELECT. Run as the database owner AFTER the business packages (and any time after). Changes nothing; a FAIL names the check and the number of offending records, nothing is corrected automatically.
+-- Every comparison is EXACT to the apartment's currency precision (round(x, digits) on both sides): there is no tolerance and no "informational" difference. An unexplained difference is an acceptance FAILURE.
+-- It reconciles, per apartment (and per flat where the ledger is per flat): the ledger trial balance, every transaction's balance, the maintenance receivable, resident advances (including advance applications and refunds), vendor payables, reimbursement liabilities, cash and bank against
+-- payments, expense payments and refunds, fund balances, recovery schedules and published water periods. Cross-period payments, partial payments, reallocations, reversals and bill corrections are covered because each side is recomputed from its own records, never from the other.
+with d as (select a.id as apartment_id, public.biz_i_digits(a.id, current_date) as dg from public.living_apartments a),
+acct as (select e.apartment_id, e.flat_id, ac.code, fu.kind as fund_kind, case e.side when 'debit' then e.amount else -e.amount end as signed, e.txn_id from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_funds fu on fu.id = e.fund_id),
+checks(seq, name, status, detail) as (
+  select 10, 'every ledger transaction balances: total debits equal total credits',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'unbalanced_transactions=' || n
+    from (select count(*) n from (select txn_id from public.fnd_ledger_entries group by txn_id having sum(case side when 'debit' then amount else -amount end) <> 0) x) q
+  union all
+  select 20, 'the trial balance of every apartment is zero (all debits equal all credits), and so is every fund of every apartment',
+         case when a.n = 0 and b.n = 0 then 'PASS' else 'FAIL' end, 'apartments=' || a.n || ' funds=' || b.n
+    from (select count(*) n from (select apartment_id from acct group by apartment_id having sum(signed) <> 0) x) a,
+         (select count(*) n from (select apartment_id, fund_kind from acct group by apartment_id, fund_kind having sum(signed) <> 0) y) b
+  union all
+  select 30, 'RECEIVABLE per flat: the ledger balance equals published bills plus charge adjustments minus credit adjustments minus what posted payments hold against the bills (partial, cross-period, reallocated, advance-applied and reimbursement-adjusted payments all arrive as allocations)',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
+    from (select count(*) n from (
+      select f.id, f.apartment_id, d.dg,
+             coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'MAINT_RECEIVABLE'), 0) as ledger,
+             coalesce((select sum(b.total - public.biz_i_bill_paid(b.id)) from public.biz_maint_bills b where b.flat_id = f.id and b.status = 'published'), 0)
+               + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0) as sub
+        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 40, 'ADVANCES per flat: the ledger balance equals the unallocated part of posted payments (amount minus what the allocations and reallocation events hold), minus advances applied to dues, minus advances refunded',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
+    from (select count(*) n from (
+      select f.id, d.dg,
+             -coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'RESIDENT_ADVANCE'), 0) as ledger,
+             coalesce((select sum(p.amount - public.biz_i_payment_allocated(p.id)) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
+               - coalesce((select sum(p.amount) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method = 'advance'), 0)
+               - coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.flat_id = f.id and acct.code = 'RESIDENT_ADVANCE' and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
+        from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 50, 'VENDOR PAYABLES per apartment: the ledger balance equals the recognised vendor-payable expenses minus what has been paid against them',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
+    from (select count(*) n from (
+      select d.apartment_id, d.dg, -coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code = 'VENDOR_PAYABLE'), 0) as ledger,
+             coalesce((select sum(s.amount - s.paid_amount) from public.biz_i_expense_state s where s.apartment_id = d.apartment_id and s.status = 'recognised' and s.funding = 'payable'), 0) as sub
+        from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 60, 'REIMBURSEMENT LIABILITIES per apartment: the ledger balance equals the recognised resident-funded expenses minus what has been reimbursed or adjusted against bills',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
+    from (select count(*) n from (
+      select d.apartment_id, d.dg, -coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code = 'REIMBURSEMENT_PAYABLE'), 0) as ledger,
+             coalesce((select sum(s.amount - s.paid_amount) from public.biz_i_expense_state s where s.apartment_id = d.apartment_id and s.status = 'recognised' and s.funding = 'resident'), 0) as sub
+        from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 70, 'CASH AND BANK per apartment: the ledger balance equals opening balances, plus resident payments received in cash or bank, minus expense payments made from cash or bank, minus advance refunds (reversed payments and reversed expense payments net to zero in the ledger and are excluded here)',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
+    from (select count(*) n from (
+      select d.apartment_id, d.dg, coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code in ('CASH', 'BANK')), 0) as ledger,
+             coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code in ('CASH', 'BANK') and exists (select 1 from acct o where o.txn_id = acct.txn_id and o.code = 'OPENING_BALANCE')), 0)
+               + coalesce((select sum(p.amount) from public.biz_resident_payments p where p.apartment_id = d.apartment_id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
+               - coalesce((select sum(x.amount) from public.biz_expense_payments x where x.apartment_id = d.apartment_id and x.status = 'posted' and x.resident_payment_id is null), 0)
+               + coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.apartment_id = d.apartment_id and acct.code in ('CASH', 'BANK') and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
+        from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 80, 'RECOVERY SCHEDULES: an active or completed schedule equals the sum of its live instalments, never exceeds its expense, and a published instalment is billed exactly once for exactly its amount',
+         case when a.n = 0 and b.n = 0 and c.n = 0 then 'PASS' else 'FAIL' end, 'schedules_unequal=' || a.n || ' over_recovering=' || b.n || ' instalments_misbilled=' || c.n
+    from (select count(*) n from public.biz_recovery_schedules s where s.status in ('active', 'completed') and s.total_amount <> (select coalesce(sum(i.amount), 0) from public.biz_recovery_instalments i where i.schedule_id = s.id and i.status <> 'cancelled')) a,
+         (select count(*) n from public.biz_recovery_schedules s join public.biz_expenses e on e.id = s.expense_id where s.status in ('active', 'completed') and s.total_amount > e.amount) b,
+         (select count(*) n from public.biz_recovery_instalments i where i.status = 'published' and i.amount <> (select coalesce(sum(it.amount), 0) from public.biz_maint_bill_items it join public.biz_maint_bills bl on bl.id = it.bill_id join public.biz_maint_periods pp on pp.id = bl.period_id where it.instalment_id = i.id and bl.status = 'published')) c
+  union all
+  select 90, 'PUBLISHED WATER PERIODS: the snapshot gap equals the water cost minus the individual charges, the common water recovered and the common water funded by the association, and the water bills equal the snapshot individual charges',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'periods_with_difference=' || n
+    from (select count(*) n from public.biz_water_period_snapshots s join public.biz_maint_periods p on p.id = s.period_id join d on d.apartment_id = p.apartment_id
+           where p.status in ('published', 'collection', 'closed') and (round(s.gap, d.dg) <> round(case when s.total_cost > 0 then s.total_cost - s.individual_charges - s.common_recovered - s.association_funded else 0 end, d.dg)
+              or round(s.individual_charges, d.dg) <> round((select coalesce(sum(b.total), 0) from public.biz_maint_bills b where b.period_id = p.id), d.dg))) q
+  union all
+  select 100, 'PUBLISHED BILLS: every published bill equals the sum of its items, every item of a published bill carries its period, and no payment allocation exceeds either its payment or its bill',
+         case when a.n = 0 and b.n = 0 and c.n = 0 then 'PASS' else 'FAIL' end, 'bill_total_mismatch=' || a.n || ' over_allocated_payments=' || b.n || ' over_allocated_bills=' || c.n
+    from (select count(*) n from public.biz_maint_bills b where b.status = 'published' and b.total <> (select coalesce(sum(i.amount), 0) from public.biz_maint_bill_items i where i.bill_id = b.id)) a,
+         (select count(*) n from public.biz_resident_payments p where p.status = 'posted' and public.biz_i_payment_allocated(p.id) > p.amount) b,
+         (select count(*) n from public.biz_maint_bills bl where public.biz_i_bill_paid(bl.id) > bl.total) c
+)
+select 0 as seq, 'OVERALL: financial acceptance reconciliation' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
+union all select seq, name, status, detail from checks order by seq;
