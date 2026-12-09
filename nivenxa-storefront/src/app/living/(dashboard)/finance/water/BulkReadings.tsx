@@ -1,0 +1,101 @@
+'use client'
+import { useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
+import { emptyRow, parseDelimited, rowKey, rowsFromTable, toApiRows, type ReadingRow } from '@/lib/living/readingText'
+import { StatusBadge } from '../ui'
+import { useToast } from '../Toast'
+import s from '../ui.module.scss'
+
+export interface MeterLine { serial: string; flat_no: string; scope: string; closing: string }
+interface Checked { row: number; status: 'ok' | 'warning' | 'error'; messages: string[]; serial?: string; flat_no?: string; opening: number | null; consumption: number | null; average: number | null }
+interface Report { rows: Checked[]; ok: number; warnings: number; errors: number; committed: boolean; still_missing: { serial: string; flat_no: string | null; scope: string }[]; locked: boolean }
+const PAGE = 25
+
+/** Bulk meter-reading entry. Every meter in service is a row: type or paste the closing readings (Excel and CSV paste, or upload a sheet), check them (the database validates every row and flags the odd ones), review the exceptions, and enter the whole batch at once. Nothing is entered until the batch is confirmed. */
+export default function BulkReadings({ apartmentId, month, meters }: { apartmentId: string; month: string; meters: MeterLine[] }) {
+  const router = useRouter(); const { notify } = useToast()
+  const today = new Date().toISOString().slice(0, 10)
+  const [rows, setRows] = useState<ReadingRow[]>(() => meters.map((m) => ({ ...emptyRow(), serial: m.serial, flat_no: m.flat_no, closing: m.closing })))
+  const [defaultDate, setDefaultDate] = useState(today), [q, setQ] = useState(''), [page, setPage] = useState(0), [filter, setFilter] = useState<'all' | 'problems'>('all')
+  const [rep, setRep] = useState<Report | null>(null), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
+  const dlg = useRef<HTMLDialogElement>(null)
+  const A = `apartments/${apartmentId}/ops/water/bulk-readings`
+  const checked = useMemo(() => { const m = new Map<string, Checked>(); (rep?.rows ?? []).forEach((c) => m.set(String(c.row), c)); return m }, [rep])
+  // the api rows are the non-empty rows in grid order, so the report's row n belongs to the n-th non-empty grid row
+  const apiIndex = useMemo(() => { const m = new Map<number, number>(); let n = 0; rows.forEach((r, i) => { if (r.closing.trim() !== '') m.set(i, ++n) }); return m }, [rows])
+  const view = useMemo(() => rows.map((r, i) => ({ r, i })).filter(({ r, i }) => {
+    const t = q.trim().toLowerCase(); if (t && !(r.serial + ' ' + r.flat_no).toLowerCase().includes(t)) return false
+    if (filter === 'problems') { const c = checked.get(String(apiIndex.get(i))); return !!c && c.status !== 'ok' }
+    return true
+  }), [rows, q, filter, checked, apiIndex])
+  const pages = Math.max(1, Math.ceil(view.length / PAGE)), cur = Math.min(page, pages - 1), slice = view.slice(cur * PAGE, cur * PAGE + PAGE)
+  const set = (i: number, p: Partial<ReadingRow>) => { setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r))); setDirty(true) }
+  function merge(incoming: ReadingRow[]) {
+    setRows((cur0) => { const next = [...cur0]; const at = new Map(next.map((r, i) => [rowKey(r), i])); for (const n of incoming) { const k = rowKey(n); const j = at.get(k); if (j === undefined) { next.push(n); at.set(k, next.length - 1) } else next[j] = { ...next[j], ...Object.fromEntries(Object.entries(n).filter(([, v]) => v !== '' && v !== false)) } } return next })
+    setDirty(true); setRep(null)
+  }
+  function applyPaste() { const { rows: inc, problems } = rowsFromTable(parseDelimited(paste)); merge(inc); setMsg(`${inc.length} row${inc.length === 1 ? '' : 's'} read from the pasted data.${problems.length ? ' ' + problems.join(' ') : ''}`); setPaste('') }
+  async function upload(file: File) { setBusy(true); const r = await uploadFinanceFile<{ rows: ReadingRow[]; problems: string[] }>(`apartments/${apartmentId}/readings/parse`, file); setBusy(false); if (!r.ok) { notify('bad', r.message); return } merge(r.data.rows); setMsg(`${r.data.rows.length} row${r.data.rows.length === 1 ? '' : 's'} read from ${file.name}.${r.data.problems.length ? ' ' + r.data.problems.join(' ') : ''}`) }
+  async function call(commit: boolean) {
+    setBusy(true); const payload = toApiRows(rows, defaultDate)
+    if (payload.length === 0) { setBusy(false); notify('bad', 'Enter at least one closing reading.'); return }
+    const r = await callFinance<Report>(A, { month, rows: payload, commit, confirmWarnings: confirmWarn }); setBusy(false)
+    if (!r.ok) { notify('bad', r.message); return }
+    setRep(r.data); setDirty(false)
+    if (commit) { if (r.data.committed) { notify('ok', `${payload.length} readings entered.`); router.refresh() } else notify('bad', 'Nothing was entered: fix the errors and confirm the warnings first.') }
+  }
+  // keyboard: Enter / ArrowDown move to the same column of the next visible row, ArrowUp to the previous one
+  function nav(e: React.KeyboardEvent<HTMLInputElement>, col: string, pos: number) {
+    const d = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!d) return
+    e.preventDefault(); document.getElementById(`bulk-${col}-${pos + d}`)?.focus()
+  }
+  // pasting several lines into a closing cell fills the closing readings of the rows below it
+  function pasteCells(e: React.ClipboardEvent<HTMLInputElement>, pos: number) {
+    const t = e.clipboardData.getData('text'); if (!/[\n\t]/.test(t.trim())) return
+    e.preventDefault(); const lines = t.replace(/\r/g, '').split('\n').filter((l) => l !== ''); const next = [...rows]
+    lines.forEach((l, k) => { const target = slice[pos + k]; if (target) next[target.i] = { ...next[target.i], closing: l.split('\t').pop()!.replace(/,/g, '').trim() } })
+    setRows(next); setDirty(true)
+  }
+  const nErr = rep?.errors ?? 0, nWarn = rep?.warnings ?? 0
+  const canCommit = !!rep && !dirty && nErr === 0 && (nWarn === 0 || confirmWarn) && !rep.locked
+  return (
+    <div>
+      <div className={s.panel}>
+        <h3 style={{ marginTop: 0 }}>Enter readings for the whole apartment</h3>
+        <p className={s.sub}>Every meter in service is listed. Type or paste the closing readings, then check them. Opening readings carry forward from the previous month.</p>
+        <div className={s.toolbar}>
+          <label>Reading date <input className={s.input} type="date" value={defaultDate} max={today} onChange={(e) => { setDefaultDate(e.target.value); setDirty(true) }} /></label>
+          <label>Find <input className={s.input} value={q} placeholder="Flat or serial" onChange={(e) => { setQ(e.target.value); setPage(0) }} /></label>
+          <label>Show <select className={s.select} value={filter} onChange={(e) => { setFilter(e.target.value as 'all' | 'problems'); setPage(0) }}><option value="all">All rows</option><option value="problems" disabled={!rep}>Only rows to review</option></select></label>
+          <label>Upload an Excel or CSV sheet <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>
+        </div>
+        <details><summary>Paste from Excel or a CSV</summary>
+          <p className={s.sub}>Copy the cells (flat or serial, closing reading, optionally date) and paste here. A header row is recognised; without one the columns are flat, closing reading, date.</p>
+          <textarea className={s.input} rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="Pasted readings" style={{ width: '100%' }} />
+          <div className={s.actions}><button type="button" className={s.btnQuiet} disabled={!paste.trim()} onClick={applyPaste}>Use the pasted data</button></div>
+        </details>
+        {msg ? <p role="status" className={s.sub}>{msg}</p> : null}
+      </div>
+      <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Meter readings to enter</caption>
+        <thead><tr><th>Flat</th><th>Meter</th><th className={s.num}>Closing reading</th><th>Estimate</th><th>Check</th></tr></thead>
+        <tbody>{slice.map(({ r, i }, pos) => { const c = checked.get(String(apiIndex.get(i))); return (
+          <tr key={i}>
+            <td>{r.flat_no || '—'}</td><td>{r.serial}</td>
+            <td className={s.num}><input id={`bulk-closing-${pos}`} className={s.input} inputMode="decimal" aria-label={`Closing reading, flat ${r.flat_no || r.serial}`} value={r.closing} onChange={(e) => set(i, { closing: e.target.value })} onKeyDown={(e) => nav(e, 'closing', pos)} onPaste={(e) => pasteCells(e, pos)} aria-invalid={c?.status === 'error' || undefined} /></td>
+            <td><label className={s.check}><input type="checkbox" checked={r.estimated} onChange={(e) => set(i, { estimated: e.target.checked })} aria-label={`Estimated reading, flat ${r.flat_no || r.serial}`} /> Estimate</label>{r.estimated ? <input id={`bulk-note-${pos}`} className={s.input} aria-label="Reason for the estimate" placeholder="Reason" value={r.note} onChange={(e) => set(i, { note: e.target.value })} onKeyDown={(e) => nav(e, 'note', pos)} /> : null}</td>
+            <td>{c ? <><StatusBadge tone={c.status === 'ok' ? 'ok' : c.status === 'warning' ? 'warn' : 'bad'}>{c.status === 'ok' ? `Used ${c.consumption}` : c.status === 'warning' ? 'Check' : 'Fix'}</StatusBadge>{c.messages.map((m, k) => <div key={k} className={s.sub}>{m}</div>)}</> : null}</td>
+          </tr>) })}</tbody></table></div>
+      <div className={s.toolbar}><button type="button" className={s.btnQuiet} disabled={cur === 0} onClick={() => setPage(cur - 1)}>Previous</button><span>Page {cur + 1} of {pages} · {view.length} rows</span><button type="button" className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button></div>
+      <div className={s.actions}>
+        <button type="button" className={s.btn} disabled={busy} onClick={() => void call(false)}>{busy ? 'Working…' : 'Check the readings'}</button>
+        {rep ? <span role="status"><StatusBadge tone={nErr ? 'bad' : nWarn ? 'warn' : 'ok'}>{rep.ok} fine · {nWarn} to confirm · {nErr} to fix{dirty ? ' (changed since the check)' : ''}</StatusBadge></span> : null}
+      </div>
+      {rep && rep.still_missing.length > 0 ? <p className={s.sub}>No reading yet for: {rep.still_missing.map((m) => m.flat_no ? `${m.flat_no} (${m.serial})` : `${m.serial} (${m.scope})`).join(', ')}.</p> : null}
+      {rep && nWarn > 0 && nErr === 0 ? <label className={s.check}><input type="checkbox" checked={confirmWarn} onChange={(e) => setConfirmWarn(e.target.checked)} /> I have reviewed the {nWarn} warning{nWarn === 1 ? '' : 's'} above and these readings are right.</label> : null}
+      <div className={s.actions}><button type="button" className={s.btn} disabled={!canCommit || busy} onClick={() => dlg.current?.showModal()}>Enter all readings</button></div>
+      <dialog ref={dlg} className={s.dialog} aria-label="Enter all readings"><p>Enter {toApiRows(rows, defaultDate).length} readings for {month.slice(0, 7)}? They are entered together; the month&apos;s water billing then has to be prepared again.</p>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>Cancel</button><button type="button" className={s.btn} onClick={() => { dlg.current?.close(); void call(true) }}>Enter all readings</button></div></dialog>
+    </div>
+  )
+}

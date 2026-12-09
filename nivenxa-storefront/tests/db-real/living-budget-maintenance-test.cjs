@@ -58,7 +58,6 @@ let bud
 
   // ── validation and no bypass ──
   rec('NO BYPASS: the maintenance-policy function refuses the budget method (a budget is created only by an approved budget request)', (await code(U.admin1, 'public.biz_propose_maintenance_policy($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)', [A, '2026-04-01', 'budget', null, null, null, null, null, false, null, null, 'try the budget method directly'])) !== null && (await nrows('select count(*)::int n from public.biz_maintenance_budgets')) === 0)
-  rec('VALIDATION: a total that does not divide evenly into its months is refused (10,000 over 3 months)', (await code(U.admin1, 'public.biz_propose_maintenance_budget($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)', [A, '2026-04-01', 3, 'monthly', 'equal', null, J([{ category: 'SECURITY', amount: 10000 }]), 'x', 'budget that cannot divide evenly'])) === '22023')
   rec('VALIDATION: months must be a whole number of reconciliation periods (4 months, quarterly), and a hybrid needs its equal share', (await code(U.admin1, 'public.biz_propose_maintenance_budget($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)', [A, '2026-04-01', 4, 'quarterly', 'equal', null, J([{ category: 'SECURITY', amount: 4000 }]), 'x', 'budget with a bad frequency'])) === '22023'
     && (await code(U.admin1, 'public.biz_propose_maintenance_budget($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)', [A, '2026-04-01', 3, 'monthly', 'hybrid', null, J([{ category: 'SECURITY', amount: 3000 }]), 'x', 'hybrid without its share'])) === '22023')
   rec('VALIDATION: a budget needs lines with valid categories and positive amounts', (await code(U.admin1, 'public.biz_propose_maintenance_budget($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)', [A, '2026-04-01', 3, 'monthly', 'equal', null, J([]), 'x', 'budget with no lines at all'])) === '22023'
@@ -150,9 +149,9 @@ let bud
   // ── approval policy: maker-checker / thresholds apply to outcomes ──
   const rr = await W(U.admin1, `public.biz_propose_approval_rule($1,'monetary','2026-12-01','maker_checker',null,null,false,array['admin','treasurer'],array['admin'],'require a second person for money decisions')`, [A])
   await decide(U.admin1, rr); await apply(U.admin1, rr)
-  const q4c = await recon('2026-05-01'); const o8 = await W(U.treas, 'public.biz_propose_budget_outcome($1,$2,$3,$4,$5)', [q4c, 'accept_variance', 1500, null, 'accept the May variance under maker-checker'])
+  const q4c = await recon('2026-08-01'); const o8 = await W(U.treas, 'public.biz_propose_budget_outcome($1,$2,$3,$4,$5)', [q4c, 'accept_variance', 0, null, 'accept the nil August variance under maker-checker'])
   rec('MAKER-CHECKER APPLIES TO BUDGET OUTCOMES: the proposer cannot approve it; a second administrator can', (await code(U.treas, 'public.biz_decide_change($1,$2,$3,$4)', [o8, true, 'approving my own proposal', true])) === '42501' && !(await err(() => decide(U.admin2, o8))) && (await st(o8)).status === 'approved')
-  rec('A NEWER VERSION BEFORE APPLICATION MAKES THE OUTCOME STALE (revalidated, nothing applied)', await (async () => { await recon('2026-05-01'); const x = await apply(U.admin1, o8); return x.applied === false && x.status === 'stale' && (await nrows('select count(*)::int n from public.biz_budget_outcomes')) === 4 })())
+  rec('A NEWER VERSION BEFORE APPLICATION MAKES THE OUTCOME STALE (revalidated, nothing applied)', await (async () => { await recon('2026-08-01'); const x = await apply(U.admin1, o8); return x.applied === false && x.status === 'stale' && (await nrows('select count(*)::int n from public.biz_budget_outcomes')) === 4 })())
 
   // ── the budget has an end ──
   const jan = await W(U.treas, 'public.biz_create_period($1,$2)', [A, '2027-01-01']); await W(U.treas, 'public.biz_apply_maintenance_policy($1)', [jan]); await W(U.treas, 'public.biz_calculate_period($1)', [jan])
@@ -160,6 +159,27 @@ let bud
   rec('A PERIOD AFTER THE END OF THE APPROVED BUDGET (January 2027) CANNOT BE PUBLISHED UNTIL A NEW BUDGET OR POLICY IS APPROVED', !!e && /budget ended in Dec 2026/.test(e.message), e && e.message)
   rec('THE DISTINCTION IS PRESERVED: fixed and actual-expense policies were never reconciled (no reconciliation exists for a non-budget policy)', (await code(U.treas, 'public.biz_record_budget_reconciliation($1,$2)', ['99999999-0000-4000-8000-000000000099', '2026-04-01'])) === 'PT404' && (await nrows(`select count(*)::int n from public.biz_budget_reconciliations r where not exists (select 1 from public.biz_maintenance_policies p where p.budget_id = r.budget_id and p.method = 'budget')`)) === 0)
   await allGood('the whole budget year, including a superseded version and a stale proposal')
+
+  // ── deterministic rounding: a total that does not divide evenly into its months ──
+  const rb = await bReq(U.admin1, '2027-01-01', 3, 'monthly', 'equal', null, [{ category: 'SECURITY', amount: 10000 }])
+  await decide(U.admin1, rb); const abr = await apply(U.admin1, rb)
+  const bud2 = (await S("select id from public.biz_maintenance_budgets where start_month = '2027-01-01'"))[0].id
+  const mo = (await S("select public.biz_i_budget_amount($1, m::date, m::date)::numeric a from generate_series('2027-01-01'::date, '2027-03-01', '1 month') m order by m", [bud2])).map((x) => num(x.a))
+  rec('A TOTAL THAT DOES NOT DIVIDE EVENLY IS ACCEPTED: 10,000 over 3 months is 3,333.33 + 3,333.34 + 3,333.33 (cumulative rounding, residual on the same month every time)', abr.applied === true && mo.join(',') === '3333.33,3333.34,3333.33', mo.join(','))
+  rec('THE MONTHS SUM TO THE APPROVED TOTAL EXACTLY, and so does any run of windows', Math.round(mo.reduce((x, y) => x + y, 0) * 100) === 1000000 && num((await S("select public.biz_i_budget_amount($1,'2027-01-01','2027-03-01')::numeric a", [bud2]))[0].a) === 10000 && num((await S("select (public.biz_i_budget_amount($1,'2027-01-01','2027-01-01') + public.biz_i_budget_amount($1,'2027-02-01','2027-03-01'))::numeric a", [bud2]))[0].a) === 10000)
+  const pv = await W(U.treas, 'public.biz_maintenance_preview($1,$2)', [A, '2027-02-01'])
+  rec('THE PREVIEW AND THE CALCULATION USE THE SAME MONTH AMOUNT (February is 3,333.34)', JSON.stringify(pv).includes('3333.34'), JSON.stringify(pv).slice(0, 200))
+  // ── re-recording after an approved adjustment cannot recover or credit twice ──
+  const adjN = await nrows("select count(*)::int n from public.biz_maint_adjustments")
+  const q5b = await recon('2026-05-01'); const R5b = await R(q5b)
+  rec('RE-RECORDING MAY AFTER THE APPROVED CREDIT: the credit is already settled (settled 1,500, nothing left open) although the billed variance is still 1,500', num(R5b.variance_billed) === 1500 && num(R5b.settled) === 1500 && num(R5b.variance_open) === 0, J(R5b))
+  rec('A SECOND CREDIT, A CHARGE OR AN ACCEPTANCE FOR THE SAME MAY VARIANCE IS REFUSED', (await code(U.admin1, 'public.biz_propose_budget_outcome($1,$2,$3,$4,$5)', [q5b, 'credit_flats', 1500, may, 'credit the May surplus again'])) === '22023' && (await code(U.admin1, 'public.biz_propose_budget_outcome($1,$2,$3,$4,$5)', [q5b, 'charge_flats', 1, may, 'charge'])) === '22023' && (await code(U.admin1, 'public.biz_propose_budget_outcome($1,$2,$3,$4,$5)', [q5b, 'accept_variance', 1500, null, 'accept again'])) === '55000')
+  rec('NO ADJUSTMENT WAS POSTED BY RE-RECORDING', (await nrows("select count(*)::int n from public.biz_maint_adjustments")) === adjN)
+  const q6b = await recon('2026-06-01'); const R6b = await R(q6b)
+  rec('RE-RECORDING JUNE AFTER ITS CARRY-FORWARD: the carried variance (2,500) is settled, so it cannot be charged or credited as well', num(R6b.settled) === 2500 && num(R6b.variance_open) === 0, J(R6b))
+  const q7b = await recon('2026-07-01'); const R7b = await R(q7b)
+  rec('THE CARRIED VARIANCE STAYS VISIBLE AND TRACEABLE: July still shows 2,500 carried in, pointing at the latest June version, and nothing was billed for it', num(R7b.carried_in) === 2500 && R7b.carried_from_id === q6b && (await nrows("select count(*)::int n from public.biz_maint_adjustments")) === adjN)
+  await allGood('re-recording after approved adjustments, a carry-forward and an uneven budget')
   // planted faults (test-only: triggers disabled in a rolled-back transaction on this throwaway database)
   const planted = async (label, stmt, seq) => { await c.query('begin'); try { await c.query('set local session_replication_role = replica'); await c.query(stmt); const rows = (await c.query(RECON)).rows; rec('PLANTED FAULT IS CAUGHT: ' + label, rows.find((r) => Number(r.seq) === seq).status === 'FAIL' && rows.find((r) => Number(r.seq) === 0).status === 'FAIL', JSON.stringify(rows.map((r) => r.seq + r.status))) } catch (e) { rec('PLANTED FAULT: ' + label, false, e.message) } await c.query('rollback') }
   await planted('an outcome amount changed after the adjustments were posted (1,500 becomes 1,000)', "update public.biz_budget_outcomes set amount = 1000 where outcome = 'charge_flats'", 110)

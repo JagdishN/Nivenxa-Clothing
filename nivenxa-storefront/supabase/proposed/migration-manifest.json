@@ -157,7 +157,16 @@
     {
       "key": "6l",
       "file": "20261227100000_living_budget_maintenance.sql",
-      "sha256": "65525cf0b3494bc3e76cb038d1de48abd463dddd07d27c1896813e489cb24280",
+      "sha256": "f3669284bc6962f662793da278e9a3e67a763ff830ffaa84c56d63c5b5dff454",
+      "requires": [
+        "6j"
+      ],
+      "released": false
+    },
+    {
+      "key": "6m",
+      "file": "20261227200000_living_water_configuration_impact.sql",
+      "sha256": "70a2dad6f9b009ac68e7ba01e3b45b14951560d4c45dc568ae42a180b972691f",
       "requires": [
         "6j"
       ],

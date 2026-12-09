@@ -130,3 +130,15 @@ test('budget operations (6l): lines are validated (categories, positive amounts,
   assert.ok(validateOperation('budget/record-reconciliation', { budgetId: id, windowStart: '2026-04-01' }).ok && !validateOperation('budget/record-reconciliation', { budgetId: id, windowStart: '2026-04-15' }).ok)
   assert.ok(validateOperation('change/propose-budget-outcome', { reconciliationId: id, outcome: 'carry_forward', amount: 0, reason: 'carry the surplus forward' }).ok && !validateOperation('change/propose-budget-outcome', { reconciliationId: id, outcome: 'refund', amount: 5, reason: 'not an offered outcome' }).ok)
 })
+
+test('bulk meter readings (6m): one to 500 flat rows of scalars, the commit flags are optional booleans, the slab editor payload (open-ended last slab as null) validates', () => {
+  const rows = [{ serial: 'SN-1', closing: '18', date: '2027-04-30' }, { flat_no: '102', closing: 20, date: '2027-04-30', estimated: true, note: 'meter face cracked' }]
+  const ok = validateOperation('water/bulk-readings', { month: '2027-04-01', rows })
+  assert.ok(ok.ok); if (ok.ok) assert.deepEqual(Object.keys(ok.value).sort(), ['p_commit', 'p_confirm_warnings', 'p_month', 'p_rows'])
+  assert.ok(validateOperation('water/bulk-readings', { month: '2027-04-01', rows, commit: true, confirmWarnings: true }).ok)
+  assert.ok(!validateOperation('water/bulk-readings', { month: '2027-04-15', rows }).ok, 'a month starts on the first')
+  assert.ok(!validateOperation('water/bulk-readings', { month: '2027-04-01', rows: [] }).ok && !validateOperation('water/bulk-readings', { month: '2027-04-01', rows: Array.from({ length: 501 }, () => ({ serial: 'x', closing: 1 })) }).ok)
+  assert.ok(!validateOperation('water/bulk-readings', { month: '2027-04-01', rows: [{ serial: { nested: true } }] }).ok && !validateOperation('water/bulk-readings', { month: '2027-04-01', rows: [{ 'Bad Key': 1 }] }).ok && !validateOperation('water/bulk-readings', { month: '2027-04-01', rows: ['text'] }).ok)
+  assert.ok(!validateOperation('water/bulk-readings', { month: '2027-04-01', rows, commit: 'yes' }).ok)
+  assert.ok(validateOperation('change/propose-water-tariff', { effectiveFrom: '2027-05-01', method: 'slab', commonTreatment: 'not_applicable', slabMode: 'progressive', slabs: [{ from: 0, to: 15, rate: 4 }, { from: 15, to: null, rate: 8 }], commonAllocation: 'equal', commonValuation: 'tariff', commonMeterMode: 'consolidated', changeReason: 'slab revision' }).ok)
+})

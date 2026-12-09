@@ -2,10 +2,11 @@
 -- biz_i_policy_spec (adds the budget method) and biz_apply_change (adds two kinds), and widens two check constraints (the policy method list, the change-request kind list).
 -- WHAT IT ADDS (owner decisions of Dec 2026)
 --   1. BUDGET-BASED MAINTENANCE, a distinct method beside actual_expenses and fixed: an APPROVED budget (biz_maintenance_budgets + biz_budget_lines by expense category) with an effective period of whole months and a reconciliation frequency (monthly, quarterly, half_yearly, annual).
---      The monthly recovery is the budget total divided by its months (it must divide evenly at the currency precision) and is shared by an EXISTING allocation method (equal, area or hybrid) through the existing charge engine: the budget is a policy (method 'budget') in the same append-only effective-dated policy table.
+--      Each month's recovery is the budget total divided by its months with DETERMINISTIC CUMULATIVE ROUNDING at the currency precision (the residual falls on the same months every time, so the months always sum to the approved total exactly; no even division is required) and is shared by an EXISTING allocation method (equal, area or hybrid) through the existing charge engine: the budget is a policy (method 'budget') in the same append-only effective-dated policy table.
 --      A budget is created ONLY through a change request (kind maintenance_budget, structural: a new recovery method), never directly. Ordinary fixed maintenance is never reconciled as a budget.
 --   2. RECONCILIATION RECORDS VARIANCE ONLY: biz_record_budget_reconciliation records, for one completed reconciliation window, five SEPARATE figures: budgeted recovery, billed amount, actual eligible expenditure (recognised operating expenses of the budgeted categories),
 --      collections against the budget charges (proportion of each bill's payments) and the cash and bank balance at the end of the window; and the variances (billed less actual; budgeted less actual). Nothing is charged, credited, refunded or transferred. A window can be recorded again (a new version) if expenses are recognised late.
+--   (re-recording a window after an approved outcome counts what earlier versions of the window already settled, so a shortfall or surplus is never recovered or credited twice; a carried variance stays visible in the next window, traceable to its source, and is never billed)
 --   3. EVERY OUTCOME IS AN EXPLICIT AUTHORISED DECISION through the 6j lifecycle (kind budget_outcome, monetary): accept_variance and carry_forward move no money (carry_forward is recorded into the next window); charge_flats and credit_flats post controlled maintenance adjustments shared by the budget's allocation,
 --      limited to the variance and decided against the latest version of the window. Refunds and transfers are not offered here (they use their own existing controlled functions and approvals).
 --   4. A maintenance period after the end of the budget cannot be published until a new budget or policy is approved. Existing configuration, published bills and the ledger are unchanged.
@@ -54,6 +55,9 @@ create table public.biz_budget_reconciliations (
   carried_in numeric(20, 3) not null,
   variance_billed numeric(20, 3) not null,      -- billed less actual eligible (positive: more recovered than spent)
   variance_budget numeric(20, 3) not null,      -- budgeted less actual eligible
+  settled numeric(20, 3) not null default 0,    -- already disposed of for THIS WINDOW by outcomes applied to its earlier versions (a charge counts as -amount, a credit as +amount, an accepted or carried variance as its signed amount)
+  variance_open numeric(20, 3) not null,        -- billed less actual eligible, less what earlier versions of this window already settled: the only amount an outcome may deal with
+  carried_from_id uuid references public.biz_budget_reconciliations (id) on delete restrict,   -- the latest version of the previous window when that window carried a variance forward
   recorded_by uuid not null,
   recorded_at timestamptz not null default now(),
   foreign key (budget_id, apartment_id) references public.biz_maintenance_budgets (id, apartment_id) on delete restrict,
@@ -101,14 +105,26 @@ alter table public.biz_change_requests add constraint biz_change_requests_kind_c
 -- ═══ 2. Helpers ═══
 create function public.biz_i_budget_total(p_budget uuid) returns numeric language sql stable security definer set search_path = '' as $$ select coalesce(sum(amount), 0) from public.biz_budget_lines where budget_id = p_budget $$;
 create function public.biz_i_freq_months(p_frequency text) returns int language sql immutable set search_path = '' as $$ select case p_frequency when 'monthly' then 1 when 'quarterly' then 3 when 'half_yearly' then 6 else 12 end $$;
+-- the budget's recovery for the months from..to (inclusive), by CUMULATIVE rounding: cum(n) = round(total * n / months, digits), recovery = cum(to + 1) - cum(from). Deterministic, and the months of the whole budget (or of any run of windows) sum to the approved total exactly, with the rounding residual falling on the same months every time
+create function public.biz_i_budget_amount(p_budget uuid, p_from date, p_to date) returns numeric language plpgsql stable security definer set search_path = '' as $$
+declare b public.biz_maintenance_budgets; v_total numeric; v_digits int; v_i int; v_j int;
+begin
+  select * into b from public.biz_maintenance_budgets where id = p_budget;
+  v_total := public.biz_i_budget_total(b.id);
+  v_digits := public.biz_i_digits(b.apartment_id, p_to);
+  v_i := (extract(year from age(date_trunc('month', p_from), b.start_month)) * 12 + extract(month from age(date_trunc('month', p_from), b.start_month)))::int;
+  v_j := (extract(year from age(date_trunc('month', p_to), b.start_month)) * 12 + extract(month from age(date_trunc('month', p_to), b.start_month)))::int;
+  if v_i < 0 or v_j >= b.months or v_j < v_i then return round(v_total / b.months * (greatest(v_j, v_i) - v_i + 1), v_digits); end if;      -- outside the budget (only a preview can ask): the unrounded share
+  return round(v_total * (v_j + 1) / b.months, v_digits) - round(v_total * v_i / b.months, v_digits);
+end $$;
 -- the charge a policy produces (replaces package 6d's: adds the budget method, whose monthly total is the budget divided by its months)
-create or replace function public.biz_i_policy_spec(p_policy uuid, p_basis_total numeric) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+create function public.biz_i_policy_spec(p_policy uuid, p_basis_total numeric, p_month date) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare p public.biz_maintenance_policies; b public.biz_maintenance_budgets;
 begin
   select * into p from public.biz_maintenance_policies where id = p_policy;
   if p.method = 'budget' then
     select * into b from public.biz_maintenance_budgets where id = p.budget_id;
-    return jsonb_build_object('method', b.allocation, 'total', public.biz_i_budget_total(b.id) / b.months, 'params', case when b.allocation = 'hybrid' then jsonb_build_object('equal_share', b.equal_share) else '{}'::jsonb end, 'description', 'Maintenance: approved budget');
+    return jsonb_build_object('method', b.allocation, 'total', case when p_month is null then public.biz_i_budget_total(b.id) / b.months else public.biz_i_budget_amount(b.id, p_month, p_month) end, 'params', case when b.allocation = 'hybrid' then jsonb_build_object('equal_share', b.equal_share) else '{}'::jsonb end, 'description', 'Maintenance: approved budget');
   end if;
   return case p.method
     when 'actual_expenses' then jsonb_build_object('method', p.allocation, 'total', p_basis_total, 'params', '{}'::jsonb, 'description', 'Maintenance: actual common expenses')
@@ -120,6 +136,7 @@ begin
     when 'hybrid' then jsonb_build_object('method', 'hybrid', 'total', p.monthly_amount, 'params', jsonb_build_object('equal_share', p.equal_share), 'description', 'Monthly maintenance (equal and area share)')
   end;
 end $$;
+create or replace function public.biz_i_policy_spec(p_policy uuid, p_basis_total numeric) returns jsonb language sql stable security definer set search_path = '' as $$ select public.biz_i_policy_spec(p_policy, p_basis_total, null) $$;
 -- the eligible expenditure: recognised operating expenses decided "recover from flats", not events, not water supply, not water-linked, not scheduled in instalments, not already pooled by an actual-expense policy
 create function public.biz_i_budget_expenses(p_apartment uuid, p_from date, p_to date) returns table (expense_id uuid, category_code text, amount numeric) language sql stable security definer set search_path = '' as $$
   select e.id, e.category_code, e.amount from public.biz_expenses e
@@ -153,8 +170,7 @@ begin
   if v_total <= 0 then raise exception 'a budget needs at least one expense category with an amount' using errcode = '22023'; end if;
   v_digits := public.biz_i_digits(q.apartment_id, q.effective_from);
   if v_total <> round(v_total, v_digits) or exists (select 1 from public.biz_change_budget_lines where request_id = q.id and amount <> round(amount, v_digits)) then raise exception 'budget amounts have no more decimals than the currency' using errcode = '22023'; end if;
-  v_monthly := v_total / d.months;
-  if v_monthly <> round(v_monthly, v_digits) then raise exception 'the budget total must divide evenly into its months at the currency precision (the monthly recovery would otherwise be rounded away from the approved total)' using errcode = '22023'; end if;
+  v_monthly := round(v_total / d.months, v_digits);       -- indicative only: each month's recovery is cumulatively rounded and the months sum to the approved total exactly
   if d.months % public.biz_i_freq_months(d.frequency) <> 0 then raise exception 'the budget months must be a whole number of reconciliation periods' using errcode = '22023'; end if;
   v_end := (q.effective_from + make_interval(months => d.months - 1))::date;
   if exists (select 1 from public.biz_maintenance_budgets b where b.apartment_id = q.apartment_id and b.start_month <= v_end and (b.start_month + make_interval(months => b.months - 1))::date >= q.effective_from) then raise exception 'another approved budget already covers part of this period' using errcode = '55000'; end if;
@@ -190,7 +206,7 @@ end $$;
 
 -- ═══ 4. Reconciliation: records the variance, changes nothing ═══
 create function public.biz_record_budget_reconciliation(p_budget uuid, p_window_start date) returns uuid language plpgsql security definer set search_path = '' as $$
-declare b public.biz_maintenance_budgets; v_fm int; v_end date; v_digits int; v_wm int; v_total numeric; v_monthly numeric; v_budgeted numeric; v_billed numeric; v_actual numeric; v_excl numeric; v_coll numeric; v_cash numeric; v_carry numeric := 0; v_ver int; v_id uuid; r record; v_prev public.biz_budget_reconciliations; v_pol uuid[];
+declare b public.biz_maintenance_budgets; v_fm int; v_end date; v_digits int; v_wm int; v_total numeric; v_monthly numeric; v_budgeted numeric; v_billed numeric; v_actual numeric; v_excl numeric; v_coll numeric; v_cash numeric; v_carry numeric := 0; v_settled numeric := 0; v_si int; v_ver int; v_id uuid; r record; v_prev public.biz_budget_reconciliations; v_pol uuid[];
 begin
   select * into b from public.biz_maintenance_budgets where id = p_budget;
   if b.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
@@ -204,8 +220,9 @@ begin
   v_end := (p_window_start + make_interval(months => v_wm - 1))::date;
   if (v_end + interval '1 month')::date > current_date then raise exception 'the window has not ended yet (it ends with %)', to_char(v_end, 'Mon YYYY') using errcode = '55000'; end if;
   v_digits := public.biz_i_digits(b.apartment_id, v_end);
-  v_total := public.biz_i_budget_total(b.id); v_monthly := v_total / b.months;
-  v_budgeted := round(v_monthly * v_wm, v_digits);
+  v_total := public.biz_i_budget_total(b.id);
+  v_budgeted := public.biz_i_budget_amount(b.id, p_window_start, v_end);
+  v_si := (extract(year from age(p_window_start, b.start_month)) * 12 + extract(month from age(p_window_start, b.start_month)))::int;
   select array_agg(id) into v_pol from public.biz_maintenance_policies where budget_id = b.id;
   select coalesce(sum(it.amount), 0) into v_billed from public.biz_maint_bill_items it join public.biz_maint_bills bl on bl.id = it.bill_id join public.biz_maint_periods per on per.id = bl.period_id join public.biz_maint_charges c on c.id = it.charge_id
    where bl.status = 'published' and per.period_kind = 'maintenance' and per.month between p_window_start and v_end and c.params ? 'policy_id' and (c.params->>'policy_id')::uuid = any (v_pol);
@@ -216,16 +233,20 @@ begin
     into v_actual, v_excl from public.biz_i_budget_expenses(b.apartment_id, p_window_start, v_end) e;
   select coalesce(sum(case e.side when 'debit' then e.amount else -e.amount end), 0) into v_cash from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_ledger_transactions t on t.id = e.txn_id where e.apartment_id = b.apartment_id and ac.code in ('CASH', 'BANK') and t.txn_date <= (v_end + interval '1 month' - interval '1 day')::date;
   select * into v_prev from public.biz_budget_reconciliations p where p.budget_id = b.id and p.window_start = (p_window_start - make_interval(months => v_wm))::date order by p.version desc limit 1;
-  if v_prev.id is not null then
-    select coalesce(sum(o.signed_variance), 0) into v_carry from public.biz_budget_outcomes o where o.reconciliation_id = v_prev.id and o.outcome = 'carry_forward';
+  if v_prev.id is not null then       -- everything carried forward out of the previous window, by every version of it: visible here, never billed or credited
+    select coalesce(sum(o.signed_variance), 0) into v_carry from public.biz_budget_outcomes o join public.biz_budget_reconciliations pr on pr.id = o.reconciliation_id where pr.budget_id = b.id and pr.window_start = v_prev.window_start and o.outcome = 'carry_forward';
+    if v_carry = 0 and not exists (select 1 from public.biz_budget_outcomes o join public.biz_budget_reconciliations pr on pr.id = o.reconciliation_id where pr.budget_id = b.id and pr.window_start = v_prev.window_start and o.outcome = 'carry_forward') then v_prev.id := null; end if;
   end if;
+  -- what earlier versions of THIS window already settled: re-recording after an approved adjustment must not recover or credit the same shortfall or surplus twice
+  select coalesce(sum(case o.outcome when 'charge_flats' then -o.amount when 'credit_flats' then o.amount else o.signed_variance end), 0) into v_settled
+    from public.biz_budget_outcomes o join public.biz_budget_reconciliations pr on pr.id = o.reconciliation_id where pr.budget_id = b.id and pr.window_start = p_window_start;
   select coalesce(max(version), 0) + 1 into v_ver from public.biz_budget_reconciliations where budget_id = b.id and window_start = p_window_start;
-  insert into public.biz_budget_reconciliations (apartment_id, budget_id, window_start, window_end, version, budgeted, billed, actual_eligible, collected, cash_balance, excluded_actual, carried_in, variance_billed, variance_budget, recorded_by)
-  values (b.apartment_id, b.id, p_window_start, v_end, v_ver, v_budgeted, v_billed, v_actual, v_coll, round(v_cash, v_digits), v_excl, v_carry, round(v_billed - v_actual, v_digits), round(v_budgeted - v_actual, v_digits), auth.uid()) returning id into v_id;
-  for r in select l.category_code, round(l.amount * v_wm / b.months, v_digits) as bud, coalesce((select sum(e.amount) from public.biz_i_budget_expenses(b.apartment_id, p_window_start, v_end) e where e.category_code = l.category_code), 0) as act from public.biz_budget_lines l where l.budget_id = b.id loop
+  insert into public.biz_budget_reconciliations (apartment_id, budget_id, window_start, window_end, version, budgeted, billed, actual_eligible, collected, cash_balance, excluded_actual, carried_in, variance_billed, variance_budget, settled, variance_open, carried_from_id, recorded_by)
+  values (b.apartment_id, b.id, p_window_start, v_end, v_ver, v_budgeted, v_billed, v_actual, v_coll, round(v_cash, v_digits), v_excl, v_carry, round(v_billed - v_actual, v_digits), round(v_budgeted - v_actual, v_digits), round(v_settled, v_digits), round(v_billed - v_actual - v_settled, v_digits), v_prev.id, auth.uid()) returning id into v_id;
+  for r in select l.category_code, round(l.amount * (v_si + v_wm) / b.months, v_digits) - round(l.amount * v_si / b.months, v_digits) as bud, coalesce((select sum(e.amount) from public.biz_i_budget_expenses(b.apartment_id, p_window_start, v_end) e where e.category_code = l.category_code), 0) as act from public.biz_budget_lines l where l.budget_id = b.id loop
     insert into public.biz_budget_reconciliation_lines values (v_id, r.category_code, r.bud, r.act);
   end loop;
-  perform public.fnd_audit(b.apartment_id, 'budget_reconciliation_recorded', 'maintenance_budget', b.id::text, jsonb_build_object('reconciliation', v_id, 'window_start', p_window_start, 'version', v_ver, 'budgeted', v_budgeted, 'billed', v_billed, 'actual', v_actual, 'collected', v_coll, 'variance_billed', round(v_billed - v_actual, v_digits)));
+  perform public.fnd_audit(b.apartment_id, 'budget_reconciliation_recorded', 'maintenance_budget', b.id::text, jsonb_build_object('reconciliation', v_id, 'window_start', p_window_start, 'version', v_ver, 'budgeted', v_budgeted, 'billed', v_billed, 'actual', v_actual, 'collected', v_coll, 'variance_billed', round(v_billed - v_actual, v_digits), 'settled', v_settled, 'variance_open', round(v_billed - v_actual - v_settled, v_digits)));
   return v_id;
 end $$;
 
@@ -243,11 +264,12 @@ begin
   if p_outcome not in ('accept_variance', 'carry_forward', 'charge_flats', 'credit_flats') then raise exception 'unknown outcome' using errcode = '22023'; end if;
   if p_outcome = 'carry_forward' and r.window_end >= (b.start_month + make_interval(months => b.months - 1))::date then raise exception 'there is no later reconciliation window to carry the variance into' using errcode = '22023'; end if;
   if p_outcome in ('accept_variance', 'carry_forward') then
-    if p_amount is distinct from abs(r.variance_billed) or p_period is not null then raise exception 'accepting or carrying the variance moves no money: its amount is the recorded variance and no period is named' using errcode = '22023'; end if;
+    if r.variance_open = 0 and r.settled <> 0 then raise exception 'nothing is left to decide: the variance of this window has already been settled' using errcode = '55000'; end if;
+    if p_amount is distinct from abs(r.variance_open) or p_period is not null then raise exception 'accepting or carrying the variance moves no money: its amount is the recorded variance and no period is named' using errcode = '22023'; end if;
   else
     if p_amount is null or p_amount <= 0 or p_amount <> round(p_amount, v_digits) then raise exception 'an amount above zero (with no more decimals than the currency) is required' using errcode = '22023'; end if;
-    if p_outcome = 'charge_flats' and p_amount > -r.variance_billed then raise exception 'flats can be charged at most the shortfall of recovery against eligible expenditure (%)', greatest(-r.variance_billed, 0) using errcode = '22023'; end if;
-    if p_outcome = 'credit_flats' and p_amount > r.variance_billed then raise exception 'flats can be credited at most the surplus of recovery over eligible expenditure (%)', greatest(r.variance_billed, 0) using errcode = '22023'; end if;
+    if p_outcome = 'charge_flats' and p_amount > -r.variance_open then raise exception 'flats can be charged at most the shortfall still open after earlier settlements (%)', greatest(-r.variance_open, 0) using errcode = '22023'; end if;
+    if p_outcome = 'credit_flats' and p_amount > r.variance_open then raise exception 'flats can be credited at most the surplus still open after earlier settlements (%)', greatest(r.variance_open, 0) using errcode = '22023'; end if;
     select * into per from public.biz_maint_periods where id = p_period;
     if per.id is null or per.apartment_id <> r.apartment_id or per.period_kind <> 'maintenance' or per.status not in ('published', 'collection') then raise exception 'the adjustment is posted against a published maintenance period of this apartment' using errcode = '55000'; end if;
   end if;
@@ -278,7 +300,7 @@ begin
       v_n := v_n + 1;
     end loop;
   end if;
-  insert into public.biz_budget_outcomes (apartment_id, reconciliation_id, request_id, outcome, amount, signed_variance, period_id, adjustments, decided_by, applied_by) values (q.apartment_id, r.id, q.id, d.outcome, d.amount, r.variance_billed, d.period_id, v_n, q.decided_by, auth.uid()) returning id into v_id;
+  insert into public.biz_budget_outcomes (apartment_id, reconciliation_id, request_id, outcome, amount, signed_variance, period_id, adjustments, decided_by, applied_by) values (q.apartment_id, r.id, q.id, d.outcome, d.amount, r.variance_open, d.period_id, v_n, q.decided_by, auth.uid()) returning id into v_id;
   perform public.fnd_audit(q.apartment_id, 'budget_outcome_applied', 'maintenance_budget', r.budget_id::text, jsonb_build_object('reconciliation', r.id, 'outcome', d.outcome, 'amount', d.amount, 'adjustments', v_n));
   return v_id;
 end $$;
@@ -295,6 +317,94 @@ begin
   return new;
 end $$;
 create trigger biz_budget_end_guard before update on public.biz_maint_periods for each row execute function public.biz_i_budget_end_guard();
+
+-- the three callers of the policy charge, now passing the month (otherwise unchanged)
+create or replace function public.biz_maintenance_preview(p_apartment uuid, p_month date) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_month date := date_trunc('month', p_month)::date; pol public.biz_maintenance_policies; spec jsonb; v_digits int; v_flats uuid[]; v_nos text[]; v_areas numeric[]; v_types text[]; amts numeric[]; i int; n int; v_total numeric; v_basis jsonb := '[]'::jsonb; v_per uuid; v_warn jsonb := '[]'::jsonb; v_cw numeric; out_flats jsonb := '[]'::jsonb;
+begin
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not public.fnd_is_manager(p_apartment) then raise exception 'not allowed' using errcode = '42501'; end if;
+  select * into pol from public.biz_maintenance_policies where id = public.biz_i_policy_for(p_apartment, v_month);
+  if pol.id is null then return jsonb_build_object('month', v_month, 'policy', null, 'message', 'no maintenance policy is in force for this month'); end if;
+  select id into v_per from public.biz_maint_periods where apartment_id = p_apartment and period_kind = 'maintenance' and month = v_month and seq = 1;
+  v_digits := public.biz_i_digits(p_apartment, v_month);
+  select array_agg(f.id order by f.flat_no, f.id), array_agg(f.flat_no order by f.flat_no, f.id), array_agg(f.sq_ft order by f.flat_no, f.id), array_agg(a.flat_type order by f.flat_no, f.id) into v_flats, v_nos, v_areas, v_types
+    from public.living_flats f left join public.biz_flat_attributes a on a.flat_id = f.id where f.apartment_id = p_apartment and not f.excluded_from_billing and f.merged_into_flat_id is null;
+  n := coalesce(array_length(v_flats, 1), 0);
+  if n = 0 then raise exception 'the apartment has no billable flats' using errcode = '22023'; end if;
+  if pol.method = 'actual_expenses' then
+    select coalesce(sum(b.amount), 0), coalesce(jsonb_agg(jsonb_build_object('expense_id', b.expense_id, 'description', b.description, 'amount', b.amount, 'expense_month', b.expense_month) order by b.expense_month, b.expense_id), '[]'::jsonb)
+      into v_total, v_basis from public.biz_i_policy_basis(p_apartment, v_month, pol.expense_lag_months, public.biz_i_policy_run_start(pol.id), v_per) b;
+  end if;
+  spec := public.biz_i_policy_spec(pol.id, v_total, v_month);
+  if pol.method = 'actual_expenses' and v_total = 0 then amts := array_fill(0::numeric, array[n]);
+  else amts := public.biz_i_charge_amounts(spec->>'method', nullif(spec->>'total', '')::numeric, spec->'params', spec->>'description', v_flats, v_areas, v_types, v_digits); end if;
+  for i in 1..n loop out_flats := out_flats || jsonb_build_array(jsonb_build_object('flat_id', v_flats[i], 'flat_no', v_nos[i], 'amount', amts[i])); end loop;
+  select s.common_recovered into v_cw from public.biz_water_period_snapshots s join public.biz_maint_periods wp on wp.id = s.period_id where s.apartment_id = p_apartment and s.month = v_month and wp.period_kind = 'water' and wp.status in ('calculated', 'published', 'collection', 'closed') order by wp.seq desc limit 1;
+  if pol.includes_common_water and coalesce(v_cw, 0) > 0 then v_warn := v_warn || to_jsonb('the water billing of this month recovers common water separately; the policy already covers it, so the maintenance calculation will be refused until one of them is changed'::text); end if;
+  if pol.method = 'actual_expenses' and v_total = 0 then v_warn := v_warn || to_jsonb('no eligible expenses for this month: the period can still carry other charges'::text); end if;
+  return jsonb_build_object('month', v_month, 'policy', pol.id, 'method', pol.method, 'effective_from', pol.effective_from, 'includes_common_water', pol.includes_common_water, 'charge_method', spec->>'method', 'description', spec->>'description',
+    'total', (select coalesce(sum(a), 0) from unnest(amts) a), 'flats', out_flats, 'basis', v_basis, 'warnings', v_warn, 'applied', exists (select 1 from public.biz_maint_charges c where c.period_id = v_per and c.params ? 'policy_id' and (c.params->>'policy_id')::uuid = pol.id));
+end $$;
+create or replace function public.biz_apply_maintenance_policy(p_period uuid) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare per public.biz_maint_periods; pol public.biz_maintenance_policies; spec jsonb; v_total numeric := null; v_charge uuid; v_n int := 0; r record; v_ids uuid[]; c record;
+begin
+  select * into per from public.biz_maint_periods where id = p_period for update;
+  if per.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not public.fnd_can_post(per.apartment_id) then raise exception 'not allowed' using errcode = '42501'; end if;
+  if per.period_kind <> 'maintenance' or per.seq <> 1 then raise exception 'a maintenance policy applies to the regular maintenance period of a month' using errcode = '55000'; end if;
+  if per.status not in ('draft', 'calculated') then raise exception 'a published period cannot be changed' using errcode = '55000'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('fnd:' || per.apartment_id::text, 0));
+  select * into pol from public.biz_maintenance_policies where id = public.biz_i_policy_for(per.apartment_id, per.month);
+  if pol.id is null then raise exception 'no maintenance policy is in force for this month' using errcode = '22023'; end if;
+  for c in select id from public.biz_maint_charges where period_id = per.id and params ? 'policy_id' loop
+    delete from public.biz_maint_bill_items where charge_id = c.id;
+    delete from public.biz_maint_charges where id = c.id;     -- its expense basis rows go with it
+  end loop;
+  if pol.method = 'actual_expenses' then
+    select coalesce(sum(amount), 0), array_agg(expense_id) into v_total, v_ids from public.biz_i_policy_basis(per.apartment_id, per.month, pol.expense_lag_months, public.biz_i_policy_run_start(pol.id), per.id);
+    if v_total = 0 then
+      update public.biz_maint_periods set status = 'draft' where id = per.id and status = 'calculated';
+      return jsonb_build_object('policy', pol.id, 'charge', null, 'total', 0, 'expenses', 0);
+    end if;
+  end if;
+  spec := public.biz_i_policy_spec(pol.id, v_total, per.month);
+  insert into public.biz_maint_charges (apartment_id, period_id, description, method, total_amount, params)
+  values (per.apartment_id, per.id, spec->>'description', spec->>'method', nullif(spec->>'total', '')::numeric, (spec->'params') || jsonb_build_object('policy_id', pol.id, 'policy_method', pol.method)) returning id into v_charge;
+  if pol.method = 'actual_expenses' then
+    for r in select * from public.biz_i_policy_basis(per.apartment_id, per.month, pol.expense_lag_months, public.biz_i_policy_run_start(pol.id), per.id) loop
+      insert into public.biz_policy_expense_basis (expense_id, apartment_id, period_id, charge_id, amount, expense_month) values (r.expense_id, per.apartment_id, per.id, v_charge, r.amount, r.expense_month);
+      v_n := v_n + 1;
+    end loop;
+  end if;
+  update public.biz_maint_periods set status = 'draft' where id = per.id and status = 'calculated';
+  perform public.fnd_audit(per.apartment_id, 'maintenance_policy_applied', 'maintenance_period', per.id::text, jsonb_build_object('policy', pol.id, 'method', pol.method, 'charge', v_charge, 'total', v_total, 'expenses', v_n));
+  return jsonb_build_object('policy', pol.id, 'charge', v_charge, 'total', v_total, 'expenses', v_n);
+end $$;
+create or replace function public.biz_i_policy_obligation(p_apartment uuid, p_month date) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare pol public.biz_maintenance_policies; spec jsonb; v_flats uuid[]; v_nos text[]; v_areas numeric[]; v_types text[]; amts numeric[]; i int; n int; lines jsonb := '[]'; v_digits int;
+begin
+  select * into pol from public.biz_maintenance_policies where id = public.biz_i_policy_for(p_apartment, p_month);
+  if pol.id is null then return jsonb_build_object('kind', 'ambiguous', 'note', 'no maintenance policy was in force for this service month', 'lines', '[]'::jsonb); end if;
+  if pol.method in ('actual_expenses') then return jsonb_build_object('kind', 'ambiguous', 'note', 'the policy in force for this service month (' || pol.method || ') depends on that month''s expense pool, which cannot be established after the fact', 'lines', '[]'::jsonb); end if;
+  select array_agg(f.id order by f.flat_no, f.id), array_agg(f.flat_no order by f.flat_no, f.id), array_agg(f.sq_ft order by f.flat_no, f.id), array_agg(a.flat_type order by f.flat_no, f.id) into v_flats, v_nos, v_areas, v_types
+    from public.living_flats f left join public.biz_flat_attributes a on a.flat_id = f.id
+   where f.apartment_id = p_apartment and not f.excluded_from_billing and f.merged_into_flat_id is null and f.created_at < (date_trunc('month', p_month) + interval '1 month');
+  n := coalesce(array_length(v_flats, 1), 0);
+  if n = 0 then return jsonb_build_object('kind', 'ambiguous', 'note', 'no flat can be shown to have been billable in this service month', 'lines', '[]'::jsonb); end if;
+  v_digits := public.biz_i_digits(p_apartment, p_month);
+  spec := public.biz_i_policy_spec(pol.id, null, p_month);
+  begin
+    amts := public.biz_i_charge_amounts(spec->>'method', nullif(spec->>'total', '')::numeric, spec->'params', spec->>'description', v_flats, v_areas, v_types, v_digits);
+  exception when others then
+    return jsonb_build_object('kind', 'ambiguous', 'note', 'the obligation cannot be computed from the recorded flat attributes: ' || left(sqlerrm, 160), 'lines', '[]'::jsonb);
+  end;
+  for i in 1..n loop
+    if amts[i] > 0 then lines := lines || jsonb_build_array(jsonb_build_object('flat', v_flats[i], 'key', pol.id::text, 'description', coalesce(spec->>'description', 'Maintenance'), 'amount', amts[i], 'policy', pol.id)); end if;
+  end loop;
+  return jsonb_build_object('kind', 'gap', 'note', 'computed from the maintenance policy in force for the service month (version effective ' || pol.effective_from || ') and the flats billable then; recorded areas and attributes are those held now', 'lines', lines);
+end $$;
 
 -- apply: the 6j function, now also applying the two budget kinds (revalidation, stale and the rest unchanged)
 create or replace function public.biz_apply_change(p_request uuid, p_confirm boolean) returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -394,7 +504,7 @@ create view public.biz_v_budget_lines with (security_barrier = true) as
 create view public.biz_v_budget_reconciliations with (security_barrier = true) as
   select r.id as reconciliation_id, r.apartment_id, r.budget_id, r.window_start, r.window_end, r.version,
          not exists (select 1 from public.biz_budget_reconciliations n where n.budget_id = r.budget_id and n.window_start = r.window_start and n.version > r.version) as is_latest,
-         r.budgeted, r.billed, r.actual_eligible, r.collected, r.cash_balance, r.excluded_actual, r.carried_in, r.variance_billed, r.variance_budget, r.recorded_by, r.recorded_at,
+         r.budgeted, r.billed, r.actual_eligible, r.collected, r.cash_balance, r.excluded_actual, r.carried_in, r.carried_from_id, r.variance_billed, r.variance_budget, r.settled, r.variance_open, r.recorded_by, r.recorded_at,
          o.outcome, o.amount as outcome_amount, o.period_id as outcome_period_id, o.applied_at as outcome_applied_at
     from public.biz_budget_reconciliations r left join public.biz_budget_outcomes o on o.reconciliation_id = r.id where public.fnd_is_manager(r.apartment_id);
 create view public.biz_v_budget_reconciliation_lines with (security_barrier = true) as
@@ -418,7 +528,7 @@ begin
   foreach v in array array['biz_v_maintenance_budgets', 'biz_v_budget_lines', 'biz_v_budget_reconciliations', 'biz_v_budget_reconciliation_lines'] loop
     execute format('revoke all on public.%I from public, anon, authenticated', v); execute format('grant select on public.%I to authenticated', v);
   end loop;
-  foreach f in array array['biz_i_budget_total(uuid)', 'biz_i_freq_months(text)', 'biz_i_budget_expenses(uuid,date,date)', 'biz_i_budget_split(uuid,numeric)', 'biz_i_budget_install(uuid)', 'biz_i_outcome_check(uuid,text,numeric,uuid,boolean)', 'biz_i_outcome_apply(uuid)', 'biz_i_budget_end_guard()', 'biz_i_policy_spec(uuid,numeric)'] loop
+  foreach f in array array['biz_i_budget_total(uuid)', 'biz_i_freq_months(text)', 'biz_i_budget_expenses(uuid,date,date)', 'biz_i_budget_split(uuid,numeric)', 'biz_i_budget_install(uuid)', 'biz_i_outcome_check(uuid,text,numeric,uuid,boolean)', 'biz_i_outcome_apply(uuid)', 'biz_i_budget_end_guard()', 'biz_i_policy_spec(uuid,numeric)', 'biz_i_policy_spec(uuid,numeric,date)', 'biz_i_budget_amount(uuid,date,date)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['biz_propose_maintenance_budget(uuid,date,integer,text,text,numeric,jsonb,text,text)', 'biz_propose_budget_outcome(uuid,text,numeric,uuid,text)', 'biz_record_budget_reconciliation(uuid,date)'] loop

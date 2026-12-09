@@ -21,6 +21,7 @@ const COMPLETION = '20261224100000_living_billing_timing_completion.sql'
 const LIFECYCLE = '20261225100000_living_approval_lifecycle.sql'
 const REALLOC = '20261226100000_living_reallocation_ledger.sql'
 const BUDGET = '20261227100000_living_budget_maintenance.sql'
+const WATERCFG = '20261227200000_living_water_configuration_impact.sql'
 const urlFor = (base, db) => { const u = new URL(base); u.pathname = '/' + db; return u.toString() }
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier'); return s }
 
@@ -49,4 +50,4 @@ function callerClient(c, user) {
     },
   }
 }
-module.exports = { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, LIFECYCLE, REALLOC, BUDGET, MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }
+module.exports = { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, COMPLETION, LIFECYCLE, REALLOC, BUDGET, WATERCFG, MIGRATIONS, createDb, callerClient, run, repo, readMigration: (f) => fs.readFileSync(path.join(repo, 'supabase', 'proposed', f), 'utf8') }
