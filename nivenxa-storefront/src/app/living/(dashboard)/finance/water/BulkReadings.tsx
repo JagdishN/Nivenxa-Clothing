@@ -1,8 +1,8 @@
 'use client'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
-import { emptyRow, parseDelimited, rowKey, rowsFromTable, toApiRows, type ReadingRow } from '@/lib/living/readingText'
+import { emptyRow, isPending, parseDelimited, rowKey, rowsFromTable, toApiRows, type ReadingRow } from '@/lib/living/readingText'
 import { StatusBadge } from '../ui'
 import { useToast } from '../Toast'
 import s from '../ui.module.scss'
@@ -16,14 +16,41 @@ const PAGE = 25
 export default function BulkReadings({ apartmentId, month, meters }: { apartmentId: string; month: string; meters: MeterLine[] }) {
   const router = useRouter(); const { notify } = useToast()
   const today = new Date().toISOString().slice(0, 10)
-  const [rows, setRows] = useState<ReadingRow[]>(() => meters.map((m) => ({ ...emptyRow(), serial: m.serial, flat_no: m.flat_no, closing: m.closing })))
+  const DRAFT = `nx-bulk-readings:${apartmentId}:${month.slice(0, 7)}`
+  const [rows, setRows] = useState<ReadingRow[]>(() => meters.map((m) => ({ ...emptyRow(), serial: m.serial, flat_no: m.flat_no, closing: m.closing, expected: m.closing })))
+  const [restored, setRestored] = useState(0), [skipped, setSkipped] = useState(0), [hydrated, setHydrated] = useState(false)
   const [defaultDate, setDefaultDate] = useState(today), [q, setQ] = useState(''), [page, setPage] = useState(0), [filter, setFilter] = useState<'all' | 'problems'>('all')
   const [rep, setRep] = useState<Report | null>(null), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
   const dlg = useRef<HTMLDialogElement>(null)
+  // unsaved entries survive a reload, a closed tab and a failed save: they are kept in this browser until the batch is entered, and restored on top of what the database holds
+  useEffect(() => {
+    const t = setTimeout(() => {      // after hydration, from the browser's own storage
+      try {
+        const raw = localStorage.getItem(DRAFT); if (!raw) { setHydrated(true); return }
+        const d = JSON.parse(raw) as Record<string, { closing: string; estimated: boolean; note: string; date: string; expected?: string }>
+        // a draft is restored only onto the SAME reading it was typed over: if the reading changed meanwhile (someone else entered it) the draft row is not applied, so an old draft can never silently overwrite a newer reading
+        const fresh = (m: MeterLine) => { const x = d[rowKey({ serial: m.serial, flat_no: m.flat_no })]; return !!x && x.closing !== m.closing && (x.expected ?? '') === m.closing }
+        const n = meters.filter(fresh).length, stale = meters.filter((m) => { const x = d[rowKey({ serial: m.serial, flat_no: m.flat_no })]; return !!x && x.closing !== m.closing && (x.expected ?? '') !== m.closing }).length
+        setRows((cur) => cur.map((r) => { const x = d[rowKey(r)]; return !x || x.closing === r.closing || (x.expected ?? '') !== (r.expected ?? '') ? r : { ...r, closing: x.closing, estimated: x.estimated, note: x.note, date: x.date } }))
+        if (n) { setRestored(n); setDirty(true) }
+        if (stale) setSkipped(stale)
+        setHydrated(true)
+      } catch { setHydrated(true) /* storage unavailable: nothing to restore */ }
+    }, 0)
+    return () => clearTimeout(t)
+  }, [DRAFT, meters])
+  useEffect(() => {
+    if (!hydrated) return      // never overwrite the stored draft before it has been restored
+    try {
+      const d: Record<string, unknown> = {}; for (const r of rows) if (r.closing !== (r.expected ?? '')) d[rowKey(r)] = { closing: r.closing, estimated: r.estimated, note: r.note, date: r.date, expected: r.expected ?? '' }
+      if (Object.keys(d).length) localStorage.setItem(DRAFT, JSON.stringify(d)); else localStorage.removeItem(DRAFT)
+    } catch { /* storage unavailable */ }
+  }, [rows, DRAFT, hydrated])
+  useEffect(() => { const h = (e: BeforeUnloadEvent) => { if (rows.some((r) => r.closing !== (r.expected ?? ''))) e.preventDefault() }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [rows])
   const A = `apartments/${apartmentId}/ops/water/bulk-readings`
   const checked = useMemo(() => { const m = new Map<string, Checked>(); (rep?.rows ?? []).forEach((c) => m.set(String(c.row), c)); return m }, [rep])
   // the api rows are the non-empty rows in grid order, so the report's row n belongs to the n-th non-empty grid row
-  const apiIndex = useMemo(() => { const m = new Map<number, number>(); let n = 0; rows.forEach((r, i) => { if (r.closing.trim() !== '') m.set(i, ++n) }); return m }, [rows])
+  const apiIndex = useMemo(() => { const m = new Map<number, number>(); let n = 0; rows.forEach((r, i) => { if (isPending(r)) m.set(i, ++n) }); return m }, [rows])
   const view = useMemo(() => rows.map((r, i) => ({ r, i })).filter(({ r, i }) => {
     const t = q.trim().toLowerCase(); if (t && !(r.serial + ' ' + r.flat_no).toLowerCase().includes(t)) return false
     if (filter === 'problems') { const c = checked.get(String(apiIndex.get(i))); return !!c && c.status !== 'ok' }
@@ -31,19 +58,34 @@ export default function BulkReadings({ apartmentId, month, meters }: { apartment
   }), [rows, q, filter, checked, apiIndex])
   const pages = Math.max(1, Math.ceil(view.length / PAGE)), cur = Math.min(page, pages - 1), slice = view.slice(cur * PAGE, cur * PAGE + PAGE)
   const set = (i: number, p: Partial<ReadingRow>) => { setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r))); setDirty(true) }
+  /** Fold pasted or uploaded rows into the grid. A row is matched to an existing one by serial number, or by flat number when that flat has exactly one row; a flat with several meters is never guessed (the row stays separate and the check names the ambiguity). Several incoming rows for the same meter are reported, the last one wins. */
   function merge(incoming: ReadingRow[]) {
-    setRows((cur0) => { const next = [...cur0]; const at = new Map(next.map((r, i) => [rowKey(r), i])); for (const n of incoming) { const k = rowKey(n); const j = at.get(k); if (j === undefined) { next.push(n); at.set(k, next.length - 1) } else next[j] = { ...next[j], ...Object.fromEntries(Object.entries(n).filter(([, v]) => v !== '' && v !== false)) } } return next })
+    let dupes = 0; const seen0 = new Set<string>()
+    for (const n of incoming) { const k = n.serial.trim() ? 's:' + n.serial.trim().toLowerCase() : 'f:' + n.flat_no.trim().toLowerCase(); if (seen0.has(k)) dupes++; seen0.add(k) }
+    setRows((cur0) => {
+      const next = [...cur0]; const bySerial = new Map<string, number>(), byFlat = new Map<string, number>()
+      next.forEach((r, i) => { if (r.serial.trim()) bySerial.set(r.serial.trim().toLowerCase(), i); const f = r.flat_no.trim().toLowerCase(); if (f) byFlat.set(f, byFlat.has(f) ? -1 : i) })
+      for (const n of incoming) {
+        const sk = n.serial.trim().toLowerCase(), fk = n.flat_no.trim().toLowerCase()
+        let j = sk ? bySerial.get(sk) : undefined
+        if (j === undefined && fk) { const x = byFlat.get(fk); if (x !== undefined && x >= 0) j = x }
+        if (j === undefined) { next.push(n); const k = next.length - 1; if (sk) bySerial.set(sk, k); if (fk) byFlat.set(fk, byFlat.has(fk) ? -1 : k) }
+        else next[j] = { ...next[j], ...Object.fromEntries(Object.entries(n).filter(([, v]) => v !== '' && v !== false)) }
+      }
+      return next
+    })
     setDirty(true); setRep(null)
+    return dupes
   }
-  function applyPaste() { const { rows: inc, problems } = rowsFromTable(parseDelimited(paste)); merge(inc); setMsg(`${inc.length} row${inc.length === 1 ? '' : 's'} read from the pasted data.${problems.length ? ' ' + problems.join(' ') : ''}`); setPaste('') }
-  async function upload(file: File) { setBusy(true); const r = await uploadFinanceFile<{ rows: ReadingRow[]; problems: string[] }>(`apartments/${apartmentId}/readings/parse`, file); setBusy(false); if (!r.ok) { notify('bad', r.message); return } merge(r.data.rows); setMsg(`${r.data.rows.length} row${r.data.rows.length === 1 ? '' : 's'} read from ${file.name}.${r.data.problems.length ? ' ' + r.data.problems.join(' ') : ''}`) }
+  function applyPaste() { const { rows: inc, problems } = rowsFromTable(parseDelimited(paste)); const d = merge(inc); setMsg(`${inc.length} row${inc.length === 1 ? '' : 's'} read from the pasted data.${d ? ` ${d} row${d === 1 ? ' repeats' : 's repeat'} a meter already in the data: the last value was used, please review.` : ''}${problems.length ? ' ' + problems.join(' ') : ''}`); setPaste('') }
+  async function upload(file: File) { setBusy(true); const r = await uploadFinanceFile<{ rows: ReadingRow[]; problems: string[]; report: Report | null }>(`apartments/${apartmentId}/readings/parse`, file, { month }); setBusy(false); if (!r.ok) { notify('bad', r.message); return } const d = merge(r.data.rows); const p = r.data.report; setMsg(`${r.data.rows.length} row${r.data.rows.length === 1 ? '' : 's'} read from ${file.name}: nothing is entered yet, review them below.${d ? ` ${d} row${d === 1 ? ' repeats' : 's repeat'} a meter already in the data: the last value was used.` : ''}${p ? ` The check found ${p.ok} fine, ${p.warnings} to confirm and ${p.errors} to fix.` : ''}${r.data.problems.length ? ' ' + r.data.problems.join(' ') : ''}`) }
   async function call(commit: boolean) {
     setBusy(true); const payload = toApiRows(rows, defaultDate)
     if (payload.length === 0) { setBusy(false); notify('bad', 'Enter at least one closing reading.'); return }
     const r = await callFinance<Report>(A, { month, rows: payload, commit, confirmWarnings: confirmWarn }); setBusy(false)
     if (!r.ok) { notify('bad', r.message); return }
     setRep(r.data); setDirty(false)
-    if (commit) { if (r.data.committed) { notify('ok', `${payload.length} readings entered.`); router.refresh() } else notify('bad', 'Nothing was entered: fix the errors and confirm the warnings first.') }
+    if (commit) { if (r.data.committed) { notify('ok', `${payload.length} readings entered.`); setRows((x) => x.map((row) => (row.closing.trim() !== '' ? { ...row, expected: row.closing, estimated: row.estimated } : row))); setRep(null); setConfirmWarn(false); router.refresh() } else notify('bad', 'Nothing was entered: fix the errors and confirm the warnings first.') }
   }
   // keyboard: Enter / ArrowDown move to the same column of the next visible row, ArrowUp to the previous one
   function nav(e: React.KeyboardEvent<HTMLInputElement>, col: string, pos: number) {
@@ -75,6 +117,8 @@ export default function BulkReadings({ apartmentId, month, meters }: { apartment
           <textarea className={s.input} rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label="Pasted readings" style={{ width: '100%' }} />
           <div className={s.actions}><button type="button" className={s.btnQuiet} disabled={!paste.trim()} onClick={applyPaste}>Use the pasted data</button></div>
         </details>
+        {restored ? <p role="status" className={s.sub}>{restored} unsaved reading{restored === 1 ? '' : 's'} from your earlier session {restored === 1 ? 'was' : 'were'} restored. Nothing is entered until you check and confirm.</p> : null}
+        {skipped ? <p role="status" className={s.sub}>{skipped} unsaved reading{skipped === 1 ? ' was' : 's were'} not restored because the reading changed since you typed {skipped === 1 ? 'it' : 'them'} (someone else entered it). The current reading is shown.</p> : null}
         {msg ? <p role="status" className={s.sub}>{msg}</p> : null}
       </div>
       <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Meter readings to enter</caption>

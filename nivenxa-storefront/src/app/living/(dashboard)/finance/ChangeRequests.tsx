@@ -6,9 +6,9 @@ import s from './ui.module.scss'
 type Row = Record<string, string | number | boolean | null>
 const KIND: Record<string, string> = { billing_config: 'Billing settings', water_supply_mode: 'Water supply mode', category_policy: 'Expense category policy', maintenance_policy: 'Maintenance policy', water_tariff: 'Water tariff', supplementary_period: 'Supplementary period', service_gap_decision: 'Service gap decision', approval_rule: 'Approval rule', maintenance_budget: 'Maintenance budget', budget_outcome: 'Budget outcome' }
 const STATUS_TONE: Record<string, Tone> = { proposed: 'warn', approved: 'info', applied: 'ok', rejected: 'bad', withdrawn: 'neutral', stale: 'bad', applying: 'info' }
-const BASIS: Record<string, { tone: Tone; label: string }> = { exact: { tone: 'ok', label: 'Exact' }, estimated: { tone: 'warn', label: 'Estimated' }, undetermined: { tone: 'bad', label: 'Undetermined' } }
+const BASIS: Record<string, { tone: Tone; label: string }> = { exact: { tone: 'ok', label: 'Exact' }, estimated: { tone: 'warn', label: 'Estimated' }, partial: { tone: 'warn', label: 'Partial estimate' }, undetermined: { tone: 'bad', label: 'Undetermined' } }
 
-/** Every configuration change waiting for, or past, a decision, with how its financial impact is known (exact, estimated or undetermined). All decisions go through the database's approval rules; this list only shows them. */
+/** Every configuration change waiting for, or past, a decision, with how its financial impact is known (exact, estimated, partial or undetermined). All decisions go through the database's approval rules; this list only shows them. */
 export default function ChangeRequests({ apartmentId, changes, impacts, kinds }: { apartmentId: string; changes: Row[] | null; impacts: Row[] | null; kinds?: string[] }) {
   if (changes === null) return <EmptyState title="Change requests are not available for this apartment yet" hint="The approval lifecycle has not been installed." />
   const rows = changes.filter((c) => !kinds || kinds.includes(String(c.kind))).sort((a, b) => String(b.proposed_at).localeCompare(String(a.proposed_at)))

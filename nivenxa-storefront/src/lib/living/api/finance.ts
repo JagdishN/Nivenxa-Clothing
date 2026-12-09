@@ -23,7 +23,9 @@ const REASONS: Record<string, { code: ApiError['code']; reason: FinanceErrorReas
 /** Stable mapping by Postgres error CODE (never by message text). Unknown codes are reported as internal without leaking database wording. */
 export function mapDbError(err: PgErrorLike | null | undefined): ApiError {
   const hit = err?.code ? REASONS[err.code] : undefined
-  if (hit) return { code: hit.code, reason: hit.reason, message: hit.message }
+  // the two codes our own functions raise for a business refusal carry the function's authored sentence as an EXPLANATION (the stable message above is unchanged), so a person can see why; anything that looks like database wording is dropped
+  const why = (err?.code === '22023' || err?.code === '55000') && err.message && err.message.length <= 300 && !/(relation|column|constraint|violates|pg_|public.|syntax|schema|sqlstate)/i.test(err.message) ? err.message : undefined
+  if (hit) return { code: hit.code, reason: hit.reason, message: hit.message, ...(why ? { details: { explanation: why } } : {}) }
   return { code: 'internal', reason: 'database_error', message: 'Something went wrong. Please try again.' }
 }
 
@@ -159,12 +161,24 @@ export const FINANCE_VIEWS = {
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
 const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i }
-export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}): Promise<HandlerResult<unknown[]>> {
+/** Reads a view. By default the first 500 rows. With opts.all the view is read in pages of 500 by opts.order until it ends (up to 20 pages, 10,000 rows), so an apartment with hundreds of flats is never silently cut off. */
+export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}, opts: { all?: boolean; order?: string } = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
-  let q = supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)
-  if (apartmentId) q = q.eq('apartment_id', apartmentId)
-  for (const [k, v] of Object.entries(filters)) { if (!FILTERS[k] || !FILTERS[k].test(v)) return bad(k, 'That filter is not valid.'); q = q.eq(k, v) }
-  const { data, error } = await q
-  if (error) return { ok: false, error: mapDbError(error) }
-  return { ok: true, value: data ?? [] }
+  if (opts.order !== undefined && !/^[a-z_]{1,40}$/.test(opts.order)) return bad('order', 'That ordering is not valid.')
+  for (const [k, v] of Object.entries(filters)) if (!FILTERS[k] || !FILTERS[k].test(v)) return bad(k, 'That filter is not valid.')
+  const build = (from: number, to: number) => {
+    let q = opts.all ? supabase.from(FINANCE_VIEWS[view]).select('*').range(from, to) : supabase.from(FINANCE_VIEWS[view]).select('*').limit(500)
+    if (opts.order) q = q.order(opts.order)
+    if (apartmentId) q = q.eq('apartment_id', apartmentId)
+    for (const [k, v] of Object.entries(filters)) q = q.eq(k, v)
+    return q
+  }
+  const out: unknown[] = []
+  for (let page = 0; page < (opts.all ? 20 : 1); page++) {
+    const { data, error } = await build(page * 500, page * 500 + 499)
+    if (error) return { ok: false, error: mapDbError(error) }
+    out.push(...(data ?? []))
+    if (!data || data.length < 500) break
+  }
+  return { ok: true, value: out }
 }

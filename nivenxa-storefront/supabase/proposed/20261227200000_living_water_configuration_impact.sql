@@ -1,7 +1,7 @@
 -- NIVENXA LIVING: WATER CONFIGURATION IMPACT AND BULK METER READINGS (package 6m, v1). PROPOSED, NOT APPLIED to any database. A separate release, applied AFTER 20261227 (package 6l) and 20261225 (package 6j). It edits no earlier file; it REPLACES (same signature) biz_propose_water_tariff.
 -- WHAT IT ADDS (owner instruction of Dec 2026: exact, estimated and undetermined financial impact previews, clearly distinguished)
---   1. biz_change_impact: for a change request, HOW its financial impact is known: 'exact' (computed from the proposed configuration), 'estimated' (priced against the recorded metered consumption of the latest prepared water billing; common-area water, non-metered flats, standing charges and future consumption are not included) or 'undetermined' (nothing to price against, or the tariff has no per-unit price). Immutable, manager-read.
---   2. biz_i_water_tariff_estimate: the estimate, computed while the proposed tariff is installed inside the rolled-back what-if. biz_propose_water_tariff now records it. An estimate is evaluated against approval thresholds as such; an UNDETERMINED impact keeps the conservative extra approval.
+--   1. biz_change_impact: for a change request, HOW its financial impact is known: 'exact' (computed from the proposed configuration), 'estimated' (SUFFICIENTLY COMPLETE: priced against the recorded metered consumption of the latest prepared water billing and no applicable component is left out), 'partial' (an estimate, but a component that applies, such as common-area water or non-metered flats, could not be priced: the figure is shown, yet the conservative additional approval applies) or 'undetermined' (nothing to price against, or the tariff has no per-unit price). Immutable, manager-read.
+--   2. biz_i_water_tariff_estimate: the estimate, computed while the proposed tariff is installed inside the rolled-back what-if. biz_propose_water_tariff now records it. A sufficiently complete estimate is evaluated against the configured amount and percentage thresholds as such (no arbitrary uncertainty threshold, no extra approval merely for being an estimate); an UNDETERMINED impact keeps the conservative extra approval.
 --   2b. biz_water_bulk_readings: bulk meter-reading entry in two steps (validate every row and review the exceptions, then commit the whole batch or nothing) through the existing biz_water_enter_reading; no new table.
 --   3. biz_v_change_impact: every request with its basis (requests whose amount is known without an estimate show 'exact'). No other function, table, bill or ledger entry changes.
 do $$
@@ -11,16 +11,16 @@ begin
 end $$;
 create table public.biz_change_impact (
   request_id uuid primary key references public.biz_change_requests (id) on delete restrict,
-  basis text not null check (basis in ('exact', 'estimated', 'undetermined')),
+  basis text not null check (basis in ('exact', 'estimated', 'partial', 'undetermined')),
   impact numeric(20, 3),
   base numeric(20, 3),
   source_month date,
   note text not null,
-  check ((basis = 'estimated') = (impact is not null))
+  check ((basis in ('estimated', 'partial')) = (impact is not null))
 );
 create trigger biz_change_impact_immutable before update or delete on public.biz_change_impact for each row execute function public.biz_i_forbid_change();
 create function public.biz_i_water_tariff_estimate(p_apartment uuid, p_effective_from date) returns table (basis text, impact numeric, base numeric, from_month date, note text) language plpgsql stable security definer set search_path = '' as $$
-declare sn record; v_new uuid; d jsonb; v_digits int; v_old numeric := 0; v_newamt numeric := 0; o numeric; n numeric; v_flats int := 0; v_units numeric;
+declare sn record; v_new uuid; v_oldt public.biz_water_tariffs; v_newt public.biz_water_tariffs; v_ex text[] := '{}'; d jsonb; v_digits int; v_old numeric := 0; v_newamt numeric := 0; o numeric; n numeric; v_flats int := 0; v_units numeric;
 begin
   v_new := public.biz_water_tariff_in_force(p_apartment, p_effective_from);
   select s.period_id, s.month, s.tariff_id, s.flat_detail into sn from public.biz_water_period_snapshots s where s.apartment_id = p_apartment and s.tariff_id is not null and s.flat_detail is not null order by s.month desc, s.prepared_at desc limit 1;
@@ -37,8 +37,13 @@ begin
   end loop;
   if v_flats = 0 then
     return query select 'undetermined'::text, null::numeric, null::numeric, sn.month, 'the latest prepared water billing has no metered consumption to price'::text; return; end if;
-  return query select 'estimated'::text, round(v_newamt - v_old, v_digits), round(v_old, v_digits), sn.month,
-    ('estimated from the metered consumption of ' || to_char(sn.month, 'Mon YYYY') || ' (' || v_flats || ' flats) priced at the proposed tariff against the tariff then in force; common-area water, non-metered flats, standing charges and future consumption are not included')::text;
+  select * into v_oldt from public.biz_water_tariffs where id = sn.tariff_id; select * into v_newt from public.biz_water_tariffs where id = v_new;
+  -- applicable components this estimate cannot price: common-area water recovered under either tariff, and non-metered flats whose basis the change touches
+  if v_oldt.common_treatment = 'recover' or v_newt.common_treatment = 'recover' then v_ex := v_ex || 'common-area water'::text; end if;
+  if exists (select 1 from public.biz_water_flat_modes m where m.apartment_id = p_apartment and m.effective_from <= p_effective_from and m.mode = 'non_metered' and m.effective_from = (select max(y.effective_from) from public.biz_water_flat_modes y where y.flat_id = m.flat_id and y.effective_from <= p_effective_from))
+     and (v_oldt.nonmetered_basis, v_oldt.nonmetered_amount, v_oldt.hybrid_equal_share, v_oldt.deemed_source, v_oldt.deemed_units) is distinct from (v_newt.nonmetered_basis, v_newt.nonmetered_amount, v_newt.hybrid_equal_share, v_newt.deemed_source, v_newt.deemed_units) then v_ex := v_ex || 'non-metered flats'::text; end if;
+  return query select (case when cardinality(v_ex) = 0 then 'estimated' else 'partial' end)::text, round(v_newamt - v_old, v_digits), round(v_old, v_digits), sn.month,
+    ((case when cardinality(v_ex) = 0 then 'estimated' else 'PARTIAL estimate' end) || ' from the metered consumption of ' || to_char(sn.month, 'Mon YYYY') || ' (' || v_flats || ' flats) priced at the proposed tariff against the tariff then in force' || (case when cardinality(v_ex) = 0 then '; no applicable component is left out (future consumption is not known)' else '; NOT included although they apply: ' || array_to_string(v_ex, ', ') || ', so the full impact cannot be established' end))::text;
 end $$;
 
 -- the tariff proposal, now recording how its impact is known
@@ -57,12 +62,12 @@ begin
     select x.basis, x.impact, x.base, x.from_month, x.note into v_basis, v_imp, v_base, v_from, v_note from public.biz_i_water_tariff_estimate(p_apartment, p_effective_from) x;   -- priced while the proposed tariff is installed, then undone
     perform public.biz_i_rollback_marker();
   exception when sqlstate 'NX001' then null; end;
-  insert into public.biz_change_impact (request_id, basis, impact, base, source_month, note) values (v, coalesce(v_basis, 'undetermined'), case when v_basis = 'estimated' then v_imp end, case when v_basis = 'estimated' then v_base end, v_from, coalesce(v_note, 'the financial impact of the tariff could not be estimated'));
+  insert into public.biz_change_impact (request_id, basis, impact, base, source_month, note) values (v, coalesce(v_basis, 'undetermined'), case when v_basis in ('estimated', 'partial') then v_imp end, case when v_basis in ('estimated', 'partial') then v_base end, v_from, coalesce(v_note, 'the financial impact of the tariff could not be estimated'));
   perform public.biz_i_finish_request(v, case when v_basis = 'estimated' then v_imp end, coalesce(v_basis = 'estimated', false), case when v_basis = 'estimated' then v_base end);   -- an ESTIMATE is evaluated against thresholds as such; an undetermined impact keeps the conservative extra approval
   return v;
 end $$;
 -- ═══ BULK METER READINGS: validate every row, review the exceptions, then commit the whole batch or nothing ═══
--- p_rows: [{meter | serial | flat_no, closing, date, opening?, estimated?, note?}]. A meter is named by id, by serial number, or by the flat number when the flat has exactly one meter in service. With p_commit false nothing is written: every row is classified 'ok', 'warning' (needs confirmation: consumption is zero or far above the meter's recent average, or the row replaces a reading already entered) or 'error' (cannot be entered). With p_commit true the batch is entered only when there is no error and every warning is confirmed (p_confirm_warnings), through the SAME biz_water_enter_reading that a single entry uses, in one transaction. Also reports the meters in service that still have no reading for the month.
+-- p_rows: [{meter | serial | flat_no, closing, date, opening?, estimated?, note?, expected?}] (expected = the closing reading the grid was loaded with, empty for none: a row whose reading changed meanwhile is an error, so two people cannot silently overwrite each other). A meter is named by id, by serial number, or by the flat number when the flat has exactly one meter in service. With p_commit false nothing is written: every row is classified 'ok', 'warning' (needs confirmation: consumption is zero or far above the meter's recent average, or the row replaces a reading already entered) or 'error' (cannot be entered). With p_commit true the batch is entered only when there is no error and every warning is confirmed (p_confirm_warnings), through the SAME biz_water_enter_reading that a single entry uses, in one transaction. Also reports the meters in service that still have no reading for the month.
 create function public.biz_water_bulk_readings(p_apartment uuid, p_month date, p_rows jsonb, p_commit boolean default false, p_confirm_warnings boolean default false) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_month date := date_trunc('month', p_month)::date; r jsonb; n int := 0; m public.biz_water_meters; cur public.biz_water_readings; prev public.biz_water_readings;
   v_open numeric; v_close numeric; v_date date; v_est boolean; v_note text; v_errs text[]; v_warns text[]; v_out jsonb := '[]'::jsonb; v_apply jsonb := '[]'::jsonb; v_ne int := 0; v_nw int := 0; v_nok int := 0;
@@ -101,6 +106,10 @@ begin
       if v_month < date_trunc('month', m.installed_on)::date or (m.removed_on is not null and v_month > date_trunc('month', m.removed_on)::date) then v_errs := v_errs || 'the meter was not in service in this month'::text; end if;
       if exists (select 1 from public.biz_water_readings where meter_id = m.id and month > v_month) then v_errs := v_errs || 'a later reading exists for this meter; readings are entered in order'::text; end if;
       select * into cur from public.biz_water_readings where meter_id = m.id and month = v_month;
+      if r ? 'expected' then       -- concurrent-update protection: the closing reading the grid was loaded with (empty = none yet) must still be the current one
+        if (cur.id is null and nullif(r->>'expected', '') is not null) or (cur.id is not null and (nullif(r->>'expected', '') is null or coalesce(r->>'expected', '') !~ '^[0-9]+(.[0-9]+)?$' or (r->>'expected')::numeric <> cur.closing)) then
+          v_errs := v_errs || format('changed by someone else since you loaded it (now %s): reload and review', coalesce(cur.closing::text, 'no reading'))::text; end if;
+      end if;
       if cur.id is not null then v_open := cur.opening;
       else
         select * into prev from public.biz_water_readings where meter_id = m.id and month < v_month order by month desc limit 1;
@@ -142,7 +151,7 @@ end $$;
 create view public.biz_v_change_impact with (security_barrier = true) as
   select q.id as request_id, q.apartment_id, q.kind, q.class, q.status, q.effective_from, q.extra_approval,
          coalesce(i.basis, case when q.impact_known then 'exact' else 'undetermined' end) as basis,
-         q.impact_amount, q.impact_base, q.impact_percent, i.source_month,
+         coalesce(i.impact, q.impact_amount) as impact_amount, coalesce(i.base, q.impact_base) as impact_base, q.impact_percent, i.source_month,
          coalesce(i.note, case when q.impact_known then 'computed exactly from the proposed configuration' else 'the financial impact cannot be determined in advance; the conservative extra approval applies under a threshold rule' end) as note
     from public.biz_change_requests q left join public.biz_change_impact i on i.request_id = q.id where public.fnd_is_manager(q.apartment_id);
 do $$

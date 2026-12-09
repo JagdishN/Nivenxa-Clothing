@@ -12,7 +12,7 @@ export default function ActionButton({ path, label, body = {}, needsKey = false,
   const dlg = useRef<HTMLDialogElement>(null)
   async function go() {
     dlg.current?.close(); setBusy(true); setRes(null); const r = await callFinance(path, body, needsKey ? key : undefined); setBusy(false)
-    if (r.ok) { notify('ok', `${label}: done.`); setRes({ ok: true, message: 'Done.' }); router.refresh() } else { notify('bad', r.message); setRes({ ok: false, message: r.message }) }
+    if (r.ok) { notify('ok', `${label}: done.`); setRes({ ok: true, message: 'Done.' }); router.refresh() } else { const m = r.explanation ? `${r.message} ${r.explanation}` : r.message; notify('bad', m); setRes({ ok: false, message: m }) }
   }
   return (
     <span>

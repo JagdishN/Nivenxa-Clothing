@@ -7,7 +7,8 @@ type Row = Record<string, string | number | boolean | null>
 type Slab = { slab: number; from: number; to: number | null; rate: number }
 const opt = (xs: [string, string][]) => xs.map(([value, label]) => ({ value, label }))
 const METHOD = { cost_recovery: 'Recover the actual cost', rate: 'Flat rate per unit', slab: 'Slabs' } as Record<string, string>
-const slabText = (x: unknown) => ((x as Slab[]) ?? []).map((z) => `${z.from}–${z.to ?? 'and above'} @ ${z.rate}`).join(', ')
+const n = (x: unknown) => (x === null || x === undefined || x === '' ? '' : String(Number(x)))      // 150.000 shows as 150
+const slabText = (x: unknown) => ((x as Slab[]) ?? []).map((z) => `${n(z.from)}–${z.to === null ? 'and above' : n(z.to)} @ ${n(z.rate)}`).join(', ')
 
 /** Water configuration: effective-dated tariffs with editable slabs, how non-metered flats and common-area water are charged, and the supply mode. Every change is PROPOSED, then decided and applied under the approval rules (Approvals tab); nothing here edits a tariff directly. */
 export function TariffTab({ apartmentId, month, tariffs, supplyModes, config }: { apartmentId: string; month: string; tariffs: Row[] | null; supplyModes: Row[] | null; config: Row[] | null }) {
@@ -22,9 +23,9 @@ export function TariffTab({ apartmentId, month, tariffs, supplyModes, config }: 
             <tbody>{[...tariffs].sort((a, b) => String(a.effective_from).localeCompare(String(b.effective_from))).map((t) => (
               <tr key={String(t.tariff_id)}>
                 <td>{String(t.effective_from).slice(0, 7)}</td>
-                <td>{METHOD[String(t.method)] ?? String(t.method)}{t.method === 'rate' ? ` (${t.rate_per_unit} per unit)` : ''}{t.method === 'slab' ? <div className={s.sub}>{String(t.slab_mode).replace('_', ' ')}: {slabText(t.slabs)}</div> : null}</td>
-                <td>{t.nonmetered_basis ? String(t.nonmetered_basis) : '—'}{t.nonmetered_amount ? ` (${t.nonmetered_amount})` : ''}</td>
-                <td>{String(t.common_treatment).replace('_', ' ')}{t.common_treatment === 'recover' ? <div className={s.sub}>valued by {String(t.common_valuation).replace('_', ' ')}{t.common_valuation === 'slabs' ? `: ${slabText(t.common_slabs)}` : t.common_valuation === 'flat_rate' ? ` (${t.common_rate})` : ''}; shared {String(t.common_allocation)}; meters {String(t.common_meter_mode)}</div> : null}</td>
+                <td>{METHOD[String(t.method)] ?? String(t.method)}{t.method === 'rate' ? ` (${n(t.rate_per_unit)} per unit)` : ''}{t.method === 'slab' ? <div className={s.sub}>{String(t.slab_mode).replace('_', ' ')}: {slabText(t.slabs)}</div> : null}</td>
+                <td>{t.nonmetered_basis ? String(t.nonmetered_basis) : '—'}{t.nonmetered_amount ? ` (${n(t.nonmetered_amount)})` : ''}</td>
+                <td>{String(t.common_treatment).replace('_', ' ')}{t.common_treatment === 'recover' ? <div className={s.sub}>valued by {String(t.common_valuation).replace('_', ' ')}{t.common_valuation === 'slabs' ? `: ${slabText(t.common_slabs)}` : t.common_valuation === 'flat_rate' ? ` (${n(t.common_rate)})` : ''}; shared {String(t.common_allocation)}; meters {String(t.common_meter_mode)}</div> : null}</td>
                 <td>{t.in_force ? <StatusBadge tone="ok">In force</StatusBadge> : null}</td>
               </tr>))}</tbody></table></div>)}
         <h2>Billing basis</h2>

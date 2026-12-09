@@ -166,7 +166,7 @@
     {
       "key": "6m",
       "file": "20261227200000_living_water_configuration_impact.sql",
-      "sha256": "70a2dad6f9b009ac68e7ba01e3b45b14951560d4c45dc568ae42a180b972691f",
+      "sha256": "a6edbd32f23ebbc802a0ce0af0c49dadeeb2991ca06ef79b33a877433f61f772",
       "requires": [
         "6j"
       ],

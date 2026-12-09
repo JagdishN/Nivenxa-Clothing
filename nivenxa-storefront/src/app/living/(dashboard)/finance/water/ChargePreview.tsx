@@ -20,7 +20,7 @@ export default function ChargePreview({ apartmentId, defaultMonth }: { apartment
   return (
     <form className={s.panel} onSubmit={(e) => { e.preventDefault(); void go() }} aria-label="Preview a charge">
       <h3 style={{ marginTop: 0 }}>Try the tariff</h3>
-      <div className={s.field}><label htmlFor="pv-month">Month</label><input id="pv-month" className={s.input} type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+      <div className={s.field}><label htmlFor="pv-month">Month</label><input id="pv-month" className={s.input} type="text" inputMode="numeric" placeholder="YYYY-MM" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
       <div className={s.field}><label htmlFor="pv-units">Units used</label><input id="pv-units" className={s.input} inputMode="decimal" value={units} onChange={(e) => setUnits(e.target.value)} /></div>
       <div className={s.actions}><button type="submit" className={s.btn} disabled={busy || units === ''}>{busy ? 'Working…' : 'Show the charge'}</button>{res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'warn'}>{res.text}</StatusBadge></span> : null}</div>
     </form>

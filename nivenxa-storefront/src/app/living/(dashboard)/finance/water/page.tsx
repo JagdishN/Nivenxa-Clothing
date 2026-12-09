@@ -23,8 +23,8 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const month = monthParam(sp.month), tab = TABS.some((t) => t.id === sp.tab) ? String(sp.tab) : 'billing'
   const rd = await readiness(supabase, 'water', apartment.id, month)
-  const get = async (v: FinanceViewName, f: Record<string, string> = {}) => { const r = await readView(supabase, v, apartment.id, f); return r.ok ? (r.value as Row[]) : null }
-  const [sources, meters, rule, supply, readings, snaps, recovery] = await Promise.all([get('waterSources'), get('waterMeters'), get('waterRule'), get('waterSupply', { month }), get('waterReadings', { month }), get('waterSnapshots'), get('waterRecovery')])
+  const get = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const r = await readView(supabase, v, apartment.id, f, o); return r.ok ? (r.value as Row[]) : null }
+  const [sources, meters, rule, supply, readings, snaps, recovery] = await Promise.all([get('waterSources'), get('waterMeters', {}, { all: true, order: 'serial' }), get('waterRule'), get('waterSupply', { month }), get('waterReadings', { month }, { all: true, order: 'reading_id' }), get('waterSnapshots'), get('waterRecovery')])
   const [tariffs, supplyModes, wconfig, flatModes, exceptions, changes, impacts] = ['tariff', 'meters', 'approvals'].includes(tab) ? await Promise.all([get('waterTariffs'), get('waterSupplyModes'), get('waterConfig'), get('waterFlatModes'), get('waterMeterExceptions'), get('changeRequests'), get('changeImpact')]) : [null, null, null, null, null, null, null]
   const flatRows = tab === 'meters' || tab === 'readings' ? ((await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no')).data ?? []) as { id: string; flat_no: string }[] : []
   const flats = flatRows.map((x) => ({ value: x.id, label: `Flat ${x.flat_no}` }))

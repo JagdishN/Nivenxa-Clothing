@@ -51,6 +51,7 @@ class Query {
   private ors: [string, string, unknown][][] = []
   private ord: string[] = []
   private lim = 1000
+  private off = 0
   private cols = '*'
   private wantOne = false
   constructor(
@@ -112,6 +113,12 @@ class Query {
     this.lim = n
     return this
   }
+  /** PostgREST's inclusive row range (from, to). */
+  range(from: number, to: number) {
+    this.off = from
+    this.lim = to - from + 1
+    return this
+  }
   maybeSingle() {
     this.wantOne = true
     return this
@@ -144,7 +151,7 @@ class Query {
         where.push(`(${parts.join(' or ')})`)
       }
       const cols = this.cols.replace(/\s/g, '') === '*' ? '*' : this.cols.split(',').map((x) => ident(x.trim())).join(', ')
-      const sql = `select ${cols} from public.${ident(this.table)}${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}`
+      const sql = `select ${cols} from public.${ident(this.table)}${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}${this.off ? ' offset ' + Number(this.off) : ''}`
       const rows = (await withUser(this.user, false, (q) => q(sql, params))).rows
       if (this.wantOne) {
         if (rows.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' } }

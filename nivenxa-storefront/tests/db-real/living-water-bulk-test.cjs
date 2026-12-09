@@ -70,7 +70,7 @@ const rd = async (mo) => nrows('select count(*)::int n from public.biz_water_rea
   const rate6 = await propose({ p_effective_from: '2027-05-01', p_method: 'rate', p_rate: 6 })
   const i1 = await imp(rate6); const q1 = (await S('select status, class, extra_approval, impact_known, impact_amount::numeric a, impact_base::numeric b from public.biz_change_requests where id = $1', [rate6]))[0]
   rec('ESTIMATED: a rate of 6 against 5 on March consumption (10 + 20 + 30 units) is an estimated impact of +60 on a base of 300', i1.basis === 'estimated' && num(i1.impact_amount) === 60 && num(q1.b) === 300 && q1.impact_known === true && /Mar 2027/.test(i1.note) && String(i1.source_month).startsWith('2027-03'), J([i1, q1]))
-  rec('THE ESTIMATE SAYS WHAT IT LEAVES OUT (common-area water, non-metered flats, standing charges, future consumption)', /common-area water, non-metered flats/.test(i1.note))
+  rec('A COMPLETE ESTIMATE SAYS NOTHING APPLICABLE IS LEFT OUT (future consumption is the only unknown)', /no applicable component is left out/.test(i1.note) && /future consumption/.test(i1.note))
   const slab = await propose({ p_effective_from: '2027-06-01', p_method: 'slab', p_slab_mode: 'progressive', p_slabs: [{ from: 0, to: 15, rate: 4 }, { from: 15, to: null, rate: 8 }] })
   const i2 = await imp(slab)
   rec('ESTIMATED WITH PROGRESSIVE SLABS: 10 units cost 40, 20 cost 100, 30 cost 180 = 320 against 300, an estimate of +20', i2.basis === 'estimated' && num(i2.impact_amount) === 20, J(i2))
@@ -90,6 +90,13 @@ const rd = async (mo) => nrows('select count(*)::int n from public.biz_water_rea
   const small = await propose({ p_effective_from: '2027-09-01', p_method: 'rate', p_rate: 6 })
   const qs = (await S('select class, extra_approval, impact_known from public.biz_change_requests where id = $1', [small]))[0]
   rec('A THRESHOLD RULE EVALUATES THE ESTIMATE: +60 is below an absolute threshold of 100, so no extra approval is demanded of a monetary change', qs.class === 'monetary' && qs.impact_known === true && qs.extra_approval === false, J(qs))
+  // ── PARTIAL: common-area water applies but cannot be priced, so the figure is shown and the conservative additional approval route applies ──
+  const rec1 = await propose({ p_effective_from: '2027-10-01', p_method: 'rate', p_rate: 6, p_common_treatment: 'recover', p_common_allocation: 'equal' })
+  await decide(U.admin1, rec1); if ((await S('select status from public.biz_change_requests where id = $1', [rec1]))[0].status === 'proposed') await decide(U.admin2, rec1); await apply(U.admin1, rec1)
+  const part = await propose({ p_effective_from: '2027-11-01', p_method: 'rate', p_rate: 7, p_common_treatment: 'recover', p_common_allocation: 'equal' })
+  const ip = await imp(part); const qp = (await S('select class, extra_approval, impact_known from public.biz_change_requests where id = $1', [part]))[0]
+  rec('PARTIAL ESTIMATE: a rate change under which common-area water is recovered shows its figure (+120: rate 7 against 5 on 60 units) but says common-area water is not priced, and is NOT judged against the threshold: the conservative additional approval applies', ip.basis === 'partial' && num(ip.impact_amount) === 120 && /common-area water/.test(ip.note) && qp.class === 'monetary' && qp.impact_known === false && qp.extra_approval === true, J([ip, qp]))
+  rec('A SUFFICIENTLY COMPLETE ESTIMATE IS NOT SENT THROUGH THE EXTRA ROUTE MERELY FOR BEING AN ESTIMATE (the earlier +60 under a threshold of 100)', (await imp(small)).basis === 'estimated' && qs.extra_approval === false)
   rec('AN IMPACT RECORD CANNOT BE EDITED OR DELETED', !!(await err(() => c.query('update public.biz_change_impact set note = $1', ['x']))) && !!(await err(() => c.query('delete from public.biz_change_impact'))))
   rec('A RESIDENT CANNOT READ THE IMPACT OF CHANGES', (await asU(U.owner, 'select * from public.biz_v_change_impact', [])).length === 0)
 
@@ -111,6 +118,19 @@ const rd = async (mo) => nrows('select count(*)::int n from public.biz_water_rea
   rec('ERRORS BLOCK THE BATCH ENTIRELY: nothing is entered even with warnings confirmed, and every bad row says why', vb.committed === false && (await rd('2027-05-01')) === b0 && vb.errors === 7 && vb.ok === 1 && /no meter in service matches/.test(msgs[0]) && /below the opening reading/.test(msgs[1]) && /more than once/.test(msgs[3]) && /future/.test(msgs[4]) && /no meter in service matches/.test(msgs[5]) && /must be a number/.test(msgs[6]) && /needs the reason/.test(msgs[7]), J(msgs))
   const rep = await bulk([{ serial: 'SN-m1', closing: 19, date: D }], '2027-04-01', true, false)
   rec('A ROW THAT REPLACES A READING ALREADY ENTERED IS A WARNING (8 becomes 9 units), entered only when confirmed', rep.warnings === 1 && /replaces the closing reading already entered \(18\)/.test(rep.rows[0].messages[0]) && rep.committed === false && (await bulk([{ serial: 'SN-m1', closing: 19, date: D }], '2027-04-01', true, true)).committed === true && num((await S(`select closing::numeric x from public.biz_water_readings where meter_id = $1 and month = '2027-04-01'`, [M.m1]))[0].x) === 19)
+  // ── concurrent-update protection and independent readiness ──
+  const ex1 = await bulk([{ serial: 'SN-m2', closing: 25, date: D, expected: '20' }], '2027-04-01', false)
+  rec('CONCURRENT UPDATE PROTECTION: a row whose loaded reading (20) is still the current one is accepted', ex1.errors === 0 && ex1.rows[0].status !== 'error', J(ex1.rows))
+  const stale = await bulk([{ serial: 'SN-m1', closing: 25, date: D, expected: '18' }], '2027-04-01', true, true)
+  rec('A STALE ROW IS AN ERROR (the grid was loaded with 18, the reading is now 19): nothing is entered and the message says reload', stale.errors === 1 && stale.committed === false && /changed by someone else/.test(stale.rows[0].messages.join(' ')) && num((await S("select closing::numeric x from public.biz_water_readings where meter_id = $1 and month = '2027-04-01'", [M.m1]))[0].x) === 19, J(stale.rows))
+  const none = await bulk([{ serial: 'SN-m3', closing: 140, date: D, expected: '' }], '2027-04-01', false)
+  rec('A ROW LOADED AS "NO READING YET" IS REFUSED once a reading exists', none.errors === 1 && /changed by someone else/.test(none.rows[0].messages.join(' ')), J(none.rows))
+  const part2 = await bulk([{ serial: 'SN-m3', closing: 135, date: D, expected: '130' }], '2027-04-01', true, true)
+  rec('PARTIAL COLLECTION: a later session enters only the rows it chose; the others are untouched', part2.committed === true && num((await S("select closing::numeric x from public.biz_water_readings where meter_id = $1 and month = '2027-04-01'", [M.m1]))[0].x) === 19 && num((await S("select closing::numeric x from public.biz_water_readings where meter_id = $1 and month = '2027-04-01'", [M.m3]))[0].x) === 135)
+  const apr = await W(U.treas, `public.biz_create_water_period($1,'2027-04-01')`, [A])
+  const mid = await W(U.treas, `public.biz_water_add_additional_meter($1,$2,'SN-late','2027-04-01','second meter on the flat')`, [A, FL[101]])
+  const pr2 = await err(() => W(U.treas, 'public.biz_water_prepare_period($1)', [apr]))
+  rec('PUBLICATION READINESS IS INDEPENDENT OF HOW READINGS ARE COLLECTED: preparing April with a meter that has no reading is refused (22023), whatever the grid said', !!pr2 && pr2.code === '22023' && /reading/i.test(pr2.message), pr2 && pr2.message)
   rec('A FIRST READING MUST STATE ITS OPENING; given, the common meter starts from it', (await bulk([{ serial: 'SN-common', closing: 5, date: D }], '2027-04-01')).errors === 1 && (await bulk([{ serial: 'SN-common', closing: 5, opening: 0, date: D }], '2027-04-01', true)).committed === true)
   rec('AN OWNER CANNOT ENTER OR EVEN CHECK READINGS (42501), an empty or oversized batch is refused (22023)', (await code(U.owner, 'public.biz_water_bulk_readings($1,$2,$3::jsonb,false,false)', [A, '2027-04-01', J(rows1)])) === '42501' && (await code(U.treas, 'public.biz_water_bulk_readings($1,$2,$3::jsonb,false,false)', [A, '2027-04-01', '[]'])) === '22023' && (await code(U.treas, 'public.biz_water_bulk_readings($1,$2,$3::jsonb,false,false)', [A, '2027-04-01', J(Array.from({ length: 501 }, () => ({ serial: 'x', closing: 1, date: D })))])) === '22023')
   const a = await c.query(RECON); const ov = a.rows.find((r) => Number(r.seq) === 0).status
