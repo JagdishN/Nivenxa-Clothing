@@ -3,7 +3,7 @@
 // and FAIL when the schema is tampered with. It also shows WHY package 3's own verification cannot be reused after package 4. LOCAL ONLY.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/cumulative-verification-test.cjs [results.json]
 const fs = require('fs'), path = require('path')
-const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY, createDb, MIGRATIONS, readMigration, repo } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -54,6 +54,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(FACILITIES))
       const rows12 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6f: cumulative verification passes with the facilities and services package installed (2 tables, 2 views, 5 functions, 2 triggers, 2 policies more; check 150 passes)', overall(rows12) === 'PASS' && rows12.find((r) => r.seq === 150).status === 'PASS', failing(rows12))
+      await c.query(readMigration(TIMING)); await c.query(readMigration(RESPONSIBILITY))
+      const rows13 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6h: cumulative verification passes with the billing timing package (3 tables, 5 views, 9 functions, 5 triggers, 3 policies) and the responsibility and funding package (6 tables, 4 views, 12 functions, 6 triggers, 6 policies) installed; checks 160 and 170 pass', overall(rows13) === 'PASS' && rows13.find((r) => r.seq === 160).status === 'PASS' && rows13.find((r) => r.seq === 170).status === 'PASS', failing(rows13))
       last = c
     } else await c.end()
   }
@@ -72,6 +75,11 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a missing facilities function', 'drop function public.biz_add_custom_facility(uuid, text, text, text)')
   await t('a client write privilege on the facility register', 'grant insert on public.biz_facilities to authenticated')
   await t('a facility table gaining a reference to a money table', 'alter table public.biz_facilities add column expense_id uuid references public.biz_expenses (id)')
+  await t('a missing due-date extension function', 'drop function public.biz_extend_due_date(uuid, date, text) cascade')
+  await t('a dropped publication trigger', 'drop trigger biz_timing_published_effects on public.biz_maint_periods')
+  await t('a client write privilege on the billed-service register', 'grant insert on public.biz_billed_service to authenticated')
+  await t('a missing responsibility function', 'drop function public.biz_set_expense_responsibility(uuid, text, uuid[], uuid[], text)')
+  await t('a dropped water-link guard', 'drop trigger biz_water_link_pool_guard on public.biz_water_expense_links')
   await t('a missing period report function', 'drop function public.biz_period_financial_report(uuid, date) cascade')
   await t('a client-callable internal report function', 'grant execute on function public.biz_i_period_financial_report(uuid, date) to authenticated')
   await t('a missing maintenance policy function', 'drop function public.biz_set_maintenance_policy(uuid, date, text, numeric, numeric, jsonb, numeric, text, boolean, integer, text)')

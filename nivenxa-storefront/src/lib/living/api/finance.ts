@@ -134,6 +134,15 @@ export const FINANCE_VIEWS = {
   periodFinancialReport: 'biz_v_period_financial_report',
   facilities: 'biz_v_facilities',
   expenseCategories: 'biz_v_expense_categories',
+  billingConfig: 'biz_v_billing_config',
+  dueDateHistory: 'biz_v_due_date_history',
+  billedService: 'biz_v_billed_service',
+  billLines: 'biz_v_bill_lines',
+  billDues: 'biz_v_bill_dues',
+  expenseResponsibility: 'biz_v_expense_responsibility',
+  categoryPolicies: 'biz_v_category_policies',
+  waterSupplyModes: 'biz_v_water_supply_modes',
+  expenseTreatmentOverrides: 'biz_v_expense_treatment_overrides',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */

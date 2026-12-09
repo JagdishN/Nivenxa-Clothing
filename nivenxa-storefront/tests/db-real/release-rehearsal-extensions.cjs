@@ -5,7 +5,7 @@
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/release-rehearsal-extensions.cjs [results.json]
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto'), { spawnSync } = require('child_process')
 const { Client } = require('pg')
-const { MIGRATIONS, readMigration, APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES } = require('./lib/pg-caller-client.cjs')
+const { MIGRATIONS, readMigration, APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, TIMING, RESPONSIBILITY } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const repo = path.resolve(__dirname, '..', '..'), P = (f) => path.join(repo, 'supabase', 'proposed', f)
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
@@ -24,6 +24,8 @@ const PK = [
   { k: '6d', slug: 'maintenance-policies', file: POLICY },
   { k: '6e', slug: 'period-report', file: REPORT },
   { k: '6f', slug: 'facilities-services', file: FACILITIES },
+  { k: '6g', slug: 'billing-timing', file: TIMING },
+  { k: '6h', slug: 'responsibility-funding', file: RESPONSIBILITY },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -35,7 +37,7 @@ const exec = (c, file) => c.query(fs.readFileSync(P(file), 'utf8'))
 const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.seq + ':' + String(x.check_name).slice(0, 60)).join(' | ')
 
 ;(async () => {
-  console.log('== Release dress rehearsal of packages 6a, 6b, 6, 6c, 6d, 6e and 6f (local PostgreSQL, synthetic data) ==')
+  console.log('== Release dress rehearsal of packages 6a, 6b, 6, 6c, 6d, 6e, 6f, 6g and 6h (local PostgreSQL, synthetic data) ==')
   const adm = new Client({ connectionString: BASE }); await adm.connect()
   await adm.query(`drop database if exists ${DB} with (force)`); await adm.query(`create database ${DB} template nivenxa_baseline_production encoding 'UTF8'`); await adm.end()
   const c = new Client({ connectionString: url }); await c.connect()
@@ -74,8 +76,8 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
   await exec(c, 'water-extensions-forward-recovery-reenable.sql')
   const after = await priv()
   rec('RE-ENABLE restores exactly the original privileges of every function, table and view (identical fingerprint)', after.m === before.m && after.n === before.n, JSON.stringify({ before, after }))
-  for (const s of ['approval-policy', 'expense-entry', 'cycle-selection', 'maintenance-policies', 'period-report', 'facilities-services']) { await exec(c, `${s}-forward-recovery.sql`); await exec(c, `${s}-forward-recovery-reenable.sql`) }
-  rec('THE OTHER SIX PACKAGE SWITCHES also run and reverse to the identical privilege state', (await priv()).m === before.m)
+  for (const s of ['approval-policy', 'expense-entry', 'cycle-selection', 'maintenance-policies', 'period-report', 'facilities-services', 'billing-timing', 'responsibility-funding']) { await exec(c, `${s}-forward-recovery.sql`); await exec(c, `${s}-forward-recovery-reenable.sql`) }
+  rec('THE OTHER EIGHT PACKAGE SWITCHES also run and reverse to the identical privilege state', (await priv()).m === before.m)
   await exec(c, 'maintenance-policies-forward-recovery.sql')
   rec('FORWARD RECOVERY of package 6d is scoped: the policy configuration, preview and application stop, while the period calculation and the water functions stay callable', !(await callable('public.biz_set_maintenance_policy(uuid,date,text,numeric,numeric,jsonb,numeric,text,boolean,integer,text)')) && !(await callable('public.biz_apply_maintenance_policy(uuid)')) && (await callable('public.biz_calculate_period(uuid)')) && (await callable('public.biz_water_prepare_period(uuid)')))
   await exec(c, 'maintenance-policies-forward-recovery-reenable.sql')
@@ -96,7 +98,7 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
   await c.query('revoke execute on function public.biz_i_water_prepare_legacy(uuid) from authenticated')
   v = await verdict(c, 'water-extensions-post-deploy-verification.sql'); rec('...and passes again once restored', v.overall === 'PASS', failing(v))
   // reconciliation scripts run on a clean install (nothing to reconcile yet)
-  for (const s of ['water-extensions-reconciliation.sql', 'expense-entry-reconciliation.sql', 'maintenance-policies-reconciliation.sql', 'period-report-reconciliation.sql']) { v = await verdict(c, s); rec(`${s} runs read-only on a fresh install: PASS`, v.overall === 'PASS', failing(v)) }
+  for (const s of ['water-extensions-reconciliation.sql', 'expense-entry-reconciliation.sql', 'maintenance-policies-reconciliation.sql', 'period-report-reconciliation.sql', 'billing-timing-reconciliation.sql']) { v = await verdict(c, s); rec(`${s} runs read-only on a fresh install: PASS`, v.overall === 'PASS', failing(v)) }
   await c.end()
   if (out) fs.writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
   console.log(`\n${results.length - fails}/${results.length} passed`); process.exit(fails ? 1 : 0)

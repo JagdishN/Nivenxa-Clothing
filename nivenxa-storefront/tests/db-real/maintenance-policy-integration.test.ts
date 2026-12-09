@@ -8,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { readView } from '../../src/lib/living/api/finance'
 import { runOperation } from '../../src/lib/living/api/operations'
 const require = createRequire(import.meta.url)
-const { MIGRATIONS, WATER6, POLICY, REPORT, createDb, callerClient, run, readMigration } = require('./lib/pg-caller-client.cjs')
+const { MIGRATIONS, WATER6, POLICY, REPORT, TIMING, RESPONSIBILITY, createDb, callerClient, run, readMigration } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL as string
 if (assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -29,7 +29,7 @@ async function main() {
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   await run(c, U.adminA, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [A]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-04-01')`, [A]); await c.query('select public.fnd_init_apartment($1)', [A]) }, true)
   await run(c, U.adminB, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [B]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-04-01')`, [B]); await c.query('select public.fnd_init_apartment($1)', [B]) }, true)
-  await c.query(readMigration(WATER6)); await c.query(readMigration(POLICY)); await c.query(readMigration(REPORT))
+  await c.query(readMigration(WATER6)); await c.query(readMigration(POLICY)); await c.query(readMigration(REPORT)); await c.query(readMigration(TIMING)); await c.query(readMigration(RESPONSIBILITY))
   const as = (u: string) => callerClient(c, u) as unknown as SupabaseClient
   const ops = (u: string, op: string, body: unknown, apt = A) => runOperation(as(u), 'apartment', apt, op, body, null) as Promise<R>
   const per = (u: string, id: string, op: string, body: unknown = {}) => runOperation(as(u), 'period', id, op, body, null) as Promise<R>
@@ -70,6 +70,13 @@ async function main() {
     const bad = await ops(U.treasA, 'report/period', { month: '2027-04-15' }); assert.ok(!bad.ok && bad.error.code === 'validation_failed' && bad.error.details?.field === 'month')
     const res = await ops(U.owner1, 'report/period', { month: '2027-04-01' }); assert.ok(!res.ok && res.error.code === 'forbidden', JSON.stringify(res))
     const rows = val(await readView(as(U.treasA), 'periodFinancialReport', A)); assert.ok(Array.isArray(rows))
+  })
+  await step('BILLING TIMING AND FUNDING THROUGH THE API: a due-date rule is configured (administrator only), the configuration is read back through the view, a category default is asked for, an invalid water-supply mode is refused before the database, a treasurer cannot configure (forbidden)', async () => {
+    val(await ops(U.adminA, 'billing/set-config', { effectiveFrom: '2027-08-01', dueMode: 'days_after_publication', dueDays: 10, maintenanceTiming: 'current', waterFixedTiming: 'current' }))
+    const cfg = val(await readView(as(U.treasA), 'billingConfig', A)); assert.equal(cfg.length, 1); assert.equal(cfg[0].due_mode, 'days_after_publication'); assert.equal(Number(cfg[0].due_days), 10)
+    const f = await ops(U.treasA, 'billing/set-config', { effectiveFrom: '2027-09-01', dueMode: 'days_after_publication', dueDays: 5, maintenanceTiming: 'current', waterFixedTiming: 'current' }); assert.ok(!f.ok && f.error.code === 'forbidden', JSON.stringify(f))
+    const d = val(await ops(U.treasA, 'category/treatment-default', { category: 'LIFT', month: '2027-09-01' })); assert.equal(d.recovery, 'pool'); assert.equal(d.recovery_decision, 'none')
+    const bad = await ops(U.adminA, 'water/set-supply-mode', { effectiveFrom: '2027-09-01', mode: 'free', reason: 'x' }); assert.ok(!bad.ok && bad.error.code === 'validation_failed')
   })
   const failed = results.filter((r) => !r.ok).length
   console.log(`\n${results.length - failed}/${results.length} passed`)

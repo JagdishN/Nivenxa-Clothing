@@ -4,7 +4,7 @@
 -- ONE MONTH, SEVEN SEPARATE STATEMENTS (nothing is netted into another):
 --   1. CASH AND BANK: opening and closing balances, money in and money out, by account (bank / cash) and by fund (operating / reserve / event).
 --   2. BILLED: maintenance billed (regular charges, the common-water component and recovery instalments are separate lines), water billed and adjustments, for the billing periods of the month that are published.
---   3. COLLECTED AND OUTSTANDING: payments received in the month (cash methods only) and the outstanding maintenance receivable, resident advances, vendor payables and resident reimbursements payable at month end.
+--   3. COLLECTED AND OUTSTANDING: payments received in the month (cash methods only), the outstanding maintenance receivable at month end and, as of today, the outstanding dues split into the CURRENT and the PREVIOUS billing months; resident advances (received and utilised in the month, and the balance), vendor payables and resident reimbursements payable.
 --   4. EXPENSES: recognised in the month (operating, capital, prepaid), and what was actually paid out of bank and cash in the month by kind of payment.
 --   5. OPERATING RESULT: income minus expenses of the month per fund. THE SURPLUS OR DEFICIT IS NOT CASH. A bridge from the operating result to the movement in cash (receivable, payables, advances, capital and prepaid purchases, fund transfers) is part of the report and must close.
 --   6. PENDING RECOVERIES: instalments still to be billed (this month, delayed, future) and recognised expenses decided "recover" that have no recovery path yet.
@@ -32,6 +32,11 @@ create function public.biz_i_ledger_movement(p_apartment uuid, p_account text, p
    where e.apartment_id = p_apartment and a.code = p_account and e.side = p_side and (p_fund_kind is null or f.kind = p_fund_kind) and t.txn_date >= p_from and t.txn_date < p_to and (p_txn_kind is null or t.kind = p_txn_kind)
 $$;
 
+-- the apartment's local calendar day (its time zone setting), for the as-of-today figures
+create function public.biz_i_report_today(p_apartment uuid) returns date language sql stable security definer set search_path = '' as $$
+  select (now() at time zone coalesce((select s.timezone from public.fnd_apartment_settings s where s.apartment_id = p_apartment and s.effective_from <= current_date order by s.effective_from desc limit 1), 'UTC'))::date
+$$;
+
 -- ═══ 2. The report ═══
 create function public.biz_i_period_financial_report(p_apartment uuid, p_month date) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -40,7 +45,7 @@ declare
   v_reg numeric; v_cw numeric; v_rec numeric; v_water numeric; v_items numeric; v_adj numeric; v_led_bill numeric; v_led_rec numeric;
   v_coll numeric; v_coll_led numeric; v_adv_app numeric; v_reimb_adj numeric;
   v_inc numeric; v_exp numeric; d_cash numeric; d_rec numeric; d_prep numeric; d_fix numeric; d_vp numeric; d_rp numeric; d_adv numeric; d_eq numeric; d_other numeric;
-  v_unplanned numeric; v_inbasis numeric := 0; rw record; k text; inc_f jsonb := '{}'::jsonb;
+  v_unplanned numeric; v_inbasis numeric := 0; v_today date; v_bm text; v_live boolean; v_sub_rec numeric; v_sub_vp numeric; v_sub_rp numeric; v_sub_adv numeric; v_cur_out numeric; v_prev_out numeric; v_adv_in numeric; v_adv_out numeric; rw record; k text; inc_f jsonb := '{}'::jsonb;
 begin
   if p_month is null then raise exception 'a month is required' using errcode = '22023'; end if;
   m1 := (m0 + interval '1 month')::date;
@@ -85,6 +90,20 @@ begin
     'receivable_opening', public.biz_i_ledger_balance(p_apartment, 'MAINT_RECEIVABLE', null, m0), 'receivable_closing', public.biz_i_ledger_balance(p_apartment, 'MAINT_RECEIVABLE', null, m1),
     'resident_advances_closing', -public.biz_i_ledger_balance(p_apartment, 'RESIDENT_ADVANCE', null, m1), 'vendor_payables_closing', -public.biz_i_ledger_balance(p_apartment, 'VENDOR_PAYABLE', null, m1),
     'reimbursements_payable_closing', -public.biz_i_ledger_balance(p_apartment, 'REIMBURSEMENT_PAYABLE', null, m1));
+
+  -- advances: received (credited) and utilised (debited) in the month, from the ledger
+  v_adv_in := public.biz_i_ledger_movement(p_apartment, 'RESIDENT_ADVANCE', 'credit', null, m0, m1); v_adv_out := public.biz_i_ledger_movement(p_apartment, 'RESIDENT_ADVANCE', 'debit', null, m0, m1);
+  -- outstanding dues, current and previous billing months, AS OF TODAY from the bills and their allocations (the ledger closing above is as of the month end)
+  v_today := public.biz_i_report_today(p_apartment); v_live := m1 > v_today and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = p_apartment and t.txn_date >= m1);   -- the sub-ledgers are as of today: they equal the ledger closing only while nothing is dated after this month
+  -- the billing month is the stated one when package 6g (billing timing) is installed, otherwise the period month: the report works with or without 6g
+  v_bm := case when exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'biz_maint_periods' and column_name = 'billing_month') then 'coalesce(p.billing_month, p.month)' else 'p.month' end;
+  execute format('select coalesce(sum(b.total - public.biz_i_bill_paid(b.id)) filter (where %1$s = $2), 0), coalesce(sum(b.total - public.biz_i_bill_paid(b.id)) filter (where %1$s < $2), 0) from public.biz_maint_bills b join public.biz_maint_periods p on p.id = b.period_id where b.apartment_id = $1 and b.status = ''published''', v_bm)
+    into v_cur_out, v_prev_out using p_apartment, m0;
+  coll := coll || jsonb_build_object('advances_received', v_adv_in, 'advances_utilised', v_adv_out, 'dues_as_of_today', jsonb_build_object('as_of', v_today, 'current_billing_month', v_cur_out, 'previous_billing_months', v_prev_out, 'total', v_cur_out + v_prev_out));
+  -- sub-ledger balances for the reconciliation (as of today; compared with the ledger only while the month is not yet over)
+  select coalesce(sum(s.amount - s.paid_amount) filter (where s.funding = 'payable'), 0), coalesce(sum(s.amount - s.paid_amount) filter (where s.funding = 'resident'), 0) into v_sub_vp, v_sub_rp from public.biz_i_expense_state s where s.apartment_id = p_apartment and s.status = 'recognised';
+  v_sub_rec := v_cur_out + v_prev_out + coalesce((select sum(case a.direction when 'charge' then a.amount else -a.amount end) from public.biz_maint_adjustments a where a.apartment_id = p_apartment), 0);
+  select coalesce(sum(rp.unallocated), 0) into v_sub_adv from public.biz_resident_payments rp where rp.apartment_id = p_apartment and rp.status = 'posted';
 
   -- 4. expenses recognised in the month and what was actually paid out
   select coalesce(jsonb_object_agg(x.treatment, x.s), '{}'::jsonb) into exp from (select e.treatment, sum(e.amount) s from public.biz_expenses e where e.apartment_id = p_apartment and e.status = 'recognised' and e.recognition_date >= m0 and e.recognition_date < m1 group by e.treatment) x;
@@ -141,11 +160,15 @@ begin
     'billing_equals_ledger', abs(v_items - (v_led_bill + v_led_rec)) <= 0.001, 'billing_difference', v_items - (v_led_bill + v_led_rec),
     'collections_equal_ledger', abs(v_coll - v_coll_led) <= 0.001, 'collections_difference', v_coll - v_coll_led,
     'bridge_closes', abs(d_other) <= 0.001, 'bridge_difference', d_other,
+    'vendor_payables_match_subledger', case when v_live then abs((coll->>'vendor_payables_closing')::numeric - v_sub_vp) <= 0.001 else null end,
+    'reimbursements_match_subledger', case when v_live then abs((coll->>'reimbursements_payable_closing')::numeric - v_sub_rp) <= 0.001 else null end,
+    'informational_receivable_subledger_difference', case when v_live then (coll->>'receivable_closing')::numeric - v_sub_rec else null end,
+    'informational_advances_subledger_difference', case when v_live then (coll->>'resident_advances_closing')::numeric - v_sub_adv else null end,
     'water_gap_identity', case when (wat->>'present')::boolean then abs((wat->>'gap')::numeric - ((wat->>'cost')::numeric - (wat->>'individual_charges')::numeric - (wat->>'common_recovered')::numeric - (wat->>'association_funded')::numeric)) <= 0.001 else null end,
     'common_water_component_matches', case when (wat->>'present')::boolean and exists (select 1 from public.biz_maint_periods mp where mp.apartment_id = p_apartment and mp.period_kind = 'maintenance' and mp.seq = 1 and mp.month = m0 and mp.status in ('published', 'collection', 'closed')) then abs((wat->>'common_recovered')::numeric - v_cw) <= 0.001 else null end);
   return jsonb_build_object('apartment', p_apartment, 'month', m0, 'cash', jsonb_build_object('total', cash_total, 'by_account', by_acct, 'by_fund', by_fund), 'billed', billed, 'collections_and_balances', coll,
     'expenses', jsonb_build_object('recognised', exp, 'paid_out_by_kind', paid_out), 'operating_result', res, 'pending_recoveries', pend, 'common_water', wat, 'checks', chk,
-    'all_checks_pass', (chk->>'billing_equals_ledger')::boolean and (chk->>'collections_equal_ledger')::boolean and (chk->>'bridge_closes')::boolean and coalesce((chk->>'water_gap_identity')::boolean, true) and coalesce((chk->>'common_water_component_matches')::boolean, true));
+    'all_checks_pass', (chk->>'billing_equals_ledger')::boolean and (chk->>'collections_equal_ledger')::boolean and (chk->>'bridge_closes')::boolean and coalesce((chk->>'vendor_payables_match_subledger')::boolean, true) and coalesce((chk->>'reimbursements_match_subledger')::boolean, true) and coalesce((chk->>'water_gap_identity')::boolean, true) and coalesce((chk->>'common_water_component_matches')::boolean, true));
 end $$;
 
 -- the public entry point: managers only (the internal function above has no caller check and is for the read-only reconciliation script and this wrapper)
@@ -170,6 +193,7 @@ create view public.biz_v_period_financial_report with (security_barrier = true) 
 revoke all on function public.biz_i_ledger_balance(uuid, text, text, date) from public, anon, authenticated;
 revoke all on function public.biz_i_ledger_movement(uuid, text, text, text, date, date, text) from public, anon, authenticated;
 revoke all on function public.biz_i_period_financial_report(uuid, date) from public, anon, authenticated;
+revoke all on function public.biz_i_report_today(uuid) from public, anon, authenticated;
 revoke all on function public.biz_period_financial_report(uuid, date) from public, anon; grant execute on function public.biz_period_financial_report(uuid, date) to authenticated;
 revoke all on public.biz_v_period_financial_report from public, anon, authenticated; grant select on public.biz_v_period_financial_report to authenticated;
 do $$
