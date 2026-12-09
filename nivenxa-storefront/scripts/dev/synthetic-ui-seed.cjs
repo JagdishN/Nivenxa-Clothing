@@ -5,6 +5,8 @@
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node scripts/dev/synthetic-ui-seed.cjs
 const { createDb, run, MIGRATIONS, APPROVAL, ENTRY, WATER6, CYCLE, POLICY, REPORT, FACILITIES, readMigration } = require('../../tests/db-real/lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../lib/target-guard.cjs')
+const manifest = require('../lib/migration-manifest.cjs')
+if (manifest.verify().length) { console.error('the migration manifest does not verify: ' + manifest.verify().join('; ')); process.exit(3) }
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only (NIVENXA_TEST_DATABASE_URL).'); process.exit(3) }
 
@@ -28,7 +30,9 @@ const CONSENT_VERSION = '2026-10-22-terms'
   void names
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   // optional proposed packages that the screens use: 6a approval policy, 6b expense entry/documents. (Package 6 water extensions are added when built.) Storage: the baseline's stand-in storage schema needs the same grants Supabase gives signed-in users.
-  await c.query(readMigration(APPROVAL)); await c.query('grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'); await c.query(readMigration(ENTRY)); await c.query(readMigration(WATER6)); await c.query(readMigration(CYCLE)); for (const f of [POLICY, REPORT, FACILITIES]) await c.query(readMigration(f))
+  // every optional financial package, in the CANONICAL manifest order (supabase/proposed/migration-manifest.json; packages 1 to 5 were applied above). The Storage stand-in needs the grants Supabase gives signed-in users before 6b.
+  const STUB = 'grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'
+  for (const p of manifest.ordered()) { if (['1', '2', '3', '4', '5'].includes(p.key)) continue; if (p.key === '6b') await c.query(STUB); await c.query(readMigration(p.file)) }
   if (DBNAME === 'nivenxa_synthetic_ui') require('fs').rmSync(require('path').join(__dirname, '..', '..', '.synthetic-storage'), { recursive: true, force: true })   // only the owner's database owns the storage folder
   const as = async (user, sql, p) => (await run(c, user, () => c.query(sql, p), true)).rows[0]
   await run(c, U.admin, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [A]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-04-01')`, [A]); await c.query('select public.fnd_init_apartment($1)', [A]) }, true)
