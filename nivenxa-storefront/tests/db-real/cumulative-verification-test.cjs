@@ -79,6 +79,15 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6p')))
       const rows20 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6p: cumulative verification passes with the monthly billing workspace package (7 tables, 6 views, 12 functions, 3 triggers, 0 policies) installed; check 250 passes', overall(rows20) === 'PASS' && rows20.find((r) => r.seq === 250).status === 'PASS', failing(rows20))
+      await c.query(readMigration(pkf('6q')))
+      const rows21 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6q: cumulative verification passes with the flat configuration and onboarding package (5 tables, 8 views, 10 functions) installed; check 260 passes', overall(rows21) === 'PASS' && rows21.find((r) => r.seq === 260).status === 'PASS', failing(rows21))
+      await c.query(readMigration(pkf('6r')))
+      const rows22 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6r: cumulative verification passes with the bank reconciliation package (5 tables, 7 views, 18 functions) installed; check 270 passes', overall(rows22) === 'PASS' && rows22.find((r) => r.seq === 270).status === 'PASS', failing(rows22))
+      await c.query(readMigration(pkf('6s')))
+      const rows23 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6s: cumulative verification passes with the historical reporting package (3 views, 6 functions) installed; check 280 passes', overall(rows23) === 'PASS' && rows23.find((r) => r.seq === 280).status === 'PASS', failing(rows23))
       last = c
     } else await c.end()
   }
@@ -88,6 +97,10 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a client write privilege', 'grant insert on public.biz_expenses to authenticated')
   await t('anon access to a view', 'grant select on public.biz_v_common_expenditure to anon')
   await t('a client-callable internal helper', 'grant execute on function public.biz_i_bill_paid(uuid) to authenticated')
+  await t('a client write privilege on the flat configuration history', 'grant insert on public.biz_flat_config to authenticated')
+  await t('a client-callable bank matching helper', 'grant execute on function public.biz_i_bank_reconcile(uuid, uuid, date, numeric) to authenticated')
+  await t('a missing bank sign-off function', 'drop function public.biz_bank_signoff(uuid, uuid, date, text, numeric, text, boolean)')
+  await t('anon access to the bank lines view', 'grant select on public.biz_v_bank_lines to anon')
   await t('a missing approval policy function', 'drop function public.biz_set_approval_policy(uuid, text, numeric, text)')
   await t('a missing readiness function', 'drop function public.biz_maintenance_readiness(uuid, date)')
   await t('a missing expense entry function', 'drop function public.biz_correct_expense(uuid, text, numeric, text, text, date)')

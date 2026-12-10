@@ -10,7 +10,7 @@ begin
   foreach s in array array['public.biz_billing_calculations', 'public.biz_billing_publications', 'public.biz_billing_steps', 'public.biz_notification_acks', 'public.biz_notifications', 'public.biz_utility_fault_estimates', 'public.biz_utility_meter_faults'] loop
     if to_regclass(s) is not null and not (select relrowsecurity from pg_class where oid = to_regclass(s)) then raise exception 'row-level security is disabled on %: do not re-enable', s; end if;
     if to_regclass(s) is not null and has_table_privilege('authenticated', to_regclass(s), 'INSERT,UPDATE,DELETE,TRUNCATE') then raise exception 'a client holds a write privilege on %: do not re-enable', s; end if;
-    if to_regclass(s) is not null then execute format('grant select on %s to authenticated', s); end if;
+    if to_regclass(s) is not null and false then execute format('grant select on %s to authenticated', s); end if;
   end loop;
   foreach s in array array['public.biz_v_apartment_dashboard', 'public.biz_v_billing_consolidated', 'public.biz_v_flat_ledger', 'public.biz_v_flat_position', 'public.biz_v_my_notifications', 'public.biz_v_utility_meter_faults'] loop
     if to_regclass(s) is not null then execute format('grant select on %s to authenticated', s); end if;

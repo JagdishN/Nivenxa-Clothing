@@ -33,6 +33,10 @@ const PK = [
   { k: '6m', slug: 'water-configuration-impact', file: WATERCFG },
   { k: '6n', slug: 'reading-evidence-drafts', file: '20261228100000_living_reading_evidence_drafts.sql' },
   { k: '6o', slug: 'meter-faults', file: '20261229100000_living_meter_faults.sql' },
+  { k: '6p', slug: 'billing-workspace-ledgers-notifications', file: '20261230100000_living_billing_workspace_ledgers_notifications.sql' },
+  { k: '6q', slug: 'flat-configuration-onboarding', file: '20261231100000_living_flat_configuration_onboarding.sql' },
+  { k: '6r', slug: 'bank-reconciliation', file: '20261231200000_living_bank_reconciliation.sql' },
+  { k: '6s', slug: 'historical-reporting', file: '20261231300000_living_historical_reporting.sql' },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -75,6 +79,8 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
       select 'f:' || p.oid::regprocedure::text || ':' || has_function_privilege('authenticated', p.oid, 'EXECUTE') x from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'biz\\_%' or p.proname like 'fnd\\_%')
       union all select 't:' || c.relname || ':' || has_table_privilege('authenticated', c.oid, 'SELECT') || has_table_privilege('authenticated', c.oid, 'INSERT') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v') and (c.relname like 'biz\\_%' or c.relname like 'fnd\\_%')) q`)).rows[0]
   const before = await priv()
+  const items = async () => (await c.query(`select x from (select 'f:' || p.oid::regprocedure::text || ':' || has_function_privilege('authenticated', p.oid, 'EXECUTE') x from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'biz\\_%' or p.proname like 'fnd\\_%') union all select 't:' || c.relname || ':' || has_table_privilege('authenticated', c.oid, 'SELECT') || has_table_privilege('authenticated', c.oid, 'INSERT') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v') and (c.relname like 'biz\\_%' or c.relname like 'fnd\\_%')) q`)).rows.map((r) => r.x)
+  const items0 = process.env.DBG ? await items() : []
   const callable = async (sig) => (await c.query(`select has_function_privilege('authenticated', $1::regprocedure, 'EXECUTE') as ok`, [sig])).rows[0].ok
   await exec(c, 'water-extensions-forward-recovery.sql')
   rec('FORWARD RECOVERY of package 6: its client functions and tables are switched off for signed-in users (tariff preparation and legacy preparation both stop)', !(await callable('public.biz_water_prepare_period(uuid)')) && !(await callable('public.biz_water_set_tariff(uuid,date,text,text,numeric,text,jsonb,text,text,numeric,numeric,text,numeric,text,text,numeric,text,jsonb,text)')) && !(await c.query(`select has_table_privilege('authenticated','public.biz_water_tariffs','SELECT') as ok`)).rows[0].ok)
@@ -89,6 +95,8 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
   rec('FORWARD RECOVERY of package 6d is scoped: the policy configuration, preview and application stop, while the period calculation and the water functions stay callable', !(await callable('public.biz_set_maintenance_policy(uuid,date,text,numeric,numeric,jsonb,numeric,text,boolean,integer,text)')) && !(await callable('public.biz_apply_maintenance_policy(uuid)')) && (await callable('public.biz_calculate_period(uuid)')) && (await callable('public.biz_water_prepare_period(uuid)')))
   await exec(c, 'maintenance-policies-forward-recovery-reenable.sql')
   rec('...and its re-enable restores the identical privilege state', (await priv()).m === before.m)
+  for (const s of ['billing-workspace-ledgers-notifications', 'flat-configuration-onboarding', 'bank-reconciliation', 'historical-reporting']) { await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery-reenable.sql'); if (process.env.DBG) { const now = await items(); console.log(s, 'DIFF', now.filter((x) => !items0.includes(x)).join(' ; ')) } }
+  rec('THE SWITCHES OF 6p, 6q, 6r AND 6s run twice (idempotent) and reverse to the identical privilege state', (await priv()).m === before.m)
   // the re-enable refuses a weakened database
   await c.query('alter table public.biz_water_tariffs disable row level security')
   const weak = await exec(c, 'water-extensions-forward-recovery-reenable.sql').then(() => 'ran', (e) => e.message); await c.query('rollback').catch(() => {})
