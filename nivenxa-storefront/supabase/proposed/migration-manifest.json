@@ -220,6 +220,15 @@
         "6q"
       ],
       "released": false
+    },
+    {
+      "key": "6s",
+      "file": "20261231300000_living_historical_reporting.sql",
+      "sha256": "6b95473aec435251aabf35c9072ee3aee4c7b42c4a647dfd2d6d42dbda9d0803",
+      "requires": [
+        "6r"
+      ],
+      "released": false
     }
   ]
 }
