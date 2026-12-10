@@ -19,6 +19,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams
   const { supabase, apartment, membership } = await requireMembership()
   const admin = membership.role === 'admin'
+  if (membership.role !== 'admin' && membership.role !== 'treasurer') return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Bank reconciliation" /><ErrorState title="Bank reconciliation is for the apartment's managers." /></div>
   const av = await readView(supabase, 'moneyAccounts', apartment.id, {}, { all: true, order: 'name' })
   if (!av.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Bank reconciliation" /><ErrorState title="Bank reconciliation is for the apartment's managers." /></div>
   const accounts = (av.value as Row[]).filter((a) => a.kind === 'bank')

@@ -15,6 +15,8 @@ const RESIDENT_REFUSED = ['/living/finance/bank', '/living/finance/reports', '/l
 const results = []; let fails = 0
 const rec = (name, ok, detail = '') => { results.push({ name, ok }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + detail)) }
 const get = async (key, p) => { try { const r = await fetch(BASE + p, { redirect: 'manual', headers: { cookie: `nx_synthetic_user=${U[key]}` } }); const t = r.status === 200 ? await r.text() : ''; return { status: r.status, loc: r.headers.get('location') || '', text: t } } catch (e) { return { status: 0, loc: '', text: String(e) } } }
+// A refusal is a redirect, a streamed client-side redirect (NEXT_REDIRECT), or the page's own managers-only message. HTTP 200 alone proves nothing because of streaming.
+const refused = (r) => (r.status >= 300 && r.status < 400) || /NEXT_REDIRECT/.test(r.text) || /for the apartment(&#x27;|')s managers/.test(r.text)
 const bad = (r) => r.status === 0 || r.status >= 500 || /Application error|Internal Server Error|This page couldn.t load/i.test(r.text)
 ;(async () => {
   const sw = await fetch(BASE + '/api/living/synthetic-access'); rec('THE PERSON SWITCHER PAGE LISTS THE SYNTHETIC PEOPLE', sw.status === 200 && /Lakeside Residency/.test(await sw.text()))
@@ -23,11 +25,11 @@ const bad = (r) => r.status === 0 || r.status >= 500 || /Application error|Inter
     for (const p of pages) { const r = await get(key, p); if (bad(r) || r.status >= 400) probs.push(`${p} ${r.status}`); else if (r.status === 200 && !/SYNTHETIC UI TEST MODE/.test(r.text)) probs.push(`${p} no banner`) }
     rec(`${key} (${role}) OPENS ${pages.length} SCREENS WITHOUT AN ERROR`, probs.length === 0, probs.join('; '))
   }
-  for (const key of ['lakesideTreasurer', 'rosewoodTreasurer', 'horizonTreasurer']) { const r = await get(key, '/living/finance/setup'); rec(`${key} (manager, not administrator) IS TURNED AWAY FROM APARTMENT SETUP`, r.status >= 300 && r.status < 400 || (r.status === 200 && !/Apartment setup/i.test(r.text)), String(r.status)) }
+  for (const key of ['lakesideTreasurer', 'rosewoodTreasurer', 'horizonTreasurer']) { const r = await get(key, '/living/finance/setup'); rec(`${key} (treasurer) OPENS APARTMENT SETUP (managers share it; only an administrator may change people and roles)`, r.status === 200 && /Apartment setup/.test(r.text) && !refused(r)) }
   for (const key of ['rosewoodResident', 'lakesideResident101', 'lakesideResident102', 'horizonResident']) {
     const probs = []; for (const p of RESIDENT_OK) { const r = await get(key, p); if (bad(r) || r.status >= 400) probs.push(`${p} ${r.status}`) }
-    const refused = []; for (const p of RESIDENT_REFUSED) { const r = await get(key, p); if (!(r.status >= 300 && r.status < 400)) refused.push(`${p} ${r.status}`) }
-    rec(`${key} (resident) OPENS ITS OWN SCREENS AND IS TURNED AWAY FROM THE MANAGEMENT SCREENS`, probs.length === 0 && refused.length === 0, probs.concat(refused).join('; '))
+    const notRefused = []; for (const p of RESIDENT_REFUSED) { const r = await get(key, p); if (!refused(r)) notRefused.push(`${p} ${r.status}`) }
+    rec(`${key} (resident) OPENS ITS OWN SCREENS AND IS TURNED AWAY FROM THE MANAGEMENT SCREENS`, probs.length === 0 && notRefused.length === 0, probs.concat(notRefused).join('; '))
   }
   const cs = await get('cleanSlateAdmin', '/living/finance/setup'); rec('THE CLEAN APARTMENT STARTS EMPTY: setup shows no flats yet and offers the import', cs.status === 200 && /import/i.test(cs.text))
   console.log(`\n${results.length - fails}/${results.length} passed`); process.exit(fails ? 1 : 0)

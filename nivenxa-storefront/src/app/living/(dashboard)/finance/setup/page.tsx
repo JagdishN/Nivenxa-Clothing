@@ -16,6 +16,7 @@ const num = (x: unknown) => Number(x ?? 0)
 export default async function SetupPage() {
   const { supabase, apartment, membership } = await requireMembership()
   const admin = membership.role === 'admin'
+  if (membership.role !== 'admin' && membership.role !== 'treasurer') return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Apartment setup" /><ErrorState title="Apartment setup is for the apartment's managers." /></div>
   const sv = await readView(supabase, 'apartmentSetup', apartment.id, {}, { all: true })
   if (!sv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Apartment setup" /><ErrorState title="Apartment setup is for the apartment's managers." /></div>
   const setup = (sv.value as Row[])[0] ?? {}
