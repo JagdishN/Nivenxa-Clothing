@@ -211,6 +211,15 @@
         "6o"
       ],
       "released": false
+    },
+    {
+      "key": "6r",
+      "file": "20261231200000_living_bank_reconciliation.sql",
+      "sha256": "afb71e93c3b99eeebe227d0cf11258f646be356aa32dd8589aa8d54aabec78e7",
+      "requires": [
+        "6q"
+      ],
+      "released": false
     }
   ]
 }
