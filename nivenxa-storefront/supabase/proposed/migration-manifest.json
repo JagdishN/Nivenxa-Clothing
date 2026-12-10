@@ -201,6 +201,16 @@
         "6n"
       ],
       "released": false
+    },
+    {
+      "key": "6q",
+      "file": "20261231100000_living_flat_configuration_onboarding.sql",
+      "sha256": "521b89dc5697e13ce02e0fe66e638be33f1de47b613c9d409e098ccb1833ea6d",
+      "requires": [
+        "6p",
+        "6o"
+      ],
+      "released": false
     }
   ]
 }
