@@ -77,6 +77,8 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
   }
   if (kind === 'bank-reconciliation') {
     if (!q.account || !isUuid(q.account)) return bad('validation_failed', 'A bank account is required.')
+    const ma = await readView(supabase, 'moneyAccounts', apartmentId, {}, { all: true })
+    if (!ma.ok || !(ma.value as Row[]).some((a) => String(a.money_account_id) === q.account)) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
     const [recs, lv, bv] = await Promise.all([readView(supabase, 'bankReconciliations', apartmentId, { money_account_id: q.account }, { all: true, order: 'signed_at' }), readView(supabase, 'bankLines', apartmentId, { money_account_id: q.account }, { all: true, order: 'txn_date' }), readView(supabase, 'bankBookItems', apartmentId, { money_account_id: q.account }, { all: true, order: 'txn_date' })])
     if (!recs.ok) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
     const lines = ((lv.ok ? lv.value : []) as Row[]).filter((l) => l.match_status !== 'matched')

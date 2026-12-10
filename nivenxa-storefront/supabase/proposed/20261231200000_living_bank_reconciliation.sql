@@ -337,6 +337,7 @@ create function public.biz_bank_record_from_line(p_line uuid, p_splits jsonb, p_
 language plpgsql security definer set search_path = '' as $$
 declare l public.biz_bank_lines; x jsonb; i int := 0; v_sum numeric := 0; r jsonb; v_flat uuid; v_amt numeric; v_pid uuid; v_txn uuid; v_out jsonb := '[]'; v_ref text; v_alloc jsonb;
 begin
+  p_method := coalesce(p_method, 'bank_transfer'); p_acknowledge_duplicate := coalesce(p_acknowledge_duplicate, false);
   select * into l from public.biz_bank_lines where id = p_line for update;
   if l.id is null or l.state <> 'active' then raise exception 'not found' using errcode = 'PT404'; end if;
   if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;

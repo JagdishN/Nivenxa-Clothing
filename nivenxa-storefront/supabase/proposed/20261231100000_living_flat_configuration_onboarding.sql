@@ -559,6 +559,7 @@ begin
       'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
       'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
       'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
+      'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
       'attributes', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_flat_attributes a where a.apartment_id = p_apartment),
       'policies', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_maintenance_policies a where a.apartment_id = p_apartment),
       'skipped', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_period_skipped_service a join public.biz_maint_periods p on p.id = a.period_id where a.apartment_id = p_apartment and p.month = v_month));
@@ -802,6 +803,7 @@ create function public.biz_expected_resident_link(p_expected uuid, p_membership 
 language plpgsql security definer set search_path = '' as $$
 declare e public.biz_expected_residents; v_rel uuid; v_resp uuid;
 begin
+  p_from := coalesce(p_from, current_date);
   select * into e from public.biz_expected_residents where id = p_expected for update;
   if e.id is null then raise exception 'not found' using errcode = 'PT404'; end if;
   if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
