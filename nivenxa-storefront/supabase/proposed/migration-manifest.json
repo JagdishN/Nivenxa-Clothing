@@ -205,7 +205,7 @@
     {
       "key": "6q",
       "file": "20261231100000_living_flat_configuration_onboarding.sql",
-      "sha256": "521b89dc5697e13ce02e0fe66e638be33f1de47b613c9d409e098ccb1833ea6d",
+      "sha256": "e8b10e7b4d28143231d1bda4d0849ae32ead15058574ddc1dcf1ab7ef3f7a9af",
       "requires": [
         "6p",
         "6o"
@@ -215,7 +215,7 @@
     {
       "key": "6r",
       "file": "20261231200000_living_bank_reconciliation.sql",
-      "sha256": "afb71e93c3b99eeebe227d0cf11258f646be356aa32dd8589aa8d54aabec78e7",
+      "sha256": "676fa1411aec00b8f2a0edf07ae24c01c0994ac87e2149b888b85e1f2a60a37f",
       "requires": [
         "6q"
       ],

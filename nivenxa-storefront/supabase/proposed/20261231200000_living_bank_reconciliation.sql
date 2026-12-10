@@ -485,6 +485,9 @@ create view public.biz_v_bank_reconciliations with (security_barrier = true) as
   select r.id as reconciliation_id, r.apartment_id, r.money_account_id, a.name as account_name, r.as_of, r.bank_closing, r.book_balance, r.bank_items_not_in_books, r.book_items_not_on_statement, r.unexplained, r.variance_accepted, r.note, r.signed_by, r.signed_at
     from public.biz_bank_reconciliations r join public.fnd_money_accounts a on a.id = r.money_account_id where public.fnd_is_manager(r.apartment_id);
 
+create view public.biz_v_money_accounts with (security_barrier = true) as
+  select a.id as money_account_id, a.apartment_id, a.kind, a.name, a.masked_reference from public.fnd_money_accounts a where public.fnd_is_manager(a.apartment_id);
+
 -- ═══ 8. Privileges and row security ═══
 do $$
 declare t text; v text; f record;
@@ -493,7 +496,7 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from public, anon, authenticated', t);
   end loop;
-  foreach v in array array['biz_v_bank_statements', 'biz_v_bank_stage_rows', 'biz_v_bank_lines', 'biz_v_bank_matches', 'biz_v_bank_book_items', 'biz_v_bank_reconciliations'] loop
+  foreach v in array array['biz_v_bank_statements', 'biz_v_bank_stage_rows', 'biz_v_bank_lines', 'biz_v_bank_matches', 'biz_v_bank_book_items', 'biz_v_bank_reconciliations', 'biz_v_money_accounts'] loop
     execute format('revoke all on public.%I from public, anon, authenticated', v);
     execute format('grant select on public.%I to authenticated', v);
   end loop;

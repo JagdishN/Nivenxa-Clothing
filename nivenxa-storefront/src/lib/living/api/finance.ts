@@ -192,6 +192,8 @@ export const FINANCE_VIEWS = {
   meterReadingBasis: 'biz_v_meter_reading_basis',
   notificationGaps: 'biz_v_notification_gaps',
   apartmentProfile: 'biz_v_apartment_profile',
+  members: 'biz_v_members',
+  moneyAccounts: 'biz_v_money_accounts',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */

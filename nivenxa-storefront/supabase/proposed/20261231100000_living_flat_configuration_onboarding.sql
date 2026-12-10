@@ -558,6 +558,7 @@ begin
       'flats', (select coalesce(jsonb_agg(jsonb_build_array(f.id, f.flat_no, f.sq_ft, f.excluded_from_billing, f.merged_into_flat_id) order by f.id), '[]') from public.living_flats f where f.apartment_id = p_apartment),
       'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
       'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
+      'flat_config', (select coalesce(jsonb_agg(to_jsonb(c) - 'created_at' order by c.id), '[]') from public.biz_flat_config c where c.apartment_id = p_apartment),
       'attributes', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_flat_attributes a where a.apartment_id = p_apartment),
       'policies', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_maintenance_policies a where a.apartment_id = p_apartment),
       'skipped', (select coalesce(jsonb_agg(to_jsonb(a) order by to_jsonb(a)::text), '[]') from public.biz_period_skipped_service a join public.biz_maint_periods p on p.id = a.period_id where a.apartment_id = p_apartment and p.month = v_month));
@@ -876,6 +877,12 @@ create view public.biz_v_flat_occupancy with (security_barrier = true) as
   select o.id as occupancy_id, o.apartment_id, o.flat_id, f.flat_no, o.status, o.occupant, lower(o.valid_during) as from_date, upper(o.valid_during) as to_date, o.note
     from public.biz_flat_occupancy o join public.living_flats f on f.id = o.flat_id where public.fnd_is_manager(o.apartment_id);
 
+create view public.biz_v_members with (security_barrier = true) as
+  select m.id as membership_id, m.apartment_id, u.email, m.status,
+         coalesce((select jsonb_agg(r.role order by r.role) from public.fnd_management_roles r where r.membership_id = m.id and r.valid_during @> current_date), '[]') as roles,
+         coalesce((select jsonb_agg(jsonb_build_object('flat_no', f.flat_no, 'relationship', fr.relationship) order by f.flat_no) from public.fnd_flat_relationships fr join public.living_flats f on f.id = fr.flat_id where fr.membership_id = m.id and fr.valid_during @> current_date), '[]') as flats
+    from public.fnd_memberships m join auth.users u on u.id = m.user_id where public.fnd_is_admin(m.apartment_id);
+
 -- ═══ 8. Privileges and row security ═══
 do $$
 declare t text; v text; f record;
@@ -884,7 +891,7 @@ begin
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on table public.%I from public, anon, authenticated', t);
   end loop;
-  foreach v in array array['biz_v_flat_config', 'biz_v_flat_directory', 'biz_v_apartment_setup', 'biz_v_import_batches', 'biz_v_import_rows', 'biz_v_expected_residents', 'biz_v_flat_occupancy'] loop
+  foreach v in array array['biz_v_flat_config', 'biz_v_flat_directory', 'biz_v_apartment_setup', 'biz_v_import_batches', 'biz_v_import_rows', 'biz_v_expected_residents', 'biz_v_flat_occupancy', 'biz_v_members'] loop
     execute format('revoke all on public.%I from public, anon, authenticated', v);
     execute format('grant select on public.%I to authenticated', v);
   end loop;
