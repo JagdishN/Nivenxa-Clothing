@@ -157,6 +157,8 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     </div>
   }
 
+  const gv = await readView(supabase, 'notificationGaps', apartment.id, {}, { all: true })
+  const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title="Monthly Billing" sub="Prepare, calculate, review and publish one month's bills in one place. Your progress is saved." />
@@ -166,6 +168,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
         return <Link key={k} href={`${BASE}?step=${k}&month=${monthKey(month)}`} aria-current={k === wanted ? 'step' : undefined} className={k === wanted ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}>{n + 1}. {LABEL[k]} <StatusBadge tone={st.tone}>{st.text}</StatusBadge></Link>
       })}</nav>
       {w.maintenance.calculation === 'published' && (!w.water_applicable || w.water.calculation === 'published') ? <p><StatusBadge tone="ok">This month is published</StatusBadge></p> : null}
+      {missingNotices > 0 ? <p role="status"><StatusBadge tone="warn">{missingNotices} published bill(s) have no notice yet</StatusBadge> <ActionButton quiet path={`${A}/notification/retry`} label="Create the missing notices" /></p> : null}
       {content}
     </div>
   )

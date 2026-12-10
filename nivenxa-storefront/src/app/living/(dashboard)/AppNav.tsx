@@ -38,10 +38,13 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
       { heading: 'Collections', links: [
         { href: '/living/payments', label: 'Payments' },
         { href: '/living/billing/ledgers', label: 'Flat Ledgers' },
+        { href: '/living/finance/bank', label: 'Bank Reconciliation' },
+        { href: '/living/finance/setup', label: 'Apartment Setup' },
       ] },
       { heading: 'Reporting', links: [
         { href: '/living/finance/dashboard', label: 'Financial Dashboard' },
         { href: '/living/statements', label: 'Financial Statements' },
+        { href: '/living/finance/reports', label: 'Financial Reports' },
       ] },
     ]),
     link('/living/expenses', 'Expenses'),
@@ -81,10 +84,13 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
       { heading: 'Collections', links: [
         { href: '/living/payments', label: 'Payments' },
         { href: '/living/billing/ledgers', label: 'Flat Ledgers' },
+        { href: '/living/finance/bank', label: 'Bank Reconciliation' },
+        { href: '/living/finance/setup', label: 'Apartment Setup' },
       ] },
       { heading: 'Reporting', links: [
         { href: '/living/finance/dashboard', label: 'Financial Dashboard' },
         { href: '/living/statements', label: 'Financial Statements' },
+        { href: '/living/finance/reports', label: 'Financial Reports' },
       ] },
     ]),
     link('/living/expenses', 'Expenses'),
@@ -121,6 +127,7 @@ const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {
         { href: '/living/notices', label: 'Notices' },
         { href: '/living/meetings', label: 'Meetings' },
         { href: '/living/statements', label: 'Financial Statements' },
+        { href: '/living/finance/reports', label: 'Financial Reports' },
         { href: '/living/requests', label: 'Requests' },
       ] },
     ]),
