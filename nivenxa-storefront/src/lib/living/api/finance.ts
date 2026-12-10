@@ -176,10 +176,26 @@ export const FINANCE_VIEWS = {
   categoryPolicies: 'biz_v_category_policies',
   waterSupplyModes: 'biz_v_water_supply_modes',
   expenseTreatmentOverrides: 'biz_v_expense_treatment_overrides',
+  flatConfig: 'biz_v_flat_config',
+  flatDirectory: 'biz_v_flat_directory',
+  apartmentSetup: 'biz_v_apartment_setup',
+  importBatches: 'biz_v_import_batches',
+  importRows: 'biz_v_import_rows',
+  expectedResidents: 'biz_v_expected_residents',
+  flatOccupancy: 'biz_v_flat_occupancy',
+  bankStatements: 'biz_v_bank_statements',
+  bankStageRows: 'biz_v_bank_stage_rows',
+  bankLines: 'biz_v_bank_lines',
+  bankMatches: 'biz_v_bank_matches',
+  bankBookItems: 'biz_v_bank_book_items',
+  bankReconciliations: 'biz_v_bank_reconciliations',
+  meterReadingBasis: 'biz_v_meter_reading_basis',
+  notificationGaps: 'biz_v_notification_gaps',
+  apartmentProfile: 'biz_v_apartment_profile',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i }
+const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i, batch_id: /^[0-9a-f-]{36}$/i, statement_id: /^[0-9a-f-]{36}$/i, line_id: /^[0-9a-f-]{36}$/i, money_account_id: /^[0-9a-f-]{36}$/i, meter_id: /^[0-9a-f-]{36}$/i }
 /** Reads a view. By default the first 500 rows. With opts.all the view is read in pages of 500 by opts.order until it ends (up to 20 pages, 10,000 rows), so an apartment with hundreds of flats is never silently cut off. */
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}, opts: { all?: boolean; order?: string } = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
