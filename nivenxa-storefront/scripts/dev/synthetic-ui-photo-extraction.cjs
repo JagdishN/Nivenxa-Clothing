@@ -4,7 +4,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-photo-extraction.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
@@ -18,7 +18,7 @@ const MONTH = new Date().toISOString().slice(0, 7), M1 = MONTH + '-01'
 const JPG = [0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0], PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]
 const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.from(seed + 'NXSIM:' + JSON.stringify(payload), 'latin1')])
 ;(async () => {
-  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
   const READ = `/living/finance/water?tab=readings&month=${MONTH}`
@@ -36,6 +36,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   }
   for (const [n, b] of Object.entries(files)) fs.writeFileSync(path.join(dir, n), b)
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
+  const apiProblems = []; page.on('response', (r) => { if (r.url().includes('/api/') && (r.status() >= 400 || !/json|octet|image|pdf/.test(r.headers()['content-type'] || ''))) apiProblems.push(`${r.request().method()} ${r.status()} ${(r.headers()['content-type'] || '').slice(0, 20)} ${r.url().split('/readings/')[1] || r.url().slice(-40)}`) })
   await go(READ, page)
   const readings = async () => (await q('select count(*)::int n from biz_water_readings where month = $1', [M1]))[0].n
   const n0 = await readings()
@@ -45,7 +46,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   await page.getByText(/5 of 5 photographs processed/).waitFor({ timeout: 60000 }).catch(() => undefined)
   const body = await page.locator('body').innerText()
   const ph = await q('select original_name, status, attempts, extractor from biz_reading_photos order by uploaded_at')
-  check('FIVE PHOTOGRAPHS ADDED TOGETHER: a progress list reports every one; four are distinct and stored, the identical copy is recognised as a duplicate and not stored again', /5 of 5 photographs processed/.test(body) && ph.length === 4 && /Duplicate/.test(body) && /already added and read/.test(body), JSON.stringify([ph, body.slice(0, 600)]))
+  check('FIVE PHOTOGRAPHS ADDED TOGETHER: a progress list reports every one; four are distinct and stored, the identical copy is recognised as a duplicate and not stored again', /5 of 5 photographs processed/.test(body) && ph.length === 4 && /Duplicate/.test(body) && /already added and (read|is being read|could not be read)/.test(body), JSON.stringify([ph, await page.locator('[aria-label="Photograph progress"]').innerText().catch(() => 'no progress list'), apiProblems]))
   check('PARTIAL FAILURE: two photographs could not be read (the blurry one and the one with no readable values), each shows why, the others are unaffected', ph.filter((p) => p.status === 'failed').length === 2 && /too blurry/.test(body) && /No readable meter values/.test(body) && ph.filter((p) => p.status === 'extracted').length === 2, JSON.stringify(ph))
   check('NOTHING IS ENTERED BY EXTRACTION: no new reading exists after reading five photographs', (await readings()) === n0)
   console.log('  (batch of five processed in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s)')

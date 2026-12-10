@@ -28,13 +28,24 @@ const child = spawn(process.execPath, [path.join('node_modules', 'next', 'dist',
 let ready = false
 child.stdout.on('data', (b) => { process.stdout.write(b); if (!ready && /Ready in/.test(String(b))) { ready = true; void gate() } })
 child.on('exit', (c) => process.exit(c || 0))
-const probe = async () => { try { const r = await fetch(`http://localhost:${port}/api/v1/living/finance/apartments/00000000-0000-4000-8000-000000000000/ops/water/add-source`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: '{}' }); return /json/.test(r.headers.get('content-type') || '') } catch { return false } }
+// Readiness is deterministic: EVERY API route file under src/app/api/v1/living must answer (a registered route never answers with the HTML 404 page; an unknown id gives a JSON 404, a wrong method gives 405).
+const routeFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? routeFiles(path.join(dir, e.name)) : e.name === 'route.ts' ? [dir] : []))
+const apiRoot = path.join(root, 'src', 'app', 'api', 'v1', 'living')
+const SAMPLE = '00000000-0000-4000-8000-000000000000'
+const routeUrls = routeFiles(apiRoot).map((d) => '/api/v1/living/' + path.relative(apiRoot, d).split(path.sep).map((seg) => (seg.startsWith('[...') ? 'x/y' : seg.startsWith('[') ? SAMPLE : seg)).join('/'))
+routeUrls.push('/api/living/synthetic-access')   // the development-only person switcher (404 unless the synthetic mode is on, which it is here)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const probeOnce = async (url) => { try { const r = await fetch(`http://localhost:${port}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: `http://localhost:${port}` }, body: '{}' }); return { status: r.status, html: /html/.test(r.headers.get('content-type') || '') } } catch { return { status: 0, html: false } } }
+// A route is ready when it answers with anything except the HTML 404 page (not registered yet), a server error (still compiling) or no answer. Each route gets a few attempts (the first request compiles it) before it counts as missing.
+const missingRoutes = async () => { const miss = []; for (const u of routeUrls) { let r = { status: 0, html: false }; for (let k = 0; k < 4; k++) { r = await probeOnce(u); if (r.status !== 0 && r.status < 500 && !(r.status === 404 && r.html)) break; await sleep(1500) } if (r.status === 0 || r.status >= 500 || (r.status === 404 && r.html)) miss.push(`${u} (${r.status}${r.html ? ' html' : ''})`) } return miss }
 async function gate() {
   const tsconfig = path.join(root, 'tsconfig.json')
-  for (let i = 1; i <= 20; i++) {
-    const now = new Date(); fs.utimesSync(tsconfig, now, now)
-    await new Promise((r) => setTimeout(r, 2500))
-    if (await probe()) { console.log(`ROUTES-READY on port ${port} (after ${i} refresh${i === 1 ? '' : 'es'})`); return }
+  for (let i = 1; i <= 8; i++) {
+    const now = new Date(); fs.utimesSync(tsconfig, now, now)      // once per round, never while routes are being probed
+    await sleep(2500)
+    const miss = await missingRoutes()
+    if (miss.length === 0) { console.log(`ROUTES-READY (${routeUrls.length} API routes answer) on port ${port} (after ${i} refresh${i === 1 ? '' : 'es'})`); return }
+    console.log(`routes not ready after round ${i}: ${miss.length} of ${routeUrls.length}: ${miss.slice(0, 3).join('; ')}`)
   }
-  console.error('ROUTES-NOT-READY: the API routes still answer 404 after 20 refreshes; stop the server and start it again.')
+  console.error('ROUTES-NOT-READY: the API routes still do not all answer after 8 rounds; stop the server and start it again.')
 }

@@ -4,7 +4,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-billing-workspace.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
@@ -17,9 +17,8 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
 const MONTH = new Date().toISOString().slice(0, 7), TODAY = new Date().toISOString().slice(0, 10)
 const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
 ;(async () => {
-  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
-  const until = async (sql, p, tries = 30) => { for (let i = 0; i < tries; i++) { const r = await q(sql, p); if (r.length) return r; await new Promise((x) => setTimeout(x, 700)) } return [] }
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp, acceptDownloads: true }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
   const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
   const text = (pgx) => pgx.locator('body').innerText()
@@ -78,10 +77,17 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
 
   // step 4: calculate
   await go(BILL('calculate'), page)
-  check('STEP 4: calculation is now available', !(await page.getByRole('button', { name: 'Calculate the bills' }).isDisabled()), (await text(page)).slice(0, 400))
-  await page.getByRole('button', { name: 'Calculate the bills' }).click(); await page.waitForTimeout(3500)
+  // The page recalculates once on arrival when its inputs are out of date (a deliberate feature), so the calculation may already be done by the time the page settles. The test waits for the page to
+  // reach its settled state (a deterministic condition, not a delay) and then accepts exactly the two legitimate paths: the user presses the button, or the arrival recalculation has already run.
+  const calcBtn = page.getByRole('button', { name: /^(Calculate the bills|Recalculate)$/ }); await calcBtn.waitFor({ timeout: 30000 })
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Calculate the bills|Recalculate|Working)/.test((x.textContent || '').trim())); return !!b && !/^Working/.test((b.textContent || '').trim()) }, null, { timeout: 30000 })
+  const label = (await calcBtn.innerText()).trim()
+  check('STEP 4: calculation is available once the three preparation steps are complete (button enabled, or already recalculated on arrival)', label === 'Recalculate' || !(await calcBtn.isDisabled()), label + ' ' + (await text(page)).slice(0, 300))
+  if (label === 'Calculate the bills') { await calcBtn.click() }
+  for (let i = 0; i < 40 && (await q(`select count(*)::int n from biz_billing_calculations where month = $1`, [MONTH + '-01']))[0].n < 2; i++) await page.waitForTimeout(500)
   const cal = await q(`select kind from biz_billing_calculations where month = $1 order by kind`, [MONTH + '-01'])
   check('STEP 4: one action calculated maintenance and water (both recorded with the inputs they used)', cal.length === 2, JSON.stringify(cal))
+  await page.getByText('Actual water cost').waitFor({ timeout: 30000 }).catch(() => undefined)
   body = await text(page); await page.screenshot({ path: path.join(out, 'billing-4-calculate.png'), fullPage: true })
   check('STEP 4 SHOWS THE WATER COST, THE AMOUNT BILLED AND THE UNBILLED RECOVERY GAP (nothing is silently allocated)', /Actual water cost/.test(body) && /Unbilled recovery gap/.test(body))
 

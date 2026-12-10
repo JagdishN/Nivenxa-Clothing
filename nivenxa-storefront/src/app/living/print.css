@@ -1,0 +1,6 @@
+/* Living: the site header and navigation are never printed (receipts, meeting minutes, statements). A plain global stylesheet because CSS modules in a production build allow only selectors that contain a local class. */
+@media print {
+  header {
+    display: none;
+  }
+}

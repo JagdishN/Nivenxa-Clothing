@@ -175,6 +175,7 @@ const month = async (mo, total = 3000) => {
   rec('LINKING USES THE EXISTING FUNCTIONS: the relationship and the financial responsibility are created, and the expected resident is marked linked', !!lk.relationship_id && !!lk.responsibility_id && resp.membership_id === mem && resp.basis === 'owner'
     && (await S(`select status from public.biz_expected_residents where id = $1`, [exp[0].expected_id]))[0].status === 'linked')
   await W(U.admin1, `public.biz_expected_resident_cancel($1)`, [exp[1].expected_id])
+  rec('A NULL EFFECTIVE DATE IS THE DEFAULT AND BYPASSES NOTHING: a non-administrator is still refused (42501) and an already linked resident is still refused (55000)', await code(U.owner2, `public.biz_expected_resident_link($1,$2,NULL)`, [exp[0].expected_id, mem]) === '42501' && await code(U.admin1, `public.biz_expected_resident_link($1,$2,NULL)`, [exp[0].expected_id, mem]) === '55000')
   rec('A RESIDENT CAN BE CANCELLED BEFORE LINKING; a linked or cancelled one cannot be changed again (55000)', await code(U.admin1, `public.biz_expected_resident_cancel($1)`, [exp[1].expected_id]) === '55000' && await code(U.admin1, `public.biz_expected_resident_link($1,$2)`, [exp[0].expected_id, mem]) === '55000')
 
   // ══ 11. Views and visibility ══

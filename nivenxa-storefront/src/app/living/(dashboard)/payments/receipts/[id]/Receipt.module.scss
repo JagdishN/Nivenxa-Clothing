@@ -56,10 +56,6 @@
 // Print/PDF output: just the receipt card — no header, no back link, no
 // action buttons, no page background/shadow chrome.
 @media print {
-  :global(header) {
-    display: none;
-  }
-
   .noPrint {
     display: none;
   }

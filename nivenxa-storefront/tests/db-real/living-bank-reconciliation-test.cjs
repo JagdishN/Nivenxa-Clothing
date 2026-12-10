@@ -133,6 +133,12 @@ const txnOf = async (payment) => (await S(`select txn_id from public.biz_residen
   // ══ 7. Duplicate-posting protection ══
   const l4 = await lineBy('UTR444', 1)
   const dupP = (await pay('pay-102-dup', 102, 500, '2026-12-04')).payment_id
+  rec('EXPLICIT NULL ARGUMENTS BYPASS NOTHING: a NULL acknowledgement is the strict default (the probable duplicate is still refused, 23505); a NULL method is the default bank transfer and the replay of a recorded key still replays; a NULL key, NULL splits and a non-manager are still refused',
+    await code(U.treas, `public.biz_bank_record_from_line($1,$2::jsonb,'rec-dup-null1',NULL,NULL)`, [l4.id, J([{ flat: FL[102], amount: 500 }])]) === '23505'
+    && (await W(U.treas, `public.biz_bank_record_from_line($1,$2::jsonb,'rec-chq-77-a',NULL,NULL)`, [l2.id, J([{ flat: FL[102], amount: 1200 }, { flat: FL[103], amount: 600 }])])).replayed === true
+    && await code(U.treas, `public.biz_bank_record_from_line($1,$2::jsonb,NULL,NULL,NULL)`, [l4.id, J([{ flat: FL[102], amount: 500 }])]) === '22023'
+    && await code(U.treas, `public.biz_bank_record_from_line($1,NULL,'rec-null-spl1',NULL,NULL)`, [l4.id]) === '22023'
+    && await code(U.owner1, `public.biz_bank_record_from_line($1,$2::jsonb,'rec-null-own1',NULL,NULL)`, [l4.id, J([{ flat: FL[102], amount: 500 }])]) === '42501')
   rec('A PROBABLE DOUBLE POSTING IS REFUSED (23505): a 500 payment for the flat is already recorded and unmatched; acknowledging it records a second', await code(U.treas, `public.biz_bank_record_from_line($1,$2::jsonb,'rec-dup-0001')`, [l4.id, J([{ flat: FL[102], amount: 500 }])]) === '23505'
     && (await W(U.treas, `public.biz_bank_record_from_line($1,$2::jsonb,'rec-dup-0002',$3,true)`, [l4.id, J([{ flat: FL[102], amount: 500 }]), 'upi'])).payments.length === 1)
   rec('THE RECORDED-BUT-NOT-SEEN LIST: the 500 payment recorded by hand and never matched is listed as not seen on any statement (a recorded payment is not proof)', (await asU(U.treas, `select statement_status from public.biz_v_bank_book_items where txn_id = $1`, [await txnOf(dupP)]))[0].statement_status === 'not_seen')

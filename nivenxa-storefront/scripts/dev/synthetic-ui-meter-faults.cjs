@@ -3,7 +3,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-meter-faults.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser, settled } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
@@ -17,11 +17,11 @@ const MONTH = new Date().toISOString().slice(0, 7), TODAY = new Date().toISOStri
 const FAULTS = `/living/finance/water?tab=faults&month=${MONTH}`
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 ;(async () => {
-  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const until = async (sql, p, tries = 30) => { for (let i = 0; i < tries; i++) { const r = await q(sql, p); if (r.length) return r; await new Promise((x) => setTimeout(x, 700)) } return [] }
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
-  const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
+  const go = async (p, pgx) => { await pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 }); await settled(pgx) }
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
   await go(FAULTS, page)
   check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('form', { name: 'Report a faulty meter' }).count()) === 1 && (await page.getByRole('form', { name: 'Record the broken-meter policy' }).count()) === 1)

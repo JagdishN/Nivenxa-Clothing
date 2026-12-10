@@ -13,6 +13,18 @@ export const SYNTHETIC_USERS: Record<string, string> = {
   courtTreasurer: '80000000-0000-4000-8000-000000000008',
   orchardAdmin: '90000000-0000-4000-8000-000000000009',
   orchardTreasurer: 'b1000000-0000-4000-8000-00000000000b',
+  // the consolidated acceptance database (nivenxa_synthetic_accept): one person per role per apartment (a person has one membership)
+  rosewoodAdmin: 'c1000000-0000-4000-8000-0000000000c1',
+  rosewoodTreasurer: 'c2000000-0000-4000-8000-0000000000c2',
+  rosewoodResident: 'c3000000-0000-4000-8000-0000000000c3',
+  lakesideAdmin: 'd1000000-0000-4000-8000-0000000000d1',
+  lakesideTreasurer: 'd2000000-0000-4000-8000-0000000000d2',
+  lakesideResident101: 'd3000000-0000-4000-8000-0000000000d3',
+  lakesideResident102: 'd4000000-0000-4000-8000-0000000000d4',
+  horizonAdmin: 'e1000000-0000-4000-8000-0000000000e1',
+  horizonTreasurer: 'e2000000-0000-4000-8000-0000000000e2',
+  horizonResident: 'e3000000-0000-4000-8000-0000000000e3',
+  cleanSlateAdmin: 'f1000000-0000-4000-8000-0000000000f1',
 }
 export const SYNTHETIC_COOKIE = 'nx_synthetic_user'
 

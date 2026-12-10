@@ -47,3 +47,6 @@ next-env.d.ts
 /.next-synthetic/
 /.next-synthetic-auto/
 /.synthetic-storage/
+/.next-synthetic-accept/
+/.next-prodcheck/
+/.next-prodcheck-build.log

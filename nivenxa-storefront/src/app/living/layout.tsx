@@ -3,6 +3,7 @@ import { readLivingFlash } from '@/lib/living/flash'
 import { seoMetadata } from '@/lib/seo'
 import Toast from './Toast'
 import theme from './LivingTheme.module.scss'
+import './print.css'
 
 const sourceSerif = Source_Serif_4({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-living-serif', display: 'swap' })
 const plexSans = IBM_Plex_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-living-sans', display: 'swap' })

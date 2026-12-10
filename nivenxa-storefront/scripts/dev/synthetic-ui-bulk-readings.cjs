@@ -3,7 +3,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-bulk-readings.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const ExcelJS = require('exceljs')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
@@ -18,7 +18,7 @@ const MONTH = (() => { const d = new Date(); return d.toISOString().slice(0, 7) 
 const M1 = MONTH + '-01'
 const TODAY = new Date().toISOString().slice(0, 10)
 ;(async () => {
-  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()

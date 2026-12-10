@@ -3,7 +3,7 @@
 // It CHANGES the synthetic database: run it only against the automated database (nivenxa_synthetic_auto, server on http://localhost:3101), reseed first. Never against the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-water-config.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser, settled } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
@@ -13,10 +13,10 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail
 const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner: '30000000-0000-4000-8000-000000000003' }
 const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } }
 ;(async () => {
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   const ctxFor = async (who, vp = VIEWPORTS.desktop) => { const ctx = await browser.newContext({ viewport: vp }); await ctx.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return ctx }
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
-  const go = (p, pg = page) => pg.goto(BASE + p, { waitUntil: 'networkidle', timeout: 120000 })
+  const go = async (p, pg = page) => { await pg.goto(BASE + p, { waitUntil: 'networkidle', timeout: 120000 }); await settled(pg) }
   const text = (pg = page) => pg.locator('main, body').first().innerText()
   const settle = (ms = 1500) => page.waitForTimeout(ms)
   const pg = new Client({ connectionString: (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })(), ssl: false }); await pg.connect()
