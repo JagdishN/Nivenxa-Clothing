@@ -15,7 +15,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ apartmentId
   const { supabase } = auth.identity
   const { data: apt } = await supabase.from('living_apartments').select('name').eq('id', apartmentId).maybeSingle<{ name: string }>()
   if (!apt) return apiError({ code: 'not_found', reason: 'not_found', message: 'That apartment was not found.' })
-  const doc = await buildExport(supabase, apartmentId, apt.name, kind, { flat: url.searchParams.get('flat'), month: url.searchParams.get('month') })
+  const doc = await buildExport(supabase, apartmentId, apt.name, kind, { flat: url.searchParams.get('flat'), month: url.searchParams.get('month'), from: url.searchParams.get('from'), to: url.searchParams.get('to'), granularity: url.searchParams.get('granularity'), account: url.searchParams.get('account') })
   if (!doc.ok) return apiError(doc.error)
   const file = await renderExport(doc.value, format, await regionalFor(supabase, apartmentId))
   const name = file.filename.replace(/[^A-Za-z0-9._-]/g, '_')

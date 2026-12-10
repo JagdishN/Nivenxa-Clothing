@@ -40,6 +40,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
       <PageHeader title="Bank reconciliation" sub="Match the bank statement to the books. A recorded payment is proven only when a statement line supports it." />
       {accounts.length > 1 ? <nav aria-label="Bank accounts" className={s.toolbar}>{accounts.map((a) => <a key={String(a.money_account_id)} href={`/living/finance/bank?account=${a.money_account_id}`} aria-current={a.money_account_id === acct.money_account_id ? 'page' : undefined}>{String(a.name)}</a>)}</nav> : null}
       <div className={s.cards}><StatCard label="Account" value={String(acct.name)} /><StatCard label="Statement lines not fully matched" value={open.length} /><StatCard label="Recorded but not seen on a statement" value={book.length} /></div>
+      <p className={s.actions}>{['xlsx', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/bank-reconciliation?format=${f}&account=${aid}`}>Download {f.toUpperCase()}</a>)}</p>
       <ImportPanel apartmentId={apartment.id} kind="bank" accountId={aid} label="Import a bank statement" />
       {staged.map(({ x, rows }) => (
         <div key={String(x.statement_id)} className={s.panel}><h3 style={{ marginTop: 0 }}>Awaiting confirmation: {String(x.source_name)}</h3>

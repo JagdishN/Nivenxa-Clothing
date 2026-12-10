@@ -6,7 +6,7 @@ import { readView, type HandlerResult } from './finance'
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
 export type ExportFormat = 'xlsx' | 'csv' | 'pdf'
-export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues'] as const
+export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 export const isExportKind = (k: string): k is ExportKind => (EXPORT_KINDS as readonly string[]).includes(k)
 export const isExportFormat = (f: string): f is ExportFormat => f === 'xlsx' || f === 'csv' || f === 'pdf'
@@ -35,7 +35,7 @@ export async function regionalFor(supabase: SupabaseClient, apartmentId: string)
   return { locale: 'en-IN', currency: 'INR' }
 }
 
-export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null }): Promise<HandlerResult<ExportDoc>> {
+export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null }): Promise<HandlerResult<ExportDoc>> {
   if (!isUuid(apartmentId)) return bad('validation_failed', 'A valid apartment id is required.')
   const stamp = new Date().toISOString().slice(0, 10)
   if (kind === 'flat-ledger') {
@@ -61,6 +61,30 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
       ['Dues from earlier months', d.previous_outstanding], ['Overdue dues', d.overdue_outstanding], ['Income billed to date', d.income_total], ['Actual expenditure to date', d.expenditure_total], ['Owed to vendors', d.vendor_liabilities], ['Owed to residents (reimbursements)', d.reimbursement_liabilities],
       ['Advances held for residents', d.resident_advances], ['Recovered through bills', d.recovery_billed], ['Recovery scheduled, not yet billed', d.recovery_scheduled], ['Marked for recovery, no schedule yet', d.recovery_unscheduled]]
     return { ok: true, value: { title: 'Financial dashboard', subtitle: `${apartmentName} · as of ${String(d.today)}`, filename: `nivenxa-dashboard-${stamp}`, sections: [{ name: 'Dashboard', headers: ['Item', 'Amount'], rows: rows.map(([k, v]) => [k, num(v)]), money: [1] }] } }
+  }
+  if (kind === 'financial-report') {
+    const date = /^\d{4}-\d{2}-\d{2}$/
+    if (!q.from || !q.to || !date.test(q.from) || !date.test(q.to)) return bad('validation_failed', 'A from and a to date (YYYY-MM-DD) are required.')
+    const gran = q.granularity ?? 'custom'
+    const { data, error } = await supabase.rpc('biz_financial_report', { p_apartment: apartmentId, p_granularity: gran, p_from: q.from, p_to: q.to, p_compare: true })
+    if (error || !data) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
+    type St = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- opaque database result
+    const periods = (data as { periods: { label: string; partial?: boolean; statement: St }[] }).periods
+    const get: [string, (x: St) => unknown][] = [['Billed: maintenance', (x) => x.billing?.maintenance], ['Billed: water', (x) => x.billing?.water], ['Billed: expense recovery', (x) => x.billing?.recovery], ['Collections received', (x) => x.collections?.received], ['Collections net of reversals', (x) => x.collections?.net],
+      ['Outstanding at start', (x) => x.outstanding?.opening], ['Outstanding at end', (x) => x.outstanding?.closing], ['Operating expenditure', (x) => x.expenditure?.operating], ['Capital expenditure', (x) => x.expenditure?.capital], ['Bank at start', (x) => x.cash?.bank?.opening], ['Bank receipts', (x) => x.cash?.bank?.receipts],
+      ['Bank payments', (x) => x.cash?.bank?.payments], ['Bank at end', (x) => x.cash?.bank?.closing], ['Cash in hand at end', (x) => x.cash?.cash_in_hand?.closing], ['Advances held at end', (x) => x.advances?.closing], ['Owed to vendors at end', (x) => x.liabilities?.vendors?.closing], ['Reimbursements payable at end', (x) => x.liabilities?.reimbursements_payable?.closing]]
+    return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections: [{ name: 'Report', headers: ['Figure', ...periods.map((p) => p.label + (p.partial ? ' (to date)' : ''))], rows: get.map(([k, f]) => [k, ...periods.map((p) => num(f(p.statement)))]), money: periods.map((_, i) => i + 1) }] } }
+  }
+  if (kind === 'bank-reconciliation') {
+    if (!q.account || !isUuid(q.account)) return bad('validation_failed', 'A bank account is required.')
+    const [recs, lv, bv] = await Promise.all([readView(supabase, 'bankReconciliations', apartmentId, { money_account_id: q.account }, { all: true, order: 'signed_at' }), readView(supabase, 'bankLines', apartmentId, { money_account_id: q.account }, { all: true, order: 'txn_date' }), readView(supabase, 'bankBookItems', apartmentId, { money_account_id: q.account }, { all: true, order: 'txn_date' })])
+    if (!recs.ok) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
+    const lines = ((lv.ok ? lv.value : []) as Row[]).filter((l) => l.match_status !== 'matched')
+    const book = ((bv.ok ? bv.value : []) as Row[]).filter((b) => b.statement_status !== 'seen')
+    return { ok: true, value: { title: 'Bank reconciliation', subtitle: `${apartmentName} · ${stamp}`, filename: `nivenxa-bank-reconciliation-${stamp}`, sections: [
+      { name: 'Signed reconciliations', headers: ['As of', 'Bank closing', 'Books', 'Unexplained', 'Accepted', 'Note'], rows: (recs.value as Row[]).map((r) => [String(r.as_of).slice(0, 10), num(r.bank_closing), num(r.book_balance), num(r.unexplained), r.variance_accepted ? 'Yes' : 'No', String(r.note ?? '')]), money: [1, 2, 3] },
+      { name: 'Statement lines not matched', headers: ['Date', 'Reference', 'Description', 'In/out', 'Amount', 'Still to match'], rows: lines.map((l) => [String(l.txn_date).slice(0, 10), String(l.reference ?? ''), String(l.description ?? ''), l.direction === 'credit' ? 'In' : 'Out', num(l.amount), num(l.unmatched)]), money: [4, 5] },
+      { name: 'Recorded, not seen on a statement', headers: ['Date', 'What', 'Flat', 'In/out', 'Not seen'], rows: book.map((b) => [String(b.txn_date).slice(0, 10), String(b.description ?? b.kind), String(b.flat_no ?? ''), b.direction === 'in' ? 'In' : 'Out', num(b.not_seen_on_statement)]), money: [4] }] } }
   }
   if (kind === 'billing-month') {
     if (!q.month || !/^\d{4}-\d{2}-01$/.test(q.month)) return bad('validation_failed', 'A month (YYYY-MM-01) is required.')

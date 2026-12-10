@@ -49,6 +49,7 @@ export default function ReportClient({ apartmentId }: { apartmentId: string }) {
           <div className={s.tableWrap}><table className={s.table}><caption>Financial report ({String(rep.granularity).replace('_', ' ')})</caption>
             <thead><tr><th scope="col">Figure</th>{periods.map((p, i) => <th key={i} className={s.num} scope="col">{String(p.label)}{p.partial ? ' (to date)' : ''}</th>)}{cmp && periods.length === 1 && periods[0].previous ? <th className={s.num} scope="col">Previous: {String(periods[0].previous.label)}</th> : null}</tr></thead>
             <tbody>{ROWS.map(([label, get]) => <tr key={label}><td>{label}</td>{periods.map((p, i) => <td key={i} className={s.num}>{fmt(get(p.statement ?? {}))}</td>)}{cmp && periods.length === 1 && periods[0].previous ? <td className={s.num}>{fmt(get(periods[0].previous.statement ?? {}))}</td> : null}</tr>)}</tbody></table></div>
+          <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartmentId}/export/financial-report?format=${f}&granularity=${g}&from=${from}&to=${to}`}>Download {f.toUpperCase()}</a>)}</p>
           <h3>See the transactions behind a figure</h3>
           <div className={s.actions}>{METRICS.map(([m, l]) => <button key={m} type="button" className={s.btnQuiet} disabled={busy} onClick={() => void drill(m)}>{l}</button>)}</div>
         </section>) : null}
