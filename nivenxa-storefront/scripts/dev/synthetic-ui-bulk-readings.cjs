@@ -121,7 +121,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
   const rctx = await ctxFor('owner'); r = await post(rctx, 'readings.csv', csv('serial,closing,date\nM-301,126,' + TODAY + '\n')); check('A RESIDENT IS FORBIDDEN (403) and learns nothing about meters', r.status === 403, r.status + JSON.stringify(r.j))
   // upload through the page: populates the review grid, enters nothing
   await go(READ); const nPage = await readings()
-  await page.locator('input[type=file]').setInputFiles({ name: 'readings.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx }); await page.waitForTimeout(2500)
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'readings.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx }); await page.waitForTimeout(2500)
   body = await page.locator('body').innerText()
   check('UPLOAD IN THE BROWSER POPULATES THE REVIEW GRID with a message that nothing is entered yet, and enters nothing', /nothing is entered yet/.test(body) && (await readings()) === nPage, body.slice(0, 200))
 

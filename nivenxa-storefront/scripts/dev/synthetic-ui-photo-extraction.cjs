@@ -94,7 +94,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   check('ANOTHER AUTHORISED USER ON ANOTHER DEVICE RESUMES THE DRAFT: the treasurer sees the same readings and a notice that a shared draft was resumed', /shared draft was resumed/.test(await p2.locator('body').innerText()) && (await closing(p2, '301').inputValue()) === v301)
   await closing(p2, '301').fill(String(l301 + 10)); await p2.getByRole('button', { name: 'Save draft' }).click(); await p2.waitForTimeout(1500)
   check('THE SECOND USER SAVES: version 2', (await q('select version from biz_reading_drafts'))[0].version === 2)
-  await closing(page, '301').fill(String(l301 + 11)); await page.getByRole('button', { name: 'Save draft' }).click(); await page.waitForTimeout(1500)
+  await closing(page, '301').fill(String(l301 + 11)); await page.getByRole('button', { name: 'Save draft' }).click(); await page.waitForFunction(() => /changed by someone else/.test(document.body.innerText), null, { timeout: 10000 }).catch(() => {})
   check('TWO SESSIONS CANNOT SILENTLY OVERWRITE EACH OTHER: the first user (still on version 1) is told the draft was changed by someone else and the draft keeps the second user\'s value', /changed by someone else/.test(await page.locator('body').innerText()) && (await q('select version, rows from biz_reading_drafts'))[0].version === 2, JSON.stringify([(await q('select version from biz_reading_drafts')), (await page.locator('body').innerText()).split(String.fromCharCode(10)).filter((l) => /draft/i.test(l)).slice(0, 6)]))
   await page.screenshot({ path: path.join(out, 'photo-2-review-and-draft.png'), fullPage: true })
   // a newer confirmed reading wins over a draft

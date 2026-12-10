@@ -106,7 +106,7 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   check('THE CONFIRMATION states the apartment, month, flats, maintenance, water, total new charges, earlier dues and the net payable, and says credits are not applied by publication', /Maintenance/.test(dt) && /Water/.test(dt) && /Total new charges/.test(dt) && /already outstanding/.test(dt) && /Total net payable/.test(dt) && /not applied by publication/.test(dt), dt)
   await page.screenshot({ path: path.join(out, 'billing-5-confirm.png') })
   await dlg.getByRole('button', { name: 'Publish now' }).click(); await page.waitForTimeout(4500)
-  const per = await q(`select period_kind, status from biz_maint_periods where month = $1 and seq = 1 order by period_kind`, [MONTH + '-01'])
+  const per = await q(`select period_kind, status from biz_maint_periods where month = $1 and seq = 1 and apartment_id = $2 order by period_kind`, [MONTH + '-01', A])
   check('PUBLISH: maintenance and water were published together by the one action', per.length === 2 && per.every((r) => r.status === 'published'), JSON.stringify(per))
   const pubs = await q(`select count(*)::int n from biz_billing_publications where month = $1`, [MONTH + '-01']); check('...exactly once, with the publication on record', pubs[0].n === 1)
   const notices = (await q(`select count(*)::int n from biz_notifications where kind = 'bill_published'`))[0].n
