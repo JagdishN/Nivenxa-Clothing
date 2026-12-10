@@ -29,6 +29,12 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
+    ".next-synthetic-auto/types/**/*.ts",
+    ".next-synthetic-auto/dev/types/**/*.ts",
+    ".next-synthetic-accept/types/**/*.ts",
+    ".next-synthetic-accept/dev/types/**/*.ts",
+    ".next-synthetic/types/**/*.ts",
+    ".next-synthetic/dev/types/**/*.ts",
     "**/*.mts"
   ],
   "exclude": ["node_modules"]

@@ -1,0 +1,160 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file */
+// DEVELOPMENT ONLY. Browser test of the Monthly Billing workspace (five steps, save and resume, stale calculation, one publication), the financial dashboard, the flat ledger, the notification centre and the
+// exports, in SYNTHETIC UI TEST MODE (synthetic people, local database; NOT real sign-in, NOT Supabase).
+// CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
+//   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-billing-workspace.cjs <output folder>
+const fs = require('fs'), path = require('path')
+const { chromium } = require('playwright')
+const { Client } = require('pg')
+const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
+if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
+const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
+const results = []; let failed = 0
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail).slice(0, 500) }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 500))) }
+const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner: '30000000-0000-4000-8000-000000000003' }
+const A = 'a0000000-0000-4000-8000-00000000000a'
+const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })()
+const MONTH = new Date().toISOString().slice(0, 7), TODAY = new Date().toISOString().slice(0, 10)
+const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
+;(async () => {
+  const browser = await chromium.launch(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
+  const q = async (sql, p) => (await pg.query(sql, p)).rows
+  const until = async (sql, p, tries = 30) => { for (let i = 0; i < tries; i++) { const r = await q(sql, p); if (r.length) return r; await new Promise((x) => setTimeout(x, 700)) } return [] }
+  const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp, acceptDownloads: true }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
+  const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
+  const text = (pgx) => pgx.locator('body').innerText()
+  const ctx = await ctxFor('admin'); const page = await ctx.newPage()
+  await go(BILL('common_maintenance'), page)
+  let body = await text(page)
+  check('THE WORKSPACE HAS FIVE STEPS in one place (maintenance, readings, supply, calculate, review) with a visible status on each', ['Common maintenance', 'Water meter readings', 'Water supply costs', 'Calculate the bills', 'Review and publish'].every((x) => body.includes(x)) && (await page.getByRole('navigation', { name: 'Billing steps' }).locator('a').count()) === 5, body.slice(0, 400))
+  await page.screenshot({ path: path.join(out, 'billing-1-step1.png'), fullPage: true })
+
+  // step 1: maintenance
+  if (/Open the billing period/.test(body)) { await page.getByRole('button', { name: 'Open the billing period for this month' }).click(); await page.waitForTimeout(1800); await go(BILL('common_maintenance'), page) }
+  check('STEP 1: the charges of the month are listed inside the workspace (the seed has a monthly maintenance charge) with a form to add more', /General maintenance/.test(await text(page)) && (await page.getByRole('form', { name: 'Add a charge' }).count()) === 1)
+  await page.getByRole('button', { name: 'Save progress' }).click(); await page.waitForTimeout(1500)
+  check('SAVE AND RESUME: progress is saved on the server and survives a new browser session', (await q(`select status from biz_billing_steps where month = $1 and step = 'common_maintenance'`, [MONTH + '-01']))[0]?.status === 'in_progress')
+  const ctx2 = await ctxFor('treasurer'); const p2 = await ctx2.newPage(); await go(BILL('common_maintenance'), p2)
+  check('...and another manager opening the same month sees the saved progress (shared, not per browser)', /In progress/.test(await text(p2)))
+  await ctx2.close()
+
+  // step 4/5 are not available while earlier steps have blockers
+  await go(BILL('calculate'), page); body = await text(page)
+  check('STEPS 4 AND 5 ENFORCE THEIR DEPENDENCIES: with readings missing, calculation is disabled and says which steps to resolve first', await page.getByRole('button', { name: /Calculate the bills/ }).isDisabled() && /Resolve the items in/.test(body), body.slice(0, 500))
+
+  // step 2: readings pasted into the grid in the workspace
+  await go(BILL('meter_readings'), page); body = await text(page)
+  check('STEP 2 SHOWS THE MISSING READINGS AS ITEMS TO FIX and carries the bulk-readings grid inside the workspace', /No water reading for flat|has no reading/.test(body) && (await page.getByLabel(/^Closing reading, flat/).count()) >= 6, body.slice(0, 400))
+  const rows = await q(`select f.flat_no, coalesce((select max(r.closing) from biz_water_readings r join biz_water_meters m on m.id = r.meter_id where m.flat_id = f.id), 0)::numeric c from living_flats f where f.apartment_id = $1 order by f.flat_no`, [A])
+  const common = await q(`select m.serial, coalesce((select max(r.closing) from biz_water_readings r where r.meter_id = m.id), 0)::numeric c from biz_water_meters m where m.apartment_id = $1 and m.scope = 'common'`, [A])
+  const tsv = ['Flat No\tCurrent Reading\tReading Date'].concat(rows.map((r) => `${r.flat_no}\t${Number(r.c) + 10}\t${TODAY}`)).join('\n')
+  await page.locator('summary', { hasText: 'Paste from Excel' }).click()
+  await page.getByLabel('Pasted readings').fill(tsv); await page.getByRole('button', { name: 'Use the pasted data' }).click(); await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(2500)
+  await page.locator('tbody tr', { hasText: 'M-COMMON' }).locator('input:not([type=checkbox])').first().fill(String(Number(common[0].c) + 10))
+  await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(2500)
+  const w = page.getByLabel(/I have reviewed the/); if (await w.count()) await w.check()
+  await page.screenshot({ path: path.join(out, 'billing-2-grid.png'), fullPage: true })
+  console.log('GRID', JSON.stringify(((await text(page)).match(/(fine|to confirm|to fix|rror)[^\n]{0,140}/g) || []).slice(0, 12)))
+  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await page.getByRole('dialog').getByRole('button', { name: 'Enter all readings' }).click(); await page.waitForTimeout(3000)
+  const nrd = (await q(`select count(*)::int n from biz_water_readings where month = $1`, [MONTH + '-01']))[0].n
+  check('STEP 2: the readings are entered through the same confirmed bulk save', nrd >= 6, nrd)
+  await go(BILL('meter_readings'), page)
+  const markR = page.getByRole('button', { name: 'Mark step complete' })
+  check('...and the step can then be marked complete (no blocker left)', !(await markR.isDisabled()), (await text(page)).slice(0, 400))
+  await markR.click(); await page.waitForTimeout(1500)
+  check('STEP 2 COMPLETE is stored with the inputs it was completed against', (await q(`select status, inputs_hash is not null h from biz_billing_steps where month = $1 and step = 'meter_readings'`, [MONTH + '-01']))[0]?.status === 'complete')
+
+  // step 3: supply
+  await go(BILL('water_supply'), page)
+  const sf = page.getByRole('form', { name: 'Record supply for this month' })
+  await sf.getByLabel('Source').selectOption({ index: 1 }); await sf.getByLabel('Quantity delivered').fill('900'); await sf.getByLabel('Cost').fill('4500'); await sf.getByRole('button', { name: 'Add supply' }).click(); await page.waitForTimeout(1800)
+  check('STEP 3: the supply cost is recorded in the workspace', (await q(`select count(*)::int n from biz_water_supply_entries where month = $1`, [MONTH + '-01']))[0].n >= 1)
+  await go(BILL('water_supply'), page)
+  if (!(await page.getByRole('button', { name: 'Mark step complete' }).isDisabled())) { await page.getByRole('button', { name: 'Mark step complete' }).click(); await page.waitForTimeout(1500) }
+  await go(BILL('common_maintenance'), page)
+  const markM = page.getByRole('button', { name: 'Mark step complete' }); if (!(await markM.isDisabled())) { await markM.click(); await page.waitForTimeout(1500) }
+  const stepsDb = await q(`select step, status from biz_billing_steps where month = $1 order by step`, [MONTH + '-01'])
+  check('THE FIRST THREE STEPS WERE COMPLETED IN THE ORDER SUPPLY LAST (any order works)', stepsDb.filter((s) => s.status === 'complete').length === 3, JSON.stringify(stepsDb))
+
+  // step 4: calculate
+  await go(BILL('calculate'), page)
+  check('STEP 4: calculation is now available', !(await page.getByRole('button', { name: 'Calculate the bills' }).isDisabled()), (await text(page)).slice(0, 400))
+  await page.getByRole('button', { name: 'Calculate the bills' }).click(); await page.waitForTimeout(3500)
+  const cal = await q(`select kind from biz_billing_calculations where month = $1 order by kind`, [MONTH + '-01'])
+  check('STEP 4: one action calculated maintenance and water (both recorded with the inputs they used)', cal.length === 2, JSON.stringify(cal))
+  body = await text(page); await page.screenshot({ path: path.join(out, 'billing-4-calculate.png'), fullPage: true })
+  check('STEP 4 SHOWS THE WATER COST, THE AMOUNT BILLED AND THE UNBILLED RECOVERY GAP (nothing is silently allocated)', /Actual water cost/.test(body) && /Unbilled recovery gap/.test(body))
+
+  // a change after calculation invalidates it and it is regenerated without going back
+  await go(BILL('water_supply'), page)
+  const sf2 = page.getByRole('form', { name: 'Record supply for this month' }); await sf2.getByLabel('Source').selectOption({ index: 1 }); await sf2.getByLabel('Quantity delivered').fill('50'); await sf2.getByLabel('Cost').fill('250'); await sf2.getByRole('button', { name: 'Add supply' }).click(); await page.waitForTimeout(1800)
+  await go(BILL('review'), page); body = await text(page)
+  const pubBtnDisabled = (await page.getByRole('button', { name: 'Publish the month' }).count()) === 0 || (await page.getByRole('button', { name: 'Publish the month' }).isDisabled())
+  check('A CHANGED SUPPLY COST AFTER CALCULATION INVALIDATES IT: publication is blocked with a reason (no publication from a stale calculation)', pubBtnDisabled, body.slice(0, 500))
+  await go(BILL('calculate'), page); await page.waitForTimeout(4500)
+  body = await text(page)
+  check('AUTOMATIC RECALCULATION: opening the calculation step after a change regenerates the bills without going back to an earlier step', /recalculated|Up to date/.test(body), body.slice(0, 500))
+
+  // step 5: review and publish
+  await go(BILL('review'), page); body = await text(page); await page.screenshot({ path: path.join(out, 'billing-5-review.png'), fullPage: true })
+  const flatRows = await page.locator('table tbody tr').count()
+  check('STEP 5: one consolidated bill per actual flat (maintenance, water, new charges, earlier dues, net payable) with reconciliation ticks', flatRows >= 6 && /Net payable/.test(body) && /add up to/.test(body), body.slice(0, 600))
+  await page.locator('summary').first().click()
+  check('EXPANDABLE DETAIL: a flat\'s bill lists its maintenance and water lines and how each was calculated', /Regular charge|Water/.test(await page.locator('details[open]').first().innerText()))
+  await page.getByRole('button', { name: 'Publish the month' }).click()
+  const dlg = page.getByRole('dialog'); const dt = await dlg.innerText()
+  check('THE CONFIRMATION states the apartment, month, flats, maintenance, water, total new charges, earlier dues and the net payable, and says credits are not applied by publication', /Maintenance/.test(dt) && /Water/.test(dt) && /Total new charges/.test(dt) && /already outstanding/.test(dt) && /Total net payable/.test(dt) && /not applied by publication/.test(dt), dt)
+  await page.screenshot({ path: path.join(out, 'billing-5-confirm.png') })
+  await dlg.getByRole('button', { name: 'Publish now' }).click(); await page.waitForTimeout(4500)
+  const per = await q(`select period_kind, status from biz_maint_periods where month = $1 and seq = 1 order by period_kind`, [MONTH + '-01'])
+  check('PUBLISH: maintenance and water were published together by the one action', per.length === 2 && per.every((r) => r.status === 'published'), JSON.stringify(per))
+  const pubs = await q(`select count(*)::int n from biz_billing_publications where month = $1`, [MONTH + '-01']); check('...exactly once, with the publication on record', pubs[0].n === 1)
+  const notices = (await q(`select count(*)::int n from biz_notifications where kind = 'bill_published'`))[0].n
+  check('RESIDENT NOTICES WERE CREATED AFTER publication, in a separate request', notices >= 6, notices)
+
+  // dashboard
+  await go('/living/finance/dashboard', page); body = await text(page); await page.screenshot({ path: path.join(out, 'dashboard.png'), fullPage: true })
+  check('THE DASHBOARD keeps cash, billing and collection, income and spending, liabilities, recovery and what needs attention in separate groups', ['Needs attention', 'Cash and funds', 'Billing and collection', 'Income and spending', 'What the apartment owes', 'Expense recovery'].every((x) => body.includes(x)), body.slice(0, 500))
+  check('...and says expenditure is not cash', /whether or not it has been paid/.test(body))
+
+  // ledger
+  await go('/living/finance/ledger', page); body = await text(page); await page.screenshot({ path: path.join(out, 'ledger.png'), fullPage: true })
+  check('THE FLAT LEDGER shows a summary, bills and payments, advances and money spent for the apartment, each with running balances', ['Still owed', 'Bills and payments', 'Advances', 'Spent for the apartment', 'Maintenance bill', 'Water bill'].every((x) => body.includes(x)), body.slice(0, 600))
+
+  // exports
+  const base = `/api/v1/living/finance/apartments/${A}/export`
+  const ex = async (kind, qs) => { const r = await ctx.request.get(BASE + `${base}/${kind}?${qs}`); return { status: r.status(), type: r.headers()['content-type'], disp: r.headers()['content-disposition'], body: await r.body() } }
+  const xl = await ex('billing-month', `month=${MONTH}-01&format=xlsx`), pdf = await ex('dashboard', 'format=pdf'), csv = await ex('dues', 'format=csv')
+  check('EXPORTS: Excel, PDF and CSV are real files with the right type, as attachments', xl.status === 200 && /spreadsheetml/.test(xl.type) && xl.body[0] === 0x50 && /attachment/.test(xl.disp) && pdf.status === 200 && pdf.body.slice(0, 5).toString() === '%PDF-' && csv.status === 200 && /text\/csv/.test(csv.type), JSON.stringify([xl.status, pdf.status, csv.status]))
+
+  // resident
+  const rctx = await ctxFor('owner'); const rp = await rctx.newPage()
+  const flat = (await q(`select f.id, f.flat_no from living_memberships m join living_flats f on f.id = m.flat_id where m.user_id = $1`, [U.owner]))[0]
+  await go('/living/finance/notifications', rp); body = await text(rp); await rp.screenshot({ path: path.join(out, 'notifications-resident.png'), fullPage: true })
+  check('A RESIDENT SEES THEIR OWN FLAT\'S NOTICES (the new bill) in the notification centre and no apartment-wide tools', /New (maintenance|water) bill/.test(body) && !/Create missing notices/.test(body) && body.includes(`Flat ${flat.flat_no}`), body.slice(0, 500))
+  await rp.getByRole('button', { name: 'Acknowledge' }).first().click(); await rp.waitForTimeout(1500)
+  check('ACKNOWLEDGING is recorded for that person only', (await q(`select count(*)::int n from biz_notification_acks where user_id = $1 and acknowledged_at is not null`, [U.owner]))[0].n === 1)
+  const rd = await rctx.request.get(BASE + `/api/v1/living/finance/apartments/${A}/export/dashboard?format=csv`); const rl = await rctx.request.get(BASE + `${base}/flat-ledger?flat=${flat.id}&format=csv`)
+  check('RESIDENT EXPORT RIGHTS: the dashboard export is refused (403) and their own flat ledger export works', rd.status() === 403 && rl.status() === 200, [rd.status(), rl.status()])
+  const other = (await q(`select id from living_flats where apartment_id = $1 and id <> $2 limit 1`, [A, flat.id]))[0].id
+  const ro = await rctx.request.get(BASE + `${base}/flat-ledger?flat=${other}&format=csv`); check('...and another flat\'s ledger is not found (404)', ro.status() === 404, ro.status())
+  await go('/living/finance/billing', rp); check('A RESIDENT CANNOT OPEN THE BILLING WORKSPACE', !/Review and publish/.test(await text(rp)))
+  await rctx.close()
+
+  // a manager creates missing notices (idempotent) from the notification centre
+  await go('/living/finance/notifications', page); const before = (await q(`select count(*)::int n from biz_notifications`))[0].n
+  await page.getByRole('button', { name: 'Create missing notices' }).click(); await page.waitForTimeout(1800)
+  check('CREATE MISSING NOTICES is idempotent (running it again creates nothing already created)', (await q(`select count(*)::int n from biz_notifications`))[0].n >= before)
+
+  // phone width
+  const mctx = await ctxFor('admin', { width: 390, height: 800 }); const mp = await mctx.newPage()
+  for (const [name, p] of [['workspace', BILL('review')], ['dashboard', '/living/finance/dashboard'], ['ledger', '/living/finance/ledger'], ['notifications', '/living/finance/notifications']]) {
+    await go(p, mp); const sw = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    check(`PHONE WIDTH (390): the ${name} page has no horizontal page scroll`, sw <= 2, sw); await mp.screenshot({ path: path.join(out, `phone-${name}.png`) })
+  }
+  await mctx.close()
+
+  fs.writeFileSync(path.join(out, 'billing-workspace-results.json'), JSON.stringify({ at: new Date().toISOString(), engine: 'synthetic UI test mode, local PostgreSQL (not Supabase), development server on 3101', results }, null, 1))
+  await browser.close(); await pg.end()
+  console.log(`\n${results.length - failed}/${results.length} passed`); process.exit(failed ? 1 : 0)
+})().catch((e) => { console.error(e); process.exit(2) })

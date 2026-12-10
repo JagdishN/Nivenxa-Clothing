@@ -47,6 +47,8 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const get = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const x = await readView(supabase, v, apartment.id, f, o); return x.ok ? (x.value as Row[]) : [] }
   const anyBlockers = w.steps.reduce((a, x) => a + x.blockers, 0)
   const calcState = (c: Calc) => c.calculation
+  // out of date = the fingerprint says the inputs changed, OR the period was calculated before and an input change has already returned it to draft (so the screen regenerates it instead of asking anyone to go back)
+  const invalidated = (c: Calc) => ['stale', 'unknown'].includes(c.calculation) || (c.calculation === 'none' && !!c.calculated_at)
   const everythingFresh = ['fresh', 'published'].includes(w.maintenance.calculation) && (!w.water_applicable || ['fresh', 'published'].includes(w.water.calculation))
   const calcDone = everythingFresh
   const status = (k: string): { tone: Tone; text: string } => {
@@ -120,7 +122,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
         <StatCard label="Maintenance bills" value={<StatusBadge tone={w.maintenance.calculation === 'fresh' || w.maintenance.calculation === 'published' ? 'ok' : w.maintenance.calculation === 'stale' ? 'warn' : 'neutral'}>{({ fresh: 'Up to date', published: 'Published', stale: 'Out of date', none: 'Not calculated', unknown: 'Recalculate here', not_opened: 'Not started' } as Record<string, string>)[calcState(w.maintenance)] ?? ''}</StatusBadge>} />
         {w.water_applicable ? <StatCard label="Water bills" value={<StatusBadge tone={w.water.calculation === 'fresh' || w.water.calculation === 'published' ? 'ok' : w.water.calculation === 'stale' ? 'warn' : 'neutral'}>{({ fresh: 'Up to date', published: 'Published', stale: 'Out of date', none: 'Not calculated', unknown: 'Recalculate here', not_opened: 'Not started' } as Record<string, string>)[calcState(w.water)] ?? ''}</StatusBadge>} /> : null}
       </div>
-      <CalculateControl apartmentId={apartment.id} month={month} state={(['stale', 'unknown'].includes(w.maintenance.calculation) || ['stale', 'unknown'].includes(w.water.calculation) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none')} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} />
+      <CalculateControl apartmentId={apartment.id} month={month} state={(invalidated(w.maintenance) || (w.water_applicable && invalidated(w.water)) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none')} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} />
       {snap ? <><h3>Water cost and recovery</h3>
         <div className={s.cards}><StatCard label="Actual water cost" value={<Money value={snap.total_cost} />} /><StatCard label="Billed to flats" value={<Money value={snap.recoverable} />} /><StatCard label="Unbilled recovery gap" value={<Money value={snap.gap} />} /><StatCard label="Common-area units" value={snap.common_units} /></div>
         {num(snap.gap) !== 0 ? <p className={s.sub}>The unbilled gap is water cost that is not billed to any flat this month. It is shown here and is never spread over flats without an explicit decision; decide whether to carry it forward under <Link href={`/living/finance/water?tab=approvals&month=${monthKey(month)}`}>Water approvals</Link>.</p> : null}</> : null}
