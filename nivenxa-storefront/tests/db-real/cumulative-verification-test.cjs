@@ -94,6 +94,15 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6u')))
       const rows25 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6u: cumulative verification passes with the cutover, opening balances and history package installed; check 300 passes', overall(rows25) === 'PASS' && rows25.find((r) => r.seq === 300).status === 'PASS', failing(rows25))
+      await c.query(readMigration(pkf('6v')))
+      const rows_6v = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6v: cumulative verification passes with the posting permissions package installed; check 310 passes', overall(rows_6v) === 'PASS' && rows_6v.find((r) => r.seq === 310).status === 'PASS', failing(rows_6v))
+      await c.query(readMigration(pkf('6w')))
+      const rows_6w = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6w: cumulative verification passes with the other income and transfers package installed; check 320 passes', overall(rows_6w) === 'PASS' && rows_6w.find((r) => r.seq === 320).status === 'PASS', failing(rows_6w))
+      await c.query(readMigration(pkf('6x')))
+      const rows_6x = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6x: cumulative verification passes with the receipts package installed; check 330 passes', overall(rows_6x) === 'PASS' && rows_6x.find((r) => r.seq === 330).status === 'PASS', failing(rows_6x))
       last = c
     } else await c.end()
   }
@@ -117,6 +126,10 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a missing legacy freeze', 'drop trigger living_legacy_freeze on public.living_payments')
   await t('a disabled opening-balance ledger guard', 'alter table public.fnd_ledger_transactions disable trigger biz_opening_ledger_guard')
   await t('a client-callable opening seed', 'grant execute on function public.biz_i_opening_seed(uuid) to authenticated')
+  await t('a low-level posting function given back to clients', 'grant execute on function public.fnd_post_reversal(uuid,text,uuid,date,text) to authenticated')
+  await t('a client-callable income poster', 'grant execute on function public.biz_i_money_post(uuid) to authenticated')
+  await t('a missing receipt guard', 'drop trigger biz_receipts_immutable on public.biz_receipts')
+  await t('a disabled entry guard', 'alter table public.biz_money_entries disable trigger biz_money_entries_guard')
   await t('a client-callable configuration installer', 'grant execute on function public.biz_i_config_install(uuid) to authenticated')
   await t('a missing facilities function', 'drop function public.biz_add_custom_facility(uuid, text, text, text)')
   await t('a client write privilege on the facility register', 'grant insert on public.biz_facilities to authenticated')

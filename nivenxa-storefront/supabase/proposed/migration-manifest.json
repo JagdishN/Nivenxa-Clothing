@@ -247,6 +247,33 @@
         "6t"
       ],
       "released": false
+    },
+    {
+      "key": "6v",
+      "file": "20261231600000_living_posting_permissions.sql",
+      "sha256": "71c9c7a3a1aea9cb2d295c69b17c50a901add518527b116249f18d34bd62d578",
+      "requires": [
+        "6u"
+      ],
+      "released": false
+    },
+    {
+      "key": "6w",
+      "file": "20261231700000_living_other_income_transfers.sql",
+      "sha256": "2e6b9378525c048c3dfa463e1c40b9621d333dfe4caa2a590b9bf14d50ca9521",
+      "requires": [
+        "6v"
+      ],
+      "released": false
+    },
+    {
+      "key": "6x",
+      "file": "20261231800000_living_receipts.sql",
+      "sha256": "de3904872933923ac02eb8218460d351d10d45b84fe36b2954120006054c8731",
+      "requires": [
+        "6w"
+      ],
+      "released": false
     }
   ]
 }

@@ -1,0 +1,20 @@
+-- LIVING RECEIPTS (package 6x, 20261231800000): POST-DEPLOYMENT VERIFICATION. READ-ONLY: one SELECT. The runner runs it INSIDE the migration's transaction (--post-verify): COMMIT only if every check passes.
+with checks(seq, name, status, detail) as (
+  select 10, '1 new table(s) with row-level security; signed-in users may only read; anon holds nothing', case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname = any (array['biz_receipts']) and has_table_privilege('authenticated', c.oid, 'SELECT') and not has_table_privilege('anon', c.oid, 'SELECT') and c.relrowsecurity and not has_table_privilege('authenticated', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')) = 1 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 20, '1 new view(s); anon cannot read', case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' and c.relname = any (array['biz_v_receipts']) and has_table_privilege('authenticated', c.oid, 'SELECT') and not has_table_privilege('anon', c.oid, 'SELECT')) = 1 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 30, '4 new functions with a fixed search_path: 1 for signed-in users, 3 internal', case when (select count(*) from unnest(array['public.biz_issue_missing_receipts(uuid)']) s where to_regprocedure(s) is not null and has_function_privilege('authenticated', to_regprocedure(s), 'EXECUTE') and not has_function_privilege('anon', to_regprocedure(s), 'EXECUTE')) = 1 and (select count(*) from unnest(array['public.biz_i_receipt_write(uuid,uuid,uuid)', 'public.biz_i_trg_receipt_payment()', 'public.biz_i_trg_receipt_income()']) s where to_regprocedure(s) is not null and not has_function_privilege('authenticated', to_regprocedure(s), 'EXECUTE') and not has_function_privilege('anon', to_regprocedure(s), 'EXECUTE')) = 3 and (select count(*) from pg_proc p where p.oid = any (array(select to_regprocedure(s)::oid from unnest(array['public.biz_issue_missing_receipts(uuid)', 'public.biz_i_receipt_write(uuid,uuid,uuid)', 'public.biz_i_trg_receipt_payment()', 'public.biz_i_trg_receipt_income()']) s)) and p.prosecdef and array_to_string(p.proconfig, ',') like 'search_path=%') = 4 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 40, 'no financial function is open to anonymous users and no internal helper is open to clients', case when (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'fnd\_%' or p.proname like 'biz\_%') and has_function_privilege('anon', p.oid, 'EXECUTE')) = 0 and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'biz\_i\_%' and has_function_privilege('authenticated', p.oid, 'EXECUTE')) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 50, 'every foundation and business table still has row-level security and no client write privilege', case when (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and (c.relname like 'fnd\_%' or c.relname like 'biz\_%') and c.relkind = 'r' and (not c.relrowsecurity or has_table_privilege('authenticated', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') or has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE'))) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 60, 'the guards of this package are on', case when (select count(*) from pg_trigger t where t.tgname in ('biz_receipts_immutable', 'biz_receipt_for_payment', 'biz_receipt_for_income') and t.tgenabled = 'O') = 3 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 70, 'nothing was issued by the migration itself', case when (select count(*) from public.biz_receipts) = 0 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 90, 'informational: size of the ledger (unchanged by this package)', 'INFO', (select count(*) from public.fnd_ledger_entries)::text || ' ledger entries'
+)
+select 0 as seq, 'OVERALL: receipts post-deployment verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
+union all select seq, name, status, detail from checks order by seq;

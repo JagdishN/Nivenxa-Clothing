@@ -22,6 +22,9 @@ const ORDER = [
   ['6s', '20261231300000_living_historical_reporting.sql', ['6r']],
   ['6t', '20261231400000_living_flat_and_water_configuration_approval.sql', ['6s']],
   ['6u', '20261231500000_living_cutover_opening_balances_history.sql', ['6t']],
+  ['6v', '20261231600000_living_posting_permissions.sql', ['6u']],
+  ['6w', '20261231700000_living_other_income_transfers.sql', ['6v']],
+  ['6x', '20261231800000_living_receipts.sql', ['6w']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []
