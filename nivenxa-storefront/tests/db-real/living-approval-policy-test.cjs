@@ -4,7 +4,7 @@
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/living-approval-policy-test.cjs [results.json]
 const fs = require('fs')
 const { Client } = require('pg')
-const { APPROVAL, MIGRATIONS, createDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
+const { APPROVAL, MIGRATIONS, createDb: openDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
 const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs')
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
@@ -15,6 +15,9 @@ const results = []; let fails = 0
 const rec = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail) }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 300))) }
 const err = async (fn) => { try { await fn(); return null } catch (e) { return e } }
 let c
+// every connection is closed before its database is dropped: dropping with a client still attached makes the server kill it, and that unhandled error used to crash the run after all 25 checks
+const open = []
+const createDb = async (base, name) => { const x = await openDb(base, name); open.push(x); return x }
 const W = (u, sql, p) => run(c, u, async () => (await c.query(`select ${sql} as r`, p)).rows[0].r, true)
 const code = async (u, sql, p) => { const e = await err(() => W(u, sql, p)); return e ? e.code : null }
 const S = async (sql, p) => (await c.query(sql, p)).rows
@@ -121,6 +124,7 @@ async function racer(user) { const x = new Client({ connectionString: (() => { c
 
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify({ at: new Date().toISOString(), engine: 'local PostgreSQL (not Supabase)', results }, null, 1))
   console.log(`\nPostgreSQL: ${results.length - fails} passed, ${fails} failed`)
+  for (const x of open) await x.end().catch(() => {})
   const a = new Client({ connectionString: BASE }); await a.connect(); for (const d of ['apdb', 'apdb_order', 'apdb_pre']) await a.query(`drop database if exists ${d} with (force)`); await a.end()
   process.exit(fails ? 1 : 0)
 })().catch((e) => { console.error(e); process.exit(1) })

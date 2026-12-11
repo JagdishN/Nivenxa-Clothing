@@ -53,13 +53,14 @@ checks(seq, name, status, detail) as (
              coalesce((select sum(s.amount - s.paid_amount) from public.biz_i_expense_state s where s.apartment_id = d.apartment_id and s.status = 'recognised' and s.funding = 'resident'), 0) as sub
         from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
   union all
-  select 70, 'CASH AND BANK per apartment: the ledger balance equals opening balances, plus resident payments received in cash or bank, minus expense payments made from cash or bank, minus advance refunds (reversed payments and reversed expense payments net to zero in the ledger and are excluded here)',
+  select 70, 'CASH AND BANK per apartment: the ledger balance equals opening balances, plus resident payments received in cash or bank, minus expense payments made from cash or bank, minus expenses settled from bank, cash or reserve at the moment they were recognised, minus advance refunds (reversed payments and reversed expense payments net to zero in the ledger and are excluded here)',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
     from (select count(*) n from (
       select d.apartment_id, d.dg, coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code in ('CASH', 'BANK')), 0) as ledger,
              coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code in ('CASH', 'BANK') and exists (select 1 from acct o where o.txn_id = acct.txn_id and o.code = 'OPENING_BALANCE')), 0)
                + coalesce((select sum(p.amount) from public.biz_resident_payments p where p.apartment_id = d.apartment_id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
                - coalesce((select sum(x.amount) from public.biz_expense_payments x where x.apartment_id = d.apartment_id and x.status = 'posted' and x.resident_payment_id is null), 0)
+               - coalesce((select sum(x.amount) from public.biz_expenses x join public.fnd_ledger_transactions t on t.id = x.recognised_txn_id where x.apartment_id = d.apartment_id and x.status = 'recognised' and x.funding in ('bank', 'cash', 'reserve') and t.source_type is distinct from 'opening_balance'), 0)
                + coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.apartment_id = d.apartment_id and acct.code in ('CASH', 'BANK') and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
         from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
   union all
@@ -72,8 +73,8 @@ checks(seq, name, status, detail) as (
   select 90, 'PUBLISHED WATER PERIODS: the snapshot gap equals the water cost minus the individual charges, the common water recovered and the common water funded by the association, and the water bills equal the snapshot individual charges',
          case when n = 0 then 'PASS' else 'FAIL' end, 'periods_with_difference=' || n
     from (select count(*) n from public.biz_water_period_snapshots s join public.biz_maint_periods p on p.id = s.period_id join d on d.apartment_id = p.apartment_id
-           where p.status in ('published', 'collection', 'closed') and (round(s.gap, d.dg) <> round(case when s.total_cost > 0 then s.total_cost - s.individual_charges - s.common_recovered - s.association_funded else 0 end, d.dg)
-              or round(s.individual_charges, d.dg) <> round((select coalesce(sum(b.total), 0) from public.biz_maint_bills b where b.period_id = p.id), d.dg))) q
+           where p.status in ('published', 'collection', 'closed') and (round(s.gap, d.dg) <> round(case when s.total_cost > 0 then s.total_cost - (case when s.tariff_id is null and s.fixed_tariff_id is null then s.recoverable else s.individual_charges end) - s.common_recovered - s.association_funded else 0 end, d.dg)
+              or round(case when s.tariff_id is null and s.fixed_tariff_id is null then s.recoverable else s.individual_charges end, d.dg) <> round((select coalesce(sum(b.total), 0) from public.biz_maint_bills b where b.period_id = p.id), d.dg))) q
   union all
   select 100, 'PUBLISHED BILLS: every published bill equals the sum of its items, every item of a published bill carries its period, and no payment allocation exceeds either its payment or its bill',
          case when a.n = 0 and b.n = 0 and c.n = 0 then 'PASS' else 'FAIL' end, 'bill_total_mismatch=' || a.n || ' over_allocated_payments=' || b.n || ' over_allocated_bills=' || c.n

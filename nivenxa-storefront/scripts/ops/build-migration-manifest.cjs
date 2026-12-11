@@ -21,6 +21,7 @@ const ORDER = [
   ['6r', '20261231200000_living_bank_reconciliation.sql', ['6q']],
   ['6s', '20261231300000_living_historical_reporting.sql', ['6r']],
   ['6t', '20261231400000_living_flat_and_water_configuration_approval.sql', ['6s']],
+  ['6u', '20261231500000_living_cutover_opening_balances_history.sql', ['6t']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

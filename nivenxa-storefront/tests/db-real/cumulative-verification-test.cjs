@@ -91,6 +91,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6t')))
       const rows24 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6t: cumulative verification passes with the flat and water configuration approval package installed; check 290 passes', overall(rows24) === 'PASS' && rows24.find((r) => r.seq === 290).status === 'PASS', failing(rows24))
+      await c.query(readMigration(pkf('6u')))
+      const rows25 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6u: cumulative verification passes with the cutover, opening balances and history package installed; check 300 passes', overall(rows25) === 'PASS' && rows25.find((r) => r.seq === 300).status === 'PASS', failing(rows25))
       last = c
     } else await c.end()
   }
@@ -111,6 +114,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a client-callable legacy water preparation', 'grant execute on function public.biz_i_water_prepare_legacy(uuid) to authenticated')
   await t('a missing cycle selection function', 'drop function public.biz_expense_cycle_for(uuid, date)')
   await t('an unguarded billing field on flats', 'drop trigger living_flats_billing_guard on public.living_flats')
+  await t('a missing legacy freeze', 'drop trigger living_legacy_freeze on public.living_payments')
+  await t('a disabled opening-balance ledger guard', 'alter table public.fnd_ledger_transactions disable trigger biz_opening_ledger_guard')
+  await t('a client-callable opening seed', 'grant execute on function public.biz_i_opening_seed(uuid) to authenticated')
   await t('a client-callable configuration installer', 'grant execute on function public.biz_i_config_install(uuid) to authenticated')
   await t('a missing facilities function', 'drop function public.biz_add_custom_facility(uuid, text, text, text)')
   await t('a client write privilege on the facility register', 'grant insert on public.biz_facilities to authenticated')

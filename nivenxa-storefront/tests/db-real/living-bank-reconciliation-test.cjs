@@ -36,7 +36,7 @@ const txnOf = async (payment) => (await S(`select txn_id from public.biz_residen
   await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id) values ($1,$6,'admin',null),($2,$6,'treasurer',null),($3,$6,'owner',$7),($4,$6,'owner',$8),($5,$9,'admin',null)`, [U.admin1, U.treas, U.owner1, U.owner2, U.other, A, FL[101], FL[102], B])
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   for (const [u, ap] of [[U.admin1, A], [U.other, B]]) await run(c, u, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [ap]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-01-01')`, [ap]); await c.query('select public.fnd_init_apartment($1)', [ap]) }, true)
-  for (const p of manifest.ordered().filter((p) => !['1', '2', '3', '4', '5', '6r', '6s', '6t'].includes(p.key))) { if (p.key === '6b') await c.query(STUB); await c.query(readMigration(p.file)) }
+  for (const p of manifest.ordered().filter((p) => !['1', '2', '3', '4', '5', '6r', '6s', '6t', '6u'].includes(p.key))) { if (p.key === '6b') await c.query(STUB); await c.query(readMigration(p.file)) }
   const f6r = manifest.load().packages.find((p) => p.key === '6r').file
   await c.query(readMigration(f6r))
   rec('MIGRATION: a second run is refused', !!(await err(() => c.query(readMigration(f6r)))) && (await c.query('rollback').then(() => true).catch(() => true)))
