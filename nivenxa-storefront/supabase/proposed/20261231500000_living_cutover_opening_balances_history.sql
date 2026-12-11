@@ -114,10 +114,12 @@ do $$
 declare t text;
 begin
   foreach t in array array['living_maintenance_months', 'living_flat_ledger', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_advance_transfers', 'living_water_readings', 'living_water_bill_snapshots', 'living_water_supply_costs',
-                           'living_financial_statements', 'living_event_collections', 'living_event_expenses', 'living_slab_configs', 'living_tanker_rates', 'living_bill_documents'] loop
+                           'living_financial_statements', 'living_event_collections', 'living_event_expenses', 'living_slab_configs', 'living_tanker_rates'] loop
     execute format('create trigger living_legacy_freeze before insert or update or delete on public.%I for each row execute function public.biz_i_guard_legacy_freeze()', t);
   end loop;
 end $$;
+-- the document library stays open for new papers; what is already there cannot be changed or removed
+create trigger living_legacy_freeze before update or delete on public.living_bill_documents for each row execute function public.biz_i_guard_legacy_freeze();
 create trigger living_legacy_freeze before update on public.living_apartments for each row
   when (old.flat_split is distinct from new.flat_split or old.shared_cost_divisor is distinct from new.shared_cost_divisor or old.opening_cash_balance is distinct from new.opening_cash_balance) execute function public.biz_i_guard_legacy_freeze();
 -- a freeze is never lifted once the opening balances are posted: the two systems must not both be live

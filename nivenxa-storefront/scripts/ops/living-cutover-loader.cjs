@@ -21,8 +21,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const sha = (x) => crypto.createHash('sha256').update(x).digest('hex')
 const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
 const TABLES = ['living_flats', 'living_maintenance_months', 'living_flat_ledger', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_advance_transfers', 'living_water_readings', 'living_water_bill_snapshots', 'living_water_supply_costs', 'living_slab_configs', 'living_tanker_rates', 'living_financial_statements', 'living_events', 'living_event_collections', 'living_event_expenses', 'living_bill_documents']
-// living_flats is live master data that the new application also edits, so it is read but is not part of the "did the source change" hash
-const HASHED = TABLES.filter((t) => t !== 'living_flats')
+// living_flats is live master data that the new application also edits, and the document library stays open for new papers: both are read, neither is part of the "did the source change" hash
+const HASHED = TABLES.filter((t) => t !== 'living_flats' && t !== 'living_bill_documents')
 class Refusal extends Error {}
 const refuse = (m) => { throw new Refusal(m) }
 const cents = (n) => Math.round(Number(n) * 100)
@@ -234,7 +234,7 @@ async function verify(c, apartment) {
   ck('number of history records equals the run', have.length === Object.values(run.counts).reduce((a, k) => a + k.records, 0), have.length)
   // the "bill" records are one per flat that existed at the cutover (flats may be added later), so they are covered by the count above; everything else is compared one by one
   const key = (r) => r.record_type + '|' + r.source_table + '|' + r.source_key; const old = have.filter((r) => r.record_type !== 'bill'); const map = new Map(old.map((r) => [key(r), r.row_hash]))
-  const want = buildPlan(apartment, run.cut, src).records.filter((r) => r.record_type !== 'bill')
+  const want = buildPlan(apartment, run.cut, src).records.filter((r) => r.record_type !== 'bill' && (r.record_type !== 'document' || map.has(key(r))))
   ck('every old record has its history copy, identical', want.length === old.length && want.every((r) => map.get(key(r)) === r.row_hash), `${want.length} expected, ${old.length} loaded`)
   ck('the apartment\'s old records are frozen', (await c.query('select 1 from public.biz_legacy_freeze where apartment_id = $1 and lifted_at is null', [apartment])).rowCount === 1)
   const b = (await c.query("select * from public.biz_opening_batches where apartment_id = $1 and status <> 'cancelled'", [apartment])).rows[0]

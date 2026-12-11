@@ -242,7 +242,7 @@
     {
       "key": "6u",
       "file": "20261231500000_living_cutover_opening_balances_history.sql",
-      "sha256": "9ec818aa55381099b44bc0910ef57b1ff4119a3c6a84338d1dc82206beebc027",
+      "sha256": "c73a0dde943fc40d6aaa04bcdd9d8341ad2dbc8f569368853ea79fa5345aeda4",
       "requires": [
         "6t"
       ],
