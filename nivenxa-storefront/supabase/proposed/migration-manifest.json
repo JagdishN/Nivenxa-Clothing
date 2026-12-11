@@ -229,6 +229,15 @@
         "6r"
       ],
       "released": false
+    },
+    {
+      "key": "6t",
+      "file": "20261231400000_living_flat_and_water_configuration_approval.sql",
+      "sha256": "c508f7851ed99c1e4f9ce9fea8f6d1031048b105e65dcb07091521cb206ee66f",
+      "requires": [
+        "6s"
+      ],
+      "released": false
     }
   ]
 }

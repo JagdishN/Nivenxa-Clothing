@@ -33,6 +33,8 @@ async function main() {
   const ops = (u: string, op: string, body: unknown, key: string | null = null) => runOperation(as(u), 'apartment', A, op, body, key) as Promise<R>
   const per = (u: string, id: string, op: string, body: unknown = {}, key: string | null = null) => runOperation(as(u), 'period', id, op, body, key) as Promise<R>
   const M = '2027-02-01'
+  // this suite stops at package 5, before the change-request lifecycle, so the legacy rule is set in the database directly
+  const setRule = (method: string, rate: number | null) => run(c, U.treasA, () => c.query(`select public.biz_water_set_rule($1,$2,$3,'pro_rata')`, [A, method, rate]), true)
   const txnCount = async () => Number((await c.query(`select count(*) n from public.fnd_ledger_transactions where apartment_id = $1`, [A])).rows[0].n)
   const one = async (sql: string, p: unknown[] = []) => (await c.query(sql, p)).rows[0]
   let wp = '', mp = '', m101 = '', m102 = '', mc = '', srcM = '', srcT = ''
@@ -40,14 +42,14 @@ async function main() {
   await step('VALIDATION: required fields, enums, month shape and cross-field rules are refused with the field named, before any database call', async () => {
     const t = async (op: string, body: unknown, field: string) => { const r = await ops(U.treasA, op, body); assert.ok(!r.ok && r.error.code === 'validation_failed' && r.error.details?.field === field, op + ' ' + JSON.stringify(r)) }
     await t('water/open-period', {}, 'month'); await t('water/open-period', { month: '2027-02-15' }, 'month'); await t('water/add-source', { kind: 'lake', name: 'x' }, 'kind')
-    await t('water/set-rule', { method: 'rate', commonPolicy: 'absorb' }, 'rate'); await t('water/enter-reading', { meterId: F1, month: M, closing: 10, date: '2027-02-28', estimated: true }, 'note')
+    await t('change/propose-water-rule', { effectiveFrom: M, method: 'rate', commonPolicy: 'absorb', reason: 'rate missing' }, 'rate'); await t('water/enter-reading', { meterId: F1, month: M, closing: 10, date: '2027-02-28', estimated: true }, 'note')
     await t('water/add-meter', { scope: 'flat', serial: 's', installedOn: '2026-04-01' }, 'flatId')
     const noNote = await ops(U.treasA, 'water/enter-reading', { meterId: F1.replace('f1', 'e1'), month: M, closing: 10, date: '2027-02-28', estimated: true }); assert.ok(!noNote.ok && noNote.error.details?.field === 'note')
     const unk = await ops(U.treasA, 'water/nothing', {}); assert.ok(!unk.ok && unk.error.code === 'not_found'); const scopeMix = await runOperation(as(U.treasA), 'period', A, 'water/open-period', { month: M }, null); assert.ok(!scopeMix.ok && scopeMix.error.code === 'not_found')
   })
   await step('TENANT ISOLATION AND PERMISSIONS: a resident and another apartment\'s admin cannot configure, enter readings, read readiness or read manager tables', async () => {
     for (const u of [U.owner1, U.adminB]) {
-      const r = await ops(u, 'water/set-rule', { method: 'rate', rate: 5, commonPolicy: 'absorb' }); assert.ok(!r.ok && r.error.code === 'forbidden', JSON.stringify(r))
+      const r = await ops(u, 'water/add-source', { kind: 'borewell', name: 'not allowed' }); assert.ok(!r.ok && r.error.code === 'forbidden', JSON.stringify(r))
       const rd = await readiness(as(u), 'water', A, M); assert.ok(!rd.ok && rd.error.code === 'forbidden')
       const rm = await readiness(as(u), 'maintenance', A, M); assert.ok(!rm.ok && rm.error.code === 'forbidden')
       const t = await readView(as(u), 'waterMeters', A); assert.ok(t.ok && t.value.length === 0)
@@ -64,7 +66,7 @@ async function main() {
     srcT = val(await ops(U.treasA, 'water/add-source', { kind: 'private_tanker', name: 'Private tanker 10 kL', capacity: 10000 })) as string
     val(await ops(U.treasA, 'water/add-source', { kind: 'public_tanker', name: 'Public tanker 6 kL', capacity: 6000 }))
     const dup = await ops(U.treasA, 'water/add-source', { kind: 'borewell', name: 'Municipal connection' }); assert.ok(!dup.ok, 'duplicate source name accepted')
-    val(await ops(U.treasA, 'water/set-rule', { method: 'cost_recovery', commonPolicy: 'pro_rata' }))
+    await setRule('cost_recovery', null)
     m101 = val(await ops(U.treasA, 'water/add-meter', { scope: 'flat', flatId: F1, serial: 'M-101', installedOn: '2026-04-01' })) as string
     m102 = val(await ops(U.treasA, 'water/add-meter', { scope: 'flat', flatId: F2, serial: 'M-102', installedOn: '2026-04-01' })) as string
     mc = val(await ops(U.treasA, 'water/add-meter', { scope: 'common', serial: 'M-COMMON', installedOn: '2026-04-01' })) as string
@@ -87,7 +89,7 @@ async function main() {
     const t0 = await txnCount(); const p = val(await per(U.treasA, wp, 'period/prepare-water')); assert.equal(Number(p.total_cost), 6000); assert.equal(await txnCount(), t0)
   })
   await step('WATER BILL: switching to a per-unit rate makes the recoverable amount differ from the cost; draft recalculation is repeatable; the unbilled gap is stated separately', async () => {
-    val(await ops(U.treasA, 'water/set-rule', { method: 'rate', rate: 100, commonPolicy: 'pro_rata' }))
+    await setRule('rate', 100)
     const a = val(await per(U.treasA, wp, 'period/prepare-water')), b = val(await per(U.treasA, wp, 'period/prepare-water'))
     assert.equal(Number(a.recoverable), 5000); assert.equal(Number(a.gap), 1000); assert.deepEqual(a, b)
     const bills = (await c.query(`select f.flat_no, b.total from public.biz_maint_bills b join public.living_flats f on f.id = b.flat_id where b.period_id = $1 order by f.flat_no`, [wp])).rows as { flat_no: string; total: string }[]; assert.deepEqual(bills.map((x) => [x.flat_no, Number(x.total)]), [['101', 3000], ['102', 2000]])

@@ -22,7 +22,7 @@ test('validateOperation: required fields, month must be the first of a month, en
   assert.ok(!validateOperation('water/open-period', { month: '2027-02-10' }).ok && validateOperation('water/open-period', { month: '2027-02-01' }).ok)
   assert.ok(!validateOperation('water/add-source', { kind: 'lake', name: 'x' }).ok && validateOperation('water/add-source', { kind: 'public_tanker', name: 'Gov tanker', capacity: 6000 }).ok)
   assert.ok(!validateOperation('water/add-source', { kind: 'private_tanker', name: 'x', capacity: 0 }).ok)
-  assert.ok(!validateOperation('water/set-rule', { method: 'rate', commonPolicy: 'absorb' }).ok && validateOperation('water/set-rule', { method: 'rate', rate: 4.5, commonPolicy: 'absorb' }).ok)
+  assert.ok(!validateOperation('change/propose-water-rule', { effectiveFrom: '2027-02-01', method: 'rate', commonPolicy: 'absorb', reason: 'new rate agreed' }).ok && validateOperation('change/propose-water-rule', { effectiveFrom: '2027-02-01', method: 'rate', rate: 4.5, commonPolicy: 'absorb', reason: 'new rate agreed' }).ok)
   const est = validateOperation('water/enter-reading', { meterId: MET, month: '2027-02-01', closing: 12, date: '2027-02-28', estimated: true }); assert.ok(!est.ok && est.field === 'note')
   assert.ok(validateOperation('water/enter-reading', { meterId: MET, month: '2027-02-01', closing: 12, date: '2027-02-28', estimated: true, note: 'meter broken' }).ok)
   assert.ok(!validateOperation('period/adjust', { flatId: MET, direction: 'credit', amount: 0, reason: 'x' }).ok && !validateOperation('period/set-status', { status: 'draft' }).ok)

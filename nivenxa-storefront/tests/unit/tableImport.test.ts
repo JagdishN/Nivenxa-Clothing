@@ -44,7 +44,8 @@ test('the import limits are enforced and reported', () => {
   assert.equal(r.rows.length, 2000); assert.match(r.problems[0], /first 2000/)
 })
 test('the new operations validate their bodies and name database functions', () => {
-  for (const n of ['flat-config/set', 'occupancy/set', 'import/stage', 'import/confirm', 'import/discard', 'resident/link-expected', 'bank/stage', 'bank/import-confirm', 'bank/match', 'bank/record-from-line', 'bank/unmatch', 'bank/reconciliation', 'bank/signoff', 'report/financial', 'report/lines', 'notification/retry']) assert.ok(OPERATIONS[n], n)
+  for (const n of ['change/propose-flat-config', 'occupancy/set', 'import/stage', 'import/confirm', 'import/discard', 'resident/link-expected', 'bank/stage', 'bank/import-confirm', 'bank/match', 'bank/record-from-line', 'bank/unmatch', 'bank/reconciliation', 'bank/signoff', 'report/financial', 'report/lines', 'notification/retry']) assert.ok(OPERATIONS[n], n)
+  for (const n of ['flat-config/set', 'water/set-flat-mode', 'water/set-rule', 'water/set-billing-basis']) assert.equal(OPERATIONS[n], undefined, n + ' must not be callable outside the approval lifecycle')
   assert.equal(OPERATIONS['import/confirm'].keyParam, 'p_key'); assert.equal(OPERATIONS['bank/match'].keyParam, 'p_key'); assert.equal(OPERATIONS['bank/signoff'].keyParam, 'p_key')
   const u = '11111111-1111-4111-8111-111111111111'
   assert.equal(validateOperation('bank/match', { lineId: u, items: [{ txn: u, amount: 10.5 }] }).ok, true)
@@ -58,6 +59,6 @@ test('the new operations validate their bodies and name database functions', () 
   assert.equal(validateOperation('import/stage', { kind: 'flats', source: 'f.csv', rows: [{ flat_no: '1' }], effectiveFrom: '2026-11-01' }).ok, true)
   assert.equal(validateOperation('report/financial', { granularity: 'weekly', from: '2026-01-01', to: '2026-02-01' }).ok, false)
   assert.equal(validateOperation('report/financial', { granularity: 'quarterly', from: '2026-01-01', to: '2026-12-31' }).ok, true)
-  assert.equal(validateOperation('flat-config/set', { flatId: u, effectiveFrom: '2026-05-15', eligible: true, reason: 'x y z' }).ok, false)
-  assert.equal(validateOperation('flat-config/set', { flatId: u, effectiveFrom: '2026-05-01', eligible: true, area: 1000, reason: 'Re-measured' }).ok, true)
+  assert.equal(validateOperation('change/propose-flat-config', { flatId: u, effectiveFrom: '2026-05-15', eligible: true, reason: 'x y z' }).ok, false)
+  assert.equal(validateOperation('change/propose-flat-config', { flatId: u, effectiveFrom: '2026-05-01', eligible: true, area: 1000, reason: 'Re-measured' }).ok, true)
 })

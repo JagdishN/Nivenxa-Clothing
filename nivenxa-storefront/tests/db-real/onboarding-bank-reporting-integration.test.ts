@@ -39,8 +39,10 @@ async function main() {
   const pay = (key: string, flat: 101 | 102, amt: number, date: string, ref: string | null) => run(c, U.treas, async () => (await c.query(`select public.biz_record_resident_payment($1,$2,$3,$4,$5,'BANK','bank_transfer','manager_confirmed_bank_statement',$6) as r`, [A, key, date, FL[flat], amt, ref])).rows[0].r, true)
 
   await step('FLAT CONFIGURATION through the API: an administrator saves it from a month, the directory shows it, a resident and another apartment\'s administrator are refused', async () => {
-    const ok = await op(U.admin, 'flat-config/set', { flatId: FL[102], effectiveFrom: '2026-06-01', area: 1400, eligible: true, reason: 'extension built' }); assert.ok(ok.ok, JSON.stringify(ok))
-    for (const u of [U.owner, U.adminB]) { const r = await op(u, 'flat-config/set', { flatId: FL[102], effectiveFrom: '2026-07-01', area: 1, eligible: true, reason: 'x' }); assert.ok(!r.ok && r.error.code === 'forbidden', JSON.stringify(r)) }
+    const ok = await op(U.admin, 'change/propose-flat-config', { flatId: FL[102], effectiveFrom: '2026-06-01', area: 1400, eligible: true, reason: 'extension built' }); assert.ok(ok.ok, JSON.stringify(ok))
+    const det = await rv(as(U.treas), 'changeDetails', A, {}, { all: true }); assert.ok(det.some((d) => d.request_id === ok.value && d.field === 'area' && Number(d.proposed) === 1400), JSON.stringify(det))
+    for (const [o, b] of [['change/decide', { requestId: ok.value, approve: true, note: 'measured', confirm: true }], ['change/apply', { requestId: ok.value, confirm: true }]] as const) { const r = await op(U.admin, o, b); assert.ok(r.ok, JSON.stringify(r)) }
+    for (const u of [U.treas, U.owner, U.adminB]) { const r = await op(u, 'change/propose-flat-config', { flatId: FL[102], effectiveFrom: '2026-07-01', area: 1, eligible: true, reason: 'not allowed here' }); assert.ok(!r.ok && r.error.code === 'forbidden', JSON.stringify(r)) }
     const d = await readView(as(U.treas), 'flatDirectory', A, {}, { all: true, order: 'flat_no' }); assert.ok(d.ok && d.value.length === 2, JSON.stringify(d))
     const r = await readView(as(U.owner), 'flatDirectory', A, {}, { all: true }); assert.ok(r.ok && r.value.length === 0)
   })

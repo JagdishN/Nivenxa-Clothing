@@ -117,8 +117,8 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   await um.getByLabel(/^Meter [(]/).selectOption({ label: 'M-102 · flat' }); await um.getByLabel(/^From/).fill('2027-03'); await um.getByLabel(/^Reason/).fill('meter reassigned back'); await um.getByRole('button', { name: 'Remove exception' }).click(); await settle(2000)
   const maps = await q('select count(*)::int n from biz_water_meter_mappings'); check('REMOVING AN EXCEPTION IS RECORDED (effective-dated, history kept)', maps[0].n >= 2, JSON.stringify(maps))
   const fm = page.getByRole('form', { name: 'Set a flat metered or non-metered' })
-  await fm.getByLabel(/^Flat [(]/).selectOption({ label: 'Flat 202' }); await fm.getByLabel(/^From/).fill('2027-01'); await fm.getByLabel(/^Mode/).selectOption('non_metered'); await fm.getByLabel(/^Reason/).fill('no meter fitted yet'); await fm.getByRole('button', { name: 'Save mode' }).click(); await settle(2000)
-  t = await text(); check('A FLAT IS SET NON-METERED and shows in the modes list', /202/.test(t) && /Non-metered/.test(t))
+  await fm.getByLabel(/^Flat [(]/).selectOption({ label: 'Flat 202' }); await fm.getByLabel(/^From/).fill('2027-01'); await fm.getByLabel(/^Mode/).selectOption('non_metered'); await fm.getByLabel(/^Reason/).fill('no meter fitted yet'); await fm.getByRole('button', { name: 'Send for approval' }).click(); await settle(2000)
+  check('A FLAT CHANGE OF METERING IS SENT FOR APPROVAL', (await q("select count(*)::int n from biz_change_flat_water_mode where mode = 'non_metered'"))[0].n === 1)
   // inline error: metered meter registration without a flat
   const rm = page.getByRole('form', { name: 'Register a meter' })
   await rm.getByLabel('Meter for').selectOption('flat'); await rm.getByLabel(/^Serial number/).fill('M-BAD'); await rm.getByLabel(/^Installed on/).fill('2026-12-01'); await rm.getByRole('button', { name: 'Add meter' }).click(); await settle(1800)

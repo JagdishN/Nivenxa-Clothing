@@ -41,7 +41,7 @@ const FINGERPRINT = `
   rec('A FRESH INSTALLATION OF ALL ' + n + ' PACKAGES PASSES THE CUMULATIVE VERIFICATION', verdict((await F.query(sql('cumulative-verification.sql'))).rows) === 'PASS', failing((await F.query(sql('cumulative-verification.sql'))).rows))
   // incremental: every package up to 6p, then 6q, 6r, 6s one by one with their own pre-check and post-deploy verification
   const U = await createDb(BASE, 'upg_incr'); await seed(U); for (let i = 0; i <= i6p; i++) await U.query(readMigration(files[i]))
-  const STEPS = [['20261231100000_living_flat_configuration_onboarding.sql', 'flat-configuration-onboarding'], ['20261231200000_living_bank_reconciliation.sql', 'bank-reconciliation'], ['20261231300000_living_historical_reporting.sql', 'historical-reporting']]
+  const STEPS = [['20261231100000_living_flat_configuration_onboarding.sql', 'flat-configuration-onboarding'], ['20261231200000_living_bank_reconciliation.sql', 'bank-reconciliation'], ['20261231300000_living_historical_reporting.sql', 'historical-reporting'], ['20261231400000_living_flat_and_water_configuration_approval.sql', 'configuration-approval']]
   const before = (await U.query(`select (select count(*) from public.living_flats) f, (select count(*) from public.living_apartments) a`)).rows[0]
   // negative pre-checks at the 6p level: 6r and 6s need their predecessors
   const pre6r = (await U.query(sql('bank-reconciliation-pre-check.sql'))).rows, pre6s = (await U.query(sql('historical-reporting-pre-check.sql'))).rows

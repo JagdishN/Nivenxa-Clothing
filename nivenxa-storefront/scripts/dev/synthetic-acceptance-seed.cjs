@@ -56,6 +56,8 @@ const hex = (prefix, i) => `${prefix}000000-0000-4000-8000-${String(i).padStart(
   const as = async (user, sql, p) => (await run(c, user, () => c.query(sql, p), true)).rows[0]
   for (const a of apartments) await run(c, a.admin, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [a.id]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-01-01')`, [a.id]); await c.query('select public.fnd_init_apartment($1)', [a.id]) }, true)
 
+  // configuration changes only through a change request: propose, approve and apply as the administrator
+  const change = async (ADM, sql, p) => { const id = (await ADM(`select ${sql} as r`, p)).r; await ADM(`select public.biz_decide_change($1,true,'Approved (synthetic acceptance data)',true)`, [id]); const x = (await ADM(`select public.biz_apply_change($1,true) as r`, [id])).r; if (!x.applied) throw new Error(x.why) }
   const notes = []
   async function populate(a, cfg) {
     const T = (sql, p) => as(a.treas, sql, p), AD = (sql, p) => as(a.admin, sql, p)
@@ -65,11 +67,11 @@ const hex = (prefix, i) => `${prefix}000000-0000-4000-8000-${String(i).padStart(
     if (cfg.water) {
       srcM = await val(`public.biz_water_add_source($1,'municipal','Municipal connection',null,null,$2)`, [A, 'CONN-' + a.key.toUpperCase()])
       srcT = await val(`public.biz_water_add_source($1,'private_tanker','Private tanker 10 kL',10000)`, [A])
-      await val(`public.biz_water_set_rule($1,'rate',${cfg.rate},'pro_rata')`, [A])
+      await change(AD, `public.biz_propose_water_rule($1,'2026-01-01','rate',${cfg.rate},'pro_rata','Rate agreed by the committee (synthetic acceptance data)')`, [A])
       for (let i = 0; i < ids.length; i++) { if (cfg.nonMetered.includes(i)) { meters.push(null); open.push(0); continue } meters.push(await val(`public.biz_water_add_meter($1,'flat',$2,null,$3,'2026-01-01')`, [A, ids[i], 'M-' + a.nos(i)])); open.push(100 + i * 7) }
       mcommon.id = await val(`public.biz_water_add_meter($1,'common',null,null,$2,'2026-01-01')`, [A, 'M-COMMON-' + a.key.toUpperCase()])
-      for (const i of cfg.nonMetered) await AD(`select public.biz_water_set_flat_mode($1,$2,'2026-01-01','non_metered','no meter fitted in this flat')`, [A, ids[i]])
-      if (cfg.tariff) { await AD(`select public.biz_water_set_billing_basis($1,'tariff',null,'Tariff basis from the first month (synthetic acceptance data)')`, [A]); const tid = (await AD(`select public.biz_propose_water_tariff($1,'2026-01-01','rate','absorb',$2,null,null,'equal','fixed',$3,null,null,null,null,'tariff',null,null,null,'consolidated','Tariff agreed by the committee (synthetic acceptance data)') as r`, [A, cfg.rate, cfg.fixed])).r; await AD(`select public.biz_decide_change($1,true,'Approved (synthetic acceptance data)',true)`, [tid]); await AD(`select public.biz_apply_change($1,true)`, [tid]) }
+      for (const i of cfg.nonMetered) await change(AD, `public.biz_propose_flat_water_mode($1,'2026-01-01','non_metered','no meter fitted in this flat')`, [ids[i]])
+      if (cfg.tariff) { await change(AD, `public.biz_propose_water_basis($1,'2026-01-01','tariff',null,'Tariff basis from the first month (synthetic acceptance data)')`, [A]); const tid = (await AD(`select public.biz_propose_water_tariff($1,'2026-01-01','rate','absorb',$2,null,null,'equal','fixed',$3,null,null,null,null,'tariff',null,null,null,'consolidated','Tariff agreed by the committee (synthetic acceptance data)') as r`, [A, cfg.rate, cfg.fixed])).r; await AD(`select public.biz_decide_change($1,true,'Approved (synthetic acceptance data)',true)`, [tid]); await AD(`select public.biz_apply_change($1,true)`, [tid]) }
     }
     const party = await val(`public.fnd_add_party($1,$2)`, [A, cfg.vendor])
     const mk = (desc, amount, cat, date, funding, o = {}) => val(`public.biz_create_expense($1,$2,$3,$4,$5,$6,$7,$7,'operating',$8,$9)`, [A, cat, o.party || null, o.vendorName || cfg.vendor, desc, amount, date, funding, o.flat || null])
@@ -129,7 +131,7 @@ const hex = (prefix, i) => `${prefix}000000-0000-4000-8000-${String(i).padStart(
   const lk = apartments[1]; const LT = (sql, p) => as(lk.treas, sql, p), LA = (sql, p) => as(lk.admin, sql, p)
   try { await LT(`select public.biz_meter_fault_report($1,$2,'Display cracked; reading cannot be taken (synthetic scenario)')`, [result.lk.meters[3], dd(mo(0), Math.min(6, todayDay))]) } catch (e) { notes.push('meter fault not reported: ' + e.message) }
   // effective-dated flat history at Lakeside: flat 105 extended (area 1050 to 1250) from the current month; the earlier months keep their own area
-  try { await LA(`select public.biz_flat_config_set($1,$2,1250,true,'3BHK','Extension completed; chargeable area re-measured (synthetic scenario)')`, [lk.ids[4], mo(0)]) } catch (e) { notes.push('flat config not set: ' + e.message) }
+  try { await change(LA, `public.biz_propose_flat_config($1,$2,1250,true,'3BHK','Extension completed; chargeable area re-measured (synthetic scenario)')`, [lk.ids[4], mo(0)]) } catch (e) { notes.push('flat config not set: ' + e.message) }
 
   // bank statements. Lakeside: a December statement part-matched (some payments matched, a combined deposit, an unknown deposit, a duplicate pair, bank charges). Grand Horizon: a statement staged for review with errors.
   const lkp = result.lk.payments.filter((p) => p.last).slice(0, 6), seenRefs = lkp.map((p) => p.ref)

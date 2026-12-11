@@ -3,6 +3,7 @@ import { readView } from '@/lib/living/api/finance'
 import { EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
+import ChangeRequests from '../ChangeRequests'
 import ImportPanel from '../ImportPanel'
 import s from '../ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -33,6 +34,7 @@ export default async function SetupPage() {
     ['A bank account exists', num(setup.bank_accounts) > 0, `${num(setup.bank_accounts)} bank account(s)`],
     ['Regional settings chosen', !!setup.regional_settings, setup.regional_settings ? 'set' : 'not set'],
   ]
+  const [changes, impacts, details, effects] = await Promise.all([rd(supabase, 'changeRequests', apartment.id, {}, { all: true }), rd(supabase, 'changeImpact', apartment.id, {}, { all: true }), rd(supabase, 'changeDetails', apartment.id, {}, { all: true }), rd(supabase, 'changeFlatEffects', apartment.id, {}, { all: true, order: 'flat_no' })])
   const flatOpts = flats.map((f) => ({ value: String(f.flat_id), label: `Flat ${f.flat_no}` }))
   const memberOpts = members.map((m) => ({ value: String(m.membership_id), label: String(m.email) }))
   return (
@@ -49,10 +51,11 @@ export default async function SetupPage() {
       </section>
       <section aria-label="Configuration">
         <h2>Change a flat from a month</h2>
-        <p className={s.sub}>The change applies from the month you choose. Bills already published for earlier months are not recalculated, and the flat&apos;s creation date is never used to decide eligibility.</p>
-        <OpForm title="Flat configuration" path={`apartments/${apartment.id}/ops/flat-config/set`} submit="Save configuration" fields={[
+        <p className={s.sub}>The change is proposed first, then approved and applied under your apartment&apos;s approval rule. It applies from the month you choose. Bills already published for earlier months are not recalculated, and the flat&apos;s creation date is never used to decide eligibility.</p>
+        <OpForm title="Flat configuration" path={`apartments/${apartment.id}/ops/change/propose-flat-config`} submit="Send for approval" fields={[
           { name: 'flatId', label: 'Flat', type: 'select', options: flatOpts, required: true }, { name: 'effectiveFrom', label: 'Effective from (YYYY-MM)', type: 'month', required: true },
-          { name: 'area', label: 'Chargeable area (sq ft)', type: 'number' }, { name: 'eligible', label: 'Eligible for billing from this month', type: 'checkbox' }, { name: 'flatType', label: 'Classification (optional)' }, { name: 'reason', label: 'Reason (recorded in the history)' }]} />
+          { name: 'area', label: 'Chargeable area (sq ft), blank to keep', type: 'number' }, { name: 'eligible', label: 'Eligible for billing from this month', type: 'checkbox' }, { name: 'flatType', label: 'Classification, blank to keep' }, { name: 'reason', label: 'Reason (at least 10 characters)', required: true }]} />
+        <ChangeRequests apartmentId={apartment.id} changes={changes.value} impacts={impacts.value} details={details.value} effects={effects.value} kinds={['flat_config']} />
         <OpForm title="Occupancy (kept separate from who pays)" path={`apartments/${apartment.id}/ops/occupancy/set`} submit="Save occupancy" fields={[
           { name: 'flatId', label: 'Flat', type: 'select', options: flatOpts, required: true }, { name: 'from', label: 'From', type: 'date', required: true },
           { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'occupied', label: 'Occupied' }, { value: 'vacant', label: 'Vacant' }] },

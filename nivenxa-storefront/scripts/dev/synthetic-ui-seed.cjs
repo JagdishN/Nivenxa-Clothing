@@ -48,7 +48,8 @@ const CONSENT_VERSION = '2026-10-22-terms'
   const srcM = await val(`public.biz_water_add_source($1,'municipal','Municipal connection',null,null,'CONN-SYNTH-1')`, [A])
   const srcT = await val(`public.biz_water_add_source($1,'private_tanker','Private tanker 10 kL',10000)`, [A])
   await val(`public.biz_water_add_source($1,'public_tanker','Public tanker 6 kL',6000)`, [A])
-  await val(`public.biz_water_set_rule($1,'rate',100,'pro_rata')`, [A])
+  const rule = (await adm(`select public.biz_propose_water_rule($1,'${OCT}','rate',100,'pro_rata','Rate agreed by the committee (synthetic)') as r`, [A])).r   // configuration changes only through a change request
+  await adm(`select public.biz_decide_change($1,true,'Approved (synthetic)',true)`, [rule]); await adm(`select public.biz_apply_change($1,true)`, [rule])
   const meters = []
   for (let i = 0; i < FLATS.length; i++) meters.push(await val(`public.biz_water_add_meter($1,'flat',$2,null,$3,'2026-04-01')`, [A, ids[i], 'M-' + FLATS[i]]))
   const mc = await val(`public.biz_water_add_meter($1,'common',null,null,'M-COMMON','2026-04-01')`, [A])

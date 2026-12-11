@@ -88,6 +88,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6s')))
       const rows23 = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6s: cumulative verification passes with the historical reporting package (3 views, 6 functions) installed; check 280 passes', overall(rows23) === 'PASS' && rows23.find((r) => r.seq === 280).status === 'PASS', failing(rows23))
+      await c.query(readMigration(pkf('6t')))
+      const rows24 = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6t: cumulative verification passes with the flat and water configuration approval package installed; check 290 passes', overall(rows24) === 'PASS' && rows24.find((r) => r.seq === 290).status === 'PASS', failing(rows24))
       last = c
     } else await c.end()
   }
@@ -107,6 +110,8 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a missing water extensions function', 'drop function public.biz_water_map_meter(uuid, date, uuid, text)')
   await t('a client-callable legacy water preparation', 'grant execute on function public.biz_i_water_prepare_legacy(uuid) to authenticated')
   await t('a missing cycle selection function', 'drop function public.biz_expense_cycle_for(uuid, date)')
+  await t('an unguarded billing field on flats', 'drop trigger living_flats_billing_guard on public.living_flats')
+  await t('a client-callable configuration installer', 'grant execute on function public.biz_i_config_install(uuid) to authenticated')
   await t('a missing facilities function', 'drop function public.biz_add_custom_facility(uuid, text, text, text)')
   await t('a client write privilege on the facility register', 'grant insert on public.biz_facilities to authenticated')
   await t('a facility table gaining a reference to a money table', 'alter table public.biz_facilities add column expense_id uuid references public.biz_expenses (id)')

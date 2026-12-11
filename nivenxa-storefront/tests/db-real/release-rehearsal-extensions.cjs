@@ -37,6 +37,7 @@ const PK = [
   { k: '6q', slug: 'flat-configuration-onboarding', file: '20261231100000_living_flat_configuration_onboarding.sql' },
   { k: '6r', slug: 'bank-reconciliation', file: '20261231200000_living_bank_reconciliation.sql' },
   { k: '6s', slug: 'historical-reporting', file: '20261231300000_living_historical_reporting.sql' },
+  { k: '6t', slug: 'configuration-approval', file: '20261231400000_living_flat_and_water_configuration_approval.sql' },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -95,8 +96,8 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
   rec('FORWARD RECOVERY of package 6d is scoped: the policy configuration, preview and application stop, while the period calculation and the water functions stay callable', !(await callable('public.biz_set_maintenance_policy(uuid,date,text,numeric,numeric,jsonb,numeric,text,boolean,integer,text)')) && !(await callable('public.biz_apply_maintenance_policy(uuid)')) && (await callable('public.biz_calculate_period(uuid)')) && (await callable('public.biz_water_prepare_period(uuid)')))
   await exec(c, 'maintenance-policies-forward-recovery-reenable.sql')
   rec('...and its re-enable restores the identical privilege state', (await priv()).m === before.m)
-  for (const s of ['billing-workspace-ledgers-notifications', 'flat-configuration-onboarding', 'bank-reconciliation', 'historical-reporting']) { await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery-reenable.sql'); if (process.env.DBG) { const now = await items(); console.log(s, 'DIFF', now.filter((x) => !items0.includes(x)).join(' ; ')) } }
-  rec('THE SWITCHES OF 6p, 6q, 6r AND 6s run twice (idempotent) and reverse to the identical privilege state', (await priv()).m === before.m)
+  for (const s of ['billing-workspace-ledgers-notifications', 'flat-configuration-onboarding', 'bank-reconciliation', 'historical-reporting', 'configuration-approval']) { await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery-reenable.sql'); if (process.env.DBG) { const now = await items(); console.log(s, 'DIFF', now.filter((x) => !items0.includes(x)).join(' ; ')) } }
+  rec('THE SWITCHES OF 6p, 6q, 6r, 6s AND 6t run twice (idempotent) and reverse to the identical privilege state', (await priv()).m === before.m)
   // the re-enable refuses a weakened database
   await c.query('alter table public.biz_water_tariffs disable row level security')
   const weak = await exec(c, 'water-extensions-forward-recovery-reenable.sql').then(() => 'ran', (e) => e.message); await c.query('rollback').catch(() => {})

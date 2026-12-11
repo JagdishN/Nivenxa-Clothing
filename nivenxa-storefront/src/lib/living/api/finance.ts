@@ -164,6 +164,8 @@ export const FINANCE_VIEWS = {
   serviceGaps: 'biz_v_service_gaps',
   changeRequests: 'biz_v_change_requests',
   changeImpact: 'biz_v_change_impact',
+  changeDetails: 'biz_v_change_details',
+  changeFlatEffects: 'biz_v_change_flat_effects',
   approvalRules: 'biz_v_approval_rules',
   maintenanceBudgets: 'biz_v_maintenance_budgets',
   budgetLines: 'biz_v_budget_lines',

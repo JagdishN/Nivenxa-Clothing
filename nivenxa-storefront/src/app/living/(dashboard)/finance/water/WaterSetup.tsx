@@ -98,9 +98,9 @@ export function MetersTab({ apartmentId, flats, meters, modes, exceptions }: { a
           { name: 'flatId', label: 'Bill to flat', type: 'select', required: true, options: flats }, { name: 'reason', label: 'Reason', required: true }]} />
         <OpForm title="Remove an exception" path={`${P}/unmap-meter`} submit="Remove exception" fields={[
           { name: 'meterId', label: 'Meter', type: 'select', required: true, options: meterOpts }, { name: 'effectiveFrom', label: 'From', type: 'month', required: true }, { name: 'reason', label: 'Reason', required: true }]} />
-        <OpForm title="Set a flat metered or non-metered" path={`${P}/set-flat-mode`} submit="Save mode" fields={[
+        <OpForm title="Set a flat metered or non-metered" path={`apartments/${apartmentId}/ops/change/propose-flat-water-mode`} submit="Send for approval" fields={[
           { name: 'flatId', label: 'Flat', type: 'select', required: true, options: flats }, { name: 'effectiveFrom', label: 'From', type: 'month', required: true },
-          { name: 'mode', label: 'Mode', type: 'select', required: true, options: opt([['metered', 'Metered'], ['non_metered', 'Non-metered']]) }, { name: 'reason', label: 'Reason', required: true }]} />
+          { name: 'mode', label: 'Mode', type: 'select', required: true, options: opt([['metered', 'Metered'], ['non_metered', 'Non-metered']]) }, { name: 'reason', label: 'Reason (at least 10 characters)', required: true }]} />
         <OpForm title="Common-area water without a common meter" path={`${P}/set-common-estimate`} submit="Save estimate" fields={[
           { name: 'month', label: 'Month', type: 'month', required: true }, { name: 'amount', label: 'Estimated amount', type: 'number', required: true }, { name: 'reason', label: 'How it was estimated', required: true }]} />
       </div>
