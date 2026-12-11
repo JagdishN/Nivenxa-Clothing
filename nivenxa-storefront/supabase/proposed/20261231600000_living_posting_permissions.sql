@@ -153,3 +153,20 @@ begin
   -- everything that used the low-level functions on a client's behalf must run as the owner, or revoking them would break it
   if exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and not p.prosecdef and p.prokind = 'f' and p.prosrc like '%fnd\_post\_%') then raise exception 'a function that posts does not run as its owner'; end if;
 end $$;
+
+-- ═══ The opening-balance list of package 6u could not be read by anybody: the view calls two internal functions that signed-in users may not run. Each gets a guarded door of its own. ═══
+create function public.biz_opening_problems(p_batch uuid) returns text[] language sql stable security definer set search_path = '' as $$
+  select case when public.fnd_is_manager(b.apartment_id) then public.biz_i_opening_problems(b.id) end from public.biz_opening_batches b where b.id = p_batch;
+$$;
+create function public.biz_opening_totals(p_batch uuid) returns jsonb language sql stable security definer set search_path = '' as $$
+  select case when public.fnd_is_manager(b.apartment_id) then public.biz_i_opening_totals(b.id) end from public.biz_opening_batches b where b.id = p_batch;
+$$;
+do $$
+declare f text := pg_get_viewdef('public.biz_v_opening_batches'::regclass);
+begin
+  if position('biz_i_opening_problems(' in f) = 0 or position('biz_i_opening_totals(' in f) = 0 then raise exception 'biz_v_opening_batches is not the expected version'; end if;
+  f := replace(replace(f, 'biz_i_opening_problems(', 'public.biz_opening_problems('), 'biz_i_opening_totals(', 'public.biz_opening_totals(');
+  execute 'create or replace view public.biz_v_opening_batches with (security_barrier = true) as ' || f;
+end $$;
+revoke all on function public.biz_opening_problems(uuid), public.biz_opening_totals(uuid) from public, anon, authenticated;
+grant execute on function public.biz_opening_problems(uuid), public.biz_opening_totals(uuid) to authenticated;

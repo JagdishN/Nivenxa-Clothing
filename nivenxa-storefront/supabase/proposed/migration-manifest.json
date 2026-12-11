@@ -251,7 +251,7 @@
     {
       "key": "6v",
       "file": "20261231600000_living_posting_permissions.sql",
-      "sha256": "71c9c7a3a1aea9cb2d295c69b17c50a901add518527b116249f18d34bd62d578",
+      "sha256": "9dda0e91a907ada7d57bb8958503c7c459ef61adf3205250aac87d676b744ab3",
       "requires": [
         "6u"
       ],

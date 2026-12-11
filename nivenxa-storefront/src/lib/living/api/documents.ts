@@ -25,24 +25,33 @@ export function safeFileName(original: string, mime: DocumentMime): string {
 }
 const bad = (field: string, message: string): HandlerResult<never> => ({ ok: false, error: { code: 'validation_failed', reason: 'invalid_request', message, details: { field } } })
 
-export async function uploadExpenseDocument(supabase: SupabaseClient, apartmentId: string, expenseId: string, file: { name: string; bytes: Uint8Array }): Promise<HandlerResult<{ documentId: string }>> {
-  if (!isUuid(apartmentId) || !isUuid(expenseId)) return bad('expenseId', 'A valid expense is required.')
+interface Owner { register: string; idParam: string; view: string; idColumn: string; field: string; noun: string }
+const EXPENSE: Owner = { register: 'biz_add_expense_document', idParam: 'p_expense', view: 'biz_v_expense_documents', idColumn: 'expense_id', field: 'expenseId', noun: 'expense' }
+const MONEY: Owner = { register: 'biz_add_money_document', idParam: 'p_entry', view: 'biz_v_money_documents', idColumn: 'entry_id', field: 'entryId', noun: 'entry' }
+type Upload = { name: string; bytes: Uint8Array }
+export const uploadExpenseDocument = (s: SupabaseClient, apartmentId: string, expenseId: string, file: Upload) => upload(EXPENSE, s, apartmentId, expenseId, file)
+export const uploadMoneyDocument = (s: SupabaseClient, apartmentId: string, entryId: string, file: Upload) => upload(MONEY, s, apartmentId, entryId, file)
+export const downloadExpenseDocument = (s: SupabaseClient, apartmentId: string, expenseId: string, documentId: string) => download(EXPENSE, s, apartmentId, expenseId, documentId)
+export const downloadMoneyDocument = (s: SupabaseClient, apartmentId: string, entryId: string, documentId: string) => download(MONEY, s, apartmentId, entryId, documentId)
+
+async function upload(o: Owner, supabase: SupabaseClient, apartmentId: string, ownerId: string, file: Upload): Promise<HandlerResult<{ documentId: string }>> {
+  if (!isUuid(apartmentId) || !isUuid(ownerId)) return bad(o.field, `A valid ${o.noun} is required.`)
   if (file.bytes.length < 1) return bad('file', 'The file is empty.')
   if (file.bytes.length > MAX_DOCUMENT_BYTES) return bad('file', 'The file is larger than 5 MB.')
   const mime = detectMime(file.bytes)
   if (!mime) return bad('file', 'Only PDF, JPEG or PNG files are accepted.')
-  const path = `${apartmentId}/${expenseId}/${randomUUID()}-${safeFileName(file.name, mime)}`
+  const path = `${apartmentId}/${ownerId}/${randomUUID()}-${safeFileName(file.name, mime)}`
   const sha256 = createHash('sha256').update(file.bytes).digest('hex')
   const up = await supabase.storage.from(DOCUMENT_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })
-  if (up.error) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to attach documents to this expense.' } }
-  const { data, error } = await supabase.rpc('biz_add_expense_document', { p_expense: expenseId, p_path: path, p_sha256: sha256, p_mime: mime, p_bytes: file.bytes.length })
+  if (up.error) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: `You are not allowed to attach documents to this ${o.noun}.` } }
+  const { data, error } = await supabase.rpc(o.register, { [o.idParam]: ownerId, p_path: path, p_sha256: sha256, p_mime: mime, p_bytes: file.bytes.length })
   if (error) return { ok: false, error: mapDbError(error) }
   return { ok: true, value: { documentId: data as string } }
 }
 
-export async function downloadExpenseDocument(supabase: SupabaseClient, apartmentId: string, expenseId: string, documentId: string): Promise<HandlerResult<{ bytes: Uint8Array; mime: string; name: string }>> {
-  if (!isUuid(apartmentId) || !isUuid(expenseId) || !isUuid(documentId)) return bad('documentId', 'A valid document is required.')
-  const { data, error } = await supabase.from('biz_v_expense_documents').select('*').eq('document_id', documentId).eq('expense_id', expenseId).eq('apartment_id', apartmentId).limit(1)
+async function download(o: Owner, supabase: SupabaseClient, apartmentId: string, ownerId: string, documentId: string): Promise<HandlerResult<{ bytes: Uint8Array; mime: string; name: string }>> {
+  if (!isUuid(apartmentId) || !isUuid(ownerId) || !isUuid(documentId)) return bad('documentId', 'A valid document is required.')
+  const { data, error } = await supabase.from(o.view).select('*').eq('document_id', documentId).eq(o.idColumn, ownerId).eq('apartment_id', apartmentId).limit(1)
   if (error) return { ok: false, error: mapDbError(error) }
   const row = (data ?? [])[0] as { storage_path: string; mime_type: string } | undefined
   if (!row) return { ok: false, error: { code: 'not_found', reason: 'not_found', message: 'That document was not found.' } }

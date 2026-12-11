@@ -6,7 +6,7 @@ import { readView, type HandlerResult } from './finance'
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
 export type ExportFormat = 'xlsx' | 'csv' | 'pdf'
-export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation'] as const
+export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation', 'receipt', 'other-income'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 export const isExportKind = (k: string): k is ExportKind => (EXPORT_KINDS as readonly string[]).includes(k)
 export const isExportFormat = (f: string): f is ExportFormat => f === 'xlsx' || f === 'csv' || f === 'pdf'
@@ -23,6 +23,9 @@ const TYPE: Record<string, string> = {
   payment: 'Payment received', advance_applied: 'Advance applied to bills', reimbursement_applied: 'Reimbursement applied to bills', reversal: 'Reversal',
   advance_paid: 'Advance paid', advance_utilised: 'Advance used', advance_refunded: 'Advance refunded', advance_adjustment: 'Advance adjustment', spent_on_behalf: 'Spent for the apartment', reimbursement_paid: 'Reimbursement received',
 }
+const METHOD: Record<string, string> = { bank_transfer: 'Bank transfer', upi: 'UPI', cheque: 'Cheque', cash: 'Cash', other: 'Other' }
+const RECEIPT_FOR: Record<string, string> = { maintenance: 'Maintenance', water: 'Water', opening: 'Earlier balance', advance: 'Advance for future bills' }
+const STATUS: Record<string, string> = { waiting: 'Waiting for approval (not counted)', posted: 'Recorded', reversal_waiting: 'Recorded, cancellation asked for', reversed: 'Cancelled (not counted)' }
 const HEAD: Record<string, string> = { receivable: 'Bills and payments', advance: 'Advances', reimbursement: 'Spent for the apartment' }
 
 /** Regional formatting comes from the apartment's own settings where the caller may read them; otherwise Indian rupees in the Indian grouping. */
@@ -35,7 +38,7 @@ export async function regionalFor(supabase: SupabaseClient, apartmentId: string)
   return { locale: 'en-IN', currency: 'INR' }
 }
 
-export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null }): Promise<HandlerResult<ExportDoc>> {
+export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null; receipt?: string | null }): Promise<HandlerResult<ExportDoc>> {
   if (!isUuid(apartmentId)) return bad('validation_failed', 'A valid apartment id is required.')
   const stamp = new Date().toISOString().slice(0, 10)
   if (kind === 'flat-ledger') {
@@ -70,7 +73,7 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
     if (error || !data) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
     type St = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- opaque database result
     const periods = (data as { periods: { label: string; partial?: boolean; statement: St }[] }).periods
-    const get: [string, (x: St) => unknown][] = [['Billed: maintenance', (x) => x.billing?.maintenance], ['Billed: water', (x) => x.billing?.water], ['Billed: expense recovery', (x) => x.billing?.recovery], ['Collections received', (x) => x.collections?.received], ['Collections net of reversals', (x) => x.collections?.net],
+    const get: [string, (x: St) => unknown][] = [['Billed: maintenance', (x) => x.billing?.maintenance], ['Billed: water', (x) => x.billing?.water], ['Billed: expense recovery', (x) => x.billing?.recovery], ['Collections received', (x) => x.collections?.received], ['Collections net of reversals', (x) => x.collections?.net], ['Other income', (x) => x.income?.other?.total ?? 0],
       ['Outstanding at start', (x) => x.outstanding?.opening], ['Outstanding at end', (x) => x.outstanding?.closing], ['Operating expenditure', (x) => x.expenditure?.operating], ['Capital expenditure', (x) => x.expenditure?.capital], ['Bank at start', (x) => x.cash?.bank?.opening], ['Bank receipts', (x) => x.cash?.bank?.receipts],
       ['Bank payments', (x) => x.cash?.bank?.payments], ['Bank at end', (x) => x.cash?.bank?.closing], ['Cash in hand at end', (x) => x.cash?.cash_in_hand?.closing], ['Advances held at end', (x) => x.advances?.closing], ['Owed to vendors at end', (x) => x.liabilities?.vendors?.closing], ['Reimbursements payable at end', (x) => x.liabilities?.reimbursements_payable?.closing]]
     return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections: [{ name: 'Report', headers: ['Figure', ...periods.map((p) => p.label + (p.partial ? ' (to date)' : ''))], rows: get.map(([k, f]) => [k, ...periods.map((p) => num(f(p.statement)))]), money: periods.map((_, i) => i + 1) }] } }
@@ -87,6 +90,32 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
       { name: 'Signed reconciliations', headers: ['As of', 'Bank closing', 'Books', 'Unexplained', 'Accepted', 'Note'], rows: (recs.value as Row[]).map((r) => [String(r.as_of).slice(0, 10), num(r.bank_closing), num(r.book_balance), num(r.unexplained), r.variance_accepted ? 'Yes' : 'No', String(r.note ?? '')]), money: [1, 2, 3] },
       { name: 'Statement lines not matched', headers: ['Date', 'Reference', 'Description', 'In/out', 'Amount', 'Still to match'], rows: lines.map((l) => [String(l.txn_date).slice(0, 10), String(l.reference ?? ''), String(l.description ?? ''), l.direction === 'credit' ? 'In' : 'Out', num(l.amount), num(l.unmatched)]), money: [4, 5] },
       { name: 'Recorded, not seen on a statement', headers: ['Date', 'What', 'Flat', 'In/out', 'Not seen'], rows: book.map((b) => [String(b.txn_date).slice(0, 10), String(b.description ?? b.kind), String(b.flat_no ?? ''), b.direction === 'in' ? 'In' : 'Out', num(b.not_seen_on_statement)]), money: [4] }] } }
+  }
+  if (kind === 'receipt') {
+    if (!q.receipt || !isUuid(q.receipt)) return bad('validation_failed', 'A receipt is required.')
+    const rv = await readView(supabase, 'receipts', apartmentId, { receipt_id: q.receipt })
+    const r = rv.ok ? (rv.value as Row[])[0] : undefined
+    if (!r) return bad('not_found', 'That receipt was not found.')
+    // the receipt shows what was true when it was issued (the stored content), then says plainly if it was cancelled later
+    const c = r.content as { apartment?: string; address?: string; method?: string; reference?: string; lines?: Row[] }
+    const facts: [string, string][] = [['Receipt number', String(r.receipt_no)], ['Received on', String(r.received_on).slice(0, 10)], ['Received from', [r.flat_no ? `Flat ${String(r.flat_no)}` : '', String(r.payer_name ?? '')].filter(Boolean).join(', ')], ['Paid by', METHOD[String(c.method)] ?? String(c.method ?? '')],
+      ...(c.reference ? [['Reference', c.reference] as [string, string]] : []), ['Apartment', [c.apartment, c.address].filter(Boolean).join(', ')],
+      ...(r.status === 'cancelled' ? [['CANCELLED', [r.cancelled_on ? String(r.cancelled_on).slice(0, 10) : '', String(r.cancel_reason ?? '')].filter(Boolean).join(': ')] as [string, string]] : []),
+      ...(r.reallocated ? [['Note', 'This payment was later moved between bills. The amount received did not change.'] as [string, string]] : [])]
+    return { ok: true, value: { title: r.status === 'cancelled' ? `Receipt ${String(r.receipt_no)} - CANCELLED` : `Receipt ${String(r.receipt_no)}`, subtitle: String(c.apartment ?? apartmentName), filename: `nivenxa-receipt-${String(r.receipt_no)}`, sections: [
+      { name: 'Details', headers: ['Item', 'Detail'], rows: facts, money: [] },
+      { name: 'What it was for', headers: ['For', 'Month', 'Amount'], rows: [...(c.lines ?? []).map((l) => [l.for === 'income' ? [l.category_name, l.description].filter(Boolean).join(': ') : RECEIPT_FOR[String(l.for)] ?? String(l.for), l.month ? String(l.month).slice(0, 7) : '', num(l.amount)] as (string | number)[]), ['Total received', '', num(r.amount)]], money: [2] }] } }
+  }
+  if (kind === 'other-income') {
+    const date = /^\d{4}-\d{2}-\d{2}$/
+    if (!q.from || !q.to || !date.test(q.from) || !date.test(q.to)) return bad('validation_failed', 'A from and a to date (YYYY-MM-DD) are required.')
+    const mv = await readView(supabase, 'moneyEntries', apartmentId, { kind: 'income' }, { all: true, order: 'entry_id' })
+    if (!mv.ok) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
+    // an entry that was reversed stays in the list, marked, and is not in the total
+    const rows = (mv.value as Row[]).filter((x) => String(x.entry_date) >= q.from! && String(x.entry_date) <= q.to! && x.status !== 'rejected').sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)))
+    const counted = rows.filter((x) => x.status === 'posted' || x.status === 'reversal_waiting').reduce((a, x) => a + num(x.amount), 0)
+    return { ok: true, value: { title: 'Other income', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-other-income-${q.from}-to-${q.to}`, sections: [{ name: 'Other income', headers: ['Date', 'Kind', 'Detail', 'From', 'Fund', 'Status', 'Amount'],
+      rows: [...rows.map((x) => [String(x.entry_date).slice(0, 10), String(x.category_name ?? x.category_code), String(x.description ?? ''), [x.flat_no ? `Flat ${String(x.flat_no)}` : '', String(x.payer_name ?? '')].filter(Boolean).join(', '), String(x.fund_name ?? x.fund_code), STATUS[String(x.status)] ?? String(x.status), num(x.amount)] as (string | number)[]), ['Total recorded', '', '', '', '', '', counted]], money: [6] }] } }
   }
   if (kind === 'billing-month') {
     if (!q.month || !/^\d{4}-\d{2}-01$/.test(q.month)) return bad('validation_failed', 'A month (YYYY-MM-01) is required.')
@@ -130,7 +159,7 @@ export async function toXlsx(doc: ExportDoc, regional: Regional): Promise<Uint8A
 }
 
 // A small, dependency-free PDF writer: A4, Helvetica (standard font, no embedding), a title, then each section as a table. Text outside Latin-1 is replaced so the file is always valid; the rupee sign is written as "Rs".
-const pdfText = (v: string) => v.replace(/₹/g, 'Rs ').replace(/[^\x20-\x7E -ÿ]/g, '?').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
+const pdfText = (v: string) => v.replace(/₹/g, 'Rs ').replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E -ÿ]/g, '?').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
 export function toPdf(doc: ExportDoc, regional: Regional): Uint8Array {
   const W = 842, H = 595, M = 36, SIZE = 8, LEAD = 12 // A4 landscape in points
   const pages: string[][] = [[]]; let y = H - M
@@ -139,6 +168,7 @@ export function toPdf(doc: ExportDoc, regional: Regional): Uint8Array {
   const text = (x: number, yy: number, t: string, size = SIZE, bold = false) => put(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(1)} ${yy.toFixed(1)} Td (${pdfText(t)}) Tj ET`)
   const cw = SIZE * 0.52
   text(M, y, doc.title, 14, true); y -= 18; text(M, y, doc.subtitle, 9); y -= 22
+  if (/[^\x00-\xff₹–—’‘“”]/.test(JSON.stringify([doc.title, doc.subtitle, doc.sections]))) { text(M, y, 'Some letters cannot be shown in this PDF and appear as ?. Download Excel, or print from the screen, to see them.', 8); y -= 16 }
   for (const sec of doc.sections) {
     const rows = sec.rows.map((r) => r.map((c, i) => (sec.money.includes(i) ? fmtMoney(Number(c), regional) : String(c))))
     const raw = sec.headers.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length), 4))

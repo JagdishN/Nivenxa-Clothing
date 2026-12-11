@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { validateOperation } from '@nivenxa/validation'
-import { detectMime, safeFileName, uploadExpenseDocument, downloadExpenseDocument, MAX_DOCUMENT_BYTES } from '../../src/lib/living/api/documents'
+import { detectMime, safeFileName, uploadExpenseDocument, uploadMoneyDocument, downloadExpenseDocument, MAX_DOCUMENT_BYTES } from '../../src/lib/living/api/documents'
 import { mapDbError, expenseAction } from '../../src/lib/living/api/finance'
 import { runOperation } from '../../src/lib/living/api/operations'
 
@@ -88,4 +88,10 @@ test('expense action schedule-recovery without months or cycle uses the saved pl
   const client = { rpc: async (fn: string) => { calls.push(fn); return { data: DOC, error: null } } } as unknown as SupabaseClient
   const r = await expenseAction(client, EXP, 'schedule-recovery', {}, null); assert.ok(r.ok); assert.deepEqual(calls, ['biz_create_planned_recovery_schedule'])
   await expenseAction(client, EXP, 'schedule-recovery', { months: 3, firstCycle: '2027-03-01' }, null); assert.equal(calls[1], 'biz_create_recovery_schedule')
+})
+test('upload: a document of an income entry goes through the same checks and is registered against the entry', async () => {
+  const { client, calls } = fakeClient()
+  const r = await uploadMoneyDocument(client, APT, EXP, { name: 'bill.pdf', bytes: PDF }); assert.ok(r.ok)
+  assert.equal(calls[1].kind, 'rpc:biz_add_money_document'); assert.equal((calls[1].args[0] as Record<string, unknown>).p_entry, EXP)
+  assert.ok(!(await uploadMoneyDocument(client, APT, EXP, { name: 'x.pdf', bytes: new TextEncoder().encode('hello') })).ok)
 })
