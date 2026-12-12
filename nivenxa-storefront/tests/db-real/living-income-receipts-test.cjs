@@ -77,6 +77,11 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   const owes = await incErr(U.treas, { payer: 'resident', flat: FL[101], amt: 1000, name: null })
   rec('DUES: money from a flat that owes bills is questioned, saying how much it owes', owes.code === '55000' && /owes 1000\.00 on/.test(owes.message), owes.message)
   rec('DUES: confirming that it is something else records it', (await inc(U.treas, { payer: 'resident', flat: FL[101], amt: 40, name: null, confirm: true, desc: 'Hall deposit forfeited' })).status === 'posted')
+  if (manifest.ordered().some((p) => p.key === '6y')) {
+    const a1 = await W(U.treas, `public.biz_post_adjustment($1,$2,'credit',25,'synthetic goodwill credit','adj-d-1')`, [per, FL[102]]), a2 = await W(U.treas, `public.biz_post_adjustment($1,$2,'credit',25,'synthetic goodwill credit','adj-d-1')`, [per, FL[102]])
+    const a3 = await err(() => W(U.treas, `public.biz_post_adjustment($1,$2,'credit',30,'synthetic goodwill credit','adj-d-1')`, [per, FL[102]]))
+    rec('ADJUSTMENT (finding D): the same adjustment sent twice records once; the same key with different figures is refused and says what was recorded', a2.replayed === true && a1.txn_id === a2.txn_id && a3?.code === '23505' && /different figures \(credit 25/.test(a3.message), a3?.message)
+  }
   rec('DUES: recording it did not touch the flat\'s bill or advance', num((await S(`select public.biz_i_balance($1,$2,'MAINT_RECEIVABLE') b`, [A, FL[101]]))[0].b) === 1000)
   const bankBefore = await bal('BANK')
   const adv = await inc(U.treas, { amt: 5, desc: 'Plain income' }); const dup = await incErr(U.treas, { amt: 5, desc: 'Plain income' })

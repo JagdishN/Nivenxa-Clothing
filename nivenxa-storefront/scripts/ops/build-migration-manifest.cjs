@@ -25,6 +25,10 @@ const ORDER = [
   ['6v', '20261231600000_living_posting_permissions.sql', ['6u']],
   ['6w', '20261231700000_living_other_income_transfers.sql', ['6v']],
   ['6x', '20261231800000_living_receipts.sql', ['6w']],
+  ['6y', '20261231900000_living_approval_governance.sql', ['6x']],
+  ['6z', '20261231910000_living_opening_balance_reviewer.sql', ['6y']],
+  ['7a', '20261231920000_living_refundable_deposits.sql', ['6z']],
+  ['7b', '20261231930000_living_resident_money_summary.sql', ['7a']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

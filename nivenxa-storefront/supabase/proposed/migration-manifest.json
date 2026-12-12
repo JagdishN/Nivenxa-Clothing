@@ -274,6 +274,42 @@
         "6w"
       ],
       "released": false
+    },
+    {
+      "key": "6y",
+      "file": "20261231900000_living_approval_governance.sql",
+      "sha256": "a787eef4a031343d687f6ec35243573b3ca5f8550f0282e0adb120e6fa0e9aa9",
+      "requires": [
+        "6x"
+      ],
+      "released": false
+    },
+    {
+      "key": "6z",
+      "file": "20261231910000_living_opening_balance_reviewer.sql",
+      "sha256": "bfa007d4a8b9d9a45d54dce6211865fbd15f4c5fb5b34c5dc5104076d320554e",
+      "requires": [
+        "6y"
+      ],
+      "released": false
+    },
+    {
+      "key": "7a",
+      "file": "20261231920000_living_refundable_deposits.sql",
+      "sha256": "f210d1b141fcdfd8e922bcc2ad65a972a8a2dda7e1c336f08921eb3c3d9bb5d2",
+      "requires": [
+        "6z"
+      ],
+      "released": false
+    },
+    {
+      "key": "7b",
+      "file": "20261231930000_living_resident_money_summary.sql",
+      "sha256": "e2109fd7c3b2fd7ac47d8c9f70f138545708b957f50a1b399d4671f74c9ff167",
+      "requires": [
+        "7a"
+      ],
+      "released": false
     }
   ]
 }
