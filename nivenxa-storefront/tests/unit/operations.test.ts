@@ -173,3 +173,23 @@ test('package 6p operations: month and step are validated, publishing the month 
   assert.ok(validateOperation('utility-fault/confirm', { faultId: id }).ok && validateOperation('utility-fault/confirm', { faultId: id, units: 50, note: 'based on tanker deliveries' }).ok && !validateOperation('utility-fault/confirm', { faultId: id, units: 50 }).ok && !validateOperation('utility-fault/confirm', { faultId: id, units: 50, note: 'short' }).ok)
   assert.ok(validateOperation('utility-fault/apply-estimate', { faultId: id, month: '2026-06-01' }).ok && validateOperation('utility-fault/replace', { faultId: id, newSerial: 'SN-2', on: '2026-07-02', oldFinal: 650, newOpening: 0, reason: 'stopped' }).ok)
 })
+test('packages 6y to 7a: governance, the independent reviewer and refundable deposits validate their inputs; deposit writes carry an idempotency key', () => {
+  const id = '55555555-5555-4555-8555-555555555555'
+  assert.ok(validateOperation('governance/request-change', { kind: 'grant_role', membershipId: id, role: 'treasurer', reason: 'new treasurer elected' }).ok)
+  const noRole = validateOperation('governance/request-change', { kind: 'remove_role', membershipId: id, reason: 'stepped down' }); assert.ok(!noRole.ok && noRole.field === 'role')
+  assert.ok(validateOperation('governance/request-change', { kind: 'revoke_membership', membershipId: id, reason: 'moved out' }).ok)
+  assert.ok(!validateOperation('governance/request-change', { kind: 'make_owner', membershipId: id, role: 'admin', reason: 'x' }).ok)
+  const shortWhy = validateOperation('governance/request-recovery', { reason: 'gone' }); assert.ok(!shortWhy.ok && shortWhy.field === 'reason')
+  assert.ok(validateOperation('governance/request-recovery', { reason: 'the treasurer resigned and left the building' }).ok)
+  assert.ok(validateOperation('opening/invite-reviewer', { batchId: id, name: 'R. Iyer', capacity: 'accountant', email: 'reviewer@example.com', days: 14 }).ok)
+  assert.ok(!validateOperation('opening/invite-reviewer', { batchId: id, name: 'R. Iyer', capacity: 'accountant', email: 'not-an-email' }).ok)
+  assert.ok(!validateOperation('opening/invite-reviewer', { batchId: id, name: 'R. Iyer', capacity: 'friend', email: 'reviewer@example.com' }).ok)
+  assert.ok(!validateOperation('opening/invite-reviewer', { batchId: id, name: 'R. Iyer', capacity: 'owner', email: 'reviewer@example.com', days: 31 }).ok)
+  assert.ok(!validateOperation('review/decide', { batchId: id, approve: true, note: 'ok' }).ok && validateOperation('review/decide', { batchId: id, approve: true, note: 'matched every balance to the bank statement', confirm: true }).ok)
+  const dep = { date: '2026-12-01', purpose: 'RENOVATION', amount: 5000, into: 'BANK', method: 'upi', payerName: 'Flat 101 owner', description: 'kitchen renovation deposit' }
+  assert.ok(validateOperation('deposit/collect', dep).ok && !validateOperation('deposit/collect', { ...dep, amount: 0 }).ok && !validateOperation('deposit/collect', { ...dep, into: 'WALLET' }).ok)
+  assert.ok(!validateOperation('deposit/deduct', { depositId: id, date: '2026-12-01', amount: 100, reason: 'damage' }).ok)
+  assert.ok(!validateOperation('deposit/add-purpose', { code: 'bad code', name: 'x' }).ok && validateOperation('deposit/add-purpose', { code: 'CLUBHOUSE', name: 'Clubhouse booking' }).ok)
+  for (const k of ['deposit/collect', 'deposit/refund', 'deposit/deduct']) assert.equal(OPERATIONS[k].keyParam, 'p_key', k)
+  assert.ok(validateOperation('opening/add', { batchId: id, kind: 'deposit', label: 'Renovation deposit, flat 101', amount: 5000, evidence: 'register page 4', party: 'Flat 101 owner', detail: { purpose: 'RENOVATION' } }).ok)
+})

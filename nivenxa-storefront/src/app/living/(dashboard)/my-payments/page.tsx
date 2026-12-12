@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { formatCurrency, formatPaymentMethod } from '@/lib/living/format'
@@ -5,6 +7,8 @@ import { getAllPaymentsForFlat, getFlats } from '@/lib/living/queries'
 import theme from '../../LivingTheme.module.scss'
 
 export default async function LivingMyPaymentsPage() {
+  // the new financial module bills this flat; the old figures here would disagree with the published bills
+  if (financeModuleEnabled()) redirect('/living/finance/payments')
   const { supabase, membership, apartment } = await requireMembership(['owner'])
 
   if (!membership.flat_id) {

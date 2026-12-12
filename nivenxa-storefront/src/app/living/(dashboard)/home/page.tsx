@@ -18,7 +18,9 @@ import {
   sumExpenses,
   type ActivityEntry,
 } from '@/lib/living/queries'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import InviteResidentButton from '../InviteResidentButton'
+import ResidentMoneyHero from './ResidentMoneyHero'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
 import ownerStyles from './OwnerHome.module.scss'
@@ -36,6 +38,22 @@ export default async function LivingAppHomePage() {
     const flatId = membership.flat_id
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     const firstName = flat?.owner_name?.trim().split(/\s+/)[0]
+    // With the new financial module on, every figure comes from the authoritative records (biz_v_flat_money_summary); the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
+    if (financeModuleEnabled()) {
+      return (
+        <>
+          <div className={ownerStyles.topRow}>
+            <span className={ownerStyles.greeting}>Hello{firstName ? `, ${firstName}` : ''}</span>
+            {flat && <span className={ownerStyles.flatTag}>Flat {flat.flat_no}</span>}
+          </div>
+          {flat ? <ResidentMoneyHero supabase={supabase} apartmentId={apartment.id} flatId={flat.id} /> : (
+            <div className={theme.card}>
+              <p className={theme.muted}>Your account isn&rsquo;t linked to a flat yet — check with your Admin.</p>
+            </div>
+          )}
+        </>
+      )
+    }
     const ownerCurrentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
     const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, month)
 

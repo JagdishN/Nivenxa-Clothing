@@ -1,3 +1,4 @@
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
@@ -56,6 +57,8 @@ async function raiseDisputeAction(formData: FormData) {
 }
 
 export default async function LivingBillPage() {
+  // the new financial module bills this flat; the old figures here would disagree with the published bills
+  if (financeModuleEnabled()) redirect('/living/finance/ledger')
   const { supabase, membership, apartment } = await requireMembership(['owner'])
   const month = monthKeyFor(new Date())
 

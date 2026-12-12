@@ -22,7 +22,7 @@ const group = (label: string, overviewHref: string | null, sections: NavSection[
 // had). The small caret next to each opens a mega-menu with the rest of
 // that area's pages, grouped the way they're actually used together.
 // Where the financial module is on, the four legacy billing pages are replaced by the finance screens (the legacy Expenses page cannot record anything until a legacy billing period exists)
-const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger' }
+const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/ledger' }
 const withFinance = (entries: NavEntry[]): NavEntry[] => entries.map((e) => e.kind === 'link' ? { ...e, href: FINANCE_HREF[e.href] ?? e.href } : { ...e, sections: e.sections.map((sec) => ({ ...sec, links: sec.links.map((l) => ({ ...l, href: FINANCE_HREF[l.href] ?? l.href })) })) })
 
 const NAV_BY_ROLE: Record<LivingRole, NavEntry[]> = {

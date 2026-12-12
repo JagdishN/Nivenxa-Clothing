@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import type { ReactNode } from 'react'
 import { requireMembership } from '@/lib/living/auth'
 import { formatBalanceMeaning, formatCurrency, formatPaymentMethod, formatPeriodLabel } from '@/lib/living/format'
@@ -14,6 +16,8 @@ function Amount({ value, variant }: { value: number; variant?: 'warn' | 'credit'
 // (getFlatLedgerHistory), scoped to the signed-in Owner's own flat, worded
 // as "Account History" since residents don't think in accounting terms.
 export default async function LivingMyAccountPage() {
+  // the new financial module bills this flat; the old figures here would disagree with the published bills
+  if (financeModuleEnabled()) redirect('/living/finance/ledger')
   const { supabase, membership, apartment } = await requireMembership(['owner'])
 
   if (!membership.flat_id) {
