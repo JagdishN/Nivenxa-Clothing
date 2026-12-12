@@ -1,4 +1,4 @@
--- NIVENXA LIVING: A FLAT'S MONEY AT A GLANCE (package 7b, v1). PROPOSED, NOT APPLIED to staging or production. Applied AFTER 7a. READ-ONLY: one view, no table, no change to any record.
+-- NIVENXA LIVING: A FLAT'S MONEY AT A GLANCE (package 7b, v1). PROPOSED, NOT APPLIED to staging or production. Applied AFTER 7a. READ-ONLY: one new view and one view narrowed for residents (water summary); no table, no change to any record.
 -- Release blocker (Dec 2026): the old resident home page worked out a resident's bill from the old tables and showed "Paid 0.00" to a flat
 -- billed by the new system. The resident page now reads this view, built only from the authoritative records (published bills, the ledger,
 -- payments, receipts and deposits). It keeps apart what must not be added together:
@@ -34,6 +34,15 @@ create view public.biz_v_flat_money_summary with (security_barrier = true) as
     left join lateral (select p.id as payment_id, p.paid_date, p.amount, (select r.receipt_no from public.biz_receipts r where r.payment_id = p.id) as receipt_no, (select r.id from public.biz_receipts r where r.payment_id = p.id) as receipt_id from public.biz_resident_payments p
                         where p.flat_id = fp.flat_id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment') order by p.paid_date desc, p.recorded_at desc limit 1) lp on true
     left join lateral (select count(*) as n from public.biz_v_bill_dues d where d.flat_id = fp.flat_id and d.due_status = 'overdue') od on true;
+
+-- Privacy (Dec 2026 review): the water summary of a published month listed every flat's meters, units and charge to every resident. The old application showed a
+-- resident only their own readings. Managers still see every flat; a resident now sees the building totals and only their own flat's entries.
+create or replace view public.biz_v_water_billing_detail with (security_barrier = true) as
+  select s.apartment_id, s.month, p.status as period_status, s.tariff_id, s.rule, s.total_cost, s.individual_charges, s.common_value, s.common_recovered, s.association_funded, s.common_estimated, s.gap, s.carried_in, s.common_units, s.estimated_readings,
+         case when public.fnd_is_manager(s.apartment_id) or jsonb_typeof(s.flat_detail) is distinct from 'array' then s.flat_detail
+              else coalesce((select jsonb_agg(e) from jsonb_array_elements(s.flat_detail) e where (e->>'flat') in (select f::text from public.fnd_my_flat_ids(s.apartment_id) f)), '[]'::jsonb) end as flat_detail
+    from public.biz_water_period_snapshots s join public.biz_maint_periods p on p.id = s.period_id
+   where public.fnd_is_manager(s.apartment_id) or (public.fnd_is_member(s.apartment_id) and p.status <> 'draft');
 
 revoke all on public.biz_v_flat_money_summary from public, anon, authenticated;
 grant select on public.biz_v_flat_money_summary to authenticated;

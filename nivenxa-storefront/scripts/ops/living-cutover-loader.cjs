@@ -114,7 +114,7 @@ function buildPlan(apartment, cutover, src, evidence = {}) {
 
   // ── proposed opening balances: unknown unless the old records actually hold the answer
   const items = []
-  const item = (key, kind, label, o = {}) => items.push({ item_key: key, kind, label, flat_id: null, fund_code: 'OPERATING', fund_kind: 'operating', fund_name: null, proposed_amount: null, basis: 'unknown', source: {}, detail: {}, ...o })
+  const item = (key, kind, label, o = {}) => items.push({ item_key: key, kind, label, flat_id: null, party_name: null, fund_code: 'OPERATING', fund_kind: 'operating', fund_name: null, proposed_amount: null, basis: 'unknown', source: {}, detail: {}, ...o })
   const sum = (rows, f) => rows.reduce((a, r) => a + cents(f(r)), 0)
   const latest = (rows) => [...rows].sort((a, b) => String(b.month).localeCompare(String(a.month)))[0]
   for (const f of src.living_flats.filter((x) => !x.merged_into_flat_id)) {
@@ -152,6 +152,14 @@ function buildPlan(apartment, cutover, src, evidence = {}) {
     item('recovery:' + e.id, 'recovery', 'Still to collect: ' + e.description, { proposed_amount: money(total), basis: 'derived', source: { living_expenses: e.id, method: `${k} of ${n} equal instalments remain` }, detail: { instalments, allocation: 'equal' } })
   }
   for (const [k, l] of [['vendors', 'No other unpaid vendor bills'], ['reimbursements', 'No other money to pay back to residents'], ['recoveries', 'No other expense still being recovered in instalments'], ['other', 'No other fund, asset or amount owed']]) item('declaration:' + k, 'declaration', l)
+  // refundable deposits held at the move (package 7a): the old application never recorded them, so each comes only from the evidence file, with the payer, its purpose and its evidence
+  for (const [k, o] of evOpen) {
+    if (!/^deposit:/.test(k)) continue
+    const fl = o.flat_no !== undefined && o.flat_no !== null ? byNo.get(String(o.flat_no).toLowerCase()) : null
+    if (!/^deposit:[a-z0-9_-]{1,60}$/.test(k) || !(Number(o.amount) > 0) || String(o.payer || '').trim().length < 2 || !/^[A-Z][A-Z0-9_]{1,40}$/.test(String(o.purpose || '')) || (o.flat_no != null && !fl)) refuse('evidence file: a deposit needs a key deposit:<name>, an amount above zero, the payer, a purpose code (for example RENOVATION), evidence text, and a known flat_no if it belongs to a flat: ' + JSON.stringify(o))
+    item(k, 'deposit', String(o.label || 'Refundable deposit from ' + String(o.payer).trim()).slice(0, 200), { flat_id: fl ? fl.id : null, party_name: String(o.payer).trim().slice(0, 120), proposed_amount: String(o.amount), basis: 'recorded', source: { evidence: o.evidence }, detail: { purpose: o.purpose } })
+    evOpen.delete(k)
+  }
   for (const [k, o] of evOpen) {
     const m = /^(dues|advance):(.+)$/.exec(k); const key = m && byNo.has(m[2]) ? m[1] + ':' + byNo.get(m[2]).id : k
     const it = items.find((i) => i.item_key.toLowerCase() === key)
@@ -207,14 +215,15 @@ async function load(c, plan, planSha, ref, evidence = {}, { dryRun = false, hook
       select $1, $2, r.flat_id, r.record_type, r.source_table, r.source_key, r.month, r.occurred_on, r.amount::numeric, r.amount_basis, r.evidence, r.label, r.payload, r.row_hash
       from jsonb_to_recordset($3::jsonb) r(flat_id uuid, record_type text, source_table text, source_key text, month date, occurred_on date, amount text, amount_basis text, evidence text, label text, payload jsonb, row_hash text)`, [run, plan.apartment, JSON.stringify(plan.records)])).rowCount
     if (n !== plan.records.length) throw new Error('loaded ' + n + ' of ' + plan.records.length + ' records')
+    if (plan.items.some((i) => i.kind === 'deposit') && !(await c.query("select to_regclass('public.biz_deposits') is not null as x")).rows[0].x) refuse('the plan holds refundable deposits but this database does not have package 7a (refundable deposits)')
     let b = (await c.query("select id, status, cutover_date = $2::date as same from public.biz_opening_batches where apartment_id = $1 and status <> 'cancelled' for update", [plan.apartment, plan.cutover])).rows[0]
     if (b && (b.status !== 'draft' || !b.same)) refuse('opening balances are already being prepared for another date or are past the draft stage')
     if (b) await c.query('update public.biz_opening_batches set run_id = $2 where id = $1', [b.id, run])
     else b = (await c.query('insert into public.biz_opening_batches (apartment_id, cutover_date, run_id) values ($1,$2,$3) returning id', [plan.apartment, plan.cutover, run])).rows[0]
     // proposals only: an item a person has already decided keeps that decision
-    await c.query(`insert into public.biz_opening_items (batch_id, apartment_id, item_key, kind, flat_id, fund_code, fund_kind, fund_name, label, proposed_amount, basis, source, detail)
-      select $1, $2, i.item_key, i.kind, i.flat_id, i.fund_code, i.fund_kind, i.fund_name, i.label, i.proposed_amount::numeric, i.basis, i.source, i.detail
-      from jsonb_to_recordset($3::jsonb) i(item_key text, kind text, flat_id uuid, fund_code text, fund_kind text, fund_name text, label text, proposed_amount text, basis text, source jsonb, detail jsonb)
+    await c.query(`insert into public.biz_opening_items (batch_id, apartment_id, item_key, kind, flat_id, party_name, fund_code, fund_kind, fund_name, label, proposed_amount, basis, source, detail)
+      select $1, $2, i.item_key, i.kind, i.flat_id, i.party_name, i.fund_code, i.fund_kind, i.fund_name, i.label, i.proposed_amount::numeric, i.basis, i.source, i.detail
+      from jsonb_to_recordset($3::jsonb) i(item_key text, kind text, flat_id uuid, party_name text, fund_code text, fund_kind text, fund_name text, label text, proposed_amount text, basis text, source jsonb, detail jsonb)
       on conflict (batch_id, item_key) do update set proposed_amount = excluded.proposed_amount, basis = excluded.basis, source = excluded.source, detail = excluded.detail where public.biz_opening_items.decision = 'pending'`, [b.id, plan.apartment, JSON.stringify(plan.items)])
     await c.query('select public.biz_i_opening_seed($1)', [b.id])
     if (hooks.beforeCommit) await hooks.beforeCommit(c)

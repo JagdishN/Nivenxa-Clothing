@@ -109,6 +109,10 @@ const dep = async (u, id) => (await see(u, 'select * from public.biz_v_deposits 
   rec('OPENING: it is refunded like any deposit (it waits for the other administrator)', f3.status === 'waiting' && (await dec(U.c2, f3.entry_id)).status === 'posted' && await bal('DEPOSITS_HELD', C) === 0)
   const aud = await S(`select distinct action from public.fnd_audit_events where action in ('deposit_opened','money_entry_recorded','money_entry_posted','money_entry_reversed','receipt_issued','deposit_purpose_added')`)
   rec('AUDIT: opened, recorded, posted, reversed, receipt and purpose are recorded', aud.length === 6, J(aud))
+  const ch = await see(U.owner1, `select code, choosable from public.biz_v_income_categories where apartment_id = $1 and code = 'DEPOSIT_DEDUCTION'`, [A])
+  rec('INCOME KINDS: the deduction category is listed for reports but cannot be chosen for ordinary income', ch.length === 1 && ch[0].choosable === false, J(ch))
+  const recon = (await c.query(fs.readFileSync(require('path').join(__dirname, '../../supabase/proposed/financial-acceptance-reconciliation.sql'), 'utf8'))).rows
+  rec('RECONCILIATION: the strict financial reconciliation passes after deposits collected, refunded, deducted and reversed (cash and bank, and deposits held, agree with their own records)', recon[0].status === 'PASS', JSON.stringify(recon.filter((r) => r.status !== 'PASS')))
   await c.end()
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(results, null, 2))
   console.log(`\n${results.length - fails}/${results.length} passed`); process.exitCode = fails ? 1 : 0

@@ -103,6 +103,18 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('6x')))
       const rows_6x = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 6x: cumulative verification passes with the receipts package installed; check 330 passes', overall(rows_6x) === 'PASS' && rows_6x.find((r) => r.seq === 330).status === 'PASS', failing(rows_6x))
+      await c.query(readMigration(pkf('6y')))
+      const rows_6y = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6y: cumulative verification passes with the approval governance package installed; check 350 passes', overall(rows_6y) === 'PASS' && rows_6y.find((r) => r.seq === 350).status === 'PASS', failing(rows_6y))
+      await c.query(readMigration(pkf('6z')))
+      const rows_6z = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 6z: cumulative verification passes with the independent opening-balance reviewer package installed; check 360 passes', overall(rows_6z) === 'PASS' && rows_6z.find((r) => r.seq === 360).status === 'PASS', failing(rows_6z))
+      await c.query(readMigration(pkf('7a')))
+      const rows_7a = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7a: cumulative verification passes with the refundable deposits package installed; check 370 passes', overall(rows_7a) === 'PASS' && rows_7a.find((r) => r.seq === 370).status === 'PASS', failing(rows_7a))
+      await c.query(readMigration(pkf('7b')))
+      const rows_7b = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7b: cumulative verification passes with the flat money summary package installed; check 380 passes', overall(rows_7b) === 'PASS' && rows_7b.find((r) => r.seq === 380).status === 'PASS', failing(rows_7b))
       last = c
     } else await c.end()
   }

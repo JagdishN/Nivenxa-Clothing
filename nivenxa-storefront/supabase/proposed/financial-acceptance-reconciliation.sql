@@ -53,7 +53,7 @@ checks(seq, name, status, detail) as (
              coalesce((select sum(s.amount - s.paid_amount) from public.biz_i_expense_state s where s.apartment_id = d.apartment_id and s.status = 'recognised' and s.funding = 'resident'), 0) as sub
         from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
   union all
-  select 70, 'CASH AND BANK per apartment: the ledger balance equals opening balances, plus resident payments received in cash or bank, minus expense payments made from cash or bank, minus expenses settled from bank, cash or reserve at the moment they were recognised, minus advance refunds (reversed payments and reversed expense payments net to zero in the ledger and are excluded here)',
+  select 70, 'CASH AND BANK per apartment: the ledger balance equals opening balances, plus resident payments received in cash or bank, minus expense payments made from cash or bank, minus expenses settled from bank, cash or reserve at the moment they were recognised, minus advance refunds, plus other income and deposits received less deposits refunded when packages 6w and 7a are installed (transfers move money between bank and cash and net to zero; reversed payments, expense payments and entries net to zero in the ledger and are excluded here)',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n
     from (select count(*) n from (
       select d.apartment_id, d.dg, coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code in ('CASH', 'BANK')), 0) as ledger,
@@ -61,8 +61,17 @@ checks(seq, name, status, detail) as (
                + coalesce((select sum(p.amount) from public.biz_resident_payments p where p.apartment_id = d.apartment_id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
                - coalesce((select sum(x.amount) from public.biz_expense_payments x where x.apartment_id = d.apartment_id and x.status = 'posted' and x.resident_payment_id is null), 0)
                - coalesce((select sum(x.amount) from public.biz_expenses x join public.fnd_ledger_transactions t on t.id = x.recognised_txn_id where x.apartment_id = d.apartment_id and x.status = 'recognised' and x.funding in ('bank', 'cash', 'reserve') and t.source_type is distinct from 'opening_balance'), 0)
-               + coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.apartment_id = d.apartment_id and acct.code in ('CASH', 'BANK') and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
+               + coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.apartment_id = d.apartment_id and acct.code in ('CASH', 'BANK') and t.kind = 'refund' and t.reverses_txn_id is null), 0)
+               + case when to_regclass('public.biz_money_entries') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select sum(case when m.kind in (''income'', ''deposit_received'') then m.amount when m.kind = ''deposit_refund'' then -m.amount else 0 end) as s from public.biz_money_entries m where m.apartment_id = %L and m.status in (''posted'', ''reversal_waiting'')', d.apartment_id), false, true, '')))[1]::text::numeric, 0) end as sub
         from d) z where round(z.ledger, z.dg) <> round(z.sub, z.dg)) q
+  union all
+  select 75, 'REFUNDABLE DEPOSITS per apartment (package 7a, when installed): the deposits-held liability in the ledger equals the deposits recorded (collected or brought in at the move) less what was refunded or deducted; never negative for any deposit',
+         case when to_regclass('public.biz_deposits') is null then 'PASS' when n = 0 and m = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n || ' deposits_below_zero=' || m
+    from (select count(*) filter (where round(z.ledger, z.dg) <> round(z.sub, z.dg)) n, coalesce(max(z.neg), 0) m from (
+      select d.apartment_id, d.dg, -coalesce((select sum(signed) from acct where acct.apartment_id = d.apartment_id and code = 'DEPOSITS_HELD'), 0) as ledger,
+             case when to_regclass('public.biz_deposits') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select coalesce((select sum(x.opening_amount) from public.biz_deposits x where x.apartment_id = %1$L and x.source = ''opening''), 0) + coalesce((select sum(case m.kind when ''deposit_received'' then m.amount else -m.amount end) from public.biz_money_entries m where m.apartment_id = %1$L and m.kind like ''deposit%%'' and m.status in (''posted'', ''reversal_waiting'')), 0) as s', d.apartment_id), false, true, '')))[1]::text::numeric, 0) end as sub,
+             case when to_regclass('public.biz_deposits') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select count(*) as s from public.biz_v_deposits v where v.apartment_id = %L and v.held < 0', d.apartment_id), false, true, '')))[1]::text::numeric, 0) end as neg
+        from d) z) q
   union all
   select 80, 'RECOVERY SCHEDULES: an active or completed schedule equals the sum of its live instalments, never exceeds its expense, and a published instalment is billed exactly once for exactly its amount',
          case when a.n = 0 and b.n = 0 and c.n = 0 then 'PASS' else 'FAIL' end, 'schedules_unequal=' || a.n || ' over_recovering=' || b.n || ' instalments_misbilled=' || c.n

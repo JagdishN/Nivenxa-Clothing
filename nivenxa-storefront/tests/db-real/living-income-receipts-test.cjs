@@ -51,7 +51,7 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   rec('SECURITY: direct writes to entries, decisions and receipts are refused', (await direct(U.admin1, `insert into public.biz_money_entries (apartment_id) values ('${A}')`)) === '42501' && (await direct(U.admin1, `update public.biz_receipts set amount = 1`)) === '42501' && (await direct(U.admin1, `insert into public.biz_money_entry_decisions (entry_id) values ('${A}')`)) === '42501')
 
   // ══ 1. Recording, with the approval rule ══
-  const cats = await asU(U.owner1, `select code from public.biz_v_income_categories where apartment_id = $1`, [A])
+  const cats = await asU(U.owner1, `select code from public.biz_v_income_categories where apartment_id = $1 and code <> 'DEPOSIT_DEDUCTION'`, [A])   // 7a adds a deduction category that is listed but never choosable
   rec('KINDS: the seven standard kinds are listed', cats.length === 7)
   rec('WHO: a resident and another apartment\'s administrator cannot record income', (await incErr(U.owner1, {})).code === '42501' && (await incErr(U.other, {})).code === '42501')
   const i1 = await inc(U.treas, { cat: 'SCRAP', amt: 800, desc: 'Old newspapers sold', name: 'Scrap dealer' })
@@ -182,6 +182,8 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   rec('AT ONCE: five payments together get five receipts, numbered without a gap or repeat', par.every((x) => x === 'ok') && fin.every((x, i) => x.seq === i + 1) && fin.length === n1 + 6, J(par))
   rec('FAILED: a payment that is refused leaves no receipt', await code(U.treas, `public.biz_record_resident_payment_v2($1,'bad-pay-1','2026-10-19',$2,-5,'BANK','upi','manager_confirmed_bank_statement',null,null)`, [A, FL[102]]) !== null && (await rcpt(U.treas)).length === fin.length)
   rec('LEDGER balances for every transaction', (await S(`select txn_id from public.fnd_ledger_entries group by txn_id having sum(case side when 'debit' then amount else -amount end) <> 0`)).length === 0)
+  const recon = (await c.query(fs.readFileSync(require('path').join(__dirname, '../../supabase/proposed/financial-acceptance-reconciliation.sql'), 'utf8'))).rows
+  rec('RECONCILIATION: the strict financial reconciliation passes after other income, transfers and reversals (cash and bank, and deposits held, agree with their own records)', recon[0].status === 'PASS', JSON.stringify(recon.filter((r) => r.status !== 'PASS')))
   await c.end()
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(results, null, 2))
   console.log(`\n${results.length - fails}/${results.length} passed`); process.exitCode = fails ? 1 : 0

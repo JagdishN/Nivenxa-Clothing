@@ -296,7 +296,7 @@
     {
       "key": "7a",
       "file": "20261231920000_living_refundable_deposits.sql",
-      "sha256": "f210d1b141fcdfd8e922bcc2ad65a972a8a2dda7e1c336f08921eb3c3d9bb5d2",
+      "sha256": "16b8c2120e2db3287c3ccb484f21a9e7baa3de5df0db278eaed32bde8a2d5465",
       "requires": [
         "6z"
       ],
@@ -305,7 +305,7 @@
     {
       "key": "7b",
       "file": "20261231930000_living_resident_money_summary.sql",
-      "sha256": "e2109fd7c3b2fd7ac47d8c9f70f138545708b957f50a1b399d4671f74c9ff167",
+      "sha256": "9c88c457db696159749b29ea0a5e93842a94fe5632b481faf5dcc11ce9a23681",
       "requires": [
         "7a"
       ],

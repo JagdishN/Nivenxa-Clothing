@@ -253,6 +253,10 @@ begin
 end $$;
 
 -- ═══ 6. Views ═══
+-- The deduction category is listed so reports can name it, but it can never be chosen for ordinary income (biz_i_money_check refuses it): forms offer only choosable rows.
+create or replace view public.biz_v_income_categories with (security_barrier = true) as
+  select c.id as category_id, a.id as apartment_id, c.code, c.name, c.event_only, c.active, (c.apartment_id is null) as standard, (c.active and c.code <> 'DEPOSIT_DEDUCTION') as choosable
+    from public.biz_income_categories c join public.living_apartments a on (c.apartment_id is null or c.apartment_id = a.id) where public.fnd_is_member(a.id);
 create view public.biz_v_deposit_purposes with (security_barrier = true) as
   select p.id as purpose_id, a.id as apartment_id, p.code, p.name, p.active, (p.apartment_id is null) as standard from public.biz_deposit_purposes p join public.living_apartments a on (p.apartment_id is null or p.apartment_id = a.id)
    where public.fnd_is_member(a.id);

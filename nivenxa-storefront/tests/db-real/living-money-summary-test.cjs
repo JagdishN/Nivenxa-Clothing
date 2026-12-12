@@ -42,6 +42,11 @@ const sum = (u, flat) => see(u, 'select * from public.biz_v_flat_money_summary w
   await W(U.treas, `public.biz_post_adjustment($1,$2,'charge',100,'synthetic key replacement charge','adj-sum-1')`, [nov, FL[101]])
   await W(U.treas, `public.biz_collect_deposit($1,'dep-sum-1','2026-11-05','RENOVATION',1000,'BANK','upi','Owner of 101',$2,'Bathroom work')`, [A, FL[101]])
   rec('SETUP: two published months', t101o > 0 && t101n > 0 && !!oct, J({ t101o, t101n, t102o, t102n }))
+  // privacy: a stored water summary of a published month lists two flats; a resident may see only their own entry, a manager both
+  await c.query(`insert into public.biz_water_period_snapshots (period_id, apartment_id, month, rule, total_cost, recoverable, gap, common_units, flat_units, estimated_readings, prepared_by, flat_detail) values ($1,$2,'2026-10-01','{}',300,300,0,0,'{}',0,$3,$4)`, [oct, A, U.treas, J([{ flat: FL[101], flat_no: '101', units: 10, amount: 100 }, { flat: FL[102], flat_no: '102', units: 20, amount: 200 }])])
+  const wd = async (u) => (await see(u, 'select flat_detail, total_cost from public.biz_v_water_billing_detail where apartment_id = $1', [A]))[0]
+  const wo = await wd(U.owner1), wt = await wd(U.treas)
+  rec('PRIVACY: a resident sees the building total and only their own flat in the water summary; a manager sees every flat', num(wo.total_cost) === 300 && wo.flat_detail.length === 1 && wo.flat_detail[0].flat_no === '101' && wt.flat_detail.length === 2 && (await see(U.other, 'select 1 from public.biz_v_water_billing_detail where apartment_id = $1', [A])).length === 0, J({ wo, wt }))
 
   // ══ flat 101: a partly paid old month, an unpaid current month, an adjustment and a deposit ══
   const s1 = await sum(U.owner1, FL[101])
