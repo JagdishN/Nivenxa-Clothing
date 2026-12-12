@@ -278,7 +278,7 @@
     {
       "key": "6y",
       "file": "20261231900000_living_approval_governance.sql",
-      "sha256": "a787eef4a031343d687f6ec35243573b3ca5f8550f0282e0adb120e6fa0e9aa9",
+      "sha256": "7e886c5dfb5ccbd8e3fcf711411455dc910d90548e61bcc3cd494c38f9acdb54",
       "requires": [
         "6x"
       ],
@@ -287,7 +287,7 @@
     {
       "key": "6z",
       "file": "20261231910000_living_opening_balance_reviewer.sql",
-      "sha256": "bfa007d4a8b9d9a45d54dce6211865fbd15f4c5fb5b34c5dc5104076d320554e",
+      "sha256": "5df687f497f9a36d55f67efb41d88135652b8568f0e1a549e26a4050f0d9f5b2",
       "requires": [
         "6y"
       ],
@@ -308,6 +308,15 @@
       "sha256": "9c88c457db696159749b29ea0a5e93842a94fe5632b481faf5dcc11ce9a23681",
       "requires": [
         "7a"
+      ],
+      "released": false
+    },
+    {
+      "key": "7c",
+      "file": "20261231940000_living_advance_transfers.sql",
+      "sha256": "52daf94dc95bb4818a8cb63af25e9d8b4ef324f559151d90895766fdbf9f6e95",
+      "requires": [
+        "7b"
       ],
       "released": false
     }

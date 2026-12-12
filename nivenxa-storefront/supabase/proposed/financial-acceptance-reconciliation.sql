@@ -29,15 +29,26 @@ checks(seq, name, status, detail) as (
                + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0) as sub
         from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
   union all
-  select 40, 'ADVANCES per flat: the ledger balance equals the unallocated part of posted payments (amount minus what the allocations and reallocation events hold), minus advances applied to dues, minus advances refunded',
+  select 40, 'ADVANCES per flat: the ledger balance equals the unallocated part of posted payments (amount minus what the allocations and reallocation events hold), minus advances applied to dues, minus advances refunded, plus advances moved in from other flats and minus advances moved out (package 7c, when installed)',
          case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
     from (select count(*) n from (
       select f.id, d.dg, coalesce((select h.net from hist h where h.flat_id = f.id), 0) as h,
              -coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'RESIDENT_ADVANCE'), 0) as ledger,
              coalesce((select sum(p.amount - public.biz_i_payment_allocated(p.id)) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment')), 0)
                - coalesce((select sum(p.amount) from public.biz_resident_payments p where p.flat_id = f.id and p.status = 'posted' and p.method = 'advance'), 0)
-               - coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.flat_id = f.id and acct.code = 'RESIDENT_ADVANCE' and t.kind = 'refund' and t.reverses_txn_id is null), 0) as sub
+               - coalesce((select sum(signed) from acct join public.fnd_ledger_transactions t on t.id = acct.txn_id where acct.flat_id = f.id and acct.code = 'RESIDENT_ADVANCE' and t.kind = 'refund' and t.reverses_txn_id is null), 0)
+               + case when to_regclass('public.biz_advance_transfers') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select coalesce(sum(case when t.to_flat_id = %1$L then t.amount else -t.amount end), 0) as s from public.biz_advance_transfers t where (t.from_flat_id = %1$L or t.to_flat_id = %1$L) and t.status in (''posted'', ''reversal_waiting'')', f.id), false, true, '')))[1]::text::numeric, 0) end as sub
         from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
+  union all
+  select 45, 'ADVANCE MOVES between flats (package 7c, when installed): every move posts exactly two lines, both on resident advances, for two different flats, equal and opposite and equal to the recorded amount; nothing else is touched, so the total of advances is unchanged',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'moves_with_difference=' || n
+    from (select count(*) n from public.fnd_ledger_transactions t where t.kind = 'advance_transfer' and (
+            (select count(*) from public.fnd_ledger_entries e where e.txn_id = t.id) <> 2
+         or exists (select 1 from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.txn_id = t.id and a.code <> 'RESIDENT_ADVANCE')
+         or (select count(distinct e.flat_id) from public.fnd_ledger_entries e where e.txn_id = t.id and e.flat_id is not null) <> 2
+         or (select count(distinct e.amount) from public.fnd_ledger_entries e where e.txn_id = t.id) <> 1
+         or to_regclass('public.biz_advance_transfers') is null
+         or coalesce((xpath('/row/s/text()', query_to_xml(format('select count(*) as s from public.biz_advance_transfers x where x.txn_id = %L and x.amount = %s', t.id, (select max(e.amount) from public.fnd_ledger_entries e where e.txn_id = t.id)), false, true, '')))[1]::text::numeric, 0) <> 1)) q
   union all
   select 50, 'VENDOR PAYABLES per apartment: the ledger balance equals the recognised vendor-payable expenses minus what has been paid against them',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n

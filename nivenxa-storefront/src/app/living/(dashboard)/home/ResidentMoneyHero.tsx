@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { readView } from '@/lib/living/api/finance'
-import { formatCurrency, formatMonthLabel } from '@/lib/living/format'
+import { formatCurrency } from '@/lib/living/format'
+import { getLang, makeT, LOCALE } from '@/lib/living/i18n'
+import LanguagePicker from '../LanguagePicker'
 import type { requireMembership } from '@/lib/living/auth'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
@@ -12,9 +14,11 @@ import ownerStyles from './OwnerHome.module.scss'
 // ledger balance, which is the sum of those three). An advance, money owed back to the flat and refundable deposits are shown on their own, never subtracted again.
 type Row = Record<string, string | number | boolean | null>
 const n = (x: unknown) => Number(x ?? 0)
-const date = (x: unknown) => (x ? new Date(String(x) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
 export default async function ResidentMoneyHero({ supabase, apartmentId, flatId }: { supabase: Awaited<ReturnType<typeof requireMembership>>['supabase']; apartmentId: string; flatId: string }) {
+  const lang = await getLang(), t = makeT(lang)
+  const date = (x: unknown) => (x ? new Date(String(x).slice(0, 10) + 'T00:00:00').toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' }) : '')
+  const monthLabel = (x: unknown) => new Date(String(x).slice(0, 7) + '-01T00:00:00').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' })
   const [sv, pv] = await Promise.all([
     readView(supabase, 'flatMoneySummary', apartmentId, { flat_id: flatId }),
     readView(supabase, 'paymentHistory', apartmentId, { flat_id: flatId }, { order: 'paid_date' }),
@@ -23,7 +27,7 @@ export default async function ResidentMoneyHero({ supabase, apartmentId, flatId 
   if (!s) {
     return (
       <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-        <p className={theme.muted}>Your flat&rsquo;s bills are not available yet. If this does not change after your apartment publishes its first bill, ask your admin.</p>
+        <p className={theme.muted}>{t('notAvailable')}</p>
       </div>
     )
   }
@@ -31,51 +35,52 @@ export default async function ResidentMoneyHero({ supabase, apartmentId, flatId 
   const owed = n(s.total_outstanding)
   const receipt = s.last_receipt_id ? `/api/v1/living/finance/apartments/${apartmentId}/export/receipt?receipt=${s.last_receipt_id}&format=pdf` : null
   const heldForYou: [string, number, string][] = [
-    ['Advance held for your next bills', n(s.advance_available), 'Money you paid ahead. It is used for your next bills; it is not subtracted from the amount above again.'],
-    ['Owed back to your flat', n(s.owed_to_flat), 'Money you spent for the apartment that has not been repaid or used for a bill yet.'],
-    ['Refundable deposits held', n(s.deposits_held), 'Deposits the apartment holds for you. They are returned to you, not used for bills.'],
+    [t('advanceHeld'), n(s.advance_available), t('advanceHint')],
+    [t('owedBack'), n(s.owed_to_flat), t('owedBackHint')],
+    [t('depositsHeld'), n(s.deposits_held), t('depositsHint')],
   ]
   const held = heldForYou.filter(([, v]) => v > 0)
 
   return (
     <>
+      <LanguagePicker current={lang} label={t('language')} />
       {owed <= 0 ? (
         <div className={`${theme.card} ${ownerStyles.heroPaid}`} style={{ marginBottom: '1.5rem' }}>
-          <span className={ownerStyles.paidBadge}>✓ Nothing owed</span>
-          {s.current_month ? <span className={ownerStyles.paidAmount}>{formatMonthLabel(String(s.current_month))}: {formatCurrency(n(s.current_billed))}</span> : <span className={ownerStyles.paidMeta}>No bill has been published for your flat yet.</span>}
-          {s.last_payment_date ? <span className={ownerStyles.paidMeta}>Last payment {formatCurrency(n(s.last_payment_amount))} on {date(s.last_payment_date)}</span> : null}
-          {receipt ? <a href={receipt} className={theme.buttonGhost}>Receipt {String(s.last_receipt_no ?? '')}</a> : null}
+          <span className={ownerStyles.paidBadge}>{t('nothingOwed')}</span>
+          {s.current_month ? <span className={ownerStyles.paidAmount}>{monthLabel(s.current_month)}: {formatCurrency(n(s.current_billed))}</span> : <span className={ownerStyles.paidMeta}>{t('noBillYet')}</span>}
+          {s.last_payment_date ? <span className={ownerStyles.paidMeta}>{t('lastPayment', { amount: formatCurrency(n(s.last_payment_amount)), date: date(s.last_payment_date) })}</span> : null}
+          {receipt ? <a href={receipt} className={theme.buttonGhost}>{t('receipt', { no: String(s.last_receipt_no ?? '') })}</a> : null}
         </div>
       ) : (
         <div className={`${theme.card} ${n(s.current_paid) > 0 ? ownerStyles.heroPartial : ownerStyles.hero}`} style={{ marginBottom: '1.5rem' }}>
-          <div className={ownerStyles.heroLabel}>Total you owe</div>
+          <div className={ownerStyles.heroLabel}>{t('totalYouOwe')}</div>
           <div className={ownerStyles.heroAmount}>{formatCurrency(owed)}</div>
-          {n(s.overdue_bills) > 0 ? <div className={ownerStyles.heroPeriod}>{n(s.overdue_bills)} bill{n(s.overdue_bills) === 1 ? ' is' : 's are'} past the due date</div> : s.current_due_date ? <div className={ownerStyles.heroPeriod}>Due by {date(s.current_due_date)}</div> : null}
+          {n(s.overdue_bills) > 0 ? <div className={ownerStyles.heroPeriod}>{t('billsOverdue', { n: n(s.overdue_bills) })}</div> : s.current_due_date ? <div className={ownerStyles.heroPeriod}>{t('dueBy', { date: date(s.current_due_date) })}</div> : null}
 
           <div className={ownerStyles.heroBreakdown}>
             {s.current_month ? (
               <>
-                <div className={ownerStyles.heroLine}><span>{formatMonthLabel(String(s.current_month))} bill</span><span className={theme.num}>{formatCurrency(n(s.current_billed))}</span></div>
-                {n(s.current_paid) > 0 ? <div className={ownerStyles.heroLine}><span>Paid or credited for that bill</span><span className={theme.num}>−{formatCurrency(n(s.current_paid))}</span></div> : null}
-                <div className={ownerStyles.heroLine}><span>Still owed for that bill</span><span className={theme.num}>{formatCurrency(n(s.current_outstanding))}</span></div>
+                <div className={ownerStyles.heroLine}><span>{t('monthBill', { month: monthLabel(s.current_month) })}</span><span className={theme.num}>{formatCurrency(n(s.current_billed))}</span></div>
+                {n(s.current_paid) > 0 ? <div className={ownerStyles.heroLine}><span>{t('paidForBill')}</span><span className={theme.num}>−{formatCurrency(n(s.current_paid))}</span></div> : null}
+                <div className={ownerStyles.heroLine}><span>{t('stillOwedBill')}</span><span className={theme.num}>{formatCurrency(n(s.current_outstanding))}</span></div>
               </>
             ) : null}
-            {n(s.previous_outstanding) !== 0 ? <div className={ownerStyles.heroLine}><span>Earlier months still unpaid ({n(s.previous_bills_unpaid)} bill{n(s.previous_bills_unpaid) === 1 ? '' : 's'})</span><span className={theme.num}>{formatCurrency(n(s.previous_outstanding))}</span></div> : null}
-            {n(s.other_outstanding) !== 0 ? <div className={ownerStyles.heroLine}><span>Other amounts{n(s.other_outstanding) < 0 ? ' credited' : ' owed'} (adjustments, opening balance)</span><span className={theme.num}>{formatCurrency(n(s.other_outstanding))}</span></div> : null}
-            {s.late_charges_in_use ? <div className={ownerStyles.heroLine}><span>Late charges</span><span className={theme.num}>{formatCurrency(n(s.late_charges))}</span></div> : null}
-            <div className={ownerStyles.heroTotal}><span>Total you owe</span><span className={theme.num}>{formatCurrency(owed)}</span></div>
+            {n(s.previous_outstanding) !== 0 ? <div className={ownerStyles.heroLine}><span>{t('earlierUnpaid', { n: n(s.previous_bills_unpaid) })}</span><span className={theme.num}>{formatCurrency(n(s.previous_outstanding))}</span></div> : null}
+            {n(s.other_outstanding) !== 0 ? <div className={ownerStyles.heroLine}><span>{n(s.other_outstanding) < 0 ? t('otherCredited') : t('otherOwed')}</span><span className={theme.num}>{formatCurrency(n(s.other_outstanding))}</span></div> : null}
+            {s.late_charges_in_use ? <div className={ownerStyles.heroLine}><span>{t('lateCharges')}</span><span className={theme.num}>{formatCurrency(n(s.late_charges))}</span></div> : null}
+            <div className={ownerStyles.heroTotal}><span>{t('totalYouOwe')}</span><span className={theme.num}>{formatCurrency(owed)}</span></div>
           </div>
 
           <div className={ownerStyles.heroActions}>
-            <Link href="/living/finance/payments" className={theme.button}>Payments</Link>
-            <Link href="/living/finance/ledger" className={theme.buttonGhost}>Account history</Link>
+            <Link href="/living/finance/payments" className={theme.button}>{t('payments')}</Link>
+            <Link href="/living/finance/ledger" className={theme.buttonGhost}>{t('accountHistory')}</Link>
           </div>
         </div>
       )}
 
       {held.length > 0 ? (
         <div className={styles.section}>
-          <h2 className={styles.sectionTitle}>Held for you</h2>
+          <h2 className={styles.sectionTitle}>{t('heldForYou')}</h2>
           <div className={theme.card}>
             {held.map(([label, v, hint]) => (
               <div key={label} className={ownerStyles.heroLine} style={{ alignItems: 'baseline' }}>
@@ -88,23 +93,23 @@ export default async function ResidentMoneyHero({ supabase, apartmentId, flatId 
       ) : null}
 
       <div className={styles.section}>
-        <h2 className={styles.sectionTitle}>Recent payments</h2>
+        <h2 className={styles.sectionTitle}>{t('recentPayments')}</h2>
         {payments.length > 0 ? (
           <div className={ownerStyles.activityList}>
             {payments.map((p) => (
               <div key={String(p.payment_id)} className={ownerStyles.activityRow}>
                 <span className={ownerStyles.activityIcon}>{p.status === 'posted' ? '✓' : '↺'}</span>
                 <div className={ownerStyles.activityBody}>
-                  <span>{p.status === 'posted' ? 'Payment received' : 'Payment reversed'} — {date(p.paid_date)}</span>
+                  <span>{p.status === 'posted' ? t('paymentReceived') : t('paymentReversed')} — {date(p.paid_date)}</span>
                   <span className={ownerStyles.activityAmount}>{formatCurrency(n(p.amount))}</span>
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <p className={theme.muted}>No payments recorded yet.</p>
+          <p className={theme.muted}>{t('noPayments')}</p>
         )}
-        <p className={theme.muted} style={{ marginTop: '0.5rem' }}>Total payments confirmed: {formatCurrency(n(s.payments_confirmed))}</p>
+        <p className={theme.muted} style={{ marginTop: '0.5rem' }}>{t('totalConfirmed', { amount: formatCurrency(n(s.payments_confirmed)) })}</p>
       </div>
     </>
   )

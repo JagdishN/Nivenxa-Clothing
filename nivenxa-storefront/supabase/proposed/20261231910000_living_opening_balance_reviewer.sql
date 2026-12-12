@@ -1,4 +1,4 @@
--- NIVENXA LIVING: INDEPENDENT REVIEW OF OPENING BALANCES (package 6z, v1). PROPOSED, NOT APPLIED to staging or production. Applied AFTER 6y. It edits no earlier file and changes no financial record.
+-- NIVENXA LIVING: INDEPENDENT REVIEW OF OPENING BALANCES (package 6z, v2). PROPOSED, NOT APPLIED to staging or production. Applied AFTER 6y. It edits no earlier file and changes no financial record.
 -- Owner decision (Dec 2026): an apartment may invite an independent owner, accountant or authorised representative to check its opening balances.
 --   1. An administrator invites a named person by email for ONE batch of opening balances. The invitation is a single-use secret shown once
 --      (only its hash is stored), expires (1 to 30 days), can be revoked, and is accepted only by a signed-in account with that email address.
@@ -10,6 +10,9 @@
 --      the apartment is refused. Approval is for the exact items submitted (their fingerprint); any change sends it back.
 --   4. The person who submitted the opening balances can no longer approve them, even where they are the only administrator: another
 --      manager or an invited reviewer approves them. Everything is recorded in the audit history and in an append-only review log.
+--   5. The apartment vouches for the reviewer (v2): the administrator who invites states who authorised the reviewer (for example "committee
+--      resolution of 12 Oct" or "owners' meeting, 3 Nov") and confirms that the reviewer is independent of whoever prepared the figures. Both are
+--      stored with the invitation, shown to every manager and written to the audit history. This is the apartment's statement, not a proof.
 --   LIMITATION (recorded, not solved here): the database knows an account and its email address, not the human being. An administrator who
 --   controls a second email address could invite themselves. Safeguards: the reviewer's name, capacity and email are shown to every manager
 --   and in the audit history, the invitation and every action are logged, and the release checklist asks the apartment to confirm who the reviewer is.
@@ -32,6 +35,8 @@ create table public.biz_opening_reviewers (
   invited_by uuid not null, invited_at timestamptz not null default now(),
   user_id uuid references auth.users (id) on delete restrict, accepted_at timestamptz,
   revoked_by uuid, revoked_at timestamptz, revoke_reason text,
+  authorised_by text not null check (length(trim(authorised_by)) between 5 and 300),   -- who in the apartment authorised this reviewer
+  independence_confirmed boolean not null check (independence_confirmed),              -- the inviting administrator confirmed the reviewer is independent
   foreign key (batch_id, apartment_id) references public.biz_opening_batches (id, apartment_id) on delete restrict,
   check ((status = 'invited') = (user_id is null)),
   check ((status = 'revoked') = (revoked_at is not null)),
@@ -63,7 +68,7 @@ create function public.biz_i_opening_preparer(p_batch uuid, p_user uuid) returns
 $$;
 
 -- ═══ 3. Administrators: invite and revoke ═══
-create function public.biz_opening_invite_reviewer(p_batch uuid, p_name text, p_capacity text, p_email text, p_days int default 14) returns jsonb language plpgsql security definer set search_path = '' as $$
+create function public.biz_opening_invite_reviewer(p_batch uuid, p_name text, p_capacity text, p_email text, p_days int default 14, p_authorised_by text default null, p_independent boolean default false) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare b public.biz_opening_batches; v_token text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''); v uuid; v_email text := lower(trim(p_email));
 begin
   if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
@@ -75,10 +80,13 @@ begin
   if p_name is null or length(trim(p_name)) < 2 then raise exception 'give the reviewer''s name' using errcode = '22023'; end if;
   if v_email is null or v_email !~ '^[^@\s]+@[^@\s]+$' then raise exception 'give the reviewer''s email address' using errcode = '22023'; end if;
   if p_days is null or p_days < 1 or p_days > 30 then raise exception 'the invitation lasts between 1 and 30 days' using errcode = '22023'; end if;
+  if p_authorised_by is null or length(trim(p_authorised_by)) not between 5 and 300 then raise exception 'say who in the apartment authorised this reviewer (for example the committee resolution and its date)' using errcode = '22023'; end if;
+  if p_independent is not true then raise exception 'confirm that the reviewer is independent of the people who prepared these opening balances' using errcode = '22023'; end if;
   if exists (select 1 from auth.users u where lower(u.email) = v_email and public.biz_i_opening_preparer(b.id, u.id)) then raise exception 'that person prepared these opening balances or can approve money here, so they cannot review them independently' using errcode = '42501'; end if;
-  insert into public.biz_opening_reviewers (apartment_id, batch_id, name, capacity, email, token_hash, expires_at, invited_by)
-  values (b.apartment_id, b.id, trim(p_name), p_capacity, v_email, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), now() + make_interval(days => p_days), auth.uid()) returning id into v;
-  perform public.fnd_audit(b.apartment_id, 'opening_reviewer_invited', 'opening_reviewer', v::text, jsonb_build_object('batch', b.id, 'name', trim(p_name), 'capacity', p_capacity, 'email', v_email, 'days', p_days));
+  insert into public.biz_opening_reviewers (apartment_id, batch_id, name, capacity, email, token_hash, expires_at, invited_by, authorised_by, independence_confirmed)
+  values (b.apartment_id, b.id, trim(p_name), p_capacity, v_email, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), now() + make_interval(days => p_days), auth.uid(), trim(p_authorised_by), true) returning id into v;
+  perform public.fnd_audit(b.apartment_id, 'opening_reviewer_invited', 'opening_reviewer', v::text, jsonb_build_object('batch', b.id, 'name', trim(p_name), 'capacity', p_capacity, 'email', v_email, 'days', p_days,
+    'authorised_by', trim(p_authorised_by), 'statement', 'The inviting administrator confirmed that this reviewer was authorised by the apartment and is independent of the people who prepared these opening balances.'));
   return jsonb_build_object('reviewer_id', v, 'token', v_token, 'expires_at', now() + make_interval(days => p_days));   -- the token is shown once; only its hash is stored
 end $$;
 create function public.biz_opening_revoke_reviewer(p_reviewer uuid, p_reason text) returns void language plpgsql security definer set search_path = '' as $$
@@ -166,7 +174,7 @@ create trigger biz_opening_batches_review_finish after update on public.biz_open
 -- managers: who was invited, and the review log
 create view public.biz_v_opening_reviewers with (security_barrier = true) as
   select r.id as reviewer_id, r.apartment_id, r.batch_id, r.name, r.capacity, r.email, case when r.status in ('invited', 'active') and r.expires_at <= now() then 'expired' else r.status end as status,
-         r.expires_at, r.invited_by, r.invited_at, r.accepted_at, r.revoked_at, r.revoke_reason
+         r.expires_at, r.invited_by, r.invited_at, r.accepted_at, r.revoked_at, r.revoke_reason, r.authorised_by, r.independence_confirmed
     from public.biz_opening_reviewers r where public.fnd_is_manager(r.apartment_id);
 create view public.biz_v_opening_review_log with (security_barrier = true) as
   select l.id, l.apartment_id, l.batch_id, l.item_id, i.label as item_label, r.name as reviewer_name, r.capacity, l.action, l.note, l.at

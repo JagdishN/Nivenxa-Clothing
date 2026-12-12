@@ -29,6 +29,7 @@ const ORDER = [
   ['6z', '20261231910000_living_opening_balance_reviewer.sql', ['6y']],
   ['7a', '20261231920000_living_refundable_deposits.sql', ['6z']],
   ['7b', '20261231930000_living_resident_money_summary.sql', ['7a']],
+  ['7c', '20261231940000_living_advance_transfers.sql', ['7b']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

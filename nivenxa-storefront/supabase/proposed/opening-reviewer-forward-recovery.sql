@@ -8,7 +8,7 @@ do $$
 declare s text;
 begin
   if to_regclass('public.biz_opening_reviewers') is null then raise exception 'the package is not installed: nothing to switch off'; end if;
-  foreach s in array array['public.biz_opening_accept_review(text)', 'public.biz_opening_invite_reviewer(uuid,text,text,text,integer)', 'public.biz_opening_review_comment(uuid,uuid,text)', 'public.biz_opening_review_decide(uuid,boolean,text,boolean)', 'public.biz_opening_revoke_reviewer(uuid,text)']::text[] loop
+  foreach s in array array['public.biz_opening_accept_review(text)', 'public.biz_opening_invite_reviewer(uuid,text,text,text,integer,text,boolean)', 'public.biz_opening_review_comment(uuid,uuid,text)', 'public.biz_opening_review_decide(uuid,boolean,text,boolean)', 'public.biz_opening_revoke_reviewer(uuid,text)']::text[] loop
     if to_regprocedure(s) is not null then execute format('revoke all on function %s from public, anon, authenticated', to_regprocedure(s)); end if;
   end loop;
   foreach s in array array['public.biz_opening_reviewers', 'public.biz_opening_review_log', 'public.biz_v_opening_reviewers', 'public.biz_v_opening_review_log', 'public.biz_v_my_reviews', 'public.biz_v_review_items', 'public.biz_v_review_earlier_records']::text[] loop

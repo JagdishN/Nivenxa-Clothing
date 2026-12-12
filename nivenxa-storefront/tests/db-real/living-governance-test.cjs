@@ -8,7 +8,7 @@ const { assertTestDatabaseTarget } = require('../../scripts/lib/target-guard.cjs
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 if (!BASE || assertTestDatabaseTarget(BASE).kind !== 'local') { console.error('Local PostgreSQL only.'); process.exit(3) }
 const uid = (n) => `${String(n).padStart(2, '0')}000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
-const U = { admin1: uid(1), treas: uid(2), admin2: uid(3), owner1: uid(4), other: uid(6), c1: uid(11), c2: uid(12), c3: uid(13), d1: uid(21), d2: uid(22), newbie: uid(30), c4: uid(14) }
+const U = { admin1: uid(1), treas: uid(2), admin2: uid(3), owner1: uid(4), other: uid(6), c1: uid(11), c2: uid(12), c3: uid(13), d1: uid(21), d2: uid(22), newbie: uid(30), c4: uid(14), res: uid(31) }
 const A = 'a0000000-0000-4000-8000-00000000000a', B = 'b0000000-0000-4000-8000-00000000000b', C = 'c0000000-0000-4000-8000-00000000000c', D = 'd0000000-0000-4000-8000-00000000000d'
 const FL = { 101: 'f1000000-0000-4000-8000-000000000001', 201: 'f4000000-0000-4000-8000-000000000004' }
 const results = []; let fails = 0, c
@@ -33,7 +33,7 @@ const posters = async (a) => (await S('select public.biz_i_posters($1) n', [a]))
   for (const [id, n, u] of [[A, 'A', U.admin1], [B, 'B', U.other], [C, 'C', U.c1], [D, 'D', U.d1]]) await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,$2,'x','x',$3,$4)`, [id, n, 'J' + n, u])
   for (const [no, id] of Object.entries(FL)) await c.query(`insert into public.living_flats (id, apartment_id, flat_no, sq_ft) values ($1,$2,$3,1000)`, [id, no === '201' ? B : A, no])
   for (const [u, ap, r, f] of [[U.admin1, A, 'admin', null], [U.admin2, A, 'admin', null], [U.treas, A, 'treasurer', null], [U.owner1, A, 'owner', FL[101]], [U.other, B, 'admin', null],
-    [U.c1, C, 'admin', null], [U.c2, C, 'admin', null], [U.c3, C, 'treasurer', null], [U.d1, D, 'admin', null], [U.d2, D, 'treasurer', null], [U.newbie, A, 'owner', null], [U.c4, C, 'owner', null]]) await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id) values ($1,$2,$3,$4)`, [u, ap, r, f])
+    [U.c1, C, 'admin', null], [U.c2, C, 'admin', null], [U.c3, C, 'treasurer', null], [U.d1, D, 'admin', null], [U.d2, D, 'treasurer', null], [U.newbie, A, 'owner', null], [U.c4, C, 'owner', null], [U.res, A, 'owner', null]]) await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id) values ($1,$2,$3,$4)`, [u, ap, r, f])
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   for (const [u, ap] of [[U.admin1, A], [U.other, B], [U.c1, C], [U.d1, D]]) await run(c, u, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [ap]); await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-01-01')`, [ap]); await c.query('select public.fnd_init_apartment($1)', [ap]) }, true)
   await c.query("update public.fnd_management_roles set valid_during = daterange('2026-01-01', null, '[)'); update public.fnd_memberships set valid_during = daterange('2026-01-01', null, '[)'); update public.fnd_flat_relationships set valid_during = daterange('2026-01-01', null, '[)')")
@@ -86,9 +86,32 @@ const posters = async (a) => (await S('select public.biz_i_posters($1) n', [a]))
   const rq = await W(U.admin1, `public.biz_request_governance_recovery($1,'the other two committee members moved out in October')`, [A])
   const note = await run(c, U.owner1, async () => (await c.query(`select title, body from public.biz_v_my_notifications where apartment_id = $1 and kind = 'governance'`, [A])).rows, false).catch((e) => e.message)
   rec('RECOVERY: every member is told in the app at once (a resident sees it)', Array.isArray(note) && note.length === 1 && /approve their own entries/.test(note[0].body), J(note))
+  const inc0 = await W(U.admin1, `public.biz_record_income($1,'gov-inc-1','2026-10-10','MISC',250,'BANK','OPERATING','outside','upi','Hall booking')`, [A]).catch((e) => ({ err: e.message }))
+  rec('PENDING INCOME: income entered alone while a second person is required waits for one', inc0.status === 'waiting', J(inc0))
   rec('RECOVERY: it cannot be completed before 7 days, nor by somebody else', await code(U.admin1, 'public.biz_complete_governance_recovery($1)', [rq]) === '55000' && await code(U.owner1, 'public.biz_complete_governance_recovery($1)', [rq]) === '42501' && await decide(U.treas, rq) === '42501')
+  const conf = (u, ok = true, n = 'I checked with the committee and agree') => code(u, 'public.biz_confirm_governance_recovery($1,$2,$3)', [rq, ok, n])
+  rec('CONFIRM: the administrator who asked cannot confirm their own request', await conf(U.admin1) === '42501')
+  rec('CONFIRM: a member who owns no flat and holds no committee role cannot confirm; an outsider cannot see it', await conf(U.newbie) === '42501' && await conf(U.other) === 'PT404')
+  await W(U.admin1, `public.biz_grant_role($1,'secretary')`, [mN])
+  rec('CONFIRM: a committee role given after the request was made does not let that person confirm', await conf(U.newbie) === '42501')
   await c.query(`update public.biz_governance_requests set effective_after = now() - interval '1 second' where id = $1`, [rq])
-  rec('RECOVERY: after 7 days it installs one-person approval; new spending can be approved by its author', (await W(U.admin1, 'public.biz_complete_governance_recovery($1)', [rq])) === 'completed' && (await S(`select mode from public.biz_approval_policies where apartment_id = $1 order by set_at desc limit 1`, [A]))[0].mode === 'single' && await code(U.admin1, 'public.biz_approve_expense($1)', [await prep(U.admin1, A, 80)]) === null)
+  rec('WAITING IS NOT ENOUGH: after 7 days with no confirmation nothing can be completed', await code(U.admin1, 'public.biz_complete_governance_recovery($1)', [rq]) === '55000' && (await S('select count(*)::int n from public.biz_approval_policies where apartment_id = $1', [A]))[0].n === 0)
+  rec('OBJECT: the person who asked cannot object; a short objection is refused', await code(U.admin1, `public.biz_object_governance_recovery($1,'I object to this')`, [rq]) === '42501' && await code(U.newbie, `public.biz_object_governance_recovery($1,'no')`, [rq]) === '22023')
+  const ob1 = await W(U.newbie, `public.biz_object_governance_recovery($1,'We were not told why the treasurer left')`, [rq])
+  rec('OBJECT: any member may object; an open objection blocks confirmation and completion', !!ob1 && await conf(U.owner1) === '55000' && await code(U.admin1, 'public.biz_complete_governance_recovery($1)', [rq]) === '55000')
+  rec('OBJECTION: the administrator who asked cannot close it; a short answer is refused', await code(U.admin1, `public.biz_close_recovery_objection($1,'answered it myself')`, [ob1]) === '42501' && await code(U.owner1, `public.biz_close_recovery_objection($1,'ok')`, [ob1]) === '22023')
+  rec('OBJECTION: a member who may confirm answers and closes it, with a note', (await W(U.owner1, `public.biz_close_recovery_objection($1,'The treasurer resigned on 30 Sept; the letter is with the secretary')`, [ob1])) === 'resolved')
+  rec('CONFIRM: a flat owner who was a member before the request confirms it', await conf(U.owner1) === null && (await S('select confirmed_by from public.biz_governance_requests where id = $1', [rq]))[0].confirmed_by === U.owner1)
+  const ob2 = await W(U.newbie, `public.biz_object_governance_recovery($1,'I want to see the resignation letter first')`, [rq])
+  rec('REVALIDATION: a new objection cancels the confirmation given so far', (await S('select confirmed_by from public.biz_governance_requests where id = $1', [rq]))[0].confirmed_by === null)
+  rec('OBJECTION: the person who objected may withdraw it', (await W(U.newbie, `public.biz_close_recovery_objection($1,null)`, [ob2])) === 'withdrawn')
+  rec('CONFIRM: confirmed again; the member may take it back and give it again', await conf(U.owner1) === null && await code(U.owner1, `public.biz_revoke_recovery_confirmation($1,'pressed too early')`, [rq]) === null && await conf(U.owner1) === null)
+  const rv = await run(c, U.owner1, async () => (await c.query('select * from public.biz_v_governance_recovery')).rows, false), rvo = await run(c, U.other, async () => (await c.query('select * from public.biz_v_governance_recovery')).rows, false)
+  rec('VIEW: residents of the apartment see the recovery request and its state; other apartments see nothing', rv.length === 1 && rv[0].i_confirmed === true && rv[0].open_objections === 0 && rvo.length === 0, J(rv))
+  rec('RECOVERY: after 7 days, confirmed and with no open objection, the administrator completes it: one-person approval for new spending', (await W(U.admin1, 'public.biz_complete_governance_recovery($1)', [rq])) === 'completed' && (await S(`select mode from public.biz_approval_policies where apartment_id = $1 order by set_at desc limit 1`, [A]))[0].mode === 'single' && await code(U.admin1, 'public.biz_approve_expense($1)', [await prep(U.admin1, A, 80)]) === null)
+  rec('PENDING INCOME: income that waited for a second person still needs one after recovery', await code(U.admin1, `public.biz_decide_money_entry($1,true,'approve my own')`, [inc0.entry_id]) === '42501')
+  const done = await run(c, U.owner1, async () => (await c.query(`select title, body from public.biz_v_my_notifications where apartment_id = $1 and kind = 'governance' order by created_at`, [A])).rows, false)
+  rec('NOTICES: members are told about the objection, the confirmation and the completion', ['objected', 'confirmed', 'can now approve'].every((w) => done.some((n) => n.title.includes(w))), J(done.map((n) => n.title)))
   rec('RECOVERY: spending submitted while two people were required still needs a second person', await code(U.admin1, 'public.biz_approve_expense($1)', [e1]) === '42501')
 
   // ══ 3. Recovery that goes stale; a single administrator who never had help ══
@@ -116,8 +139,8 @@ const posters = async (a) => (await S('select public.biz_i_posters($1) n', [a]))
 
   // ══ 5. Audit, removing yourself, the read view ══
   const aud = await S(`select distinct action from public.fnd_audit_events where action like 'governance\\_%' order by 1`)
-  rec('AUDIT: asked, approved, recovery asked and completed are recorded', ['governance_approved', 'governance_recovery_completed', 'governance_recovery_requested', 'governance_requested'].every((x) => aud.some((a) => a.action === x)), J(aud))
-  const view = await run(c, U.newbie, async () => (await c.query('select * from public.biz_v_governance_requests')).rows, false), viewA = await run(c, U.admin1, async () => (await c.query('select * from public.biz_v_governance_requests')).rows, false)
+  rec('AUDIT: asked, approved, recovery asked and completed are recorded', ['governance_approved', 'governance_recovery_completed', 'governance_recovery_confirmed', 'governance_recovery_objected', 'governance_recovery_objection_resolved', 'governance_recovery_requested', 'governance_requested'].every((x) => aud.some((a) => a.action === x)), J(aud))
+  const view = await run(c, U.res, async () => (await c.query('select * from public.biz_v_governance_requests')).rows, false), viewA = await run(c, U.admin1, async () => (await c.query('select * from public.biz_v_governance_requests')).rows, false)
   rec('VIEW: managers see their own apartment\'s requests; a resident sees none', view.length === 0 && viewA.length > 0 && viewA.every((r) => r.apartment_id === A))
   rec('LEDGER still balances', Number((await S(`select count(*) n from (select txn_id from public.fnd_ledger_entries group by txn_id having sum(case side when 'debit' then amount else -amount end) <> 0) q`))[0].n) === 0)
   await c.end()

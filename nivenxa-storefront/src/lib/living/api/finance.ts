@@ -219,10 +219,13 @@ export const FINANCE_VIEWS = {
   deposits: 'biz_v_deposits',
   depositEntries: 'biz_v_deposit_entries',
   flatMoneySummary: 'biz_v_flat_money_summary',
+  governanceRecovery: 'biz_v_governance_recovery',
+  recoveryObjections: 'biz_v_recovery_objections',
+  advanceTransfers: 'biz_v_advance_transfers',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i, batch_id: /^[0-9a-f-]{36}$/i, statement_id: /^[0-9a-f-]{36}$/i, line_id: /^[0-9a-f-]{36}$/i, money_account_id: /^[0-9a-f-]{36}$/i, meter_id: /^[0-9a-f-]{36}$/i, entry_id: /^[0-9a-f-]{36}$/i, payment_id: /^[0-9a-f-]{36}$/i, receipt_id: /^[0-9a-f-]{36}$/i, kind: /^[a-z_]{1,30}$/, record_type: /^[a-z_]{1,40}$/, deposit_id: /^[0-9a-f-]{36}$/i, reviewer_id: /^[0-9a-f-]{36}$/i }
+const FILTERS: Record<string, RegExp> = { request_id: /^[0-9a-f-]{36}$/i, period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i, batch_id: /^[0-9a-f-]{36}$/i, statement_id: /^[0-9a-f-]{36}$/i, line_id: /^[0-9a-f-]{36}$/i, money_account_id: /^[0-9a-f-]{36}$/i, meter_id: /^[0-9a-f-]{36}$/i, entry_id: /^[0-9a-f-]{36}$/i, payment_id: /^[0-9a-f-]{36}$/i, receipt_id: /^[0-9a-f-]{36}$/i, kind: /^[a-z_]{1,30}$/, record_type: /^[a-z_]{1,40}$/, deposit_id: /^[0-9a-f-]{36}$/i, reviewer_id: /^[0-9a-f-]{36}$/i }
 /** Reads a view. By default the first 500 rows. With opts.all the view is read in pages of 500 by opts.order until it ends (up to 20 pages, 10,000 rows), so an apartment with hundreds of flats is never silently cut off. */
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}, opts: { all?: boolean; order?: string } = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
