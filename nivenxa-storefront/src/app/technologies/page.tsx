@@ -104,12 +104,12 @@ const PRODUCTS = [
     linkLabel: 'Explore NIVENXA Chess',
   },
   {
-    title: 'Nivenxa Living',
+    title: 'NIVENXA Living',
     description:
       'A lightweight platform designed specifically for standalone apartment communities to manage maintenance billing, expenses, payments, residents and day-to-day association operations.',
     tags: ['PropTech', 'SaaS', 'In Development'],
     href: '/living',
-    linkLabel: 'Explore Nivenxa Living',
+    linkLabel: 'Explore NIVENXA Living',
   },
 ]
 

@@ -34,8 +34,8 @@ test('root structured data has exactly one Organization and one WebSite, with pr
   const json = JSON.stringify(data)
   assert.doesNotMatch(json, /localhost|127\.0\.0\.1|netlify\.app|vercel\.app/)
   assert.ok(!('sameAs' in org), 'sameAs stays out until the owner confirms official profile URLs')
-  // brands only; apps are not claimed as brands
-  assert.deepEqual((org.brand as Array<{ name: string }>).map((b) => b.name), ['NIVENXA Studio', 'NIVENXA Technologies'])
+  // brands only; apps are not claimed as brands, and NIVENXA Studio is not promoted from the parent site
+  assert.deepEqual((org.brand as Array<{ name: string }>).map((b) => b.name), ['NIVENXA Technologies'])
 })
 
 test('robots.txt points at the production sitemap and stays open on production', () => {
