@@ -55,9 +55,9 @@ export const APP_FOOTERS: Record<FooterApp, AppFooterConfig> = {
   },
 }
 
-/** The two NIVENXA brands (Studio is a destination only — its pages are untouched) and the two apps, kept as separate groups. */
+/** The public business listing is Chess, Living and Technologies only (owner decision, Dec 2026). The Studio, Essentials and Greens routes,
+ *  code and assets are kept; they are simply not listed. */
 export const BRAND_LINKS: FooterLink[] = [
-  { label: 'NIVENXA Studio', href: '/studio/en' },
   { label: 'NIVENXA Technologies', href: '/technologies' },
 ]
 
@@ -66,9 +66,8 @@ export const APP_LINKS: FooterLink[] = [
   { label: 'NIVENXA Living', href: '/living' },
 ]
 
-/** Parent identity, worded from the site's existing root description (premium Indian comfortwear + software, Hyderabad). */
-export const PARENT_DESCRIPTION =
-  'Independent ventures built with intention: premium Indian comfortwear and software.'
+/** Parent identity (owner-approved wording, Dec 2026); shown under the NIVENXA heading. */
+export const PARENT_DESCRIPTION = 'Thoughtfully built for everyday life.'
 
 export function footerCopyright(now: Date = new Date()): string {
   return `© ${now.getFullYear()} NIVENXA · Hyderabad, India`

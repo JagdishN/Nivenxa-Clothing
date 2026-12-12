@@ -71,15 +71,15 @@ test.describe('the same complete footer on every route', () => {
       // nothing hidden behind a control
       await expect(footer.locator('button, details, summary, [aria-expanded]')).toHaveCount(0)
       await expect(footer.getByRole('heading', { name: 'NIVENXA', exact: true })).toBeVisible()
-      await expect(footer.getByText(/comfortwear and software/)).toBeVisible()
+      await expect(footer.getByText('Thoughtfully built for everyday life.', { exact: true })).toBeVisible()
       await expect(footer.locator('p').filter({ hasText: /a NIVENXA (app|brand)/ }).getByText(cfg.name.replace('NIVENXA ', ''), { exact: true })).toBeVisible()
       const links = async (h: string) =>
         footer.getByRole('navigation', { name: h }).getByRole('link')
-      expect(await (await links('Brands')).allInnerTexts()).toEqual(['NIVENXA Studio', 'NIVENXA Technologies'])
+      expect(await (await links('Brands')).allInnerTexts()).toEqual(['NIVENXA Technologies'])
       expect(await (await links('Apps')).allInnerTexts()).toEqual(['NIVENXA Chess', 'NIVENXA Living'])
       expect(await (await links('Support & Legal')).allInnerTexts()).toEqual(['Contact', 'Privacy Policy', 'Terms of Use'])
       const hrefs = async (h: string) => (await links(h)).evaluateAll((a) => a.map((x) => x.getAttribute('href')))
-      expect(await hrefs('Brands')).toEqual(['/studio/en', '/technologies'])
+      expect(await hrefs('Brands')).toEqual(['/technologies'])
       expect(await hrefs('Apps')).toEqual(['/chess', '/living'])
       const legal = await hrefs('Support & Legal')
       expect(legal[0]).toMatch(cfg.contact as RegExp | string)
