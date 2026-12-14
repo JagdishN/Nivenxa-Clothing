@@ -36,6 +36,9 @@ const eslintConfig = defineConfig([
     // Generated or third-party bundled code, not application source (the findings in them are not ours to fix):
     ".synthetic-storage/**", // uploaded files of the synthetic UI mode
     ".next-synthetic/**", // build output of the isolated synthetic-UI dev server (generated)
+    ".next-prodcheck/**", // build output of the local production-build check (generated)
+    ".next-synthetic-accept/**", // build output of the port 3102 acceptance server (generated)
+    ".next-synthetic-auto/**", // build output of the automated synthetic server (generated)
     ".unlighthouse/**", // generated Lighthouse report assets (tracked by mistake in 2026-05; consider untracking)
     "public/stockfish/**", // the bundled Stockfish engine
     "playwright-report/**",

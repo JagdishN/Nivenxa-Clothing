@@ -7,6 +7,9 @@ import s from '../ui.module.scss'
 
 export interface OpenBill { bill_id: string; flat_id: string; flat_no: string; month: string; period_kind: string; outstanding: string | number }
 const METHODS = [['bank_transfer', 'Bank transfer'], ['upi', 'UPI (to the apartment account)'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['other', 'Other']]
+type Plan = { other_dues: number | string; late_charges: number | string; advance: number | string; unapplied: number | string; left: number | string }
+type Preview = { remainder: number | string; recommended: string[]; why: string; options: Record<string, Plan> }
+const CHOICE_LABEL: Record<string, string> = { other_dues: 'Pay other unpaid dues of this flat', late_charges: 'Pay late charges', advance: 'Keep it as an advance for future bills', unapplied: 'Hold it as unapplied money for a manager to decide later' }
 const CONFIRMATIONS = [['manager_confirmed_bank_statement', 'Seen on the bank statement'], ['manager_confirmed_cash_receipt', 'Cash receipt issued'], ['manager_confirmed_cheque_cleared', 'Cheque cleared']]
 
 /** Records a payment a manager has CONFIRMED. A payment is never confirmed by opening a payment app or by a screenshot: the confirmation choices are the only evidence the system accepts. */
@@ -17,16 +20,33 @@ export default function RecordPayment({ apartmentId, flats, bills }: { apartment
   const [pick, setPick] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [key] = useState(newIdempotencyKey)
+  const [preview, setPreview] = useState<{ sig: string; data: Preview } | null>(null), [choice, setChoice] = useState<string>('')
   const open = useMemo(() => bills.filter((b) => b.flat_id === flat && Number(b.outstanding) > 0).sort((a, b) => a.month.localeCompare(b.month)), [bills, flat])
   const picked = open.map((b) => ({ bill: b.bill_id, amount: Number(pick[b.bill_id] || 0) })).filter((x) => x.amount > 0)
   const picksTotal = picked.reduce((a, x) => a + x.amount, 0)
+  const leftover = mode === 'select' ? Math.round((Number(amount) - picksTotal) * 100) / 100 : 0
+  const sig = JSON.stringify([flat, amount, picked])
+  const current = preview && preview.sig === sig ? preview.data : null
+  // The choices offered: the recommendation first, then each single choice that uses the whole remainder. Amounts are the server's own figures.
+  const choices: { id: string; list: string[]; plan: Plan }[] = current ? [
+    ...(current.recommended.length ? [{ id: 'recommended', list: current.recommended, plan: current.options.recommended }] : []),
+    ...(['other_dues', 'late_charges', 'advance', 'unapplied'] as const).filter((c) => current.options[c] && Number(current.options[c].left) === 0 && !(current.recommended.length === 1 && current.recommended[0] === c)).map((c) => ({ id: c, list: [c], plan: current.options[c] })),
+  ] : []
+  const chosen = choices.find((c) => c.id === choice)
+  async function seeRest() {
+    setRes(null)
+    const r = await callFinance<Preview>(`apartments/${apartmentId}/ops/payment/preview-remainder`, { flatId: flat, amount: Number(amount), allocations: picked })
+    if (r.ok) { setPreview({ sig, data: r.data }); setChoice('') } else setRes({ ok: false, message: r.message, field: r.field })
+  }
   async function go() {
     setBusy(true); setRes(null)
     const body: Record<string, unknown> = { flatId: flat, date, amount: Number(amount), into, method, confirmation, ...(reference ? { reference } : {}) }
     if (mode === 'select') body.allocations = picked
-    const r = await callFinance<{ unallocated?: number | string; allocated?: number | string }>(`apartments/${apartmentId}/ops/payment/record`, body, key)
+    if (mode === 'select' && leftover > 0 && chosen) body.remainder = chosen.list
+    const r = await callFinance<{ unallocated?: number | string; allocated?: number | string; to_advance?: number | string; unapplied?: number | string }>(`apartments/${apartmentId}/ops/payment/record`, body, key)
     setBusy(false)
-    if (r.ok) { setRes({ ok: true, message: Number(r.data?.unallocated ?? 0) > 0 ? `Recorded. ${r.data.unallocated} is held unallocated as an advance.` : 'Recorded.' }); router.refresh() } else setRes({ ok: false, message: r.message, field: r.field })
+    if (r.ok) { const held = Number(r.data?.unapplied ?? 0), adv = r.data?.to_advance !== undefined ? Number(r.data.to_advance) : Number(r.data?.unallocated ?? 0) - held
+      setRes({ ok: true, message: ['Recorded.', adv > 0 ? `${adv} is kept as an advance.` : '', held > 0 ? `${held} is held as unapplied money for a later decision.` : ''].filter(Boolean).join(' ') }); setPreview(null); setChoice(''); router.refresh() } else setRes({ ok: false, message: r.message, field: r.field })
   }
   const err = (f: string) => (res && !res.ok && res.field === f ? <span className={s.fieldError} role="alert">{res.message}</span> : null)
   return (
@@ -49,8 +69,16 @@ export default function RecordPayment({ apartmentId, flats, bills }: { apartment
         <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Unpaid bills</caption><thead><tr><th>Bill</th><th className={s.num}>Owed</th><th className={s.num}>Pay now</th></tr></thead>
           <tbody>{open.map((b) => <tr key={b.bill_id}><td>{b.month.slice(0, 7)} · {b.period_kind === 'water' ? 'Water' : 'Maintenance'}</td><td className={s.num}><Money value={b.outstanding} /></td>
             <td className={s.num}><label className={s.sr} htmlFor={`pick-${b.bill_id}`}>Amount for {b.month.slice(0, 7)}</label><input id={`pick-${b.bill_id}`} className={s.input} style={{ width: '8rem' }} inputMode="decimal" value={pick[b.bill_id] ?? ''} onChange={(e) => setPick({ ...pick, [b.bill_id]: e.target.value })} /></td></tr>)}</tbody></table></div>)) : null}
-      {mode === 'select' && Number(amount) > 0 ? <p className={s.sub}>Selected <Money value={picksTotal} /> of <Money value={Number(amount)} />. {Number(amount) - picksTotal > 0 ? 'The rest stays unallocated until a manager allocates it.' : ''}{err('allocations')}</p> : null}
-      <div className={s.actions}><button className={s.btn} type="submit" disabled={busy || !flat || !(Number(amount) > 0) || (mode === 'select' && (picked.length === 0 || picksTotal > Number(amount)))}>{busy ? 'Working…' : 'Record payment'}</button>
+      {mode === 'select' && Number(amount) > 0 ? <p className={s.sub}>Selected <Money value={picksTotal} /> of <Money value={Number(amount)} />. {leftover > 0 ? 'Choose what happens to the rest before recording.' : ''}{err('allocations')}</p> : null}
+      {mode === 'select' && leftover > 0 && picked.length > 0 && picksTotal <= Number(amount) ? (!current ? <div className={s.actions}><button type="button" className={s.btn} onClick={() => void seeRest()}>See what can happen to the remaining <Money value={leftover} /></button></div> : (
+        <fieldset style={{ border: 0, padding: 0, margin: '0 0 0.75rem' }}>
+          <legend style={{ fontSize: '0.85rem' }}>What happens to the remaining <Money value={current.remainder} />?</legend>
+          {current.why ? <p className={s.sub}>{current.why}</p> : null}
+          {choices.map((c) => <label key={c.id} className={s.check}><input type="radio" name="pay-rest" checked={choice === c.id} onChange={() => setChoice(c.id)} /> {c.list.map((x) => CHOICE_LABEL[x]).join(', then ')}{c.id === 'recommended' ? ' (recommended)' : ''}
+            <span className={s.sub}> — {(['other_dues', 'late_charges', 'advance', 'unapplied'] as const).filter((k) => Number(c.plan[k]) > 0).map((k) => <span key={k}>{k === 'other_dues' ? 'other dues ' : k === 'late_charges' ? 'late charges ' : k === 'advance' ? 'advance ' : 'unapplied '}<Money value={c.plan[k]} /> </span>)}</span></label>)}
+          {err('remainder')}
+        </fieldset>)) : null}
+      <div className={s.actions}><button className={s.btn} type="submit" disabled={busy || !flat || !(Number(amount) > 0) || (mode === 'select' && (picked.length === 0 || picksTotal > Number(amount) || (leftover > 0 && !chosen)))}>{busy ? 'Working…' : 'Record payment'}</button>
         {res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null}</div>
     </form>
   )
