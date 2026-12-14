@@ -118,6 +118,15 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7c')))
       const rows_7c = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7c: cumulative verification passes with the advance transfer between flats package installed; check 390 passes', overall(rows_7c) === 'PASS' && rows_7c.find((r) => r.seq === 390).status === 'PASS', failing(rows_7c))
+      await c.query(readMigration(pkf('7d')))
+      const rows_7d = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7d: cumulative verification passes with the financial controls package installed; check 400 passes', overall(rows_7d) === 'PASS' && rows_7d.find((r) => r.seq === 400).status === 'PASS', failing(rows_7d))
+      await c.query(readMigration(pkf('7e')))
+      const rows_7e = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7e: cumulative verification passes with the automatic bill adjustment package installed; check 410 passes', overall(rows_7e) === 'PASS' && rows_7e.find((r) => r.seq === 410).status === 'PASS', failing(rows_7e))
+      await c.query(readMigration(pkf('7f')))
+      const rows_7f = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7f: cumulative verification passes with the late payment charges package installed; check 420 passes', overall(rows_7f) === 'PASS' && rows_7f.find((r) => r.seq === 420).status === 'PASS', failing(rows_7f))
       last = c
     } else await c.end()
   }

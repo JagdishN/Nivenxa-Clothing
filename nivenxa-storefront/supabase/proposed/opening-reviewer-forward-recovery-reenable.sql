@@ -13,6 +13,6 @@ begin
     execute format('grant select on %s to authenticated', s);
   end loop;
   foreach s in array array['public.biz_v_opening_reviewers', 'public.biz_v_opening_review_log', 'public.biz_v_my_reviews', 'public.biz_v_review_items', 'public.biz_v_review_earlier_records']::text[] loop execute format('grant select on %s to authenticated', s); end loop;
-  foreach s in array array['public.biz_opening_accept_review(text)', 'public.biz_opening_invite_reviewer(uuid,text,text,text,integer,text,boolean)', 'public.biz_opening_review_comment(uuid,uuid,text)', 'public.biz_opening_review_decide(uuid,boolean,text,boolean)', 'public.biz_opening_revoke_reviewer(uuid,text)']::text[] loop execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end loop;
+  foreach s in array array['public.biz_opening_accept_review(text)', 'public.biz_opening_invite_reviewer(uuid,text,text,text,integer,text,boolean)', 'public.biz_opening_review_comment(uuid,uuid,text)', 'public.biz_opening_review_decide(uuid,boolean,text,boolean)', 'public.biz_opening_revoke_reviewer(uuid,text)']::text[] loop if to_regprocedure(s) is not null then execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end if; end loop;
 end $$;
 commit;

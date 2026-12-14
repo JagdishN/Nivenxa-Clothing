@@ -168,7 +168,9 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   await c.query(`update public.fnd_flat_relationships set valid_during = daterange(current_date + 1, null, '[)') where membership_id = $1`, [tm])
   rec('PRIVACY: somebody who has not moved in yet sees nothing', (await rcpt(U.tenant)).length === 0)
   const snap = J(one.content)
-  await W(U.treas, `public.biz_reverse_resident_payment($1,'rev-rcpt-1','cheque bounced','2026-10-18')`, [p.payment_id])
+  const rvp = await W(U.treas, `public.biz_reverse_resident_payment($1,'rev-rcpt-1','cheque bounced','2026-10-18')`, [p.payment_id])
+  // package 7d (B1): under the maker-checker rule a reversal waits for a second person, who approves it here
+  if (rvp && rvp.status === 'waiting') await W(U.admin1, `public.biz_decide_financial_request($1,true,'bank confirmed the bounce')`, [rvp.request_id])
   const canc = (await rcpt(U.owner1, `and payment_id = '${p.payment_id}'`))[0]
   rec('REVERSED: the receipt keeps its number and contents and shows as cancelled, with date and reason', canc.status === 'cancelled' && canc.cancel_reason === 'cheque bounced' && J(canc.content) === snap && canc.receipt_no === one.receipt_no, J(canc))
   const dc = (await rcpt(U.treas, `and entry_id = '${bad.entry_id}'`))[0]

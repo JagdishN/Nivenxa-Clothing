@@ -13,6 +13,6 @@ begin
     execute format('grant select on %s to authenticated', s);
   end loop;
   foreach s in array array['public.biz_v_flat_money_summary']::text[] loop execute format('grant select on %s to authenticated', s); end loop;
-  foreach s in array array[]::text[] loop execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end loop;
+  foreach s in array array[]::text[] loop if to_regprocedure(s) is not null then execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end if; end loop;
 end $$;
 commit;

@@ -222,6 +222,14 @@ export const FINANCE_VIEWS = {
   governanceRecovery: 'biz_v_governance_recovery',
   recoveryObjections: 'biz_v_recovery_objections',
   advanceTransfers: 'biz_v_advance_transfers',
+  // packages 7d to 7f: financial requests waiting for a second person, automatic bill adjustment, late payment charges
+  financialRequests: 'biz_v_financial_requests',
+  billAdjustments: 'biz_v_bill_adjustments',
+  adjustmentSettings: 'biz_v_adjustment_settings',
+  lateCharges: 'biz_v_late_charges',
+  lateChargeProposals: 'biz_v_late_charge_proposals',
+  lateChargePolicies: 'biz_v_late_charge_policies',
+  billDisputes: 'biz_v_bill_disputes',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */

@@ -79,6 +79,9 @@ async function main() {
   await step('A REVERSED PAYMENT keeps its receipt, marked cancelled, with the original amount; no second receipt appears', async () => {
     const mine = (await view(U.treas, 'receipts')).find((x) => x.flat_id === FL[102])!
     const rv = await op(U.treas, 'payment/reverse', { paymentId: mine.payment_id, reason: 'bank returned it', date: '2026-04-25' }, A, 'pay-rev-0001'); assert.ok(rv.ok, JSON.stringify(rv))
+    // package 7d (B1): a reversal above the threshold waits for a second person; the administrator approves it through the API
+    const rvv = (rv as { value?: { status?: string; request_id?: string } }).value
+    if (rvv?.status === 'waiting') { const d = await op(U.admin, 'financial-request/decide', { requestId: rvv.request_id, approve: true, note: 'bank statement checked' }); assert.ok(d.ok, JSON.stringify(d)) }
     const d = await buildExport(as(U.treas), A, 'A', 'receipt', { receipt: String(mine.receipt_id) }); assert.ok(d.ok && /CANCELLED/.test(d.value.title), JSON.stringify(d))
     const pdf = text(await renderExport(d.value, 'pdf', { locale: 'en-IN', currency: 'INR' })); assert.ok(pdf.includes('CANCELLED') && pdf.includes('400.00'))
     assert.equal((await view(U.treas, 'receipts')).filter((x) => x.payment_id === mine.payment_id).length, 1)

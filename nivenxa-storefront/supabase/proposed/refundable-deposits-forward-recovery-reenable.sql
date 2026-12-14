@@ -13,6 +13,6 @@ begin
     execute format('grant select on %s to authenticated', s);
   end loop;
   foreach s in array array['public.biz_v_deposit_purposes', 'public.biz_v_deposits', 'public.biz_v_deposit_entries']::text[] loop execute format('grant select on %s to authenticated', s); end loop;
-  foreach s in array array['public.biz_add_deposit_purpose(uuid,text,text)', 'public.biz_collect_deposit(uuid,text,date,text,numeric,text,text,text,uuid,text,text)', 'public.biz_deduct_deposit(uuid,text,date,numeric,text)', 'public.biz_refund_deposit(uuid,text,date,numeric,text,text,text,text)', 'public.biz_set_deposit_purpose_active(uuid,boolean)']::text[] loop execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end loop;
+  foreach s in array array['public.biz_add_deposit_purpose(uuid,text,text)', 'public.biz_collect_deposit(uuid,text,date,text,numeric,text,text,text,uuid,text,text)', 'public.biz_deduct_deposit(uuid,text,date,numeric,text)', 'public.biz_refund_deposit(uuid,text,date,numeric,text,text,text,text)', 'public.biz_set_deposit_purpose_active(uuid,boolean)']::text[] loop if to_regprocedure(s) is not null then execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end if; end loop;
 end $$;
 commit;

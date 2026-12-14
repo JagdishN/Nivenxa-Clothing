@@ -15,6 +15,8 @@ const A = 'a0000000-0000-4000-8000-00000000000a'
 const FL = { 101: 'f1000000-0000-4000-8000-000000000001', 102: 'f2000000-0000-4000-8000-000000000002', 103: 'f3000000-0000-4000-8000-000000000003' }
 const STUB = 'grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated; alter table storage.objects enable row level security'
 const RECON = fs.readFileSync(require('path').join(manifest.dir, 'financial-acceptance-reconciliation.sql'), 'utf8')
+// package 7d: these operations wait for a second person under this apartment's rule; the other manager approves them (the approval is part of the flow, not a bypass)
+const G = async (u, sql, p) => { const r = await W(u, sql, p); return r && r.status === 'waiting' && r.request_id ? W(U.admin1, 'public.biz_decide_financial_request($1,true,$2)', [r.request_id, 'second person agrees']) : r }
 const results = []; let fails = 0
 const rec = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail) }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 700))) }
 const J = JSON.stringify
@@ -56,11 +58,11 @@ let vend
   rec('AN ADVANCE EXISTS TO WORK WITH: flat 103 holds a positive advance in the ledger', Number(adv0) > 0, adv0)
   const apr = await periodWith('2027-04-01', 'General maintenance', 3000, 'sr-apr'); await allGood('April published while flat 103 holds an advance')
   await W(U.treas, 'public.biz_apply_advance($1,$2,$3,$4,$5)', [A, 'adv1', '2027-04-02', FL[103], 300]); await allGood('300 of the advance applied to flat 103\'s April bill')
-  await W(U.treas, `public.biz_refund_advance($1,'rf1','2027-04-03',$2,100,'BANK')`, [A, FL[103]]); await allGood('100 of the advance refunded from the bank')
+  await G(U.treas, `public.biz_refund_advance($1,'rf1','2027-04-03',$2,100,'BANK')`, [A, FL[103]]); await allGood('100 of the advance refunded from the bank')
   const jb = await billOf(101, '2027-03-01')
   await W(U.treas, 'public.biz_reallocate_payment($1,$2,$3::jsonb,$4::jsonb,$5)', [p2.payment_id, 'ra1', J([{ bill: jb, amount: 200 }]), null, 'a part of the payment was meant for the next bill']); await allGood('a reallocation that releases 200 from the March bill of flat 101 back to the payment')
-  const rv = await pay('p4', 102, 500, '2027-04-04'); await W(U.treas, `public.biz_reverse_resident_payment($1,'rev4','bounced cheque','2027-04-06')`, [rv.payment_id]); await allGood('a payment of 500 by flat 102 that bounced and was reversed')
-  await W(U.treas, `public.biz_post_adjustment($1,$2,'charge',50,'a late fee for flat 102','adj1')`, [jan, FL[102]]); await W(U.treas, `public.biz_post_adjustment($1,$2,'credit',20,'a billing error corrected for flat 101','adj2')`, [jan, FL[101]]); await allGood('a charge adjustment of 50 and a credit adjustment of 20 (bill corrections)')
+  const rv = await pay('p4', 102, 500, '2027-04-04'); await G(U.treas, `public.biz_reverse_resident_payment($1,'rev4','bounced cheque','2027-04-06')`, [rv.payment_id]); await allGood('a payment of 500 by flat 102 that bounced and was reversed')
+  await G(U.treas, `public.biz_post_adjustment($1,$2,'charge',50,'a late fee for flat 102','adj1')`, [jan, FL[102]]); await G(U.treas, `public.biz_post_adjustment($1,$2,'credit',20,'a billing error corrected for flat 101','adj2')`, [jan, FL[101]]); await allGood('a charge adjustment of 50 and a credit adjustment of 20 (bill corrections)')
 
   // ── expenses ──
   const ev = await mkExp('Pipe repair', 800, 'payable', null, 'recover'); await allGood('an expense of 800 recognised as a vendor payable')
@@ -69,8 +71,8 @@ let vend
   await W(U.treas, `public.biz_pay_expense($1,'xp2','2027-03-12',100,'BANK')`, [er]); await allGood('100 reimbursed to the resident in cash')
   const due = (await S(`select -0 as z`)).length // keep linter quiet
   void due
-  await W(U.treas, `public.biz_apply_reimbursement_to_bill($1,'rb1','2027-04-08',250)`, [er]); await allGood('250 of the reimbursement adjusted against the resident\'s bills')
-  await W(U.treas, `public.biz_reverse_expense_payment($1,'xrev1','the vendor payment was returned','2027-04-09')`, [evp.payment_id]).catch(() => null); await allGood('a vendor payment reversed')
+  await G(U.treas, `public.biz_apply_reimbursement_to_bill($1,'rb1','2027-04-08',250)`, [er]); await allGood('250 of the reimbursement adjusted against the resident\'s bills')
+  await G(U.treas, `public.biz_reverse_expense_payment($1,'xrev1','the vendor payment was returned','2027-04-09')`, [evp.payment_id]).catch(() => null); await allGood('a vendor payment reversed')
   const sched = await W(U.treas, `public.biz_create_recovery_schedule($1,null,3,'2027-05-01','equal','{}',null)`, [ev]); await allGood('a recovery schedule created for the vendor expense (instalments scheduled, nothing billed yet)')
 
   // ── supplementary bill via the lifecycle, and a final month ──

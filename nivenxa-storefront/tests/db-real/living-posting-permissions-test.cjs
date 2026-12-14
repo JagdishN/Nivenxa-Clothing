@@ -48,7 +48,7 @@ const ledger = async () => num((await S('select count(*) n from public.fnd_ledge
   const flip = async () => { const id = await prep(U.admin1, 900); const a = await code(U.admin1, 'public.biz_approve_expense($1)', [id]); await pol(U.admin1, 'single', null); const id2 = await prep(U.admin1, 900); return { a, b: await code(U.admin1, 'public.biz_approve_expense($1)', [id2]) } }
   const before = await flip(); rec('BEFORE THE FIX (negative control): an administrator could switch the approval rule and approve their own spending', before.a === '42501' && before.b === null, J(before))
   await W(U.admin1, `public.biz_set_approval_policy($1,'maker_checker',null,'back again')`, [A])
-  const n0 = await ledger(); for (const p of pk.slice(at).filter((p) => !['6y', '6z', '7a', '7b', '7c'].includes(p.key))) await load(p)   // 6y governs role changes differently: tested in living-governance-test
+  const n0 = await ledger(); for (const p of pk.slice(at).filter((p) => !['6y', '6z', '7a', '7b', '7c', '7d', '7e', '7f'].includes(p.key))) await load(p)   // 6y governs role changes differently: tested in living-governance-test
   rec('THE PACKAGE changes no financial record', await ledger() === n0)
   const got = []; for (const u of [U.admin1, U.treas, U.owner1, U.other]) for (const [, s] of low) got.push(await code(u, s, [A]))
   rec('DIRECT CALLS: all seven low-level posting functions refuse an administrator, a treasurer, a resident and an outsider (28 attempts)', got.length === 28 && got.every((x) => x === '42501'), J(got))

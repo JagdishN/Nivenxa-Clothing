@@ -26,7 +26,8 @@ checks(seq, name, status, detail) as (
       select f.id, f.apartment_id, d.dg, coalesce((select h.net from hist h where h.flat_id = f.id), 0) as h,
              coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'MAINT_RECEIVABLE'), 0) as ledger,
              coalesce((select sum(b.total - public.biz_i_bill_paid(b.id)) from public.biz_maint_bills b where b.flat_id = f.id and b.status = 'published'), 0)
-               + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0) as sub
+               + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0)
+               + case when to_regclass('public.biz_late_charges') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select coalesce(sum(public.biz_i_late_open(c.id)), 0) as s from public.biz_late_charges c where c.flat_id = %L', f.id), false, true, '')))[1]::text::numeric, 0) end as sub
         from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
   union all
   select 40, 'ADVANCES per flat: the ledger balance equals the unallocated part of posted payments (amount minus what the allocations and reallocation events hold), minus advances applied to dues, minus advances refunded, plus advances moved in from other flats and minus advances moved out (package 7c, when installed)',
@@ -49,6 +50,28 @@ checks(seq, name, status, detail) as (
          or (select count(distinct e.amount) from public.fnd_ledger_entries e where e.txn_id = t.id) <> 1
          or to_regclass('public.biz_advance_transfers') is null
          or coalesce((xpath('/row/s/text()', query_to_xml(format('select count(*) as s from public.biz_advance_transfers x where x.txn_id = %L and x.amount = %s', t.id, (select max(e.amount) from public.fnd_ledger_entries e where e.txn_id = t.id)), false, true, '')))[1]::text::numeric, 0) <> 1)) q
+  union all
+  select 47, 'AUTOMATIC BILL ADJUSTMENTS (package 7e, when installed): every recorded adjustment matches its payment (same flat, same amount, method advance or reimbursement adjustment as recorded) and its ledger entry (that amount credited to the flat''s maintenance receivable, from resident advances or reimbursements payable, never bank or cash); closing balance = opening - amount',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'adjustments_with_difference=' || n
+    from (select case when to_regclass('public.biz_bill_adjustments') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(
+      'select count(*) as s from public.biz_bill_adjustments x join public.biz_resident_payments p on p.id = x.payment_id
+        where p.flat_id <> x.flat_id or p.amount <> x.amount or p.txn_id <> x.txn_id or x.closing_balance <> x.opening_balance - x.amount
+           or p.method <> case x.source when ''advance'' then ''advance'' else ''reimbursement_adjustment'' end
+           or (select coalesce(sum(e.amount), 0) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.txn_id = x.txn_id and a.code = ''MAINT_RECEIVABLE'' and e.side = ''credit'' and e.flat_id = x.flat_id) <> x.amount
+           or exists (select 1 from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.txn_id = x.txn_id and a.code not in (''MAINT_RECEIVABLE'', ''RESIDENT_ADVANCE'', ''REIMBURSEMENT_PAYABLE''))',
+      false, true, '')))[1]::text::numeric, 0) end as n) q
+  union all
+  select 48, 'LATE CHARGES (package 7f, when installed): per apartment, the late-charge income in the ledger equals the charges posted minus those reversed, the waived-charges line equals the waivers, and every posted charge has exactly its two ledger lines',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_or_charges_with_difference=' || n
+    from (select case when to_regclass('public.biz_late_charges') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(
+      'select (select count(*) from public.living_apartments ap where
+          coalesce((select sum(case e.side when ''credit'' then e.amount else -e.amount end) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.apartment_id = ap.id and a.code = ''LATE_CHARGE_INCOME''), 0)
+            <> coalesce((select sum(amount) from public.biz_late_charges where apartment_id = ap.id), 0) - coalesce((select sum(amount) from public.biz_late_charge_adjustments where apartment_id = ap.id and kind = ''reversal''), 0)
+       or coalesce((select sum(case e.side when ''debit'' then e.amount else -e.amount end) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.apartment_id = ap.id and a.code = ''LATE_CHARGE_WAIVED''), 0)
+            <> coalesce((select sum(amount) from public.biz_late_charge_adjustments where apartment_id = ap.id and kind = ''waiver''), 0))
+        + (select count(*) from public.biz_late_charges c where (select count(*) from public.fnd_ledger_entries e where e.txn_id = c.txn_id) <> 2
+             or (select coalesce(sum(e.amount), 0) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.txn_id = c.txn_id and a.code = ''MAINT_RECEIVABLE'' and e.side = ''debit'' and e.flat_id = c.flat_id) <> c.amount) as s',
+      false, true, '')))[1]::text::numeric, 0) end as n) q
   union all
   select 50, 'VENDOR PAYABLES per apartment: the ledger balance equals the recognised vendor-payable expenses minus what has been paid against them',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n

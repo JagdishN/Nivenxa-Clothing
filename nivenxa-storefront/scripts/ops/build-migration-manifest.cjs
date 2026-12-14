@@ -30,6 +30,9 @@ const ORDER = [
   ['7a', '20261231920000_living_refundable_deposits.sql', ['6z']],
   ['7b', '20261231930000_living_resident_money_summary.sql', ['7a']],
   ['7c', '20261231940000_living_advance_transfers.sql', ['7b']],
+  ['7d', '20261231950000_living_financial_controls.sql', ['7c']],
+  ['7e', '20261231960000_living_automatic_bill_adjustments.sql', ['7d']],
+  ['7f', '20261231970000_living_late_charges.sql', ['7e']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

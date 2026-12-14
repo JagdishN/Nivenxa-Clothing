@@ -319,6 +319,33 @@
         "7b"
       ],
       "released": false
+    },
+    {
+      "key": "7d",
+      "file": "20261231950000_living_financial_controls.sql",
+      "sha256": "16113374d0e31777ad822be5bef092f2d5e4658e35532535a6057747c11bb849",
+      "requires": [
+        "7c"
+      ],
+      "released": false
+    },
+    {
+      "key": "7e",
+      "file": "20261231960000_living_automatic_bill_adjustments.sql",
+      "sha256": "26f475d65d7055d8a96e143e7791f11f90fd7477977fdd14019fc463c2bd7ea2",
+      "requires": [
+        "7d"
+      ],
+      "released": false
+    },
+    {
+      "key": "7f",
+      "file": "20261231970000_living_late_charges.sql",
+      "sha256": "e8e0fec707951064523a5fee347686eac96a3202283e2eae0fbc8a351bb9c26a",
+      "requires": [
+        "7e"
+      ],
+      "released": false
     }
   ]
 }

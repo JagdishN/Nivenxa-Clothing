@@ -13,6 +13,6 @@ begin
     execute format('grant select on %s to authenticated', s);
   end loop;
   foreach s in array array['public.biz_v_advance_transfers']::text[] loop execute format('grant select on %s to authenticated', s); end loop;
-  foreach s in array array['public.biz_decide_advance_transfer(uuid,boolean,text)', 'public.biz_preview_advance_transfer(uuid,uuid,uuid,numeric)', 'public.biz_reverse_advance_transfer(uuid,text,date)', 'public.biz_transfer_advance(uuid,text,date,uuid,uuid,numeric,text,text,text)']::text[] loop execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end loop;
+  foreach s in array array['public.biz_decide_advance_transfer(uuid,boolean,text)', 'public.biz_preview_advance_transfer(uuid,uuid,uuid,numeric)', 'public.biz_reverse_advance_transfer(uuid,text,date)', 'public.biz_transfer_advance(uuid,text,date,uuid,uuid,numeric,text,text,text)']::text[] loop if to_regprocedure(s) is not null then execute format('grant execute on function %s to authenticated', to_regprocedure(s)); end if; end loop;
 end $$;
 commit;
