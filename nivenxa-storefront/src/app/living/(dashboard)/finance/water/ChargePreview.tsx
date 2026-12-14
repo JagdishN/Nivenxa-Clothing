@@ -1,8 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { callFinance } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from '../ui'
-import s from '../ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 
 /** What would this many units cost in a month under the tariff in force then? The figure comes from the database's own slab calculation (nothing is computed here). */
 export default function ChargePreview({ apartmentId, defaultMonth }: { apartmentId: string; defaultMonth: string }) {

@@ -1,6 +1,6 @@
-import { EmptyState, StatusBadge } from '../ui'
+import { EmptyState, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import ChargePreview from './ChargePreview'
 
 type Row = Record<string, string | number | boolean | null>

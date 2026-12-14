@@ -138,6 +138,7 @@ export default function UploadReadingsForm({
           <div className={theme.field}>
             <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
           </div>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the file just chosen (a blob: URL); next/image cannot optimise it and must not send it anywhere */}
           {previewUrl && <img src={previewUrl} alt="Reading sheet preview" className={styles.preview} />}
           <button type="submit" className={theme.button} disabled={!file || pending}>
             {pending ? 'Reading photo…' : 'Extract readings'}
@@ -159,6 +160,7 @@ export default function UploadReadingsForm({
       <div className={styles.reviewLayout}>
         {previewUrl && (
           <div className={styles.photoPane}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the file just chosen (a blob: URL); next/image cannot optimise it and must not send it anywhere */}
             <img src={previewUrl} alt="Reading sheet" className={styles.photo} />
           </div>
         )}

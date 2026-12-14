@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from '../ui'
-import { useToast } from '../Toast'
-import s from '../ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface NoticeRow { source: 'notification' | 'fault'; id: string; flat_no: string | null; kind: string; title: string; body: string; created_at: string; read_at: string | null; acknowledged_at: string | null }
 /** In-app notices only. Opening a notice marks it read; "Acknowledge" records that this person has seen and understood it. Nothing is sent outside the app. */

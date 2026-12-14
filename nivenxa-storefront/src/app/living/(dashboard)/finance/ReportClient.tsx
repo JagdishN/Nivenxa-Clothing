@@ -1,8 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { callFinance } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from './ui'
-import s from './ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- the report is an opaque database result rendered as a table
 const GRAN = [['monthly', 'Monthly'], ['quarterly', 'Quarterly'], ['half_yearly', 'Half-yearly'], ['annual', 'Calendar year'], ['financial_year', 'Financial year'], ['custom', 'Custom range']]

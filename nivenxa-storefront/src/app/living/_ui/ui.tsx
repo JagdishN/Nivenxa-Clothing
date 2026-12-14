@@ -1,0 +1,85 @@
+import type { ReactNode } from 'react'
+import { formatCurrency } from '@/lib/living/format'
+import Icon from './Icon'
+import s from './ui.module.scss'
+
+// Shared Living finance interface primitives (server- and client-safe, no hooks). Status is always conveyed by TEXT and an icon glyph as well as colour.
+export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
+const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i' }
+
+export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`${s.badge} ${s[tone]}`}><span aria-hidden="true">{GLYPH[tone]}</span>{children}</span>
+}
+/** Financial amount: tabular figures, apartment currency formatting, negative shown with an explicit minus. */
+export function Money({ value }: { value: unknown }) {
+  const n = Number(value ?? 0)
+  return <span className={s.num}>{formatCurrency(n)}</span>
+}
+export function StatCard({ label, value }: { label: string; value: ReactNode }) {
+  return <div className={s.stat}><div className={s.statLabel}>{label}</div><div className={s.statValue}>{value}</div></div>
+}
+export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+  return <div className={s.state} role="status"><strong>{title}</strong>{hint ? <p>{hint}</p> : null}</div>
+}
+export function ErrorState({ title, hint }: { title: string; hint?: string }) {
+  return <div className={s.stateError} role="alert"><strong>{title}</strong>{hint ? <p>{hint}</p> : null}</div>
+}
+export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+  return <div className={s.header}><div><h1 className={s.title}>{title}</h1>{sub ? <p className={s.sub}>{sub}</p> : null}</div>{children}</div>
+}
+
+// ── Added with the shared UI foundation (step 1). Every amount shown is the server's figure: these components format, they never calculate balances. ──
+
+/** A date in the reader's locale (default "5 Dec 2026"); `month` shows only the month ("December 2026"). Invalid or missing dates show a dash, never "Invalid Date". */
+export function DateText({ value, month, locale = 'en-IN' }: { value: string | Date | null | undefined; month?: boolean; locale?: string }) {
+  const d = value instanceof Date ? value : value ? new Date(String(value).length === 10 ? `${value}T00:00:00` : String(value)) : null
+  if (!d || Number.isNaN(d.getTime())) return <span>—</span>
+  const text = d.toLocaleDateString(locale, month ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' })
+  return <time dateTime={d.toISOString().slice(0, 10)}>{text}</time>
+}
+
+export interface Column<R> { key: string; label: string; numeric?: boolean; render: (row: R) => ReactNode }
+/** A table that reads as a table on wide screens and as a stack of labelled rows on a phone (each cell carries its column label). */
+export function DataTable<R>({ caption, columns, rows, rowKey, empty }: { caption: string; columns: Column<R>[]; rows: R[]; rowKey: (row: R) => string; empty?: ReactNode }) {
+  if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show yet." />}</>
+  return (
+    <div className={s.tableWrap}>
+      <table className={`${s.table} ${s.stack}`}>
+        <caption className={s.sr}>{caption}</caption>
+        <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={c.numeric ? s.num : undefined}>{c.label}</th>)}</tr></thead>
+        <tbody>{rows.map((r) => <tr key={rowKey(r)}>{columns.map((c) => <td key={c.key} data-label={c.label} className={c.numeric ? s.num : undefined}>{c.render(r)}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  )
+}
+
+/** An in-page message that stays (validation summaries, warnings, explanations). Toasts are for short confirmations only. */
+export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?: string; children?: ReactNode }) {
+  return (
+    <div className={`${s.callout} ${s['callout_' + tone]}`} role={tone === 'bad' ? 'alert' : undefined}>
+      <span aria-hidden="true" className={s.calloutGlyph}>{GLYPH[tone]}</span>
+      <div>{title ? <strong>{title}</strong> : null}{children ? <div>{children}</div> : null}</div>
+    </div>
+  )
+}
+/** Shown when the reader's role may not see or do something: says why and who can help, instead of an empty page. */
+export function PermissionState({ title = 'This page is for the apartment’s managers.', hint = 'If you need something from it, ask your administrator or treasurer.' }: { title?: string; hint?: string }) {
+  return <div className={s.state} role="status"><span className={s.stateGlyph}><Icon name="lock" size={28} /></span><strong>{title}</strong><p>{hint}</p></div>
+}
+/** A loading placeholder in the shape of a page; screen readers hear "Loading". */
+export function LoadingState({ label = 'Loading…', rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div role="status" aria-live="polite">
+      <span className={s.sr}>{label}</span>
+      <div aria-hidden="true">
+        <div className={`${s.skeleton} ${s.skTitle}`} />
+        <div className={s.cards}>{[0, 1, 2, 3].map((i) => <div key={i} className={`${s.skeleton} ${s.skCard}`} />)}</div>
+        {Array.from({ length: rows }, (_, i) => <div key={i} className={`${s.skeleton} ${s.skLine}`} />)}
+      </div>
+    </div>
+  )
+}
+/** A titled block of a page. */
+export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return <section className={s.section}><div className={s.sectionHead}><h2 className={s.sectionTitle}>{title}</h2>{actions}</div>{children}</section>
+}

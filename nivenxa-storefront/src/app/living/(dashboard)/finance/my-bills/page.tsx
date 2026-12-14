@@ -4,9 +4,8 @@ import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
 import { formatCurrency } from '@/lib/living/format'
 import { getLang, makeT, LOCALE, type Key } from '@/lib/living/i18n'
-import LanguagePicker from '../../LanguagePicker'
-import { EmptyState, ErrorState, Money, PageHeader, StatusBadge, type Tone } from '../ui'
-import s from '../ui.module.scss'
+import { EmptyState, ErrorState, Money, PageHeader, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // A resident's bills, month by month, from the published bills only: what each month charged (maintenance share, water, expense instalments, adjustments),
@@ -39,7 +38,6 @@ export default async function MyBillsPage() {
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <LanguagePicker current={lang} label={t('language')} />
       <PageHeader title={t('myBills')} sub={owed > 0 ? undefined : t('allPaid')}>
         <Link className={s.btnQuiet} href="/living/finance/ledger">{t('accountHistory')}</Link>
       </PageHeader>

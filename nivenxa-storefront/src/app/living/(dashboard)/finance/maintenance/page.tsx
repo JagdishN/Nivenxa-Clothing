@@ -1,11 +1,11 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { readiness } from '@/lib/living/api/operations'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { MonthPicker, Readiness, Tabs, explainInputs, monthParam, type ReadinessResult } from '../shared'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Unified maintenance workspace: Readiness, Calculation, Bill preview, Collection, History. Every amount is calculated by the database; this page shows it and explains it. Draft calculation consumes nothing.

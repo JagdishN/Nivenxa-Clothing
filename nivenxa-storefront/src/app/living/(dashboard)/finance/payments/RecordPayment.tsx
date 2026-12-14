@@ -2,8 +2,8 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
-import { Money, StatusBadge } from '../ui'
-import s from '../ui.module.scss'
+import { Money, StatusBadge } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface OpenBill { bill_id: string; flat_id: string; flat_no: string; month: string; period_kind: string; outstanding: string | number }
 const METHODS = [['bank_transfer', 'Bank transfer'], ['upi', 'UPI (to the apartment account)'], ['cash', 'Cash'], ['cheque', 'Cheque'], ['other', 'Other']]
@@ -74,7 +74,7 @@ export default function RecordPayment({ apartmentId, flats, bills }: { apartment
         <fieldset style={{ border: 0, padding: 0, margin: '0 0 0.75rem' }}>
           <legend style={{ fontSize: '0.85rem' }}>What happens to the remaining <Money value={current.remainder} />?</legend>
           {current.why ? <p className={s.sub}>{current.why}</p> : null}
-          {choices.map((c) => <label key={c.id} className={s.check}><input type="radio" name="pay-rest" checked={choice === c.id} onChange={() => setChoice(c.id)} /> {c.list.map((x) => CHOICE_LABEL[x]).join(', then ')}{c.id === 'recommended' ? ' (recommended)' : ''}
+          {choices.map((c) => <label key={c.id} className={s.check}><input type="radio" name="pay-rest" checked={choice === c.id} onChange={() => setChoice(c.id)} /> {c.list.map((x, n) => (n ? CHOICE_LABEL[x].charAt(0).toLowerCase() + CHOICE_LABEL[x].slice(1) : CHOICE_LABEL[x])).join(', then ')}{c.id === 'recommended' ? ' (recommended)' : ''}
             <span className={s.sub}> — {(['other_dues', 'late_charges', 'advance', 'unapplied'] as const).filter((k) => Number(c.plan[k]) > 0).map((k) => <span key={k}>{k === 'other_dues' ? 'other dues ' : k === 'late_charges' ? 'late charges ' : k === 'advance' ? 'advance ' : 'unapplied '}<Money value={c.plan[k]} /> </span>)}</span></label>)}
           {err('remainder')}
         </fieldset>)) : null}

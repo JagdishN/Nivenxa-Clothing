@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { readView } from '@/lib/living/api/finance'
 import { formatCurrency } from '@/lib/living/format'
 import { getLang, makeT, LOCALE } from '@/lib/living/i18n'
-import LanguagePicker from '../LanguagePicker'
 import type { requireMembership } from '@/lib/living/auth'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
@@ -43,7 +42,6 @@ export default async function ResidentMoneyHero({ supabase, apartmentId, flatId 
 
   return (
     <>
-      <LanguagePicker current={lang} label={t('language')} />
       {owed <= 0 ? (
         <div className={`${theme.card} ${ownerStyles.heroPaid}`} style={{ marginBottom: '1.5rem' }}>
           <span className={ownerStyles.paidBadge}>{t('nothingOwed')}</span>

@@ -1,7 +1,7 @@
-import { EmptyState, Money, StatusBadge, type Tone } from './ui'
+import { EmptyState, Money, StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import OpForm from './OpForm'
 import ActionButton from './ActionButton'
-import s from './ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 
 type Row = Record<string, string | number | boolean | null>
 const KIND: Record<string, string> = { billing_config: 'Billing settings', water_supply_mode: 'Water supply mode', category_policy: 'Expense category policy', maintenance_policy: 'Maintenance policy', water_tariff: 'Water tariff', supplementary_period: 'Supplementary period', service_gap_decision: 'Service gap decision', approval_rule: 'Approval rule', maintenance_budget: 'Maintenance budget', budget_outcome: 'Budget outcome', flat_config: 'Flat details', flat_water_mode: 'Flat water metering', water_rule: 'Water rule', water_basis: 'Water billing basis' }

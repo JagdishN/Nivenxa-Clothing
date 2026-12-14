@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard } from '../ui'
-import s from '../ui.module.scss'
+import { EmptyState, ErrorState, Money, PageHeader, StatCard } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Flat financial ledger. Managers choose a flat; a resident sees only their own (the database decides, the page never filters by role). Shows far more than billed and paid: charges by kind, payments,

@@ -2,9 +2,9 @@
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from './ui'
-import { useToast } from './Toast'
-import s from './ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface OpField { name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'select' | 'checkbox' | 'slabs'; options?: { value: string; label: string }[]; required?: boolean; hint?: string; initial?: string }
 /** A form that performs ONE finance API operation. It validates nothing the server does not also validate; it shows the server's refusal against the field it names. */

@@ -1,7 +1,7 @@
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
-import { EmptyState, StatusBadge } from '../ui'
-import s from '../ui.module.scss'
+import { EmptyState, StatusBadge } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 
 type Row = Record<string, string | number | boolean | null>
 const d = (v: unknown) => (v ? String(v).slice(0, 10) : '—')

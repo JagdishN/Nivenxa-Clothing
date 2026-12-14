@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { StatusBadge, type Tone } from './ui'
-import s from './ui.module.scss'
+import { StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import s from '@/app/living/_ui/ui.module.scss'
 
 // Helpers shared by the water and maintenance workspaces (server components).
 /** First day of the month from ?month=YYYY-MM (defaults to the current month in India Standard Time). */

@@ -1,7 +1,7 @@
 import { requireMembership } from '@/lib/living/auth'
-import { PageHeader, ErrorState } from '../ui'
+import { PageHeader, ErrorState } from '@/app/living/_ui/ui'
 import ReportClient from '../ReportClient'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Historical financial reports for management: monthly, quarterly, half-yearly, calendar or financial year, or a custom range, with the previous period and a drill-down to the transactions.

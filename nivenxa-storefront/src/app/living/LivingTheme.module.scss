@@ -13,11 +13,11 @@
   --living-ink-faint: #9c9483;
   --living-water: #2c6e7a;
   --living-water-soft: #e2eff0;
-  --living-brass: #a5722c;
+  --living-brass: #8f5600; // was #a5722c (3.9:1 on white); #8f5600 meets 4.5:1 on white and on paper
   --living-brass-soft: #f5ebda;
   --living-flag: #a1402f;
   --living-flag-soft: #f6e6e1;
-  --living-ok: #3f7a4e;
+  --living-ok: #2f6b3e; // was #3f7a4e (4.4:1 on its soft green); #2f6b3e meets 4.5:1 on every Living surface
   --living-ok-soft: #e5f0e6;
 
   --living-radius: 10px;
@@ -39,30 +39,10 @@
   padding: 1.5rem;
 }
 
-// Narrower than AppNav's own .inner on purpose — the header is a wayfinding
-// bar and can stretch further; page content (forms, tables) stays capped so
-// it doesn't get uncomfortably wide to scan on a large monitor. Form/input
-// widths are unaffected either way — they're sized in their own modules
-// (e.g. Tankers.module.scss's .rateField), not by how wide this shell is.
+// Page container inside the member-area frame. The frame's <main> (_ui/AppShell) already sets the page width and padding,
+// so this adds none (pages that nest it, and the layout that wraps every page in it, no longer pile up padding).
 .pageShell {
-  max-width: 1360px;
-  margin: 0 auto;
-  padding: 1.25rem 2rem 4rem;
-
-  @media (min-width: 1024px) {
-    padding-left: 3rem;
-    padding-right: 3rem;
-  }
-
-  @media (min-width: 1600px) {
-    padding-left: 4rem;
-    padding-right: 4rem;
-  }
-
-  @media (max-width: 640px) {
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
+  min-width: 0;
 }
 
 .heading {

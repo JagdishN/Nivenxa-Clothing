@@ -2,14 +2,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
-import { EmptyState, Money, StatCard, StatusBadge, type Tone } from '../ui'
+import { EmptyState, Money, StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
-import { useToast } from '../Toast'
+import { useToast } from '@/app/living/_ui/Toast'
 import ExpenseEntry from './ExpenseEntry'
 import ExpenseDocuments, { type DocumentRow } from './ExpenseDocuments'
 import RecoveryPlanPanel, { type PlanRow } from './RecoveryPlanPanel'
 import ExpenseCorrection from './ExpenseCorrection'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface ExpenseRow {
   expense_id: string; expense_date: string; recognition_date: string; category_code: string; description: string; vendor_name: string | null; amount: number | string

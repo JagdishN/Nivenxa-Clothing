@@ -1,5 +1,5 @@
 'use client'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import { callFinance } from '@/lib/living/api/clientFinance'
 import { MIN_MONTHS, MAX_MONTHS, monthLabel, cycleNotice, beforeBillingNote, currentLabel, type CycleInfo, type RecoveryValue } from '@/lib/living/cycleLogic'
 

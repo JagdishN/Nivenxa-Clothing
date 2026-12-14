@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, readFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { emptyRow, fromApiRows, isPending, parseDelimited, rowKey, rowsFromTable, toApiRows, type ReadingRow } from '@/lib/living/readingText'
-import { StatusBadge } from '../ui'
-import { useToast } from '../Toast'
-import s from '../ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface MeterLine { serial: string; flat_no: string; scope: string; closing: string }
 /** One value a photograph extraction proposed (a PROPOSAL: nothing here is a reading until the batch is confirmed). */

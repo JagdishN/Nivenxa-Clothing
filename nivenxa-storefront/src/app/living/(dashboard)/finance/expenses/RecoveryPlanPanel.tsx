@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from '../ui'
-import { useToast } from '../Toast'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
 import RecoveryChoice, { DEFAULT_RECOVERY, loadCycle, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface PlanRow { expense_id: string; first_cycle: string; months: number }
 type Next = { kind: 'plan'; plan: { firstCycle: string; months: number } } | { kind: 'schedule' }

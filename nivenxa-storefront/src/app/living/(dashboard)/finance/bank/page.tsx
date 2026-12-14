@@ -1,11 +1,11 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import ImportPanel from '../ImportPanel'
 import BankLineActions from '../BankLineActions'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Bank reconciliation: import a statement (reviewed before it is kept), match lines to ledger transactions, record payments from a line, see recorded payments no statement supports, and sign off.

@@ -1,10 +1,10 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { ErrorState, PageHeader } from '../ui'
+import { ErrorState, PageHeader } from '@/app/living/_ui/ui'
 import type { PlanRow } from './RecoveryPlanPanel'
 import type { DocumentRow } from './ExpenseDocuments'
 import ExpenseWorkspace, { type ApprovalRow, type CategoryRow, type ExpenseRow, type InstalmentRow, type PaymentRow, type PolicyRow, type ReimbursementRow, type ScheduleRow, type CorrectionRow } from './ExpenseWorkspace'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Expenses on the NEW ledger (relational, proposed migration 3). Read through the caller's own client: the database decides what this person may see (managers: every expense with its

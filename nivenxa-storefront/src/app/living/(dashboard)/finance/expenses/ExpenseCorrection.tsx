@@ -2,8 +2,8 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance } from '@/lib/living/api/clientFinance'
-import { useToast } from '../Toast'
-import s from '../ui.module.scss'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 /** Correct a recognised expense: the original is voided (its ledger entry reversed) and a replacement DRAFT is created, both on the record with the reason. Refused while payments or billed recovery exist. */
 export default function ExpenseCorrection({ apartmentId, expenseId, amount, description }: { apartmentId: string; expenseId: string; amount: number; description: string }) {

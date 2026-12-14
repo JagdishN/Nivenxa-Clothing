@@ -1,11 +1,11 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from '../ui'
-import { useToast } from '../Toast'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
 import OpForm from '../OpForm'
 import RecoveryChoice, { DEFAULT_RECOVERY, loadCycle, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 
 // The expense entry form. Saves are explicit: Save creates the draft, records who bears the cost, saves the recovery plan and attaches the documents, in that order. Nothing is reported as saved until the server
 // says so; if a later step fails the entered values stay, the draft that already exists is kept and Retry continues from the failed step (it never creates a second draft).

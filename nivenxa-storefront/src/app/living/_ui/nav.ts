@@ -1,0 +1,123 @@
+// The Living navigation model (pure data, shared by the sidebar, the tablet rail and the phone bar; tested in tests/unit/living-nav.test.ts).
+// Each role sees exactly the pages it saw before the redesign: the server still decides what each page shows; the menu never offers a page a role could not open before.
+import type { LivingRole } from '@/lib/living/types'
+import type { Lang } from '@/lib/living/i18n-shared'
+import type { IconName } from './Icon'
+
+export type NavKey =
+  | 'overview' | 'home' | 'billing' | 'billingOverview' | 'monthlyBilling' | 'maintenance' | 'water' | 'bills' | 'expenses' | 'payments' | 'myPayments' | 'ledgers'
+  | 'accountHistory' | 'bank' | 'reports' | 'dashboard' | 'statements' | 'financialReports' | 'operations' | 'pendingWorks' | 'providers' | 'inventory' | 'community'
+  | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
+  | 'more' | 'notifications' | 'myFlat'
+export interface NavItem { key: NavKey; href: string }
+export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }
+
+const i = (key: NavKey, href: string): NavItem => ({ key, href })
+const managerAreas = (admin: boolean): NavArea[] => [
+  { key: 'overview', icon: 'home', href: '/living/home', items: [] },
+  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
+  { key: 'expenses', icon: 'wallet', href: '/living/expenses', items: [] },
+  { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('ledgers', '/living/billing/ledgers'), i('bank', '/living/finance/bank')] },
+  { key: 'reports', icon: 'chart', href: '/living/finance/dashboard', items: [i('dashboard', '/living/finance/dashboard'), i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
+  { key: 'operations', icon: 'wrench', href: '/living/pending-works', items: [i('pendingWorks', '/living/pending-works'), i('providers', '/living/service-providers'), i('inventory', '/living/inventory')] },
+  { key: 'community', icon: 'users', href: '/living/events', items: [i('events', '/living/events'), i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('disputes', '/living/disputes')] },
+  { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
+  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('financeSetup', '/living/finance/setup')] },
+]
+// A resident's menu is short and in their words ("My bills", "Account history"); "ledger" never appears.
+const ownerAreas: NavArea[] = [
+  { key: 'home', icon: 'home', href: '/living/home', items: [] },
+  { key: 'myBills', icon: 'receipt', href: '/living/bill', items: [] },
+  { key: 'myPayments', icon: 'card', href: '/living/my-payments', items: [] },
+  { key: 'accountHistory', icon: 'history', href: '/living/my-account', items: [] },
+  { key: 'community', icon: 'users', href: '/living/notices', items: [i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests')] },
+  { key: 'reports', icon: 'chart', href: '/living/statements', items: [i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
+  { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
+  { key: 'notifications', icon: 'bell', href: '/living/finance/notifications', items: [] },
+  { key: 'myFlat', icon: 'building', href: '/living/my-flat', items: [] },
+]
+// Where the financial module is on, the legacy billing pages are replaced by the finance screens.
+export const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/my-bills' }
+const fin = (h: string, on: boolean) => (on ? FINANCE_HREF[h] ?? h : h)
+
+export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
+  const areas = role === 'owner' ? ownerAreas : managerAreas(role === 'admin')
+  return areas.map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
+}
+/** Every page a role's menu offers. */
+export const navHrefs = (role: LivingRole, financeModule: boolean): string[] => [...new Set(navFor(role, financeModule).flatMap((a) => [a.href, ...a.items.map((x) => x.href)]))].sort()
+/** Shorter words for the phone bar, where each label has about 75 px. */
+export const PHONE_LABEL: Partial<Record<NavKey, ShellKey>> = { myPayments: 'payments', accountHistory: 'historyShort', billing: 'bills' }
+/** The phone bar: four areas and "More". */
+export const PHONE_KEYS: Record<LivingRole, NavKey[]> = { admin: ['overview', 'billing', 'payments', 'reports'], treasurer: ['overview', 'billing', 'payments', 'reports'], owner: ['home', 'myBills', 'myPayments', 'accountHistory'] }
+
+const match = (path: string, href: string) => (href === '/living/home' ? path === href : path === href || path.startsWith(href + '/'))
+/** The area and page the reader is on: the longest matching link wins, so "/living/billing/ledgers" is Payments, not Billing. */
+export function activeFor(areas: NavArea[], path: string): { area: NavKey | null; item: string | null } {
+  let best: { area: NavKey; href: string } | null = null
+  for (const a of areas) for (const href of [a.href, ...a.items.map((x) => x.href)]) if (match(path, href) && (!best || href.length > best.href.length)) best = { area: a.key, href }
+  return { area: best?.area ?? null, item: best?.href ?? null }
+}
+
+type Entry = Record<Lang, string>
+export const SHELL_TEXT = {
+  overview: { en: 'Overview', te: 'సారాంశం', hi: 'सारांश' },
+  home: { en: 'Home', te: 'హోమ్', hi: 'होम' },
+  billing: { en: 'Monthly billing', te: 'నెలవారీ బిల్లింగ్', hi: 'मासिक बिलिंग' },
+  monthlyBilling: { en: 'This month', te: 'ఈ నెల', hi: 'इस महीने' },
+  billingOverview: { en: 'Billing summary', te: 'బిల్లింగ్ సారాంశం', hi: 'बिलिंग सारांश' },
+  maintenance: { en: 'Maintenance', te: 'నిర్వహణ', hi: 'रखरखाव' },
+  water: { en: 'Water', te: 'నీరు', hi: 'पानी' },
+  bills: { en: 'Bills', te: 'బిల్లులు', hi: 'बिल' },
+  expenses: { en: 'Expenses', te: 'ఖర్చులు', hi: 'ख़र्च' },
+  payments: { en: 'Payments', te: 'చెల్లింపులు', hi: 'भुगतान' },
+  myPayments: { en: 'My payments', te: 'నా చెల్లింపులు', hi: 'मेरे भुगतान' },
+  ledgers: { en: 'Flat accounts', te: 'ఫ్లాట్ ఖాతాలు', hi: 'फ़्लैट खाते' },
+  accountHistory: { en: 'Account history', te: 'ఖాతా చరిత్ర', hi: 'खाते का इतिहास' },
+  bank: { en: 'Bank matching', te: 'బ్యాంక్ సరిపోల్చడం', hi: 'बैंक मिलान' },
+  reports: { en: 'Reports', te: 'నివేదికలు', hi: 'रिपोर्ट' },
+  dashboard: { en: 'Money at a glance', te: 'డబ్బు ఒక్క చూపులో', hi: 'पैसे की झलक' },
+  statements: { en: 'Financial statements', te: 'ఆర్థిక నివేదికలు', hi: 'वित्तीय विवरण' },
+  financialReports: { en: 'Detailed reports', te: 'వివరమైన నివేదికలు', hi: 'विस्तृत रिपोर्ट' },
+  operations: { en: 'Operations', te: 'నిర్వహణ పనులు', hi: 'संचालन' },
+  pendingWorks: { en: 'Pending works', te: 'పెండింగ్ పనులు', hi: 'बाक़ी काम' },
+  providers: { en: 'Service providers', te: 'సేవా ప్రదాతలు', hi: 'सेवा प्रदाता' },
+  inventory: { en: 'Inventory', te: 'సామగ్రి', hi: 'सामान' },
+  community: { en: 'Community', te: 'సమాజం', hi: 'समुदाय' },
+  events: { en: 'Events', te: 'కార్యక్రమాలు', hi: 'कार्यक्रम' },
+  notices: { en: 'Notices', te: 'ప్రకటనలు', hi: 'सूचनाएँ' },
+  meetings: { en: 'Meetings', te: 'సమావేశాలు', hi: 'बैठकें' },
+  requests: { en: 'Requests', te: 'అభ్యర్థనలు', hi: 'अनुरोध' },
+  disputes: { en: 'Disputes', te: 'వివాదాలు', hi: 'विवाद' },
+  documents: { en: 'Documents', te: 'పత్రాలు', hi: 'दस्तावेज़' },
+  settings: { en: 'Configuration', te: 'అమరికలు', hi: 'सेटिंग्स' },
+  apartmentSetup: { en: 'Apartment setup', te: 'అపార్ట్‌మెంట్ అమరిక', hi: 'अपार्टमेंट सेटअप' },
+  financeSetup: { en: 'Money setup', te: 'డబ్బు అమరిక', hi: 'पैसे की सेटिंग' },
+  waterRates: { en: 'Water rates', te: 'నీటి ధరలు', hi: 'पानी की दरें' },
+  tankers: { en: 'Tanker rates', te: 'ట్యాంకర్ ధరలు', hi: 'टैंकर दरें' },
+  myBills: { en: 'My bills', te: 'నా బిల్లులు', hi: 'मेरे बिल' },
+  historyShort: { en: 'History', te: 'చరిత్ర', hi: 'इतिहास' },
+  more: { en: 'More', te: 'మరిన్ని', hi: 'और' },
+  notifications: { en: 'Notifications', te: 'నోటిఫికేషన్లు', hi: 'सूचनाएँ (अलर्ट)' },
+  myFlat: { en: 'My flat', te: 'నా ఫ్లాట్', hi: 'मेरा फ़्लैट' },
+  // shell
+  mainMenu: { en: 'Main menu', te: 'ప్రధాన మెను', hi: 'मुख्य मेन्यू' },
+  pagesIn: { en: 'Pages in {area}', te: '{area} లోని పేజీలు', hi: '{area} के पेज' },
+  skip: { en: 'Skip to the main content', te: 'ప్రధాన భాగానికి వెళ్ళండి', hi: 'मुख्य सामग्री पर जाएँ' },
+  collapse: { en: 'Collapse menu', te: 'మెను చిన్నది చేయండి', hi: 'मेन्यू छोटा करें' },
+  expand: { en: 'Expand menu', te: 'మెను పెద్దది చేయండి', hi: 'मेन्यू बड़ा करें' },
+  account: { en: 'Account', te: 'ఖాతా', hi: 'खाता' },
+  signedInAs: { en: 'Signed in as {role}', te: '{role} గా లాగిన్ అయ్యారు', hi: '{role} के रूप में साइन इन' },
+  feedback: { en: 'Send feedback', te: 'అభిప్రాయం పంపండి', hi: 'सुझाव भेजें' },
+  terms: { en: 'Terms', te: 'నిబంధనలు', hi: 'शर्तें' },
+  privacy: { en: 'Privacy', te: 'గోప్యత', hi: 'गोपनीयता' },
+  signOut: { en: 'Sign out', te: 'లాగ్ అవుట్', hi: 'साइन आउट' },
+  close: { en: 'Close', te: 'మూసివేయండి', hi: 'बंद करें' },
+  language: { en: 'Language', te: 'భాష', hi: 'भाषा' },
+  roleAdmin: { en: 'Administrator', te: 'నిర్వాహకులు', hi: 'प्रशासक' },
+  roleTreasurer: { en: 'Treasurer', te: 'కోశాధికారి', hi: 'कोषाध्यक्ष' },
+  roleOwner: { en: 'Resident', te: 'నివాసి', hi: 'निवासी' },
+} satisfies Record<string, Entry>
+export type ShellKey = keyof typeof SHELL_TEXT
+export const shellT = (lang: Lang) => (key: ShellKey, vars: Record<string, string> = {}) => SHELL_TEXT[key][lang].replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
+export const ROLE_KEY: Record<LivingRole, ShellKey> = { admin: 'roleAdmin', treasurer: 'roleTreasurer', owner: 'roleOwner' }

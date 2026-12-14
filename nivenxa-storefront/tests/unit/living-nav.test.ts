@@ -1,0 +1,48 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { activeFor, navFor, navHrefs, PHONE_KEYS, SHELL_TEXT } from '../../src/app/living/_ui/nav'
+
+// The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx). The new menu must offer exactly these: no page gained, none lost.
+const LEGACY = {
+  admin: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/water', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents', '/living/setup', '/living/settings/slabs', '/living/settings/tankers'],
+  treasurer: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents'],
+  owner: ['/living/home', '/living/bill', '/living/my-payments', '/living/notices', '/living/meetings', '/living/statements', '/living/finance/reports', '/living/requests', '/living/documents', '/living/my-account', '/living/finance/notifications', '/living/my-flat'],
+} as const
+const FIN: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/my-bills' }
+
+for (const role of ['admin', 'treasurer', 'owner'] as const) {
+  for (const fm of [false, true]) {
+    test(`${role} (finance module ${fm ? 'on' : 'off'}) is offered exactly the pages it had before`, () => {
+      const want = [...new Set(LEGACY[role].map((h) => (fm ? FIN[h] ?? h : h)))].sort()
+      assert.deepEqual(navHrefs(role, fm), want)
+    })
+  }
+}
+test('residents never see manager pages', () => {
+  const hrefs = navHrefs('owner', true)
+  for (const h of ['/living/finance/billing', '/living/finance/bank', '/living/finance/setup', '/living/finance/expenses', '/living/setup', '/living/bills']) assert.ok(!hrefs.includes(h), h)
+})
+test('every menu label exists in English, Telugu and Hindi with the same placeholders', () => {
+  const ph = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',')
+  for (const [k, e] of Object.entries(SHELL_TEXT)) {
+    for (const l of ['en', 'te', 'hi'] as const) assert.ok(e[l].trim(), `${k} ${l}`)
+    assert.notEqual(e.te, e.en, `${k} te`); assert.notEqual(e.hi, e.en, `${k} hi`)
+    assert.equal(ph(e.te), ph(e.en)); assert.equal(ph(e.hi), ph(e.en))
+  }
+  for (const role of ['admin', 'treasurer', 'owner'] as const) for (const a of navFor(role, true)) { assert.ok(SHELL_TEXT[a.key]); for (const x of a.items) assert.ok(SHELL_TEXT[x.key]) }
+})
+test('the phone bar shows four areas that exist for the role', () => {
+  for (const role of ['admin', 'treasurer', 'owner'] as const) {
+    assert.equal(PHONE_KEYS[role].length, 4)
+    for (const k of PHONE_KEYS[role]) assert.ok(navFor(role, true).some((a) => a.key === k), `${role} ${k}`)
+  }
+})
+test('the current page is found by the longest matching link', () => {
+  const areas = navFor('admin', true)
+  assert.deepEqual(activeFor(areas, '/living/home'), { area: 'overview', item: '/living/home' })
+  assert.deepEqual(activeFor(areas, '/living/finance/ledger'), { area: 'payments', item: '/living/finance/ledger' })
+  assert.deepEqual(activeFor(areas, '/living/billing'), { area: 'billing', item: '/living/billing' })
+  assert.equal(activeFor(areas, '/living/expenses/123').area, null) // legacy page not in the finance menu: no area is falsely highlighted
+  assert.equal(activeFor(areas, '/living/finance/expenses/abc').area, 'expenses')
+  assert.equal(activeFor(areas, '/living/homework').area, null)
+})

@@ -2,8 +2,8 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
-import { useToast } from '../Toast'
-import s from '../ui.module.scss'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 export interface DocumentRow { document_id: string; expense_id: string; storage_path: string; mime_type: string; bytes: number | string; added_at: string }
 const MAX_BYTES = 5 * 1024 * 1024

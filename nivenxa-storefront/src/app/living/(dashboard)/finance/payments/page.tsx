@@ -1,10 +1,10 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, Money, PageHeader, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, Money, PageHeader, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import { Tabs, monthParam } from '../shared'
 import RecordPayment, { type OpenBill } from './RecordPayment'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Payments workspace: record (managers), history with allocation, advances and reimbursements. Managers see every flat; a resident sees only their own flat (the database decides, not this page).

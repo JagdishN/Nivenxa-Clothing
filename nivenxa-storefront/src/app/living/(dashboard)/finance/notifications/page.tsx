@@ -1,8 +1,8 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, PageHeader } from '../ui'
+import { EmptyState, ErrorState, PageHeader } from '@/app/living/_ui/ui'
 import NotificationList, { type NoticeRow } from './NotificationList'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Notification centre: in-app notices for the signed-in person (a resident sees their own flat's notices; managers see all). No e-mail, SMS, WhatsApp or push message is sent from here.

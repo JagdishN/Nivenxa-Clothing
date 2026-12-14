@@ -2,9 +2,9 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from './ui'
-import { useToast } from './Toast'
-import s from './ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 /** One-click operation (calculate, prepare, publish, close). Money-posting actions pass a key so a retry cannot post twice. A confirmation uses a real dialog (window.confirm is unreliable in this app). */
 export default function ActionButton({ path, label, body = {}, needsKey = false, quiet = false, confirm }: { path: string; label: string; body?: Record<string, unknown>; needsKey?: boolean; quiet?: boolean; confirm?: string }) {

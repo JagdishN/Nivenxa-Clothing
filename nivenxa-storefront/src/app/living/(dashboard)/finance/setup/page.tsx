@@ -1,11 +1,11 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import ChangeRequests from '../ChangeRequests'
 import ImportPanel from '../ImportPanel'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Apartment setup: checklist, flats with their effective-dated configuration, occupancy, bulk import with review, and expected residents. Management only; imports and links are administrator only.

@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from './ui'
-import { useToast } from './Toast'
-import s from './ui.module.scss'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
+import s from '@/app/living/_ui/ui.module.scss'
 
 interface Cand { txn_id: string; date?: string; description?: string; remaining?: number; flat_no?: string; reference?: string }
 interface Flat { value: string; label: string }

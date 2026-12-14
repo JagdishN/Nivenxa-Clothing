@@ -1,7 +1,7 @@
 import { requireMembership } from '@/lib/living/auth'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { readiness } from '@/lib/living/api/operations'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { MonthPicker, Readiness, Tabs, monthParam, type ReadinessResult } from '../shared'
@@ -10,7 +10,7 @@ import { MetersTab, TariffTab } from './WaterSetup'
 import BulkReadings from './BulkReadings'
 import MeterFaults from './MeterFaults'
 import UtilityFaults from './UtilityFaults'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Unified water workspace: Supply, Readings, Billing, History. Everything shown is read through the caller's own client (the database decides what they may see) and every figure comes from the database

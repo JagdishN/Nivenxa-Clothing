@@ -2,10 +2,10 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
-import { StatusBadge } from '../ui'
-import { useToast } from '../Toast'
+import { StatusBadge } from '@/app/living/_ui/ui'
+import { useToast } from '@/app/living/_ui/Toast'
 import ActionButton from '../ActionButton'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 
 /** Recording the apartment's broken-meter policy (administrators only; the database refuses anyone else). The escalation schedule is typed as "cycle:multiplier" steps, for example 1:1, 2:2, 3:3: the multiplier always applies to the ORIGINAL baseline and is never compounded. */
 export function PolicyForm({ apartmentId, today }: { apartmentId: string; today: string }) {

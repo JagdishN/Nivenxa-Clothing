@@ -1,0 +1,148 @@
+// Living application frame. Colours come only from the --nx-* brand variables (set in (dashboard)/layout.tsx from @nivenxa/brand-tokens).
+// Sizes: phone ≤ 640 px (bottom bar), tablet 641–1023 px (icon rail), desktop ≥ 1024 px (full sidebar, which can be collapsed to the rail).
+$rail: 68px;
+$side: 240px;
+
+.app {
+  display: grid;
+  grid-template-columns: $side minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  &[data-mini] { grid-template-columns: $rail minmax(0, 1fr); }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip {
+  position: absolute; inset-inline-start: 0.5rem; inset-block-start: -4rem; z-index: 100;
+  background: var(--nx-surface); color: var(--nx-primary); padding: 0.75rem 1rem; border-radius: 8px; border: 2px solid var(--nx-primary); font-weight: 600;
+  &:focus { inset-block-start: 0.5rem; }
+}
+:where(.app) :focus-visible { outline: 3px solid var(--nx-primary-hover); outline-offset: 2px; }
+
+// ── sidebar ──
+.side {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--nx-ivory); border-inline-end: 1px solid var(--nx-border);
+  padding: 0.75rem 0.625rem;
+}
+.brand { display: flex; align-items: center; gap: 0.625rem; padding: 0.25rem 0.375rem 0.875rem; text-decoration: none; color: var(--nx-deep-jamun); min-height: 44px; }
+.mark { width: 32px; height: 32px; flex: none; }
+.brandText { display: grid; min-width: 0; line-height: 1.25; }
+.product { font-weight: 700; font-size: 0.95rem; }
+.apartment { font-size: 0.8125rem; color: var(--nx-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list, .subList, .sheetList { list-style: none; margin: 0; padding: 0; }
+.list { display: grid; gap: 2px; }
+.nav {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 44px; padding: 0 0.75rem;
+  border-radius: 8px; border-inline-start: 3px solid transparent;
+  color: var(--nx-text); text-decoration: none; font-size: 0.9375rem;
+  &:hover { background: color-mix(in srgb, var(--nx-ivory) 70%, var(--nx-border)); }
+  &[data-on] { background: var(--nx-surface); color: var(--nx-primary-hover); font-weight: 600; border-color: var(--nx-primary); }
+}
+.navLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subList { display: grid; gap: 1px; margin: 2px 0 6px; padding-inline-start: 2.6rem; }
+.sub {
+  display: flex; align-items: center; min-height: 36px; padding: 0 0.625rem; border-radius: 6px;
+  color: var(--nx-text-secondary); text-decoration: none; font-size: 0.875rem;
+  &:hover { color: var(--nx-text); background: color-mix(in srgb, var(--nx-ivory) 70%, var(--nx-border)); }
+  &[aria-current='page'] { color: var(--nx-primary-hover); font-weight: 600; background: var(--nx-surface); }
+}
+.collapse {
+  margin-block-start: auto; display: flex; align-items: center; gap: 0.75rem; min-height: 44px; padding: 0 0.75rem;
+  background: none; border: 0; border-radius: 8px; color: var(--nx-text-secondary); font: inherit; font-size: 0.875rem; cursor: pointer;
+  &:hover { color: var(--nx-text); }
+}
+// rail: the sidebar shows icons only (tablet, or collapsed on desktop); the area's sub-pages move to the tabs above the page
+@mixin rail {
+  .side .brandText, .side .navLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .side .brand { justify-content: center; padding-inline: 0; }
+  .side .nav, .collapse { justify-content: center; padding: 0; }
+  .side .subList { display: none; }
+}
+.app[data-mini] { @include rail; }
+.tabs { display: none; }
+.app[data-mini] .tabs { display: flex; }
+
+// ── top bar and page ──
+.column { display: flex; flex-direction: column; min-width: 0; min-height: 100vh; }
+.top {
+  display: flex; align-items: center; gap: 0.75rem; min-height: 56px; padding: 0.375rem clamp(1rem, 3vw, 2.5rem);
+  border-block-end: 1px solid var(--nx-border); background: var(--nx-surface);
+}
+.topBrand { display: none; }
+.topApartment { font-weight: 600; color: var(--nx-deep-jamun); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.topActions { margin-inline-start: auto; display: flex; align-items: center; gap: 0.5rem; }
+.lang { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--nx-text-secondary); }
+.langSelect {
+  min-height: 40px; border: 1px solid var(--nx-border); border-radius: 8px; background: var(--nx-surface); color: var(--nx-text);
+  font: inherit; font-size: 0.875rem; padding: 0 0.5rem;
+}
+.account { position: relative; }
+.accountButton {
+  list-style: none; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 40px; min-width: 44px; padding: 0 0.625rem;
+  border: 1px solid var(--nx-border); border-radius: 8px; cursor: pointer; font-size: 0.875rem; color: var(--nx-text);
+  &::-webkit-details-marker { display: none; }
+}
+.menu {
+  position: absolute; inset-inline-end: 0; inset-block-start: calc(100% + 6px); z-index: 40; min-width: 220px; padding: 0.25rem;
+  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.menuNote { margin: 0; padding: 0.5rem 0.75rem; font-size: 0.8125rem; color: var(--nx-text-secondary); border-block-end: 1px solid var(--nx-border); }
+.menuEmail { overflow-wrap: anywhere; }
+.menuItem {
+  display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0 0.75rem; border: 0; border-radius: 6px;
+  background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; text-align: start; text-decoration: none; cursor: pointer;
+  &:hover { background: var(--nx-accent-soft); }
+}
+.tabs {
+  gap: 0.25rem; overflow-x: auto; padding: 0.375rem clamp(1rem, 3vw, 2.5rem) 0; border-block-end: 1px solid var(--nx-border); scrollbar-width: thin;
+}
+.tab {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.75rem; white-space: nowrap;
+  color: var(--nx-text-secondary); text-decoration: none; font-size: 0.9375rem; border-block-end: 3px solid transparent;
+  &[aria-current='page'] { color: var(--nx-primary-hover); font-weight: 600; border-color: var(--nx-primary); }
+}
+.main {
+  flex: 1; width: 100%; max-width: 1320px; padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 3rem; container-type: inline-size;
+  &:focus { outline: none; }
+}
+
+// ── phone bar and "More" sheet ──
+.phoneBar { display: none; }
+.phoneLink {
+  flex: 1; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 60px; padding: 0 2px;
+  background: none; border: 0; color: var(--nx-text); font: inherit; font-size: 0.75rem; text-decoration: none; cursor: pointer;
+  span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &[aria-current='page'] { color: var(--nx-primary-hover); font-weight: 700; }
+}
+.sheet {
+  margin: auto 0 0; width: 100%; max-width: 100%; max-height: 85vh; padding: 0.75rem 0.75rem 1.25rem; border: 0;
+  border-radius: 14px 14px 0 0; background: var(--nx-ivory); color: var(--nx-text);
+  &::backdrop { background: rgb(53 48 47 / 0.5); }
+  .subList { padding-inline-start: 2.75rem; }
+}
+.sheetHead { display: flex; align-items: center; justify-content: space-between; padding: 0 0.25rem 0.5rem; }
+.iconButton { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--nx-text); border-radius: 8px; cursor: pointer; }
+
+@media (max-width: 1023px) {
+  .app, .app[data-mini] { grid-template-columns: $rail minmax(0, 1fr); @include rail; }
+  .tabs { display: flex; }
+  .collapse { display: none; }
+  .accountRole { display: none; }
+}
+@media (max-width: 640px) {
+  .app, .app[data-mini] { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .topBrand { display: inline-flex; }
+  .phoneBar {
+    display: flex; position: fixed; inset: auto 0 0 0; z-index: 30;
+    background: var(--nx-ivory); border-block-start: 1px solid var(--nx-border); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .main { padding-block-end: 5.5rem; }
+  .column > footer, .column > :last-child:not(main) { padding-block-end: 4.5rem; }
+}
+@media print {
+  .side, .top, .tabs, .phoneBar { display: none !important; }
+  .app { display: block; }
+}

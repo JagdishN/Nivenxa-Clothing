@@ -2,9 +2,9 @@ import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
 import { runOperation } from '@/lib/living/api/operations'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '../ui'
+import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import { monthKey, monthParam } from '../shared'
-import s from '../ui.module.scss'
+import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
 // Apartment financial dashboard (management). Billed, collected and outstanding amounts, actual expenditure, cash, liabilities to vendors and residents, advances, recovery and funds are kept apart
