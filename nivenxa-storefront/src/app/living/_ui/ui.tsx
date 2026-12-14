@@ -83,3 +83,12 @@ export function LoadingState({ label = 'Loading…', rows = 3 }: { label?: strin
 export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return <section className={s.section}><div className={s.sectionHead}><h2 className={s.sectionTitle}>{title}</h2>{actions}</div>{children}</section>
 }
+/** A share shown as a bar with its words beside it (the words carry the meaning; the bar is decoration). `pct` null shows an empty track. */
+export function Meter({ pct, label }: { pct: number | null; label: ReactNode }) {
+  return (
+    <div className={s.meter}>
+      <div className={s.meterTrack} aria-hidden="true"><span style={{ inlineSize: `${pct ?? 0}%` }} /></div>
+      <div className={s.meterLabel}>{label}</div>
+    </div>
+  )
+}

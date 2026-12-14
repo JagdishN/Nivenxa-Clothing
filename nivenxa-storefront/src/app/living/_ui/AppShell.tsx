@@ -1,11 +1,12 @@
 'use client'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import type { LivingRole } from '@/lib/living/types'
-import { LANGS, LANG_COOKIE, type Lang } from '@/lib/living/i18n-shared'
+import type { Lang } from '@/lib/living/i18n-shared'
 import FeedbackModal from '@/components/feedback/FeedbackModal'
 import Icon from './Icon'
+import LanguageSelect from './LanguageSelect'
 import { activeFor, navFor, PHONE_KEYS, PHONE_LABEL, ROLE_KEY, shellT, type NavArea } from './nav'
 import s from './AppShell.module.scss'
 
@@ -19,7 +20,6 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   onSignOut: () => Promise<void>; footer?: ReactNode; children: ReactNode
 }) {
   const t = shellT(lang)
-  const router = useRouter()
   const path = usePathname()
   const areas = navFor(role, financeModule)
   const { area, item } = activeFor(areas, path)
@@ -37,7 +37,6 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   }, [])
 
   const toggleMini = () => { const v = !mini; setMini(v); document.cookie = `${NAV_COOKIE}=${v ? 'mini' : 'full'}; path=/living; max-age=31536000; samesite=lax` }
-  const setLang = (code: string) => { document.cookie = `${LANG_COOKIE}=${code}; path=/living; max-age=31536000; samesite=lax`; router.refresh() }
   const label = (a: NavArea | { key: NavArea['key'] }) => t(a.key)
   const subItems = current && current.items.length > 1 ? current.items : []
   const phone = PHONE_KEYS[role].map((k) => areas.find((a) => a.key === k)).filter((a): a is NavArea => !!a)
@@ -77,12 +76,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
           <Link href="/living/home" className={s.topBrand} aria-label="Nivenxa Living"><Mark /></Link>
           <span className={s.topApartment}>{apartmentName}</span>
           <div className={s.topActions}>
-            <label className={s.lang}>
-              <Icon name="globe" size={18} /><span className={s.sr}>{t('language')}</span>
-              <select value={lang} onChange={(e) => setLang(e.target.value)} className={s.langSelect}>
-                {LANGS.map((l) => <option key={l.code} value={l.code} lang={l.code}>{l.native}</option>)}
-              </select>
-            </label>
+            <LanguageSelect lang={lang} label={t('language')} />
             <details className={s.account} ref={account}>
               <summary className={s.accountButton} aria-label={t('account')}><Icon name="user" /><span className={s.accountRole}>{t(ROLE_KEY[role])}</span></summary>
               <div className={s.menu}>

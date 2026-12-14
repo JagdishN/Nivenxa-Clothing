@@ -15,7 +15,7 @@
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
 .input, .select, .textarea { min-height: var(--nx-min-target); padding: 0 0.75rem; border: 1px solid var(--nx-input-border); border-radius: 8px; background: var(--nx-surface); color: var(--nx-text); font: inherit; }
 .textarea { padding: 0.5rem 0.75rem; min-height: 88px; }
-.btn { min-height: var(--nx-min-target); min-width: var(--nx-min-target); padding: 0 1rem; border-radius: 8px; border: 1px solid var(--nx-primary); background: var(--nx-primary); color: var(--nx-on-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: var(--nx-min-target); min-width: var(--nx-min-target); padding: 0 1rem; border-radius: 8px; border: 1px solid var(--nx-primary); background: var(--nx-primary); color: var(--nx-on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .btn:focus-visible, .linkBtn:focus-visible, .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--nx-heading); outline-offset: 2px; }
 .btn:hover:not([disabled]) { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
 .btn[disabled] { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
@@ -94,3 +94,9 @@
   .stack td::before { content: attr(data-label); color: var(--nx-text-secondary); font-size: 0.8125rem; text-align: start; font-weight: 600; }
   .stack td.num { text-align: end !important; }
 }
+/* meter: a thin track with a rounded fill; the text beside it is what screen readers and colour-blind readers rely on */
+.meter { display: flex; flex-direction: column; gap: 0.35rem; }
+.meterTrack { block-size: 10px; border-radius: 999px; background: var(--nx-border); overflow: hidden; }
+.meterTrack > span { display: block; block-size: 100%; border-radius: 999px; background: var(--nx-primary); }
+.meterLabel { font-size: 0.875rem; color: var(--nx-text-secondary); }
+@media (forced-colors: active) { .meterTrack { border: 1px solid CanvasText; } .meterTrack > span { background: Highlight; } }

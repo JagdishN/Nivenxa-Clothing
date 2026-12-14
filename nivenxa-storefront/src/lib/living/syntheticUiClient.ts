@@ -200,7 +200,12 @@ export async function createSyntheticClient(): Promise<SupabaseClient> {
       try {
         const keys = Object.keys(args)
         const vals = keys.map((k) => (Array.isArray(args[k]) && args[k].some((x) => x && typeof x === 'object') ? JSON.stringify(args[k]) : args[k]))
-        const r = await withUser(user, true, (q) => q(`select public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) as r`, vals))
+        const call = `public.${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')})`
+        const r = await withUser(user, true, async (q) => {
+          // A function returning a table row comes back from the pg driver as a text tuple; the hosted client returns an object, so return the row as JSON like it does.
+          const rowType = (await q(`select exists (select 1 from pg_proc p join pg_type t on t.oid = p.prorettype where p.pronamespace = 'public'::regnamespace and p.proname = $1 and t.typtype = 'c' and not p.proretset) as c`, [fn])).rows[0].c
+          return q(`select ${rowType ? `to_jsonb(${call})` : call} as r`, vals)
+        })
         return { data: r.rows[0].r, error: null }
       } catch (e) {
         return { data: null, error: wrap(e) }

@@ -151,3 +151,7 @@
   gap: 0.4rem;
   cursor: pointer;
 }
+
+.trouble { margin-top: 1.75rem; border-top: 1px solid var(--nx-border); padding-top: 0.75rem; font-size: 0.9rem; }
+.trouble summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--nx-primary-hover); font-weight: 600; }
+.trouble ul { margin: 0.25rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: 0.4rem; color: var(--nx-text-secondary); line-height: 1.45; }

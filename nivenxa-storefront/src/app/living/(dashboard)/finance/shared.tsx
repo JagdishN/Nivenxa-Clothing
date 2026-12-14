@@ -2,6 +2,9 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import s from '@/app/living/_ui/ui.module.scss'
+import type { Lang } from '@/lib/living/i18n-shared'
+import { LOCALE, translator } from '@/app/living/_ui/i18n'
+import { COMMON } from '@/app/living/_ui/text/common'
 
 // Helpers shared by the water and maintenance workspaces (server components).
 /** First day of the month from ?month=YYYY-MM (defaults to the current month in India Standard Time). */
@@ -18,9 +21,11 @@ export function Tabs({ base, month, active, tabs }: { base: string; month: strin
   return <nav aria-label="Sections" className={s.toolbar} style={{ borderBottom: '1px solid var(--nx-border)' }}>{tabs.map((t) => (
     <Link key={t.id} href={`${base}?tab=${t.id}&month=${monthKey(month)}`} aria-current={t.id === active ? 'page' : undefined} className={t.id === active ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t.label}</Link>))}</nav>
 }
-export function MonthPicker({ base, tab, month }: { base: string; tab: string; month: string }) {
+export function MonthPicker({ base, tab, month, param = 'tab', lang = 'en' }: { base: string; tab: string; month: string; param?: 'tab' | 'step'; lang?: Lang }) {
   const d = new Date(month + 'T00:00:00Z'); const prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7), next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 7)
-  return <div className={s.toolbar} aria-label="Billing month"><Link className={s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href={`${base}?tab=${tab}&month=${prev}`}>← Previous</Link><strong aria-live="polite">{monthLabel(month)}</strong><Link className={s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href={`${base}?tab=${tab}&month=${next}`}>Next →</Link></div>
+  const t = translator(COMMON, lang), link = { display: 'inline-flex', alignItems: 'center', textDecoration: 'none' } as const
+  const label = new Date(month + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return <div className={s.toolbar} role="group" aria-label={t('month')}><Link className={s.btnQuiet} style={link} href={`${base}?${param}=${tab}&month=${prev}`}>{t('previous')}</Link><strong aria-live="polite">{label}</strong><Link className={s.btnQuiet} style={link} href={`${base}?${param}=${tab}&month=${next}`}>{t('next')}</Link></div>
 }
 
 export interface ReadinessItem { code: string; severity: 'blocker' | 'warning' | 'info'; message: string; flat_no?: string; serial?: string; count?: number; amount?: number }

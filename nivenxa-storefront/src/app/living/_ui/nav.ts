@@ -8,21 +8,21 @@ export type NavKey =
   | 'overview' | 'home' | 'billing' | 'billingOverview' | 'monthlyBilling' | 'maintenance' | 'water' | 'bills' | 'expenses' | 'payments' | 'myPayments' | 'ledgers'
   | 'accountHistory' | 'bank' | 'reports' | 'dashboard' | 'statements' | 'financialReports' | 'operations' | 'pendingWorks' | 'providers' | 'inventory' | 'community'
   | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
-  | 'more' | 'notifications' | 'myFlat'
+  | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments'
 export interface NavItem { key: NavKey; href: string }
 export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }
 
 const i = (key: NavKey, href: string): NavItem => ({ key, href })
 const managerAreas = (admin: boolean): NavArea[] => [
   { key: 'overview', icon: 'home', href: '/living/home', items: [] },
-  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
+  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('adjustments', '/living/finance/adjustments'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
   { key: 'expenses', icon: 'wallet', href: '/living/expenses', items: [] },
   { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('ledgers', '/living/billing/ledgers'), i('bank', '/living/finance/bank')] },
   { key: 'reports', icon: 'chart', href: '/living/finance/dashboard', items: [i('dashboard', '/living/finance/dashboard'), i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
   { key: 'operations', icon: 'wrench', href: '/living/pending-works', items: [i('pendingWorks', '/living/pending-works'), i('providers', '/living/service-providers'), i('inventory', '/living/inventory')] },
   { key: 'community', icon: 'users', href: '/living/events', items: [i('events', '/living/events'), i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('disputes', '/living/disputes')] },
   { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
-  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('financeSetup', '/living/finance/setup')] },
+  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('gettingStarted', '/living/start'), i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('gettingStarted', '/living/start'), i('financeSetup', '/living/finance/setup')] },
 ]
 // A resident's menu is short and in their words ("My bills", "Account history"); "ledger" never appears.
 const ownerAreas: NavArea[] = [
@@ -38,11 +38,14 @@ const ownerAreas: NavArea[] = [
 ]
 // Where the financial module is on, the legacy billing pages are replaced by the finance screens.
 export const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/my-bills' }
+const FINANCE_ONLY = new Set(['/living/finance/adjustments'])
 const fin = (h: string, on: boolean) => (on ? FINANCE_HREF[h] ?? h : h)
 
 export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
   const areas = role === 'owner' ? ownerAreas : managerAreas(role === 'admin')
-  return areas.map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
+  // Pages that exist only in the new financial module are left out of the menu when it is off.
+  const only = (x: NavItem) => financeModule || !FINANCE_ONLY.has(x.href)
+  return areas.map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.filter(only).map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
 }
 /** Every page a role's menu offers. */
 export const navHrefs = (role: LivingRole, financeModule: boolean): string[] => [...new Set(navFor(role, financeModule).flatMap((a) => [a.href, ...a.items.map((x) => x.href)]))].sort()
@@ -91,6 +94,8 @@ export const SHELL_TEXT = {
   disputes: { en: 'Disputes', te: 'వివాదాలు', hi: 'विवाद' },
   documents: { en: 'Documents', te: 'పత్రాలు', hi: 'दस्तावेज़' },
   settings: { en: 'Configuration', te: 'అమరికలు', hi: 'सेटिंग्स' },
+  gettingStarted: { en: 'Getting started', te: 'ప్రారంభం', hi: 'शुरुआत' },
+  adjustments: { en: 'Automatic adjustments', te: 'స్వయంచాలక సర్దుబాట్లు', hi: 'अपने-आप समायोजन' },
   apartmentSetup: { en: 'Apartment setup', te: 'అపార్ట్‌మెంట్ అమరిక', hi: 'अपार्टमेंट सेटअप' },
   financeSetup: { en: 'Money setup', te: 'డబ్బు అమరిక', hi: 'पैसे की सेटिंग' },
   waterRates: { en: 'Water rates', te: 'నీటి ధరలు', hi: 'पानी की दरें' },

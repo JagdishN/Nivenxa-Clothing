@@ -261,17 +261,20 @@ test.describe('Chess drawer', () => {
 
 test.describe('Living drawer', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
+  // The landing page (UI step 2) has one "Sign in" in the header and one per entry card; the drawer is sign-in by email code only.
+  const openSignIn = (page: Page) => page.locator('header').getByRole('button', { name: 'Sign in' }).click()
 
-  test('Login opens the drawer with the new wording; focus, Escape, scroll lock', async ({ page }) => {
+  test('Sign in opens the drawer with the new wording; focus, Escape, scroll lock', async ({ page }) => {
     await page.goto('/living', { waitUntil: 'networkidle' })
-    const login = page.getByRole('button', { name: 'Login' }).first()
+    const login = page.locator('header').getByRole('button', { name: 'Sign in' })
     await login.click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('dialog', { name: 'Sign in' })
     await expect(dialog).toBeVisible()
-    await expect(dialog).toContainText("Enter your email address to sign in. We'll send you a verification code.")
+    await expect(dialog).toContainText('Enter your email address. We will send you a 6-digit code.')
     await expect(dialog).not.toContainText('registered with your apartment')
     await expect(dialog.getByRole('button', { name: 'Send code' })).toBeVisible()
     await expect(dialog.getByRole('textbox', { name: 'Email address' })).toBeFocused()
+    await expect(dialog.getByText('Trouble signing in?')).toBeVisible()
     expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden')
     await page.screenshot({ path: join(OUT, 'living-drawer-email-desktop.png') })
     await page.keyboard.press('Escape')
@@ -297,7 +300,7 @@ test.describe('Living drawer', () => {
   test('code step: automatic verification, paste/autofill, backspace, errors, retry, no verify button', async ({ page }) => {
     const m = await mockSupabase(page)
     await page.goto('/living', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Login' }).first().click()
+    await openSignIn(page)
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox', { name: 'Email address' }).fill('mock.player@example.com')
     await dialog.getByRole('button', { name: 'Send code' }).click()
@@ -331,16 +334,15 @@ test.describe('Living drawer', () => {
     await page.screenshot({ path: join(OUT, 'living-drawer-network-error-desktop.png') })
     m.verifyMode = 'ok'
     await dialog.getByRole('button', { name: 'Retry verification' }).click()
-    // brand-new account: the server confirmed, now Create or Join
-    await expect(dialog.getByText('You’re verified')).toBeVisible()
+    // brand-new account (no membership): the drawer hands over to registration, where they create or join an apartment
+    await page.waitForURL('**/living/signup**')
     expect(m.verify).toBe(4)
-    await page.screenshot({ path: join(OUT, 'living-drawer-verified-desktop.png') })
   })
 
   test('paste of a whole code (with a space) verifies once', async ({ page }) => {
     const m = await mockSupabase(page)
     await page.goto('/living', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Login' }).first().click()
+    await openSignIn(page)
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox', { name: 'Email address' }).fill('mock.player@example.com')
     await dialog.getByRole('button', { name: 'Send code' }).click()
@@ -357,7 +359,7 @@ test.describe('Living drawer', () => {
   test('mobile: full-width panel', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/living', { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Login' }).first().click()
+    await openSignIn(page)
     await page.waitForTimeout(800) // slide-in finished
     const box = (await page.getByRole('dialog').boundingBox())!
     expect(box.width).toBeGreaterThanOrEqual(388)
@@ -365,35 +367,28 @@ test.describe('Living drawer', () => {
   })
 })
 
-test.describe('Living Create Apartment hierarchy', () => {
+test.describe('Living landing page entry points', () => {
   for (const vp of [
     { name: 'desktop', width: 1280, height: 800 },
     { name: 'mobile', width: 390, height: 844 },
   ]) {
-    test(`one prominent button in the hero, a quiet header link, nothing repeated at the bottom (${vp.name})`, async ({ page }) => {
+    test(`residents, managers and new apartments each have one way in; one primary action (${vp.name})`, async ({ page }) => {
       await page.setViewportSize({ width: vp.width, height: vp.height })
       await page.goto('/living', { waitUntil: 'networkidle' })
-      const creates = page.getByRole('button', { name: 'Create Apartment' })
-      await expect(creates).toHaveCount(2) // header (quiet) + hero (primary) — the bottom one is gone
-      const hero = page.locator('section').first().getByRole('button', { name: 'Create Apartment' })
-      const header = page.locator('header').getByRole('button', { name: 'Create Apartment' })
-      await expect(hero).toBeVisible()
-      const heroBox = (await hero.boundingBox())!
-      const headerBox = (await header.boundingBox())!
-      expect(heroBox.height).toBeGreaterThanOrEqual(44)
-      expect(headerBox.height).toBeLessThan(heroBox.height + 1)
-      const headerStyle = await header.evaluate((b) => ({ bg: getComputedStyle(b).backgroundColor, border: getComputedStyle(b).borderTopWidth }))
-      expect(headerStyle.border).toBe('0px')
-      expect(headerStyle.bg).toBe('rgba(0, 0, 0, 0)')
-      // no CTA between the last content section and the footer, and no big gap left behind
-      const gap = await page.evaluate(() => {
-        const sections = Array.from(document.querySelectorAll('section'))
-        const last = sections[sections.length - 1].getBoundingClientRect()
-        const footer = document.querySelector('footer')!.getBoundingClientRect()
-        return Math.round(footer.top - last.bottom)
-      })
-      expect(gap).toBeLessThan(80)
-      await page.screenshot({ path: join(OUT, `living-landing-${vp.name}-full.png`), fullPage: true }).catch(() => {})
+      // one Register button (the primary action) and a Sign in for residents, managers and the header
+      const register = page.getByRole('button', { name: 'Register an apartment' })
+      await expect(register).toHaveCount(1)
+      await expect(page.getByRole('button', { name: 'Sign in' })).toHaveCount(3)
+      for (const who of ['I live in the apartment', 'I manage the apartment', 'Our apartment is new here']) await expect(page.getByRole('heading', { name: who })).toBeVisible()
+      const box = (await register.boundingBox())!
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      // the three ways in are on the first screen, without scrolling
+      expect(box.y + box.height).toBeLessThanOrEqual(vp.name === 'desktop' ? vp.height : vp.height * 2)
+      await register.click()
+      await expect(page.getByRole('dialog', { name: 'Register an apartment' })).toContainText('After the code, you will register your apartment or join one.')
+      await page.keyboard.press('Escape')
+      // nothing overflows sideways
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
       await page.screenshot({ path: join(OUT, `living-landing-${vp.name}.png`) })
     })
   }

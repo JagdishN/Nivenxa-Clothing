@@ -20,7 +20,12 @@ import {
 } from '@/lib/living/queries'
 import { financeModuleEnabled } from '@/lib/living/syntheticUi'
 import InviteResidentButton from '../InviteResidentButton'
-import ResidentMoneyHero from './ResidentMoneyHero'
+import ResidentHome from './ResidentHome'
+import ManagerHome from './ManagerHome'
+import { getLang } from '@/lib/living/i18n'
+import { EmptyState } from '../../_ui/ui'
+import { HOME } from '../../_ui/text/home'
+import { translator } from '../../_ui/i18n'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
 import ownerStyles from './OwnerHome.module.scss'
@@ -37,22 +42,10 @@ export default async function LivingAppHomePage() {
   if (membership.role === 'owner') {
     const flatId = membership.flat_id
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
-    const firstName = flat?.owner_name?.trim().split(/\s+/)[0]
-    // With the new financial module on, every figure comes from the authoritative records (biz_v_flat_money_summary); the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
+    // With the new financial module on, every figure comes from the authoritative records; the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
     if (financeModuleEnabled()) {
-      return (
-        <>
-          <div className={ownerStyles.topRow}>
-            <span className={ownerStyles.greeting}>Hello{firstName ? `, ${firstName}` : ''}</span>
-            {flat && <span className={ownerStyles.flatTag}>Flat {flat.flat_no}</span>}
-          </div>
-          {flat ? <ResidentMoneyHero supabase={supabase} apartmentId={apartment.id} flatId={flat.id} /> : (
-            <div className={theme.card}>
-              <p className={theme.muted}>Your account isn&rsquo;t linked to a flat yet — check with your Admin.</p>
-            </div>
-          )}
-        </>
-      )
+      const lang = await getLang()
+      return flat ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flat.id} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
     }
     const ownerCurrentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
     const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, month)
@@ -60,8 +53,7 @@ export default async function LivingAppHomePage() {
     return (
       <>
         <div className={ownerStyles.topRow}>
-          <span className={ownerStyles.greeting}>Hello{firstName ? `, ${firstName}` : ''}</span>
-          {flat && <span className={ownerStyles.flatTag}>Flat {flat.flat_no}</span>}
+          {flat && <h1 className={ownerStyles.greeting}>Flat {flat.flat_no}</h1>}
         </div>
         <p className={ownerStyles.monthLabel}>{formatMonthLabel(ownerBillMonth)}</p>
 
@@ -75,6 +67,8 @@ export default async function LivingAppHomePage() {
       </>
     )
   }
+
+  if (financeModuleEnabled()) return <ManagerHome supabase={supabase} apartment={apartment} lang={await getLang()} />
 
   const [flats, pendingClaims, openDisputes, meetings, publishedStatements] = await Promise.all([
     getFlats(supabase, apartment.id),
@@ -130,7 +124,7 @@ export default async function LivingAppHomePage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {apartment.name}
+        Overview
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.25rem' }}>{formatMonthLabel(month)}</p>
 

@@ -1,0 +1,32 @@
+// Words used by the shared form, button and navigation components on every finance screen.
+import type { Dict } from '../i18n'
+
+export const COMMON = {
+  required: { en: '(required)', te: '(తప్పనిసరి)', hi: '(अनिवार्य)' },
+  optional: { en: '(optional)', te: '(ఐచ్ఛికం)', hi: '(वैकल्पिक)' },
+  choose: { en: 'Choose…', te: 'ఎంచుకోండి…', hi: 'चुनें…' },
+  working: { en: 'Working…', te: 'జరుగుతోంది…', hi: 'हो रहा है…' },
+  saved: { en: 'Saved.', te: 'సేవ్ అయింది.', hi: 'सहेजा गया।' },
+  savedToast: { en: '{what}: saved.', te: '{what}: సేవ్ అయింది.', hi: '{what}: सहेजा गया।' },
+  done: { en: 'Done.', te: 'పూర్తయింది.', hi: 'हो गया।' },
+  doneToast: { en: '{what}: done.', te: '{what}: పూర్తయింది.', hi: '{what}: हो गया।' },
+  cancel: { en: 'Cancel', te: 'రద్దు', hi: 'रद्द करें' },
+  previous: { en: '← Previous', te: '← మునుపటి', hi: '← पिछला' },
+  next: { en: 'Next →', te: 'తదుపరి →', hi: 'अगला →' },
+  month: { en: 'Month', te: 'నెల', hi: 'महीना' },
+  monthHint: { en: 'YYYY-MM', te: 'సంవత్సరం-నెల (YYYY-MM)', hi: 'वर्ष-महीना (YYYY-MM)' },
+  mustFix: { en: 'Must fix', te: 'సరిచేయాలి', hi: 'ठीक करना ज़रूरी' },
+  check: { en: 'Check', te: 'పరిశీలించండి', hi: 'जाँचें' },
+  forInfo: { en: 'For information', te: 'సమాచారం కోసం', hi: 'जानकारी के लिए' },
+  slabFrom: { en: 'From', te: 'నుండి', hi: 'से' },
+  slabTo: { en: 'To (open)', te: 'వరకు (పరిమితి లేదు)', hi: 'तक (खुला)' },
+  slabRate: { en: 'Rate', te: 'రేటు', hi: 'दर' },
+  slabFromLabel: { en: 'Slab {n} from (units)', te: 'స్లాబ్ {n} నుండి (యూనిట్లు)', hi: 'स्लैब {n} से (इकाई)' },
+  slabToLabel: { en: 'Slab {n} to (units, empty = no upper limit)', te: 'స్లాబ్ {n} వరకు (యూనిట్లు, ఖాళీ = పరిమితి లేదు)', hi: 'स्लैब {n} तक (इकाई, ख़ाली = कोई ऊपरी सीमा नहीं)' },
+  slabRateLabel: { en: 'Slab {n} rate per unit', te: 'స్లాబ్ {n} యూనిట్‌కు రేటు', hi: 'स्लैब {n} प्रति इकाई दर' },
+  removeSlab: { en: 'Remove slab {n}', te: 'స్లాబ్ {n} తొలగించండి', hi: 'स्लैब {n} हटाएँ' },
+  remove: { en: 'Remove', te: 'తొలగించండి', hi: 'हटाएँ' },
+  addSlab: { en: 'Add a slab', te: 'స్లాబ్ జోడించండి', hi: 'स्लैब जोड़ें' },
+  yes: { en: 'Yes', te: 'అవును', hi: 'हाँ' },
+  no: { en: 'No', te: 'కాదు', hi: 'नहीं' },
+} satisfies Dict

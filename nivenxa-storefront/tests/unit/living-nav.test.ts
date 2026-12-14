@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { activeFor, navFor, navHrefs, PHONE_KEYS, SHELL_TEXT } from '../../src/app/living/_ui/nav'
 
-// The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx). The new menu must offer exactly these: no page gained, none lost.
+// The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx), plus the pages added on purpose since (ADDED). Nothing else may appear or disappear.
+const ADDED = { admin: ['/living/start'], treasurer: ['/living/start'], owner: [] as string[] } // step 2: Getting started
+const ADDED_FINANCE = { admin: ['/living/finance/adjustments'], treasurer: ['/living/finance/adjustments'], owner: [] as string[] } // step 4: automatic adjustments, only with the financial module
 const LEGACY = {
   admin: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/water', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents', '/living/setup', '/living/settings/slabs', '/living/settings/tankers'],
   treasurer: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents'],
@@ -13,7 +15,7 @@ const FIN: Record<string, string> = { '/living/expenses': '/living/finance/expen
 for (const role of ['admin', 'treasurer', 'owner'] as const) {
   for (const fm of [false, true]) {
     test(`${role} (finance module ${fm ? 'on' : 'off'}) is offered exactly the pages it had before`, () => {
-      const want = [...new Set(LEGACY[role].map((h) => (fm ? FIN[h] ?? h : h)))].sort()
+      const want = [...new Set([...LEGACY[role], ...ADDED[role], ...(fm ? ADDED_FINANCE[role] : [])].map((h) => (fm ? FIN[h] ?? h : h)))].sort()
       assert.deepEqual(navHrefs(role, fm), want)
     })
   }

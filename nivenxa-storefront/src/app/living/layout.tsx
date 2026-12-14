@@ -3,6 +3,7 @@ import { readLivingFlash } from '@/lib/living/flash'
 import { seoMetadata } from '@/lib/seo'
 import Toast from './Toast'
 import theme from './LivingTheme.module.scss'
+import { LIVING_VARS } from './_ui/tokens'
 import './print.css'
 
 const sourceSerif = Source_Serif_4({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-living-serif', display: 'swap' })
@@ -28,7 +29,7 @@ export const metadata = seoMetadata({
 export default async function LivingLayout({ children }: { children: React.ReactNode }) {
   const flash = await readLivingFlash()
   return (
-    <div className={`${theme.theme} ${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable}`}>
+    <div className={`${theme.theme} ${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable}`} style={LIVING_VARS}>
       {/* Google Material Icons ligature font — see MaterialIcon.tsx. React/Next.js hoist a <link> rendered anywhere in the tree into <head>. */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
       <Toast initial={flash} />
