@@ -16,6 +16,8 @@
 --   5. SPLITTING: the amount judged against the threshold is this amount plus what the same person moved alone, the same way, for the same flat, deposit, expense or
 --      fund pair, in the last 30 days. So ten refunds of 4,000 are judged like one of 40,000. Amounts a second person approved are not counted again.
 --   R1, R2: no change needed. The reviewer invitation already lasts 1 to 30 days, can be revoked, and grants only the reviewer's screens (package 6z).
+--   6. G5 cannot be manufactured after the request: eligibility counts from the later of a record's stated start and the day it was entered (recorded_on, set by the
+--      database, unchangeable); completion checks both confirmers again; entries already waiting for a second person keep needing one after recovery.
 do $$
 begin
   if to_regclass('public.biz_advance_transfers') is null then raise exception 'package 7c must be applied first'; end if;
@@ -46,19 +48,40 @@ alter table public.biz_governance_objections add column close_evidence text chec
 -- new resolutions need evidence; NOT VALID keeps any earlier resolved objection as it was recorded
 alter table public.biz_governance_objections add constraint biz_governance_objections_evidence check (status <> 'resolved' or close_evidence is not null) not valid;
 
+-- G5 cannot be manufactured: an owner relationship can be entered with a start date in the past (to record history), so eligibility counts from the LATER of the
+-- stated start and the day the record was actually entered. The day entered is set by the database and can never be changed. Records that existed before this package
+-- keep their stated start (nothing better is known about them).
+alter table public.fnd_memberships add column recorded_on date;
+alter table public.fnd_management_roles add column recorded_on date;
+alter table public.fnd_flat_relationships add column recorded_on date;
+update public.fnd_memberships set recorded_on = least(lower(valid_during), current_date) where recorded_on is null;
+update public.fnd_management_roles set recorded_on = least(lower(valid_during), current_date) where recorded_on is null;
+update public.fnd_flat_relationships set recorded_on = least(lower(valid_during), current_date) where recorded_on is null;
+alter table public.fnd_memberships alter column recorded_on set default current_date, alter column recorded_on set not null;
+alter table public.fnd_management_roles alter column recorded_on set default current_date, alter column recorded_on set not null;
+alter table public.fnd_flat_relationships alter column recorded_on set default current_date, alter column recorded_on set not null;
+create function public.biz_i_keep_recorded_on() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.recorded_on is distinct from old.recorded_on then raise exception 'the day a record was entered cannot be changed' using errcode = '55000'; end if;
+  return new;
+end $$;
+create trigger fnd_memberships_keep_recorded_on before update of recorded_on on public.fnd_memberships for each row execute function public.biz_i_keep_recorded_on();
+create trigger fnd_management_roles_keep_recorded_on before update of recorded_on on public.fnd_management_roles for each row execute function public.biz_i_keep_recorded_on();
+create trigger fnd_flat_relationships_keep_recorded_on before update of recorded_on on public.fnd_flat_relationships for each row execute function public.biz_i_keep_recorded_on();
+
 -- the 30-day rule (standard route)
 create or replace function public.biz_i_recovery_confirmer(p_apartment uuid, p_user uuid, p_before date) returns boolean language sql stable security definer set search_path = '' as $$
   select p_user is not null and not public.biz_i_is_poster(p_apartment, p_user) and exists (
-    select 1 from public.fnd_memberships m where m.apartment_id = p_apartment and m.user_id = p_user and m.status = 'active' and m.valid_during @> current_date and lower(m.valid_during) <= p_before - 30
-       and (exists (select 1 from public.fnd_management_roles r where r.membership_id = m.id and r.role in ('secretary', 'auditor') and r.valid_during @> current_date and lower(r.valid_during) <= p_before - 30)
-         or exists (select 1 from public.fnd_flat_relationships f where f.membership_id = m.id and f.relationship in ('owner', 'co_owner') and f.valid_during @> current_date and lower(f.valid_during) <= p_before - 30)))
+    select 1 from public.fnd_memberships m where m.apartment_id = p_apartment and m.user_id = p_user and m.status = 'active' and m.valid_during @> current_date and greatest(lower(m.valid_during), m.recorded_on) <= p_before - 30
+       and (exists (select 1 from public.fnd_management_roles r where r.membership_id = m.id and r.role in ('secretary', 'auditor') and r.valid_during @> current_date and greatest(lower(r.valid_during), r.recorded_on) <= p_before - 30)
+         or exists (select 1 from public.fnd_flat_relationships f where f.membership_id = m.id and f.relationship in ('owner', 'co_owner') and f.valid_during @> current_date and greatest(lower(f.valid_during), f.recorded_on) <= p_before - 30)))
 $$;
 -- the exceptional route: a member before the request (the earlier rule), never the administrator who asked
 create function public.biz_i_recovery_confirmer_x(p_apartment uuid, p_user uuid, p_before date) returns boolean language sql stable security definer set search_path = '' as $$
   select p_user is not null and not public.biz_i_is_poster(p_apartment, p_user) and exists (
-    select 1 from public.fnd_memberships m where m.apartment_id = p_apartment and m.user_id = p_user and m.status = 'active' and m.valid_during @> current_date and lower(m.valid_during) < p_before
-       and (exists (select 1 from public.fnd_management_roles r where r.membership_id = m.id and r.role in ('secretary', 'auditor') and r.valid_during @> current_date and lower(r.valid_during) < p_before)
-         or exists (select 1 from public.fnd_flat_relationships f where f.membership_id = m.id and f.relationship in ('owner', 'co_owner') and f.valid_during @> current_date and lower(f.valid_during) < p_before)))
+    select 1 from public.fnd_memberships m where m.apartment_id = p_apartment and m.user_id = p_user and m.status = 'active' and m.valid_during @> current_date and greatest(lower(m.valid_during), m.recorded_on) < p_before
+       and (exists (select 1 from public.fnd_management_roles r where r.membership_id = m.id and r.role in ('secretary', 'auditor') and r.valid_during @> current_date and greatest(lower(r.valid_during), r.recorded_on) < p_before)
+         or exists (select 1 from public.fnd_flat_relationships f where f.membership_id = m.id and f.relationship in ('owner', 'co_owner') and f.valid_during @> current_date and greatest(lower(f.valid_during), f.recorded_on) < p_before)))
 $$;
 create function public.biz_i_request_confirmer(p_request uuid, p_user uuid) returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select q.requested_by <> p_user and case q.route when 'exceptional' then public.biz_i_recovery_confirmer_x(q.apartment_id, p_user, q.requested_at::date)
@@ -227,6 +250,7 @@ begin
   perform public.biz_i_governance_changed(q.apartment_id, q.id);
   select count(*)::int into n from public.biz_money_entries where apartment_id = q.apartment_id and status in ('waiting', 'reversal_waiting');
   n := n + (select count(*)::int from public.biz_expenses where apartment_id = q.apartment_id and status = 'submitted');
+  n := n + (select count(*)::int from public.biz_financial_requests where apartment_id = q.apartment_id and status = 'waiting');
   perform public.biz_i_recovery_notice(q.apartment_id, q.id, 'One person can now approve money',
     'After ' || v_days || ' days and ' || case q.route when 'exceptional' then 'two members''' else 'a member''s' end || ' confirmation, one administrator may approve money alone until a second approver is added. '
     || n || ' entries that were already waiting still need a second person.');
@@ -471,7 +495,7 @@ begin
       'biz_complete_governance_recovery', 'biz_i_refund_advance_exec', 'biz_i_reverse_resident_payment_exec', 'biz_i_reverse_expense_payment_exec', 'biz_i_post_adjustment_exec',
       'biz_i_apply_reimbursement_to_bill_exec', 'biz_i_fin_exec', 'biz_i_fin_gate', 'biz_refund_advance', 'biz_reverse_resident_payment', 'biz_reverse_expense_payment', 'biz_post_adjustment',
       'biz_apply_reimbursement_to_bill', 'biz_decide_financial_request', 'biz_i_money_recent_alone', 'biz_i_money_record', 'biz_i_adv_recent_alone', 'biz_transfer_advance', 'biz_preview_advance_transfer',
-      'biz_apply_service_gap_adjustment', 'biz_i_outcome_apply', 'biz_meter_fault_apply_charges') loop
+      'biz_apply_service_gap_adjustment', 'biz_i_outcome_apply', 'biz_meter_fault_apply_charges', 'biz_i_keep_recorded_on') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
     if f.proname not like 'biz\_i\_%' then execute format('grant execute on function %s to authenticated', f.sig); end if;
   end loop;

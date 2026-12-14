@@ -323,7 +323,7 @@
     {
       "key": "7d",
       "file": "20261231950000_living_financial_controls.sql",
-      "sha256": "16113374d0e31777ad822be5bef092f2d5e4658e35532535a6057747c11bb849",
+      "sha256": "cc04a5111aa00f676871f869ffd6b5f7a8c948538a277725ce71604f7f670987",
       "requires": [
         "7c"
       ],
@@ -341,9 +341,18 @@
     {
       "key": "7f",
       "file": "20261231970000_living_late_charges.sql",
-      "sha256": "e8e0fec707951064523a5fee347686eac96a3202283e2eae0fbc8a351bb9c26a",
+      "sha256": "111835426f7c25c28566585def37d089a7dd73152a2052f94eb345c36e2279d0",
       "requires": [
         "7e"
+      ],
+      "released": false
+    },
+    {
+      "key": "7g",
+      "file": "20261231980000_living_payment_settlement.sql",
+      "sha256": "dea96656d9d8f7e0875ed642a1198ef151a322408f469987d6173fedff87b58f",
+      "requires": [
+        "7f"
       ],
       "released": false
     }

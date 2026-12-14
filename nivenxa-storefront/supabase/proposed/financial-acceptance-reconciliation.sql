@@ -4,7 +4,12 @@
 -- payments, expense payments and refunds, fund balances, recovery schedules and published water periods. Cross-period payments, partial payments, reallocations, reversals and bill corrections are covered because each side is recomputed from its own records, never from the other.
 with d as (select a.id as apartment_id, public.biz_i_digits(a.id, current_date) as dg from public.living_apartments a),
 acct as (select e.apartment_id, e.flat_id, ac.code, fu.kind as fund_kind, case e.side when 'debit' then e.amount else -e.amount end as signed, e.txn_id from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_funds fu on fu.id = e.fund_id),
-hist as (select p.flat_id, p.apartment_id, count(*) as batches, sum(b.net) as net from (select e.apartment_id, e.payment_id, e.batch_key, sum(case e.kind when 'release' then e.amount else -e.amount end) as net from public.biz_allocation_events e where e.mode in ('release', 'reallocation') group by e.apartment_id, e.payment_id, e.batch_key) b join public.biz_resident_payments p on p.id = b.payment_id
+hist as (select p.flat_id, p.apartment_id, count(*) as batches, sum(b.net) as net from (select e.apartment_id, e.payment_id, e.batch_key, sum(case e.kind when 'release' then e.amount else -e.amount end) as net from (
+             select x.apartment_id, x.payment_id, x.batch_key, x.kind, x.amount from public.biz_allocation_events x where x.mode in ('release', 'reallocation')
+             union all   -- package 7g, when installed: a reallocation may also release or settle charge adjustments
+             select y.apartment_id, y.payment_id, y.batch_key, y.kind, y.amount from xmltable('/table/row' passing query_to_xml(case when to_regclass('public.biz_adjustment_allocations') is null then 'select null::uuid as apartment_id, null::uuid as payment_id, null::text as batch_key, null::text as kind, null::numeric as amount where false'
+               else 'select apartment_id, payment_id, batch_key, kind, amount from public.biz_adjustment_allocations where mode in (''release'', ''reallocation'')' end, false, false, '')
+               columns apartment_id uuid path 'apartment_id', payment_id uuid path 'payment_id', batch_key text path 'batch_key', kind text path 'kind', amount numeric path 'amount') y) e group by e.apartment_id, e.payment_id, e.batch_key) b join public.biz_resident_payments p on p.id = b.payment_id
            where b.net <> 0 and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = b.apartment_id and t.idempotency_key = 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text) group by p.flat_id, p.apartment_id),
 checks(seq, name, status, detail) as (
   select 10, 'every ledger transaction balances: total debits equal total credits',
@@ -20,13 +25,14 @@ checks(seq, name, status, detail) as (
          case when n = 0 then 'PASS' else 'HISTORICAL' end, 'flats=' || n || ' batches=' || m
     from (select count(*) n, coalesce(sum(batches), 0) m from hist) q
   union all
-  select 30, 'RECEIVABLE per flat: the ledger balance equals published bills plus charge adjustments minus credit adjustments minus what posted payments hold against the bills (partial, cross-period, reallocated, advance-applied and reimbursement-adjusted payments all arrive as allocations)',
+  select 30, 'RECEIVABLE per flat: the ledger balance equals published bills plus charge adjustments minus credit adjustments minus what posted payments hold against the bills and (package 7g) against charge adjustments (partial, cross-period, reallocated, advance-applied and reimbursement-adjusted payments all arrive as allocations)',
          case when n = 0 then 'PASS' else 'FAIL' end, 'flats_with_difference=' || n
     from (select count(*) n from (
       select f.id, f.apartment_id, d.dg, coalesce((select h.net from hist h where h.flat_id = f.id), 0) as h,
              coalesce((select sum(signed) from acct where acct.flat_id = f.id and code = 'MAINT_RECEIVABLE'), 0) as ledger,
              coalesce((select sum(b.total - public.biz_i_bill_paid(b.id)) from public.biz_maint_bills b where b.flat_id = f.id and b.status = 'published'), 0)
                + coalesce((select sum(case x.direction when 'charge' then x.amount else -x.amount end) from public.biz_maint_adjustments x where x.flat_id = f.id), 0)
+               - case when to_regclass('public.biz_adjustment_allocations') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select coalesce(sum(public.biz_i_adj_paid(x.id)), 0) as s from public.biz_maint_adjustments x where x.flat_id = %L and x.direction = ''charge''', f.id), false, true, '')))[1]::text::numeric, 0) end
                + case when to_regclass('public.biz_late_charges') is null then 0 else coalesce((xpath('/row/s/text()', query_to_xml(format('select coalesce(sum(public.biz_i_late_open(c.id)), 0) as s from public.biz_late_charges c where c.flat_id = %L', f.id), false, true, '')))[1]::text::numeric, 0) end as sub
         from public.living_flats f join d on d.apartment_id = f.apartment_id) z where round(z.ledger, z.dg) <> round(z.sub - z.h, z.dg)) q
   union all
@@ -72,6 +78,13 @@ checks(seq, name, status, detail) as (
         + (select count(*) from public.biz_late_charges c where (select count(*) from public.fnd_ledger_entries e where e.txn_id = c.txn_id) <> 2
              or (select coalesce(sum(e.amount), 0) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.txn_id = c.txn_id and a.code = ''MAINT_RECEIVABLE'' and e.side = ''debit'' and e.flat_id = c.flat_id) <> c.amount) as s',
       false, true, '')))[1]::text::numeric, 0) end as n) q
+  union all
+  select 49, 'PAYMENT SETTLEMENT (package 7g, when installed): per flat, the money received but not yet applied in the ledger equals the unapplied money that posted payments still hold; no charge adjustment is settled for more than it is or below zero, no credit adjustment is settled, a payment settles only adjustments of its own flat, and no payment holds negative unapplied money',
+         case when n is null then 'N/A' when n = 0 then 'PASS' else 'FAIL' end, coalesce('problems=' || n, 'package 7g is not installed')
+    from (select case when to_regclass('public.biz_adjustment_allocations') is null then null else (xpath('/row/n/text()', query_to_xml('select (select count(*) from public.living_flats f where round(coalesce((select -sum(case e.side when ''debit'' then e.amount else -e.amount end) from public.fnd_ledger_entries e join public.fnd_ledger_accounts a on a.id = e.account_id where e.flat_id = f.id and a.code = ''RESIDENT_UNAPPLIED''), 0), 3) <> round(coalesce((select sum(public.biz_i_unapplied_held(p.id)) from public.biz_resident_payments p where p.flat_id = f.id and p.status = ''posted''), 0), 3))
+      + (select count(*) from public.biz_maint_adjustments x where public.biz_i_adj_paid(x.id) < 0 or public.biz_i_adj_paid(x.id) > x.amount or (x.direction = ''credit'' and exists (select 1 from public.biz_adjustment_allocations a where a.adjustment_id = x.id)))
+      + (select count(*) from public.biz_adjustment_allocations a join public.biz_resident_payments p on p.id = a.payment_id join public.biz_maint_adjustments x on x.id = a.adjustment_id where p.flat_id is distinct from x.flat_id or p.apartment_id <> x.apartment_id)
+      + (select count(*) from public.biz_resident_payments p where public.biz_i_unapplied_held(p.id) < 0) as n', false, true, '')))[1]::text::int end as n) q
   union all
   select 50, 'VENDOR PAYABLES per apartment: the ledger balance equals the recognised vendor-payable expenses minus what has been paid against them',
          case when n = 0 then 'PASS' else 'FAIL' end, 'apartments_with_difference=' || n

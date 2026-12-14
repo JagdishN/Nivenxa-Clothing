@@ -91,6 +91,12 @@ const pay = (flat, key, on, amt) => W(U.treas, `public.biz_record_resident_payme
   await c.query(`update public.fnd_memberships set valid_during = daterange(current_date - 10, null, '[)') where user_id = $1`, [U.owner2])
   await c.query(`update public.fnd_flat_relationships f set valid_during = daterange(current_date - 10, null, '[)') from public.fnd_memberships m where m.id = f.membership_id and m.user_id = $1`, [U.owner2])
   rec('G5: an owner who joined 10 days before the request cannot confirm it', await code(U.owner2, `public.biz_confirm_governance_recovery($1,true,'I agree with this request')`, [g1]) === '42501')
+  // G5 cannot be manufactured: after the request the administrator records the former treasurer as a co-owner "since 90 days ago"
+  const mT = (await S('select id from public.fnd_memberships where user_id = $1 and apartment_id = $2', [U.treas, A]))[0].id
+  const relT = await W(U.admin1, `public.biz_add_flat_relationship($1,$2,$3,'co_owner',false,current_date - 90)`, [A, FL[102], mT])
+  const rT = (await S('select lower(valid_during) - current_date as back, recorded_on = current_date as today from public.fnd_flat_relationships where id = $1', [relT]))[0]
+  rec('G5 CANNOT BE MANUFACTURED: a co-ownership entered after the request with a start 90 days back does not make the former treasurer a confirmer; the day it was entered is recorded', rT.back === -90 && rT.today === true && await code(U.treas, `public.biz_confirm_governance_recovery($1,true,'I was the treasurer, I agree')`, [g1]) === '42501', J(rT))
+  rec('RECORDED DAY: the day a role, membership or flat relationship was entered cannot be changed (55000)', (await err(() => c.query('update public.fnd_flat_relationships set recorded_on = recorded_on - 100 where id = $1', [relT])))?.code === '55000' && (await err(() => c.query('update public.fnd_memberships set recorded_on = recorded_on - 1 where id = $1', [mT])))?.code === '55000')
   rec('G5: the view tells the long-standing owner they can confirm, and the new owner that they cannot', (await see(U.owner1, 'select i_can_confirm from public.biz_v_governance_recovery where request_id = $1', [g1]))[0].i_can_confirm === true && (await see(U.owner2, 'select i_can_confirm from public.biz_v_governance_recovery where request_id = $1', [g1]))[0].i_can_confirm === false)
   const ob = await W(U.owner2, `public.biz_object_governance_recovery($1,'I was not told about the treasurer leaving')`, [g1])
   rec('G6: the administrator who asked cannot resolve the objection', await code(U.admin1, `public.biz_close_recovery_objection($1,'it is fine really, trust me',null)`, [ob]) === '42501')
@@ -114,9 +120,29 @@ const pay = (flat, key, on, amt) => W(U.treas, `public.biz_record_resident_payme
   await c.query(`update public.biz_governance_requests set effective_after = now() - interval '1 minute' where id = $1`, [g2])
   rec('EXCEPTIONAL: one confirmation is not enough, even after the wait', await code(U.admin1, 'public.biz_complete_governance_recovery($1)', [g2]) === '55000')
   rec('EXCEPTIONAL: a second, different member confirms', await W(U.owner2, `public.biz_confirm_governance_recovery($1,true,'I also agree with this','committee resolution 4 of 1 Dec')`, [g2]) === 'confirmed')
+  rec('EXCEPTIONAL: the former treasurer, made a co-owner after the request, cannot confirm either (members before the request only)', await code(U.treas, `public.biz_confirm_governance_recovery($1,true,'I agree with this request','committee resolution 4 of 1 Dec')`, [g2]) === '42501')
+  // ELIGIBILITY IS CHECKED AGAIN AT COMPLETION (rolled back): a confirmer who stops being an owner before completion clears the confirmations
+  await c.query('begin'); await c.query(`update public.fnd_flat_relationships f set valid_during = daterange(lower(f.valid_during), current_date, '[)') from public.fnd_memberships m where m.id = f.membership_id and m.user_id = $1`, [U.owner2])
+  await c.query('set local role authenticated'); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [U.admin1])
+  const rc = (await c.query('select public.biz_complete_governance_recovery($1) r', [g2])).rows[0].r; await c.query('reset role')
+  const rcq = (await S('select confirmed_by, confirmed2_by, status from public.biz_governance_requests where id = $1', [g2]))[0]; await c.query('rollback')
+  rec('REVALIDATED AT COMPLETION: a confirmer who is no longer an owner makes completion fail and both confirmations are cleared; nothing is installed', rc === 'needs_confirmation' && rcq.confirmed_by === null && rcq.confirmed2_by === null && rcq.status === 'waiting', J({ rc, rcq }))
+  // AN OBJECTION AFTER BOTH CONFIRMATIONS (rolled back) blocks completion and clears them
+  await c.query('begin'); await c.query('set local role authenticated'); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [U.treas])
+  await c.query("select public.biz_object_governance_recovery($1,'I do not agree, the treasurer is coming back')", [g2]); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [U.admin1])
+  const ro = await err(() => c.query('savepoint s1').then(() => c.query('select public.biz_complete_governance_recovery($1)', [g2]))); await c.query('rollback to savepoint s1'); await c.query('reset role')
+  const roq = (await S('select confirmed_by, confirmed2_by from public.biz_governance_requests where id = $1', [g2]))[0]; await c.query('rollback')
+  rec('AN OBJECTION after both confirmations blocks completion (55000) and clears the confirmations; nothing is approved by time alone', ro?.code === '55000' && roq.confirmed_by === null && roq.confirmed2_by === null, J({ ro: ro?.message, roq }))
+  // a financial request made under the two-person rule, still waiting when recovery completes
+  const pend = await W(U.admin1, `public.biz_post_adjustment($1,$2,'credit',300,'waiting when recovery completes','k-adj-pend')`, [per, FL[102]])
+  rec('SETUP: under the two-person rule the administrator\'s own credit of 300 waits', pend.status === 'waiting', J(pend))
   const v2 = (await see(U.admin1, 'select confirmations_needed n, confirmations_given g, i_can_complete x from public.biz_v_governance_recovery where request_id = $1', [g2]))[0]
   rec('VIEW: 2 of 2 confirmations, the administrator may complete it', v2.n === 2 && v2.g === 2 && v2.x === true, J(v2))
   rec('EXCEPTIONAL: completed; one-person approval is installed', await W(U.admin1, 'public.biz_complete_governance_recovery($1)', [g2]) === 'completed' && (await S('select public.biz_i_needs_recovery($1) x', [A]))[0].x === false)
+  rec('PENDING ENTRIES KEEP THEIR RULE: the credit that was waiting still needs a second person after recovery; the administrator cannot approve their own request', await code(U.admin1, `public.biz_decide_financial_request($1,true,'approving my own')`, [pend.request_id]) === '42501' && (await S('select status from public.biz_financial_requests where id = $1', [pend.request_id]))[0].status === 'waiting')
+  const auth = await S("select detail->>'authority' a from public.fnd_audit_events where action = 'governance_recovery_confirmed' and object_id = $1", [String(g2)])
+  const done = (await S("select detail from public.fnd_audit_events where action = 'governance_recovery_completed' and object_id = $1", [String(g2)]))[0]
+  rec('AUDIT keeps both authorisation references, both confirmers and the route (the references are recorded as given, not verified)', auth.length === 2 && auth.every((x) => x.a === 'committee resolution 4 of 1 Dec') && done.detail.route === 'exceptional' && done.detail.confirmed_by && done.detail.confirmed2_by && done.detail.confirmed_by !== done.detail.confirmed2_by, J({ auth, done }))
   const a4 = await W(U.admin1, `public.biz_post_adjustment($1,$2,'credit',500,'a one-person apartment is not slowed down','k-adj-4')`, [per, FL[101]])
   rec('ONE-PERSON APARTMENT afterwards: an adjustment of 500 posts at once', a4.status === 'posted', J(a4))
   const aud = (await S(`select count(*)::int n from public.fnd_audit_events where action in ('financial_request_waiting', 'financial_request_approved', 'financial_request_rejected', 'financial_request_withdrawn', 'governance_recovery_objection_resolved')`))[0].n

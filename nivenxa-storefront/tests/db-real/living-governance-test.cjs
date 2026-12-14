@@ -119,7 +119,7 @@ const posters = async (a) => (await S('select public.biz_i_posters($1) n', [a]))
   await decide(U.d2, await ask(U.d1, D, 'remove_role', mD2, 'treasurer'))
   rec('RECOVERY (package 7d, G5): with nobody who could confirm (no secretary, auditor or flat owner of 30 days), a recovery request is refused', await code(U.d1, `public.biz_request_governance_recovery($1,'our treasurer resigned last week')`, [D]) === '55000')
   // setup: D's former treasurer has been the auditor since January, so somebody can confirm
-  await c.query(`insert into public.fnd_management_roles (apartment_id, membership_id, role, valid_during) values ($1, $2, 'auditor', daterange('2026-01-01', null, '[)'))`, [D, mD2])
+  await c.query(`insert into public.fnd_management_roles (apartment_id, membership_id, role, valid_during, recorded_on) values ($1, $2, 'auditor', daterange('2026-01-01', null, '[)'), '2026-01-01')`, [D, mD2])
   const rd = await W(U.d1, `public.biz_request_governance_recovery($1,'our treasurer resigned last week')`, [D])
   await W(U.d1, `public.biz_grant_role($1,'treasurer')`, [mD2])
   await c.query(`update public.biz_governance_requests set effective_after = now() - interval '1 second' where id = $1`, [rd])

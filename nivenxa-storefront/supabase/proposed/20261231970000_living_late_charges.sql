@@ -12,7 +12,8 @@
 --   Eligible principal of a bill on an assessment date: its eligible components minus what posted payments dated on or before that date hold against the bill, payments being
 --     taken by the bill's components in the order maintenance, water, shared-cost instalments (L9). Late charges are never part of a principal (no compounding).
 --     Then (L11) the flat's advance and reimbursements set to "adjust against bills" are deducted, oldest bill first; then open disputed amounts and, when water is included,
---     the water of a flat with an unresolved meter fault in that month are left out and listed for review (L15). Opening dues brought in at the move are not bills and are
+--     water made uncertain by an open meter fault (the flat's own meter: its water bills; a common or source meter: the common-water share of maintenance bills) are left
+--     out and listed for review (L15); maintenance is never left out because of a meter fault. Opening dues brought in at the move are not bills and are
 --     never charged (L3). Amount: fixed, or the percentage of the principal rounded to the paisa (L5); never more than the cap minus what is already charged net on that bill.
 --   Missed runs (L16): only the latest assessment due by the chosen date is proposed; earlier ones are not made up.
 --   Review (L1): the system prepares proposals; nothing is posted until a manager posts them; every proposal is recalculated when posted and becomes stale if anything changed.
@@ -211,8 +212,13 @@ begin
     v_p := (pr->>'eligible')::numeric;
     v_use := least(v_pool, v_p); v_pool := v_pool - v_use;
     v_d := least(v_p - v_use, coalesce((select sum(coalesce(d.amount, v_p)) from public.biz_bill_disputes d where d.bill_id = b.id and d.status = 'open'), 0));
+    -- L15: only the water that a fault makes uncertain is left out. A flat's own faulty meter affects that flat's water bills; a faulty common or source meter affects the
+    -- common-water share carried by maintenance bills. Maintenance itself is never left out because of a meter fault. A fault affects a bill when it was reported before the end
+    -- of the bill's water month and is still open (reported or confirmed).
     v_f := 0;
-    if pol.include_water and (pr->>'water')::numeric > 0 and exists (select 1 from public.biz_meter_faults mf where mf.flat_id = p_flat and mf.status in ('reported', 'confirmed') and mf.reported_on < (b.bmonth + interval '1 month')::date) then
+    if pol.include_water and (pr->>'water')::numeric > 0 and (
+         (b.period_kind = 'water' and exists (select 1 from public.biz_meter_faults mf where mf.flat_id = p_flat and mf.status in ('reported', 'confirmed') and mf.reported_on < (b.bmonth + interval '1 month')::date))
+      or (b.period_kind <> 'water' and exists (select 1 from public.biz_utility_meter_faults uf where uf.apartment_id = p_apartment and uf.status in ('reported', 'confirmed') and uf.reported_on < (b.bmonth + interval '1 month')::date))) then
       v_f := least(v_p - v_use - v_d, (pr->>'water')::numeric); end if;
     bill_id := b.id; original_month := b.month; assessment_no := v_k; assessment_date := v_on; principal_before := v_p; credits := v_use; disputed := v_d; fault_excluded := v_f;
     principal := greatest(v_p - v_use - v_d - v_f, 0); policy_id := pol.id;
@@ -220,7 +226,7 @@ begin
     v_amt := case pol.charge_type when 'fixed' then pol.rate else round(principal * pol.rate / 100, least(v_dg, 2)) end;
     if pol.cap is not null then v_amt := least(v_amt, greatest(pol.cap - public.biz_i_late_net_charged(b.id), 0)); end if;
     amount := case when principal > 0 then greatest(v_amt, 0) else 0 end;
-    review_reason := nullif(concat_ws('; ', case when v_d > 0 then 'disputed amount left out' end, case when v_f > 0 then 'water of a faulty meter left out' end), '');
+    review_reason := nullif(concat_ws('; ', case when v_d > 0 then 'disputed amount left out' end, case when v_f > 0 and b.period_kind = 'water' then 'water of a faulty meter left out' when v_f > 0 then 'common water of a faulty common or source meter left out' end), '');
     return next;
   end loop;
 end $$;
@@ -466,6 +472,31 @@ create view public.biz_v_late_charge_policies with (security_barrier = true) as
 create view public.biz_v_bill_disputes with (security_barrier = true) as
   select d.id as dispute_id, d.apartment_id, d.bill_id, d.flat_id, d.amount, d.reason, d.status, d.raised_at, d.resolved_at, d.resolution
     from public.biz_bill_disputes d where public.fnd_is_manager(d.apartment_id) or d.flat_id in (select public.fnd_my_flat_ids(d.apartment_id));
+
+-- The resident money summary (7b) showed late charges as never in use: it now shows the flat's unpaid late charges, and whether the apartment charges them, and 'other' no longer counts them.
+create or replace view public.biz_v_flat_money_summary with (security_barrier = true) as
+  select fp.apartment_id, fp.flat_id, fp.flat_no,
+         cur.month as current_month, coalesce(cur.billed, 0) as current_billed, coalesce(cur.paid, 0) as current_paid, coalesce(cur.outstanding, 0) as current_outstanding, cur.due_date as current_due_date,
+         coalesce(prev.outstanding, 0) as previous_outstanding, coalesce(prev.bills, 0) as previous_bills_unpaid,
+         fp.outstanding - coalesce(cur.outstanding, 0) - coalesce(prev.outstanding, 0) - coalesce(lc.outstanding, 0) as other_outstanding,
+         fp.outstanding as total_outstanding,
+         fp.payments_received as payments_confirmed, fp.advance_applied_to_bills, fp.reimbursement_applied_to_bills,
+         fp.advance_balance as advance_available, fp.pending_reimbursement as owed_to_flat,
+         coalesce(adj.credited, 0) as adjustments_credited, coalesce(adj.charged, 0) as adjustments_charged,
+         (lc.n > 0 or exists (select 1 from public.biz_late_charge_policies q where q.apartment_id = fp.apartment_id and q.status = 'active' and q.enabled)) as late_charges_in_use, coalesce(lc.outstanding, 0) as late_charges,
+         coalesce(dep.held, 0) as deposits_held, coalesce(dep.n, 0) as deposits,
+         lp.paid_date as last_payment_date, lp.amount as last_payment_amount, lp.payment_id as last_payment_id, lp.receipt_no as last_receipt_no, lp.receipt_id as last_receipt_id,
+         coalesce(od.n, 0) as overdue_bills
+    from public.biz_v_flat_position fp
+    left join lateral (select d.billing_month as month, sum(d.total) as billed, sum(d.paid) as paid, sum(d.outstanding) as outstanding, max(d.due_date) as due_date from public.biz_v_bill_dues d
+                        where d.flat_id = fp.flat_id and d.billing_month = (select max(x.billing_month) from public.biz_v_bill_dues x where x.flat_id = fp.flat_id) group by d.billing_month) cur on true
+    left join lateral (select sum(d.outstanding) as outstanding, count(*) filter (where d.outstanding > 0) as bills from public.biz_v_bill_dues d where d.flat_id = fp.flat_id and d.billing_month < cur.month) prev on true
+    left join lateral (select sum(l.amount) filter (where l.line_type = 'adjustment_credit') as credited, sum(l.amount) filter (where l.line_type = 'adjustment_debit') as charged from public.biz_v_flat_ledger l where l.flat_id = fp.flat_id and l.head = 'receivable') adj on true
+    left join lateral (select sum(v.held) as held, count(*) filter (where v.held > 0) as n from public.biz_v_deposits v where v.flat_id = fp.flat_id) dep on true
+    left join lateral (select p.id as payment_id, p.paid_date, p.amount, (select r.receipt_no from public.biz_receipts r where r.payment_id = p.id) as receipt_no, (select r.id from public.biz_receipts r where r.payment_id = p.id) as receipt_id from public.biz_resident_payments p
+                        where p.flat_id = fp.flat_id and p.status = 'posted' and p.method not in ('advance', 'reimbursement_adjustment') order by p.paid_date desc, p.recorded_at desc limit 1) lp on true
+    left join lateral (select count(*) as n from public.biz_v_bill_dues d where d.flat_id = fp.flat_id and d.due_status = 'overdue') od on true
+    left join lateral (select count(*) as n, sum(c.outstanding) as outstanding from public.biz_v_late_charges c where c.flat_id = fp.flat_id) lc on true;
 
 drop function pg_temp.swap(regprocedure, text, text);
 

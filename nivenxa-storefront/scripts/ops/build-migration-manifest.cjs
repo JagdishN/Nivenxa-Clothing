@@ -33,6 +33,7 @@ const ORDER = [
   ['7d', '20261231950000_living_financial_controls.sql', ['7c']],
   ['7e', '20261231960000_living_automatic_bill_adjustments.sql', ['7d']],
   ['7f', '20261231970000_living_late_charges.sql', ['7e']],
+  ['7g', '20261231980000_living_payment_settlement.sql', ['7f']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

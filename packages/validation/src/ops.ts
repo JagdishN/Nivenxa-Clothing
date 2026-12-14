@@ -4,7 +4,7 @@ import { isIsoDate, isMoneyAmount, isUuid } from './index'
 import type { Validation } from './finance'
 
 type FieldType = 'uuid' | 'date' | 'month' | 'text' | 'money' | 'number' | 'int' | 'bool' | 'enum' | 'uuidlist' | 'allocations' | 'rates' | 'slabs' | 'textlist' | 'budgetlines' | 'rows' | 'bigrows' | 'matchitems' | 'splits' | 'decimal' | 'detail'
-export interface Field { key: string; type: FieldType; required?: boolean; max?: number; values?: readonly string[]; positive?: boolean; /** int: inclusive bounds */ lo?: number; hi?: number; param: string }
+export interface Field { key: string; type: FieldType; required?: boolean; max?: number; values?: readonly string[]; positive?: boolean; /** left out of the call when not given (a parameter added by a later package, so the call still resolves on a database without it) */ omitIfAbsent?: boolean; /** int: inclusive bounds */ lo?: number; hi?: number; param: string }
 export interface Operation { scope: 'apartment' | 'period'; fn: string; scopeParam: string; fields: Field[]; /** the database function needs an idempotency key (header) */ keyParam?: string; /** cross-field rule: return a problem or null */ check?: (b: Record<string, unknown>) => { field: string; message: string } | null }
 
 const f = (key: string, type: FieldType, param: string, extra: Partial<Field> = {}): Field => ({ key, type, param, ...extra })
@@ -32,7 +32,11 @@ export const OPERATIONS: Record<string, Operation> = {
     check: (b) => (typeof b.reason === 'string' && b.reason.trim().length < 3 ? { field: 'reason', message: 'A reason of at least 3 characters is required.' } : null) },
   'expense/remove-document': { scope: 'apartment', fn: 'biz_remove_expense_document', scopeParam: '', fields: [f('documentId', 'uuid', 'p_document', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 })] },
   'expense/reverse-payment': { scope: 'apartment', fn: 'biz_reverse_expense_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 }), f('date', 'date', 'p_date', { required: true })] },
-  'payment/record': { scope: 'apartment', fn: 'biz_record_resident_payment_v2', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('into', 'enum', 'p_into', { required: true, values: ['BANK', 'CASH'] }), f('method', 'enum', 'p_method', { required: true, values: ['bank_transfer', 'cash', 'cheque', 'upi', 'other'] }), f('confirmation', 'enum', 'p_confirmation', { required: true, values: ['manager_confirmed_bank_statement', 'manager_confirmed_cash_receipt', 'manager_confirmed_cheque_cleared'] }), f('reference', 'text', 'p_reference', { max: 100 }), f('allocations', 'allocations', 'p_allocations')] },
+  'payment/record': { scope: 'apartment', fn: 'biz_record_resident_payment_v2', scopeParam: 'p_apartment', keyParam: 'p_key', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('date', 'date', 'p_date', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('into', 'enum', 'p_into', { required: true, values: ['BANK', 'CASH'] }), f('method', 'enum', 'p_method', { required: true, values: ['bank_transfer', 'cash', 'cheque', 'upi', 'other'] }), f('confirmation', 'enum', 'p_confirmation', { required: true, values: ['manager_confirmed_bank_statement', 'manager_confirmed_cash_receipt', 'manager_confirmed_cheque_cleared'] }), f('reference', 'text', 'p_reference', { max: 100 }), f('allocations', 'allocations', 'p_allocations'), f('remainder', 'textlist', 'p_remainder', { omitIfAbsent: true })] },
+  // package 7g: what would happen to the part of a payment the selection leaves over (nothing is written), and applying money held as unapplied
+  'payment/preview-remainder': { scope: 'apartment', fn: 'biz_preview_payment_remainder', scopeParam: 'p_apartment', fields: [f('flatId', 'uuid', 'p_flat', { required: true }), f('amount', 'money', 'p_amount', { required: true, positive: true }), f('allocations', 'allocations', 'p_allocations')] },
+  'payment/apply-unapplied': { scope: 'apartment', fn: 'biz_apply_unapplied_money', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('allocate', 'allocations', 'p_allocations'), f('toAdvance', 'money', 'p_to_advance'), f('reason', 'text', 'p_reason', { required: true, max: 300 })],
+    check: (b) => (b.allocate === undefined && b.toAdvance === undefined ? { field: 'allocate', message: 'Name the dues to settle or the amount to keep as advance.' } : null) },
   'payment/reallocate': { scope: 'apartment', fn: 'biz_reallocate_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('release', 'allocations', 'p_release'), f('allocate', 'allocations', 'p_allocate'), f('reason', 'text', 'p_reason', { required: true, max: 300 })],
     check: (b) => (b.release === undefined && b.allocate === undefined ? { field: 'allocate', message: 'Name the allocations to release or to make.' } : null) },
   'payment/reverse': { scope: 'apartment', fn: 'biz_reverse_resident_payment', scopeParam: '', keyParam: 'p_key', fields: [f('paymentId', 'uuid', 'p_payment', { required: true }), f('reason', 'text', 'p_reason', { required: true, max: 300 }), f('date', 'date', 'p_date', { required: true })] },
@@ -267,7 +271,7 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
   const out: Record<string, unknown> = {}, params: Record<string, unknown> = {}
   for (const fd of op.fields) {
     const v = b[fd.key]
-    if (v === undefined || v === null) { if (fd.required) return { ok: false, field: fd.key, message: 'This field is required.' }; if (fd.param.startsWith('$params.')) continue; if (fd.type !== 'bool') out[fd.param] = null; else out[fd.param] = false; continue }
+    if (v === undefined || v === null) { if (fd.required) return { ok: false, field: fd.key, message: 'This field is required.' }; if (fd.param.startsWith('$params.') || fd.omitIfAbsent) continue; if (fd.type !== 'bool') out[fd.param] = null; else out[fd.param] = false; continue }
     let ok = false
     switch (fd.type) {
       case 'uuid': ok = isUuid(v); break
@@ -279,7 +283,13 @@ export function validateOperation(name: string, body: unknown): Validation<Recor
       case 'int': ok = typeof v === 'number' && Number.isInteger(v) && v >= (fd.lo ?? 0) && v <= (fd.hi ?? 1000000); break
       case 'bool': ok = typeof v === 'boolean'; break
       case 'enum': ok = typeof v === 'string' && (fd.values ?? []).includes(v); break
-      case 'allocations': ok = Array.isArray(v) && v.length >= 1 && v.length <= 200 && v.every((x) => isObj(x) && isUuid(x.bill) && typeof x.amount === 'number' && x.amount > 0 && isMoneyAmount(x.amount)) && new Set((v as { bill: string }[]).map((x) => x.bill)).size === v.length; break
+      case 'allocations': {
+        // each item names exactly one bill, charge adjustment (7g) or late charge (7g), once
+        const target = (x: Record<string, unknown>) => (['bill', 'adjustment', 'late_charge'] as const).filter((k) => x[k] !== undefined)
+        ok = Array.isArray(v) && v.length >= 1 && v.length <= 200 && v.every((x) => isObj(x) && target(x).length === 1 && isUuid(x[target(x)[0]]) && typeof x.amount === 'number' && x.amount > 0 && isMoneyAmount(x.amount))
+          && new Set((v as Record<string, unknown>[]).map((x) => target(x)[0] + ':' + String(x[target(x)[0]]))).size === v.length
+        break
+      }
       case 'rates': ok = isObj(v) && Object.keys(v).length >= 1 && Object.keys(v).length <= 30 && Object.entries(v).every(([k, x]) => k.length >= 1 && k.length <= 40 && typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1e9); break
       case 'slabs': ok = Array.isArray(v) && v.length >= 1 && v.length <= 30 && v.every((x) => isObj(x) && typeof x.from === 'number' && x.from >= 0 && (x.to === null || (typeof x.to === 'number' && x.to > x.from)) && typeof x.rate === 'number' && x.rate > 0 && x.rate <= 1e9); break
       case 'budgetlines': ok = Array.isArray(v) && v.length >= 1 && v.length <= 40 && v.every((x) => isObj(x) && typeof x.category === 'string' && /^[A-Z][A-Z0-9_]{1,40}$/.test(x.category) && typeof x.amount === 'number' && x.amount > 0 && isMoneyAmount(x.amount)) && new Set((v as { category: string }[]).map((x) => x.category)).size === v.length; break
