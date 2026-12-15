@@ -56,7 +56,7 @@
   font-size: 0.72rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(0, 0, 0, 0.52);
+  color: rgba(0, 0, 0, 0.66);
   text-decoration: none;
   transition: color v.$transition-base;
 
@@ -85,7 +85,7 @@
 .tagline {
   font-family: var(--font-sans);
   font-size: 0.78rem;
-  color: rgba(0, 0, 0, 0.5);
+  color: rgba(0, 0, 0, 0.66);
   max-width: 28ch;
 }
 
@@ -101,7 +101,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  color: rgba(0, 0, 0, 0.4);
+  color: rgba(0, 0, 0, 0.64);
 }
 
 .links {
@@ -121,7 +121,7 @@
   font: inherit;
   font-family: var(--font-sans);
   font-size: 0.8125rem;
-  color: rgba(0, 0, 0, 0.62);
+  color: rgba(0, 0, 0, 0.72);
   text-decoration: none;
   background: none;
   border: none;
@@ -145,5 +145,5 @@
 .copy {
   font-family: var(--font-sans);
   font-size: 0.72rem;
-  color: rgba(0, 0, 0, 0.42);
+  color: rgba(0, 0, 0, 0.64);
 }
