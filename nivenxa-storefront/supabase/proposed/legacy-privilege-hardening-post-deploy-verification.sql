@@ -39,6 +39,13 @@ checks(seq, name, status, detail) as (
     case when (select count(*) from shared s where (select count(*) from pg_policy p where p.polrelid = to_regclass('public.' || s.t) and p.polname in (s.t || '_add', s.t || '_change', s.t || '_remove')) = 3
       and not exists (select 1 from pg_policy p where p.polrelid = to_regclass('public.' || s.t) and p.polname = s.t || '_write')
       and exists (select 1 from pg_policy p where p.polrelid = to_regclass('public.' || s.t) and p.polname = s.t || '_select')) = 4 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 80, 'the four shared lists have the enabled guard trigger that REFUSES a change or removal of another apartment''s entry (an error, not a silent 0 rows), and the guard is not directly executable by client roles',
+    case when (select count(*) from shared s where exists (select 1 from pg_trigger g where g.tgrelid = to_regclass('public.' || s.t) and g.tgname = 'living_shared_list_guard' and g.tgenabled = 'O' and not g.tgisinternal)) = 4
+      and to_regprocedure('public.living_shared_list_guard()') is not null
+      and not has_function_privilege('anon', to_regprocedure('public.living_shared_list_guard()'), 'EXECUTE')
+      and not has_function_privilege('authenticated', to_regprocedure('public.living_shared_list_guard()'), 'EXECUTE') then 'PASS' else 'FAIL' end,
+    (select count(*) from shared s where exists (select 1 from pg_trigger g where g.tgrelid = to_regclass('public.' || s.t) and g.tgname = 'living_shared_list_guard'))::text || ' of 4 lists guarded'
 )
 select 0 as seq, 'OVERALL' as name, case when bool_and(status = 'PASS') then 'PASS' else 'FAIL' end as status, count(*) filter (where status = 'FAIL') || ' failing' as detail from checks
 union all select * from checks order by seq;

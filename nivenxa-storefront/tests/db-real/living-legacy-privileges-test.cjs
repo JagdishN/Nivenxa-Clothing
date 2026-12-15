@@ -31,16 +31,24 @@ const FLAT = { A1: 'a1a1a1a1-0000-4000-8000-0000000000a1', A2: 'a2a2a2a2-0000-40
 const MM = { A: 'cccccccc-0000-4000-8000-00000000000a', B: 'cccccccc-0000-4000-8000-00000000000b' }
 const ST = { byA: 'dddddddd-0000-4000-8000-00000000000a', byTreasA: 'dddddddd-0000-4000-8000-0000000000a2', byB: 'dddddddd-0000-4000-8000-00000000000b' }
 
-async function build(db) {
+async function build(db, variant = 'staging') {
   const a = new Client({ connectionString: BASE }); await a.connect()
   await a.query(`drop database if exists ${db} with (force)`); await a.query(`create database ${db} template nivenxa_baseline_production encoding 'UTF8'`); await a.end()
   const c = new Client({ connectionString: urlFor(db) }); await c.connect(); await c.query(`set timezone = 'UTC'`)
-  // Staging's platform defaults (read 15 Dec 2026): the automatic row-level security event trigger, and default privileges on new public tables.
-  await c.query(read(path.join(SUP, 'staging', 'staging-platform-defaults.sql')))
-  await c.query(`alter default privileges for role postgres in schema public grant truncate, references, trigger, maintain on tables to anon, authenticated, service_role`)
+  if (variant === 'staging') {
+    // Staging's platform defaults (read 15 Dec 2026): the automatic row-level security event trigger, and default privileges on new public tables.
+    await c.query(read(path.join(SUP, 'staging', 'staging-platform-defaults.sql')))
+    await c.query(`alter default privileges for role postgres in schema public grant truncate, references, trigger, maintain on tables to anon, authenticated, service_role`)
+  } else {
+    // PRODUCTION as read on 15 Dec 2026 (living-production-readonly-assessment.sql): no automatic row-level security trigger; new public tables AND FUNCTIONS
+    // are granted to anon and authenticated by default (so a new function such as the shared-list guard must be closed explicitly).
+    await c.query(`alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role`)
+    await c.query(`alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated, service_role`)
+  }
   // Supabase grants the API roles access to storage.objects (rows are decided by its policies); the local stub does not, so mirror it.
   await c.query(`grant select, insert, update, delete on storage.objects to anon, authenticated`)
-  for (const f of EARLIER) await c.query(read(path.join(SUP, f)))
+  // Production has ONLY D1.1A of the earlier packages (production migration log; function bodies read 15 Dec 2026: NXP-018 and NXP-020..023 NOT applied).
+  for (const f of (variant === 'staging' ? EARLIER : EARLIER.slice(0, 1))) await c.query(read(path.join(SUP, f)))
   for (const [k, id] of Object.entries(U)) await c.query(`insert into auth.users (id, email) values ($1, $2)`, [id, `${k}@legacy.invalid`])
   await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,'A','x','x','JOINAAAA',$3), ($2,'B','x','x','JOINBBBB',$4)`, [APT.A, APT.B, U.adminA, U.adminB])
   await c.query(`insert into public.living_flats (id, apartment_id, flat_no, owner_contact) values ($1,$6,'A1',null),($2,$6,'A2',null),($3,$6,'A3',null),($4,$6,'A4','autoclaim@legacy.invalid'),($5,$7,'B1',null)`, [FLAT.A1, FLAT.A2, FLAT.A3, FLAT.A4, FLAT.B1, APT.A, APT.B])
@@ -88,6 +96,7 @@ async function legacyWorkflows(c) {
   return w
 }
 
+let fpSql
 ;(async () => {
   const c = await build('legacy_priv')
   // ── BEFORE: the actual exposure on the staging-equivalent state ─────────
@@ -124,6 +133,9 @@ async function legacyWorkflows(c) {
   const wBefore = await legacyWorkflows(c)
   rec('BEFORE: every legitimate legacy workflow works (baseline for the comparison)', wBefore.every(([, r]) => r.ok), wBefore.filter(([, r]) => !r.ok).map(([n, r]) => n + ': ' + r.msg).join(' | '))
 
+  fpSql = `select string_agg(t || ':' || h, ' ' order by t) f from (select c.relname t, (xpath('/row/h/text()', query_to_xml(format('select coalesce(md5(string_agg(x::text, %L order by x::text)), %L) as h from public.%I x', '|', 'empty', c.relname), false, true, '')))[1]::text h
+      from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname ~ '^living_') z`
+  const fpBefore = (await c.query(fpSql)).rows[0].f
   const v0 = (await c.query(read(VERIFY))).rows
   rec('PRE-CHECK: the read-only verification FAILS before the hardening (the exposures are present)', verdict(v0) === 'FAIL' && v0[0].seq === 0, failing(v0))
   // ── THE HARDENING PACKAGE ──────────────────────────────────────────────
@@ -132,6 +144,7 @@ async function legacyWorkflows(c) {
   rec('HARDENING: the package applies in one transaction and its own assertions pass', applied === true, applied)
   let again = null; try { await c.query(sql); again = true } catch (e) { again = e.message }
   rec('HARDENING: a second run is accepted (idempotent) and changes nothing further', again === true, again)
+  rec('HARDENING: every stored Living record keeps its exact values (row fingerprints of all 31 tables identical before and after)', (await c.query(fpSql)).rows[0].f === fpBefore, 'fingerprints differ')
 
   // ── AFTER ──────────────────────────────────────────────────────────────
   const a1 = await as(c, 'anon', '', `select * from public.living_payments`)
@@ -142,10 +155,21 @@ async function legacyWorkflows(c) {
   rec('AFTER: signed-in TRUNCATE is refused', denied(a3), JSON.stringify(a3))
   const a4 = await as(c, 'anon', '', `insert into public.living_apartments (name, address, admin_contact, join_code, created_by) values ('x','x','x','ZZZZ',$1)`, [U.adminA])
   rec('AFTER: anonymous INSERT is refused', denied(a4), JSON.stringify(a4))
+  const refusedMsg = (r) => denied(r) && /added by another apartment/.test(r.msg)
   const a5 = await as(c, 'authenticated', U.adminB, `update public.living_service_types set name = 'renamed by B' where id = $1`, [ST.byA])
-  rec('AFTER (SEC-02 fixed): admin of B can no longer rename A\'s shared entry (0 rows)', a5.ok && a5.n === 0, JSON.stringify(a5))
+  rec('AFTER (SEC-02 fixed): admin of B renaming A\'s shared entry is REFUSED with a readable error (not a silent 0 rows)', refusedMsg(a5), JSON.stringify(a5))
   const a6 = await as(c, 'authenticated', U.treasB, `delete from public.living_service_types where id = $1`, [ST.byA])
-  rec('AFTER (SEC-02 fixed): treasurer of B can no longer delete it (0 rows)', a6.ok && a6.n === 0, JSON.stringify(a6))
+  rec('AFTER (SEC-02 fixed): treasurer of B deleting it is REFUSED with a readable error, so the legacy screen shows the message instead of "Removed."', refusedMsg(a6), JSON.stringify(a6))
+  const a6b = await as(c, 'authenticated', U.adminB, `delete from public.living_service_types`)
+  rec('AFTER: a delete that would include another apartment\'s entries is refused as a whole (nothing is deleted)', refusedMsg(a6b), JSON.stringify(a6b))
+  const a6c = await as(c, 'authenticated', U.adminA, `update public.living_service_types set created_by = $2 where id = $1`, [ST.byA, U.adminB])
+  rec('AFTER: the creator of a shared entry cannot be changed (no hand-over of ownership)', denied(a6c), JSON.stringify(a6c))
+  const a6d = await as(c, 'authenticated', U.adminA, `update public.living_service_types set name = 'Plumbing' where id = $1`, [ST.byTreasA])
+  rec('AFTER: admin A can still rename an entry A\'s treasurer added', a6d.ok && a6d.n === 1, JSON.stringify(a6d))
+  const a6e = await as(c, 'service_role', '', `delete from public.living_service_types where id = $1`, [ST.byA])
+  rec('AFTER: service-role maintenance (no signed-in user) is unchanged', a6e.ok && a6e.n === 1, JSON.stringify(a6e))
+  const a6f = (await c.query(`select name from public.living_service_types where id = $1`, [ST.byA])).rows[0]
+  rec('AFTER: the refused attempts left A\'s entry exactly as it was', a6f && a6f.name === 'Plumber', JSON.stringify(a6f))
   const a7 = await as(c, 'authenticated', U.treasB, `insert into public.living_event_categories (name, created_by) values ('x', $1)`, [U.adminA])
   rec('AFTER (SEC-02 fixed): an entry cannot be recorded as created by someone else', denied(a7), JSON.stringify(a7))
   const a8 = await as(c, 'authenticated', U.ownerA1, `insert into public.living_service_types (name, created_by) values ('x', $1)`, [U.ownerA1])
@@ -199,7 +223,32 @@ async function legacyWorkflows(c) {
     results.push({ name: 'info: legacy workflows refused after packages 1 to 7i', ok: true, detail: broken.map(([n, r]) => n + ': ' + (r.msg || '').slice(0, 160)).join(' | ') })
   }
   await c.end()
-  const a = new Client({ connectionString: BASE }); await a.connect(); await a.query('drop database if exists legacy_priv with (force)'); await a.end()
+  // ── PRODUCTION-ACTUAL VARIANT: L1 ALONE on the state production is in today (D1.1A only; NXP-018 and NXP-020..023 not applied; production defaults) ─
+  const p = await build('legacy_priv_prod', 'production')
+  const pFp = (await p.query(fpSql)).rows[0].f
+  const pw0 = await legacyWorkflows(p)
+  rec('PRODUCTION STATE: every legitimate legacy workflow works before L1', pw0.every(([, r]) => r.ok), pw0.filter(([, r]) => !r.ok).map(([n, r]) => n + ': ' + r.msg).join(' | '))
+  const pv0 = (await p.query(read(VERIFY))).rows
+  rec('PRODUCTION STATE: the pre-check FAILS before L1 (the exposures are present)', verdict(pv0) === 'FAIL', failing(pv0))
+  let pApplied = null; try { await p.query(read(HARDENING)); pApplied = true } catch (e) { pApplied = e.message }
+  rec('PRODUCTION STATE: L1 applies on its own, without NXP-018 or NXP-020..023, and its assertions pass', pApplied === true, pApplied)
+  const pv1 = (await p.query(read(VERIFY))).rows
+  rec('PRODUCTION STATE: the post-check PASSES after L1', verdict(pv1) === 'PASS', failing(pv1))
+  rec('PRODUCTION STATE: every stored Living record keeps its exact values', (await p.query(fpSql)).rows[0].f === pFp, 'fingerprints differ')
+  const pg1 = (await p.query(`select has_function_privilege('anon', 'public.living_shared_list_guard()'::regprocedure, 'execute') a`)).rows[0]
+  rec('PRODUCTION STATE: production\'s default function privileges do not leave the new guard executable by anon', pg1.a === false, JSON.stringify(pg1))
+  const pr1 = await as(p, 'authenticated', U.treasB, `delete from public.living_service_types where id = $1`, [ST.byA])
+  rec('PRODUCTION STATE: a cross-apartment delete is refused with the readable error', denied(pr1) && /added by another apartment/.test(pr1.msg), JSON.stringify(pr1))
+  const pr2 = await as(p, 'anon', '', `select count(*) from public.living_flats`)
+  rec('PRODUCTION STATE: anonymous table access is refused', denied(pr2), JSON.stringify(pr2))
+  const pw1 = await legacyWorkflows(p)
+  for (const [n, r] of pw1) rec(`PRODUCTION STATE, LEGACY WORKFLOW PRESERVED: ${n}`, r.ok, r.msg)
+  // L1 does NOT include NXP-018: record (as information) that the dispute/note functions are still callable by signed-in users from another apartment.
+  const nx = (await p.query(`select has_function_privilege('anon', 'public.living_raise_dispute(uuid,text)'::regprocedure, 'execute') a`)).rows[0]
+  results.push({ name: 'info: after L1 alone, living_raise_dispute / living_set_reading_note keep their legacy bodies (NXP-018 is a separate package); anon EXECUTE = ' + nx.a, ok: true, detail: '' })
+  console.log('   info: after L1 alone, NXP-018 functions unchanged; anon execute = ' + nx.a)
+  await p.end()
+  const a = new Client({ connectionString: BASE }); await a.connect(); await a.query('drop database if exists legacy_priv with (force)'); await a.query('drop database if exists legacy_priv_prod with (force)'); await a.end()
   fs.writeFileSync(outPath, JSON.stringify({ when: new Date().toISOString(), passed: results.filter((r) => r.ok).length, failed: fails, results }, null, 1))
   console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`)
   process.exit(fails ? 1 : 0)

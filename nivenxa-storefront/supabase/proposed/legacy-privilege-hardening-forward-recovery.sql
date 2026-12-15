@@ -23,7 +23,9 @@ begin
     execute format('drop policy if exists %I on public.%I', t || '_change', t);
     execute format('drop policy if exists %I on public.%I', t || '_remove', t);
     execute format('drop policy if exists %I on public.%I', t || '_write', t);
+    execute format('drop trigger if exists living_shared_list_guard on public.%I', t);
     execute format($p$create policy %I on public.%I for all using (living_my_role() = any (array['admin','treasurer'])) with check (living_my_role() = any (array['admin','treasurer']))$p$, t || '_write', t);
   end loop;
 end $$;
+drop function if exists public.living_shared_list_guard();
 commit;

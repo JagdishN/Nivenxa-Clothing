@@ -1,4 +1,4 @@
--- LEGACY LIVING PRIVILEGE HARDENING (package L1): PROPOSED, NOT APPLIED anywhere but local test databases. Document 19 has the review; SEC-02 the cross-apartment finding.
+-- LEGACY LIVING PRIVILEGE HARDENING (package L1, REVISION 2): PROPOSED, NOT APPLIED anywhere but local test databases. Document 19 has the review; SEC-02 the cross-apartment finding.
 -- Runs AFTER the four earlier packages (D1.1A, NXP-018, chess AI controls, NXP-020..023) and BEFORE package 1 of the financial manifest.
 --
 -- WHAT IS WRONG TODAY (production catalogue 3 Dec 2026; staging read-only 15 Dec 2026; reproduced locally by tests/db-real/living-legacy-privileges-test.cjs):
@@ -14,11 +14,16 @@
 --      living_apartment_has_members, living_generate_join_code, living_enforce_admin_cap. authenticated and service_role keep it.
 --      DELIBERATELY UNCHANGED: living_my_apartment_id, living_my_role, living_owner_flat_id stay executable by anon, because the storage policies on
 --      storage.objects (role public) call them for EVERY caller, including anonymous reads of public buckets. They return nothing to an anonymous caller.
---   3. The four shared lists: adding stays as before (admin or treasurer) and must record the caller as creator; changing or deleting an entry is allowed only
---      when its creator is a member of the caller's own apartment. Reading is unchanged.
+--   3. The four shared lists: adding stays as before (admin or treasurer) and must record the caller as creator. Changing or deleting an entry stays an
+--      admin/treasurer action, and a guard trigger (living_shared_list_guard) REFUSES it with an error (SQLSTATE 42501) unless the entry's creator is a member
+--      of the caller's own apartment; the creator of an entry cannot be changed. Reading is unchanged. Service-role maintenance (no signed-in user) is unchanged.
+--      REVISION 2 (15 Dec 2026): revision 1 (sha256 8f12e417...) used row-level security alone, so a cross-apartment delete matched 0 rows and returned
+--      no error, and the legacy screens then showed "Removed." although nothing was removed. A refusal is now an ERROR, which the legacy screens display.
 -- NOT CHANGED: any row, any table structure, any other policy, the resident's apartment-wide reads (owner decision, document 19), service_role, sequences,
 --   Chess and Studio objects. No historical table or record is deleted.
--- Behaviour change visible in the legacy app: deleting a shared-list entry that another apartment created now does nothing (0 rows), instead of deleting it.
+-- Behaviour change visible in the legacy app: deleting a shared-list entry that another apartment created is refused, and the screen shows the database's
+-- message ("This entry was added by another apartment ...") instead of deleting it. Production on 15 Dec 2026: all 18 shared entries were created by the one
+-- existing apartment, so no existing entry becomes unmanageable for it.
 -- Transaction: one; any failure rolls everything back. Safe to re-run (the preconditions accept the already-hardened state). Locks: brief catalogue locks only.
 
 begin;
@@ -90,6 +95,28 @@ grant execute on function public.living_join_apartment(text, text), public.livin
   public.living_generate_join_code(), public.living_enforce_admin_cap() to authenticated, service_role;
 
 -- ── 3. Shared lists (SEC-02) ───────────────────────────────────────────────
+-- The guard runs with the owner's rights so it can see the creator's membership whatever the caller's row-level security allows; it returns nothing and
+-- reveals nothing but the refusal. It is not callable directly (trigger functions are invoked by the trigger, not through EXECUTE).
+create or replace function public.living_shared_list_guard() returns trigger
+  language plpgsql security definer set search_path = ''
+as $f$
+begin
+  if auth.uid() is null then -- no signed-in user: service-role or owner maintenance, unchanged
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+  if not exists (select 1 from public.living_memberships m where m.user_id = old.created_by and m.apartment_id = public.living_my_apartment_id()) then
+    raise exception 'This entry was added by another apartment. You can only change or remove entries your apartment added.' using errcode = '42501';
+  end if;
+  if tg_op = 'UPDATE' and new.created_by is distinct from old.created_by then
+    raise exception 'The person who added a shared entry cannot be changed.' using errcode = '42501';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end
+$f$;
+revoke all on function public.living_shared_list_guard() from public, anon, authenticated;
+
 do $$
 declare t text;
 begin
@@ -100,14 +127,13 @@ begin
     execute format('drop policy if exists %I on public.%I', t || '_remove', t);
     execute format($p$create policy %I on public.%I for insert to authenticated
       with check (public.living_my_role() = any (array['admin','treasurer']) and created_by = auth.uid())$p$, t || '_add', t);
+    -- Change and remove: the ROLE is decided here; the APARTMENT is decided by the guard trigger, which raises instead of silently matching 0 rows.
     execute format($p$create policy %I on public.%I for update to authenticated
-      using (public.living_my_role() = any (array['admin','treasurer'])
-        and exists (select 1 from public.living_memberships m where m.user_id = %I.created_by and m.apartment_id = public.living_my_apartment_id()))
-      with check (public.living_my_role() = any (array['admin','treasurer'])
-        and exists (select 1 from public.living_memberships m where m.user_id = %I.created_by and m.apartment_id = public.living_my_apartment_id()))$p$, t || '_change', t, t, t);
+      using (public.living_my_role() = any (array['admin','treasurer'])) with check (public.living_my_role() = any (array['admin','treasurer']))$p$, t || '_change', t);
     execute format($p$create policy %I on public.%I for delete to authenticated
-      using (public.living_my_role() = any (array['admin','treasurer'])
-        and exists (select 1 from public.living_memberships m where m.user_id = %I.created_by and m.apartment_id = public.living_my_apartment_id()))$p$, t || '_remove', t, t);
+      using (public.living_my_role() = any (array['admin','treasurer']))$p$, t || '_remove', t);
+    execute format('drop trigger if exists living_shared_list_guard on public.%I', t);
+    execute format('create trigger living_shared_list_guard before update or delete on public.%I for each row execute function public.living_shared_list_guard()', t);
   end loop;
 end $$;
 
@@ -139,7 +165,11 @@ begin
     if exists (select 1 from pg_policy where polrelid = ('public.' || t)::regclass and polname = t || '_write') then raise exception 'the legacy write policy still exists on public.%', t; end if;
     if (select count(*) from pg_policy where polrelid = ('public.' || t)::regclass and polname in (t || '_add', t || '_change', t || '_remove')) <> 3 then raise exception 'public.% does not have exactly the three hardened policies', t; end if;
     if not exists (select 1 from pg_policy where polrelid = ('public.' || t)::regclass and polname = t || '_select') then raise exception 'public.% lost its read policy', t; end if;
+    if not exists (select 1 from pg_trigger where tgrelid = ('public.' || t)::regclass and tgname = 'living_shared_list_guard' and tgenabled = 'O' and not tgisinternal) then
+      raise exception 'public.% has no enabled shared-list guard trigger', t; end if;
   end loop;
+  if has_function_privilege('anon', 'public.living_shared_list_guard()'::regprocedure, 'EXECUTE') or has_function_privilege('authenticated', 'public.living_shared_list_guard()'::regprocedure, 'EXECUTE') then
+    raise exception 'the shared-list guard must not be directly executable by client roles'; end if;
 end $$;
 
 commit;
