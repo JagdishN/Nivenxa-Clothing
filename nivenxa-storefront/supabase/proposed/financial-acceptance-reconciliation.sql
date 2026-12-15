@@ -2,7 +2,17 @@
 -- (Needs package 6l for check 110.) A reallocation made before package 6k posted nothing to the ledger: such a batch is reported as HISTORICAL (check 25, overall HISTORICAL when nothing else is wrong), is allowed for in checks 30 and 40 only by its exact net amount, and any other difference is a FAIL (a new integrity failure). A correction must be posted under the idempotency key biz:realloc:<batch>:<payment> to be recognised. Every comparison is EXACT to the apartment's currency precision (round(x, digits) on both sides): there is no tolerance and no "informational" difference. An unexplained difference is an acceptance FAILURE.
 -- It reconciles, per apartment (and per flat where the ledger is per flat): the ledger trial balance, every transaction's balance, the maintenance receivable, resident advances (including advance applications and refunds), vendor payables, reimbursement liabilities, cash and bank against
 -- payments, expense payments and refunds, fund balances, recovery schedules and published water periods. Cross-period payments, partial payments, reallocations, reversals and bill corrections are covered because each side is recomputed from its own records, never from the other.
-with d as (select a.id as apartment_id, public.biz_i_digits(a.id, current_date) as dg from public.living_apartments a),
+-- READINESS (revision R36, 15 Dec 2026). The amount checks 30, 40, 50, 60, 70, 75, 90 and 110 compare to the apartment's currency precision, which comes from the regional
+-- configuration in force today. An apartment with NO configuration in force today (not yet onboarded or cut over) is NOT silently skipped: it is listed by name as NOT READY
+-- (check 5) with the checks that could not be completed for it; every other check still covers it, and checks 6 and 7 FAIL if it nevertheless holds financial records or if any
+-- ledger transaction disagrees with the configuration in force on its date. Overall: FAIL if anything failed, else NOT READY if any apartment is not ready, else HISTORICAL, else PASS.
+-- Row 1 is the integrity outcome of every check that could run (installation readiness); row 2 is cutover readiness. Nothing here catches errors: any other error still stops the query.
+with cfg as (select a.id as apartment_id, a.name, s.id as setting_id, cur.minor_unit_digits as dg,
+                    (select min(x.effective_from) from public.fnd_apartment_settings x where x.apartment_id = a.id) as first_from
+               from public.living_apartments a
+               left join lateral public.fnd_settings_on(a.id, current_date) s on true
+               left join public.fnd_currencies cur on cur.code = s.currency_code),
+d as (select apartment_id, dg from cfg where setting_id is not null and dg is not null),
 acct as (select e.apartment_id, e.flat_id, ac.code, fu.kind as fund_kind, case e.side when 'debit' then e.amount else -e.amount end as signed, e.txn_id from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_funds fu on fu.id = e.fund_id),
 hist as (select p.flat_id, p.apartment_id, count(*) as batches, sum(b.net) as net from (select e.apartment_id, e.payment_id, e.batch_key, sum(case e.kind when 'release' then e.amount else -e.amount end) as net from (
              select x.apartment_id, x.payment_id, x.batch_key, x.kind, x.amount from public.biz_allocation_events x where x.mode in ('release', 'reallocation')
@@ -12,6 +22,23 @@ hist as (select p.flat_id, p.apartment_id, count(*) as batches, sum(b.net) as ne
                columns apartment_id uuid path 'apartment_id', payment_id uuid path 'payment_id', batch_key text path 'batch_key', kind text path 'kind', amount numeric path 'amount') y) e group by e.apartment_id, e.payment_id, e.batch_key) b join public.biz_resident_payments p on p.id = b.payment_id
            where b.net <> 0 and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = b.apartment_id and t.idempotency_key = 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text) group by p.flat_id, p.apartment_id),
 checks(seq, name, status, detail) as (
+  select 5, 'CUTOVER PREREQUISITE NOT MET: this apartment has no regional configuration in force today, so the amount checks that need its currency precision cannot be completed for it',
+         'NOT READY', 'apartment=' || c.apartment_id || ' name=' || c.name || ': ' || case when c.first_from is null then 'no regional configuration exists' else 'its first regional configuration starts ' || c.first_from end
+           || '; not completed for this apartment: checks 30, 40, 50, 60, 70, 75, 90, 110; still covering it: checks 6, 7, 10, 20, 25, 45, 47, 48, 49, 80, 100'
+    from cfg c where c.setting_id is null or c.dg is null
+  union all
+  select 6, 'NO FINANCIAL RECORDS WITHOUT A REGIONAL CONFIGURATION: no ledger transaction is dated before its apartment''s first regional configuration, and an apartment with no configuration in force today holds no ledger transaction, bill, payment or expense',
+         case when a.n = 0 and b.n = 0 then 'PASS' else 'FAIL' end, 'transactions_without_configuration=' || a.n || ' unconfigured_apartments_with_records=' || b.n
+    from (select count(*) n from public.fnd_ledger_transactions t where (public.fnd_settings_on(t.apartment_id, t.txn_date)).id is null) a,
+         (select count(*) n from cfg c where (c.setting_id is null or c.dg is null) and (exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = c.apartment_id)
+            or exists (select 1 from public.biz_maint_bills b where b.apartment_id = c.apartment_id) or exists (select 1 from public.biz_resident_payments p where p.apartment_id = c.apartment_id)
+            or exists (select 1 from public.biz_expenses e where e.apartment_id = c.apartment_id))) b
+  union all
+  select 7, 'REGIONAL CONFIGURATION CONSISTENT WITH THE LEDGER: every ledger transaction is in the currency of the regional configuration in force on its date',
+         case when n = 0 then 'PASS' else 'FAIL' end, 'transactions_in_another_currency=' || n
+    from (select count(*) n from public.fnd_ledger_transactions t where t.currency_code is distinct from (public.fnd_settings_on(t.apartment_id, t.txn_date)).currency_code
+            and (public.fnd_settings_on(t.apartment_id, t.txn_date)).id is not null) q
+  union all
   select 10, 'every ledger transaction balances: total debits equal total credits',
          case when n = 0 then 'PASS' else 'FAIL' end, 'unbalanced_transactions=' || n
     from (select count(*) n from (select txn_id from public.fnd_ledger_entries group by txn_id having sum(case side when 'debit' then amount else -amount end) <> 0) x) q
@@ -145,5 +172,13 @@ checks(seq, name, status, detail) as (
               or (o.outcome = 'charge_flats' and (o.amount > -o.signed_variance)) or (o.outcome = 'credit_flats' and (o.amount > o.signed_variance))
               or (o.outcome in ('accept_variance', 'carry_forward') and round(o.amount, d.dg) <> round(abs(o.signed_variance), d.dg))) q
 )
-select 0 as seq, 'OVERALL: financial acceptance reconciliation' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' when exists (select 1 from checks where status = 'HISTORICAL') then 'HISTORICAL' else 'PASS' end as status, '' as detail
+select 0 as seq, 'OVERALL: financial acceptance reconciliation (PASS only when every check ran for every apartment and passed)' as check_name,
+       case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' when exists (select 1 from checks where status = 'NOT READY') then 'NOT READY'
+            when exists (select 1 from checks where status = 'HISTORICAL') then 'HISTORICAL' else 'PASS' end as status, '' as detail
+union all select 1, 'INSTALLATION INTEGRITY: the outcome of every check that could run (apartments that are NOT READY excluded only from the checks listed against them)',
+       case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' when exists (select 1 from checks where status = 'HISTORICAL') then 'HISTORICAL' else 'PASS' end,
+       'checks_run=' || (select count(*) from checks where status <> 'NOT READY')
+union all select 2, 'CUTOVER READINESS: every apartment has a regional configuration in force today (required before cutover, final financial acceptance and release)',
+       case when exists (select 1 from checks where status = 'NOT READY') then 'NOT READY' else 'PASS' end,
+       'apartments_not_ready=' || (select count(*) from checks where status = 'NOT READY') || ' of ' || (select count(*) from cfg)
 union all select seq, name, status, detail from checks order by seq;
