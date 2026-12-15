@@ -3,7 +3,7 @@ import { PARENT_META_DESCRIPTION, PARENT_META_TITLE, parentStructuredData, seoMe
 import SiteFooter from '@/components/global/SiteFooter'
 import styles from './page.module.scss'
 
-// The home page shows three things: NIVENXA Chess, NIVENXA Living and NIVENXA Technologies. NIVENXA Studio is not
+// The home page shows three things: NIVENXA Chess, NIVENXA Living and NIVENXA Technologies, each app with its availability (Living stays "In development" until it is released). NIVENXA Studio is not
 // promoted here; its routes and assets under /studio stay exactly as they are.
 const PARENT_FOOTER_COLUMNS = [
   {
@@ -72,7 +72,7 @@ export default function RootPage() {
         <p style={{
           fontSize: 'clamp(14px, 1.8vw, 17px)',
           fontWeight: 400,
-          color: 'rgba(26,26,26,0.55)',
+          color: 'rgba(26,26,26,0.72)',
           letterSpacing: '0.01em',
           lineHeight: 1.5,
           margin: 0,
@@ -112,7 +112,7 @@ export default function RootPage() {
           fontWeight: 600,
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          color: 'rgba(26,26,26,0.40)',
+          color: 'rgba(26,26,26,0.66)',
           margin: '0 0 24px',
           textAlign: 'center',
         }}>
@@ -127,6 +127,7 @@ export default function RootPage() {
             {
               name: 'NIVENXA Chess',
               kind: 'App',
+              status: 'Available',
               text: 'Play, learn and practise chess with plain-language coaching, curated puzzles and tournaments.',
               href: '/chess',
               cta: 'Open NIVENXA Chess',
@@ -134,13 +135,15 @@ export default function RootPage() {
             {
               name: 'NIVENXA Living',
               kind: 'App',
+              status: 'In development',
               text: 'Maintenance, water billing and collections for standalone apartment buildings.',
               href: '/living',
-              cta: 'Open NIVENXA Living',
+              cta: 'See NIVENXA Living',
             },
             {
               name: 'NIVENXA Technologies',
               kind: 'Brand',
+              status: '',
               text: 'Business software, AI-enabled systems and digital products.',
               href: '/technologies',
               cta: 'Explore Technologies',
@@ -158,10 +161,10 @@ export default function RootPage() {
                 fontWeight: 700,
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
-                color: 'rgba(26,26,26,0.40)',
+                color: 'rgba(26,26,26,0.62)',
                 margin: '0 0 6px',
               }}>
-                {item.kind}
+                {item.kind}{item.status ? <> · <span style={{ color: item.status === 'Available' ? '#1F6B3A' : '#8A5A12' }}>{item.status}</span></> : null}
               </p>
               <h2 style={{
                 fontFamily: 'var(--font-playfair, Georgia, serif)',

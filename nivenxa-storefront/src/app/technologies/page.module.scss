@@ -1,0 +1,42 @@
+// NIVENXA Technologies, one page. Neel (#3E4C7A) is the Technologies colour (Redesign proposal, section 6); everything else follows the parent site.
+$neel: #3E4C7A;
+$neel-dark: #2F3A5F;
+$ink: #35302F;
+$muted: rgba(53, 48, 47, 0.72);
+$line: rgba(53, 48, 47, 0.12);
+
+.page { background: var(--nivenxa-bg-primary, #F2EDE6); color: $ink; min-height: 100vh; font-family: var(--font-inter, system-ui, sans-serif); }
+.header { border-bottom: 1px solid $line; padding: 18px clamp(20px, 5vw, 40px); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.home { color: $ink; text-decoration: none; font-size: 11px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; }
+.jump { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px;
+  a { color: $neel; text-decoration: none; }
+  a:hover, a:focus-visible { text-decoration: underline; }
+}
+.section { padding: clamp(44px, 7vw, 84px) clamp(20px, 5vw, 40px); max-width: 1040px; margin: 0 auto; border-bottom: 1px solid $line; scroll-margin-top: 16px; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.15em; text-transform: uppercase; color: $neel; margin: 0 0 16px; }
+.h1 { font-family: var(--font-playfair, Georgia, serif); font-size: clamp(30px, 5vw, 52px); font-weight: 400; line-height: 1.15; margin: 0 0 20px; max-width: 760px; }
+.h2 { font-family: var(--font-playfair, Georgia, serif); font-size: clamp(24px, 3.2vw, 34px); font-weight: 400; line-height: 1.2; margin: 0 0 16px; }
+.lead { font-size: 16px; line-height: 1.75; color: $muted; margin: 0 0 28px; max-width: 640px; }
+.btn { display: inline-block; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #fff; background: $neel; border: 1px solid $neel; padding: 12px 22px; text-decoration: none; border-radius: 4px; }
+.btn:hover, .btn:focus-visible { background: $neel-dark; }
+.btnQuiet { composes: btn; color: $neel; background: transparent; }
+.btnQuiet:hover, .btnQuiet:focus-visible { background: rgba(62, 76, 122, 0.08); }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.card { background: #fff; border: 1px solid #E5DDD5; border-radius: 6px; padding: 24px; display: flex; flex-direction: column; }
+.card h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+.card p { font-size: 14px; line-height: 1.65; color: $muted; margin: 0; }
+.cardLink { margin-top: 18px; font-size: 13px; font-weight: 600; color: $neel; text-decoration: none; }
+.cardLink:hover, .cardLink:focus-visible { text-decoration: underline; }
+.badge { align-self: flex-start; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; padding: 3px 9px; border-radius: 999px; margin-bottom: 12px; border: 1px solid currentColor; }
+.badgeDev { composes: badge; color: #8A5A12; background: #FFF6E5; }
+.badgeLive { composes: badge; color: #1F6B3A; background: #EAF6EE; }
+.steps { list-style: none; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; counter-reset: step; }
+.steps li { counter-increment: step; background: #fff; border: 1px solid #E5DDD5; border-radius: 6px; padding: 16px; font-size: 14px; line-height: 1.55; color: $muted; }
+.steps li::before { content: counter(step, decimal-leading-zero); display: block; font-size: 11px; font-weight: 700; color: $neel; margin-bottom: 6px; }
+.steps strong { display: block; color: $ink; font-size: 15px; margin-bottom: 4px; }
+.note { font-size: 13px; color: $muted; margin: 20px 0 0; }
+.contact { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; margin-top: 28px; padding-top: 24px; border-top: 1px solid $line; }
+.contact p { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: $muted; margin: 0 0 6px; }
+.contact a { color: $ink; font-size: 15px; text-decoration: none; word-break: break-word; }
+.contact a:hover, .contact a:focus-visible { color: $neel; text-decoration: underline; }
