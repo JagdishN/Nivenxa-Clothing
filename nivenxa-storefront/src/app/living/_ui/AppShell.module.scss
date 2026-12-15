@@ -104,7 +104,9 @@ $side: 240px;
   &[aria-current='page'] { color: var(--nx-primary-hover); font-weight: 600; border-color: var(--nx-primary); }
 }
 .main {
-  flex: 1; width: 100%; max-width: 1320px; padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 3rem; container-type: inline-size;
+  // min-height keeps the footer below the fold while a page streams in (the loading skeleton is short), so content arriving does not push a visible
+  // footer down: that move was the only layout shift on these pages (CLS 0.136).
+  flex: 1; width: 100%; max-width: 1320px; min-height: calc(100dvh - 56px); padding: 1.25rem clamp(1rem, 3vw, 2.5rem) 3rem; container-type: inline-size;
   &:focus { outline: none; }
 }
 

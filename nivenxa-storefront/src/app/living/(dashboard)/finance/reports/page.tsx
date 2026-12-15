@@ -8,6 +8,7 @@ import { runOperation } from '@/lib/living/api/operations'
 import { regionalFor } from '@/lib/living/api/exports'
 import { moneyCtx, num, pageParam, str, todayIST, Pager, type Row } from '../_money/kit'
 import { BarList, ColumnChart, LineChart } from './Charts'
+import { buildDuesAgeing, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 import s from '@/app/living/_ui/ui.module.scss'
 import c from './reports.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -21,7 +22,7 @@ type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explic
 const BASE = '/living/finance/reports'
 const GRAN = ['monthly', 'quarterly', 'half_yearly', 'annual', 'financial_year', 'custom'] as const
 const METRICS = ['billed', 'collections', 'expenditure', 'cash_receipts', 'cash_payments', 'advances_received', 'other_income'] as const
-const VIEWS = ['overview', 'statement', 'details'] as const
+const VIEWS = ['overview', 'statement', 'details', 'dues'] as const
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const SIZE = 50
 const has = <D extends object>(d: D, k: string): k is Extract<keyof D, string> => k in d
@@ -72,7 +73,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <nav className={s.toolbar} aria-label={t('viewsLabel')} style={{ borderBottom: '1px solid var(--nx-border)' }}>
         {VIEWS.map((v) => <Link key={v} href={`${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}`} aria-current={v === view ? 'page' : undefined} className={v === view ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`v_${v}`)}</Link>)}
       </nav>
-      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : await Details()}
+      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : view === 'dues' ? await Dues() : await Details()}
       {rep.ok ? <Section title={t('downloadNote')}>
         <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/financial-report?${new URLSearchParams({ format: f, granularity: g, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
       </Section> : null}
@@ -192,6 +193,39 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   }
 
   // ── the entries behind one figure, a page at a time ──
+  // ── dues by age, as of today ──
+  // Built by buildDuesAgeing from biz_v_bill_dues and biz_v_flat_money_summary (see that module). When the age bands, late charges and other amounts
+  // do not add up to the ledger total, the page says so instead of showing a split that cannot be relied on.
+  async function Dues() {
+    const [dues, summary] = await Promise.all([get('billDues'), get('flatMoneySummary')])
+    if (dues === null || summary === null) return <Section title={t('duesTitle')}><Notice>{t('duesUnavailable')}</Notice></Section>
+    const { lines, all, difference: off } = buildDuesAgeing(dues, summary, t('dAllFlats'))
+    type Line = DuesLine
+    const BANDS = DUE_BANDS
+    const rupees = (v: number) => v / 100
+    const head = <><p className={s.sub}>{t('duesLead')}</p><p className={s.sub}>{t('duesAsOf', { date: day(today) })}</p></>
+    if (lines.length === 0) return <Section title={t('duesTitle')}>{head}<EmptyState title={t('duesNone')} /></Section>
+    const money = (v: number, strong?: boolean) => strong ? <strong><Money value={rupees(v)} /></strong> : <Money value={rupees(v)} />
+    return <Section title={t('duesTitle')}>
+      {head}
+      {off === 0 ? <Notice tone="neutral">{t('duesCheckOk')}</Notice>
+        : <Notice tone="warn">{t('duesCheckBad', { amount: new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(rupees(off)) })}</Notice>}
+      <div className={c.grid2}>
+        <BarList title={t('duesChart')} note={t('duesChartNote')} rows={BANDS.map((b) => ({ name: t(`b_${b}`), value: rupees(all.bands[b]) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('duesChart')} valueLabel={t('colAmount')} />
+      </div>
+      <DataTable<Line> caption={t('duesTitle')} rows={[...lines, all]} rowKey={(l) => l.id} empty={<EmptyState title={t('duesNone')} />} columns={[
+        { key: 'f', label: t('colFlat'), render: (l) => l.id === 'all' ? <strong>{l.flat}</strong> : l.flat },
+        ...BANDS.map((b) => ({ key: b, label: t(`b_${b}`), numeric: true, render: (l: Line) => money(l.bands[b], l.id === 'all') })),
+        { key: 'late', label: t('dLate'), numeric: true, render: (l) => money(l.late, l.id === 'all') },
+        { key: 'other', label: t('dOther'), numeric: true, render: (l) => money(l.other, l.id === 'all') },
+        { key: 'total', label: t('dTotal'), numeric: true, render: (l) => money(l.total, true) },
+        { key: 'un', label: t('dUnapplied'), numeric: true, render: (l) => money(l.unapplied, l.id === 'all') },
+        { key: 'adv', label: t('dAdvance'), numeric: true, render: (l) => money(l.advance, l.id === 'all') },
+      ]} />
+      <p className={s.sub}>{t('dOtherNote')}</p>
+    </Section>
+  }
+
   async function Details() {
     const picker = <nav className={s.toolbar} aria-label={t('metric')}>{METRICS.map((m) => <Link key={m} href={keep({ view: 'details', metric: m })} aria-current={m === metric ? 'page' : undefined} className={m === metric ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`m_${m}`)}</Link>)}</nav>
     if (!metric) return <Section title={t('v_details')}>{picker}<p className={s.sub}>{t('pickFigure')}</p></Section>

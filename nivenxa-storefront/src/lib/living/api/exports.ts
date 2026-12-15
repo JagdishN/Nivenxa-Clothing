@@ -3,9 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@nivenxa/validation'
 import { readView, type HandlerResult } from './finance'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
+import { buildDuesAgeing, DUE_BAND_EN, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
+
 export type ExportFormat = 'xlsx' | 'csv' | 'pdf'
 export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation', 'receipt', 'other-income'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
@@ -111,6 +113,15 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
         cur[3] += num(r.expenses); by.set(k, cur)
       }
       sections.push({ name: 'Spending by heading', headers: ['Heading', 'Operating', 'Capital', 'Expenses'], rows: [...by.values()].sort((a, b) => b[1] + b[2] - a[1] - a[2]), money: [1, 2] })
+    }
+    // Dues by age, as of today (the range does not change it). Only when both views are readable; the check line says whether the age bands add up to the ledger total.
+    const [mdv, msv] = await Promise.all([readView(supabase, 'billDues', apartmentId, {}, { all: true }), readView(supabase, 'flatMoneySummary', apartmentId, {}, { all: true })])
+    if (mdv.ok && msv.ok) {
+      const ag = buildDuesAgeing(mdv.value as Row[], msv.value as Row[], 'All flats'), r2 = (v: number) => v / 100
+      const row = (l: DuesLine) => [l.flat, ...DUE_BANDS.map((b) => r2(l.bands[b])), r2(l.late), r2(l.other), r2(l.total), r2(l.unapplied), r2(l.advance)]
+      sections.push({ name: 'Dues by age (as of today)', headers: ['Flat', ...DUE_BANDS.map((b) => DUE_BAND_EN[b]), 'Late charges', 'Other amounts owed', 'Total owed', 'Received, not yet applied', 'Advance held'],
+        rows: [...ag.lines.map(row), row(ag.all)], money: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] })
+      sections.push({ name: 'Dues by age: check', headers: ['Check'], rows: [[ag.difference === 0 ? 'The age bands, late charges and other amounts add up to the total owed in the ledger.' : 'CHECK FAILED: the age bands do not add up to the total owed in the ledger (difference ' + r2(ag.difference).toFixed(2) + '). Do not rely on the split by age.']], money: [] })
     }
     return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections } }
   }
