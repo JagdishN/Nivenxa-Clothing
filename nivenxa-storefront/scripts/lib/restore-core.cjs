@@ -1,0 +1,174 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file: CommonJS cannot use import syntax */
+// Shared restore steps for backups made by scripts/ops/export-database.cjs, used by scripts/ops/restore-rehearsal.cjs and
+// scripts/ops/verify-export-local.cjs. LOCAL throwaway databases only (the callers enforce that with the target guard).
+// Every step is automatic: a restore that needs a manual statement is a FAILED restore (R43, 15 Dec 2026).
+const fs = require('fs'), path = require('path')
+const { FINGERPRINT_METHOD, fingerprintSql, inventory, compareInventories } = require('./db-inventory.cjs')
+
+const qi = (s) => '"' + String(s).replace(/"/g, '""') + '"'
+
+// Stand-ins for what Supabase provides outside the public schema. They are NOT a restore of Supabase Auth or Storage (see the documented limitations).
+const PLATFORM_STUBS = `
+ do $$ begin
+  if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+  if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+ end $$;
+ create schema if not exists auth; create schema if not exists storage;
+ create table auth.users (id uuid primary key, aud varchar(255), role varchar(255), email varchar(255), phone text, created_at timestamptz, updated_at timestamptz, last_sign_in_at timestamptz,
+   email_confirmed_at timestamptz, phone_confirmed_at timestamptz, raw_app_meta_data jsonb, raw_user_meta_data jsonb, is_anonymous boolean, deleted_at timestamptz, banned_until timestamptz);
+ create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+ create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon') $$;
+ create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+ create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid, metadata jsonb);
+ alter table storage.objects enable row level security;
+ create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
+ grant usage on schema public, auth, storage to anon, authenticated, service_role;
+ grant execute on function auth.uid(), auth.role(), storage.foldername(text) to anon, authenticated, service_role;`
+
+// Supabase's own column types of the auth.users columns the export carries (read from staging 15 Dec 2026). Views that read auth.users take their
+// column types from it (e.g. email varchar(255)), so the stand-in must match or a restored view has a different column type.
+// v2 backups record the source types (manifest.auth_users.types); checkAuthStubTypes compares them with this stand-in.
+async function checkAuthStubTypes(c, manifest) {
+  const src = manifest.auth_users && manifest.auth_users.types
+  if (!src) return null
+  const stub = Object.fromEntries((await c.query(`select attname, format_type(atttypid, atttypmod) t from pg_attribute where attrelid = 'auth.users'::regclass and attnum > 0 and not attisdropped`)).rows.map((r) => [r.attname, r.t]))
+  const differ = Object.entries(src).filter(([k, t]) => stub[k] !== t).map(([k, t]) => `${k}: source ${t}, stand-in ${stub[k] || 'missing'}`)
+  return { checked: Object.keys(src).length, differ }
+}
+
+// The fingerprint method a backup used. Backups made before export v2 carry no "fingerprint" field.
+const fingerprintMethodOf = (manifest) => manifest.fingerprint || 'md5-jsonb-text-default-collation'
+
+// The DDL as single statements. v2 backups carry ddl-statements.json; for older backups the text is split on ";\n" and re-joined across $$ bodies.
+function ddlStatements(dir) {
+  const list = path.join(dir, 'ddl-statements.json')
+  if (fs.existsSync(list)) return { source: 'ddl-statements.json', statements: JSON.parse(fs.readFileSync(list, 'utf8')) }
+  const ddl = fs.readFileSync(path.join(dir, 'ddl.sql'), 'utf8')
+  const parts = ddl.split(/;\s*\n/).map((s) => s.replace(/^(\s*--[^\n]*\n)+/g, '').trim()).filter(Boolean)
+  const joined = []; let buf = ''
+  for (const s of parts) { buf = buf ? buf + ';\n' + s : s; if (((buf.match(/\$[A-Za-z_]*\$/g) || []).length) % 2 === 0) { joined.push(buf); buf = '' } }
+  return { source: 'ddl.sql (split)', statements: joined }
+}
+
+// Runs every statement, one by one, so each failure is reported precisely. Nothing is retried or skipped.
+async function applyStructure(c, dir) {
+  const { source, statements } = ddlStatements(dir)
+  let ran = 0; const failures = []
+  for (const s of statements) { try { await c.query(s); ran++ } catch (e) { failures.push(`${e.code}: ${String(e.message).slice(0, 120)} :: ${s.slice(0, 80).replace(/\s+/g, ' ')}`) } }
+  return { source, total: statements.length, ran, failures }
+}
+
+// Loads one table from its ndjson lines. Generated columns are recomputed, never inserted; identity columns keep their exported values.
+// Call with session_replication_role = replica (foreign keys are checked afterwards by checkForeignKeys).
+// table is a public table name, or a schema-qualified name from manifest.schemaTables (e.g. nivenxa_ops.migration_history)
+const qualified = (table) => (table.includes('.') ? table.split('.').map(qi).join('.') : `public.${qi(table)}`)
+async function loadTable(c, table, lines) {
+  const q = qualified(table)
+  const cols = (await c.query(`select string_agg(quote_ident(attname), ', ' order by attnum) s, bool_or(attidentity = 'a') always_identity from pg_attribute
+      where attrelid = $1::regclass and attnum > 0 and not attisdropped and attgenerated = ''`, [q])).rows[0]
+  const over = cols.always_identity ? ' overriding system value' : ''
+  for (let i = 0; i < lines.length; i += 500) {
+    await c.query(`insert into ${q} (${cols.s})${over} select ${cols.s} from jsonb_populate_recordset(null::${q}, $1::jsonb)`, ['[' + lines.slice(i, i + 500).join(',') + ']'])
+  }
+}
+
+async function tableFingerprint(c, manifest, table) {
+  return (await c.query(fingerprintSql(fingerprintMethodOf(manifest), qualified(table)))).rows[0].m
+}
+
+// Puts every sequence where the source had it. v1 backups did not record positions: then each identity sequence is moved past the largest restored value.
+async function restoreSequences(c, manifest) {
+  const out = { set: 0, fromMax: 0 }
+  if (manifest.sequences && Object.keys(manifest.sequences).length) {
+    for (const [name, v] of Object.entries(manifest.sequences)) { await c.query(`select setval($1::regclass, $2::bigint, $3)`, [`public.${qi(name)}`, v.last_value, v.is_called]); out.set++ }
+    return out
+  }
+  const idc = (await c.query(`select c.relname t, a.attname col, pg_get_serial_sequence(quote_ident(c.relname), a.attname) seq from pg_attribute a join pg_class c on c.oid = a.attrelid
+      where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attidentity <> ''`)).rows
+  for (const r of idc) {
+    const mx = (await c.query(`select max(${qi(r.col)})::bigint m from public.${qi(r.t)}`)).rows[0].m
+    if (mx !== null && r.seq) { await c.query(`select setval($1, $2::bigint, true)`, [r.seq, mx]); out.fromMax++ }
+  }
+  return out
+}
+
+// Proves every foreign key holds on the restored data (rows were loaded with foreign keys switched off). MATCH SIMPLE: a row with any NULL key is skipped.
+async function checkForeignKeys(c) {
+  const fks = (await c.query(`select con.conname, con.conrelid::regclass::text child, con.confrelid::regclass::text parent,
+      array(select quote_ident(attname) from unnest(con.conkey) with ordinality k(n, o) join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.n order by k.o) ccols,
+      array(select quote_ident(attname) from unnest(con.confkey) with ordinality k(n, o) join pg_attribute a on a.attrelid = con.confrelid and a.attnum = k.n order by k.o) pcols,
+      con.confmatchtype m from pg_constraint con where con.contype = 'f' and con.connamespace = 'public'::regnamespace order by 1`)).rows
+  let violations = 0; const bad = []
+  for (const f of fks) {
+    const notNull = f.ccols.map((x) => `x.${x} is not null`).join(' and ')
+    const join = f.ccols.map((x, i) => `p.${f.pcols[i]} = x.${x}`).join(' and ')
+    const n = (await c.query(`select count(*)::int n from ${f.child} x where ${notNull} and not exists (select 1 from ${f.parent} p where ${join})`)).rows[0].n
+    if (n) { violations += n; bad.push(`${f.conname}: ${n}`) }
+  }
+  const unvalidated = (await c.query(`select count(*)::int n from pg_constraint where connamespace = 'public'::regnamespace and not convalidated`)).rows[0].n
+  return { checked: fks.length, violations, bad, unvalidated }
+}
+
+// A view, CHECK constraint or trigger whose printed definition differs between source and restored copy is accepted ONLY when PostgreSQL proves the
+// difference is reprinting: the SOURCE's printed definition is created again in a scratch schema (inside a transaction that is always rolled back)
+// and PostgreSQL must print that scratch object EXACTLY as it prints the restored object. Nothing is normalised by text; anything unproven stays a failure.
+const afterNthSpace = (str, n) => { let i = -1; for (let k = 0; k < n; k++) { i = str.indexOf(' ', i + 1); if (i < 0) return null } return str.slice(i + 1) }
+const prefixBefore = (str, n) => { let i = -1; for (let k = 0; k < n; k++) { i = str.indexOf(' ', i + 1); if (i < 0) return str } return str.slice(0, i) }
+async function verifyReprints(c, cmp) {
+  let n = 0
+  await c.query('begin')
+  try {
+    await c.query('set local search_path = public'); await c.query('create schema _reprint_check')
+    for (const [cat, v] of Object.entries(cmp.categories)) {
+      for (const p of v.pairs || []) {
+        n++
+        if (prefixBefore(p.source, 2) !== prefixBefore(p.restored, 2)) continue   // name, options, validated or enabled differ: a real difference
+        const src = afterNthSpace(p.source, 2), rst = afterNthSpace(p.restored, 2)
+        await c.query('savepoint r')
+        try {
+          let printed = null
+          if (cat === 'views') {
+            await c.query(`create view _reprint_check.v${n} as ${src}`)
+            printed = (await c.query(`select pg_get_viewdef('_reprint_check.v${n}'::regclass, true) d`)).rows[0].d
+          } else if (cat === 'constraints' && /^CHECK /.test(src)) {
+            const [table, con] = p.key.split('.')
+            await c.query(`create table _reprint_check.t${n} (like public.${qi(table)})`)
+            await c.query(`alter table _reprint_check.t${n} add constraint ${qi(con)} ${src}`)
+            printed = (await c.query(`select pg_get_constraintdef(oid) d from pg_constraint where conrelid = '_reprint_check.t${n}'::regclass and conname = $1`, [con])).rows[0].d
+          } else if (cat === 'triggers') {
+            const table = p.key.split('.')[0], on = ` ON public.${table} `
+            if (src.split(on).length === 2) {
+              await c.query(`create table _reprint_check.t${n} (like public.${qi(table)})`)
+              await c.query(src.replace(on, ` ON _reprint_check.t${n} `))
+              printed = (await c.query(`select pg_get_triggerdef(oid) d from pg_trigger where tgrelid = '_reprint_check.t${n}'::regclass`)).rows[0].d.replace(` ON _reprint_check.t${n} `, on)
+            }
+          }
+          if (printed !== null && printed === rst) p.proven = true
+          await c.query('release savepoint r')
+        } catch { await c.query('rollback to savepoint r') }
+      }
+    }
+  } finally { await c.query('rollback') }
+  cmp.equal = true
+  for (const v of Object.values(cmp.categories)) {
+    const proven = (v.pairs || []).filter((p) => p.proven)
+    v.reprinted = proven.map((p) => p.key)
+    v.missing = v.missing.filter((m) => !proven.some((p) => p.source === m)); v.extra = v.extra.filter((e) => !proven.some((p) => p.restored === e))
+    v.missingCount -= proven.length; v.extraCount -= proven.length
+    v.pairs = undefined
+    if (v.missingCount || v.extraCount) cmp.equal = false
+  }
+  return cmp
+}
+
+// Compares the restored copy with inventory.json of the backup (v2). Returns null for older backups, which have no inventory.
+async function compareWithBackupInventory(c, dir) {
+  const f = path.join(dir, 'inventory.json')
+  if (!fs.existsSync(f)) return null
+  const source = JSON.parse(fs.readFileSync(f, 'utf8'))
+  const restored = await inventory(c)
+  return verifyReprints(c, compareInventories(source, restored))
+}
+
+module.exports = { PLATFORM_STUBS, FINGERPRINT_METHOD, fingerprintMethodOf, ddlStatements, applyStructure, loadTable, tableFingerprint, restoreSequences, checkForeignKeys, compareWithBackupInventory, verifyReprints, checkAuthStubTypes, qualified, qi }
