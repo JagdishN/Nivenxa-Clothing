@@ -34,7 +34,7 @@ try {
       if (!l || l.startsWith('#') || !l.includes('=')) continue
       const m = [l, l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]
       const v = m[2].replace(/^["']|["']$/g, '')
-      if (v !== '' && !['NIVENXA_TARGET', 'SUPABASE_port', 'SUPABASE_database', 'BASE_URL'].includes(m[1])) named.push(m[1])
+      if (v !== '' && !/^<[^>]*>$/.test(v) && !['NIVENXA_TARGET', 'SUPABASE_port', 'SUPABASE_database', 'BASE_URL'].includes(m[1])) named.push(m[1])
     }
     if (named.length) console.error('WARNING: .env.staging.example (a template meant for git) contains values for: ' + named.join(', ') + '. This launcher reads ONLY ' + path.basename(file) + ', so those settings are NOT in effect, and real values must never sit in a committable file. Move them to ' + path.basename(file) + ' and blank the template (npm run check:env-templates).')
   }

@@ -15,14 +15,18 @@ import theme from '../../../LivingTheme.module.scss'
 
 // Financial reports (Group C). Every figure is the database's: the statement and the period series come from biz_financial_report, the entries behind a figure
 // from biz_financial_report_lines, spending by heading from biz_v_report_spending (package 7i; the page works without it) and water from
-// biz_v_water_consumption_recovery. The page only lays figures out, sums view rows for the range, and keeps cash, billing, amounts owed, recognised income
+// biz_v_water_consumption_recovery; with package 7j, the entries behind a figure filtered by flat, block, heading and status (biz_report_entries), the record an entry came
+// from (biz_report_source) and the approved budget against actual spending (biz_report_budget), all refused by the database to anyone but a manager. The page only lays figures out, sums view rows for the range, and keeps cash, billing, amounts owed, recognised income
 // and spending, liabilities and entries that moved no money apart. Everything is chosen in the address, so any view can be linked to and reloaded.
 export const dynamic = 'force-dynamic'
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- the statement is an opaque database result laid out as a table
 const BASE = '/living/finance/reports'
 const GRAN = ['monthly', 'quarterly', 'half_yearly', 'annual', 'financial_year', 'custom'] as const
 const METRICS = ['billed', 'collections', 'expenditure', 'cash_receipts', 'cash_payments', 'advances_received', 'other_income'] as const
-const VIEWS = ['overview', 'statement', 'details', 'dues'] as const
+const VIEWS = ['overview', 'statement', 'details', 'dues', 'budget'] as const
+const STATUSES = ['all', 'active', 'reversed'] as const
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, CODE = /^[A-Z][A-Z0-9_]{1,40}$/
+const EXPENSE_METRICS = ['expenditure', 'cash_payments'], INCOME_METRICS = ['other_income']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const SIZE = 50
 const has = <D extends object>(d: D, k: string): k is Extract<keyof D, string> => k in d
@@ -38,7 +42,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const g = (GRAN as readonly string[]).includes(str(sp.g)) ? str(sp.g) : 'monthly'
   const from = DATE.test(str(sp.from)) ? str(sp.from) : fyStart, to = DATE.test(str(sp.to)) ? str(sp.to) : today
   const cmp = str(sp.cmp) !== '0'
-  const view = (VIEWS as readonly string[]).includes(str(sp.view)) ? str(sp.view) : 'overview'
+  const view = str(sp.view) === 'source' ? 'source' : (VIEWS as readonly string[]).includes(str(sp.view)) ? str(sp.view) : 'overview'
+  // filters (package 7j): only well-formed values reach the database, which refuses a flat or block of another apartment
+  const flat = UUID.test(str(sp.flat)) ? str(sp.flat) : '', block = UUID.test(str(sp.block)) ? str(sp.block) : '', cat = CODE.test(str(sp.cat)) ? str(sp.cat) : ''
+  const st = (STATUSES as readonly string[]).includes(str(sp.st)) ? str(sp.st) : 'all', txn = UUID.test(str(sp.txn)) ? str(sp.txn) : ''
+  const fq: Record<string, string> = { ...(flat ? { flat } : {}), ...(block ? { block } : {}), ...(cat ? { cat } : {}), ...(st !== 'all' ? { st } : {}) }
   const metric = (METRICS as readonly string[]).includes(str(sp.metric)) ? str(sp.metric) : ''
   const page = pageParam(sp.page)
   const keep = (extra: Record<string, string> = {}) => `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view, ...extra }).toString()}`
@@ -71,9 +79,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         </div>
       </form>
       <nav className={s.toolbar} aria-label={t('viewsLabel')} style={{ borderBottom: '1px solid var(--nx-border)' }}>
-        {VIEWS.map((v) => <Link key={v} href={`${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}`} aria-current={v === view ? 'page' : undefined} className={v === view ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`v_${v}`)}</Link>)}
+        {VIEWS.map((v) => <Link key={v} href={`${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}`} aria-current={v === view || (v === 'details' && view === 'source') ? 'page' : undefined} className={v === view || (v === 'details' && view === 'source') ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`v_${v}`)}</Link>)}
       </nav>
-      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : view === 'dues' ? await Dues() : await Details()}
+      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : view === 'dues' ? await Dues() : view === 'budget' ? await Budget() : view === 'source' ? await Source() : await Details()}
       {rep.ok ? <Section title={t('downloadNote')}>
         <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/financial-report?${new URLSearchParams({ format: f, granularity: g, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
       </Section> : null}
@@ -226,24 +234,184 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     </Section>
   }
 
+  // ── the entries behind one figure, filtered (package 7j), a page at a time ──
+  // biz_report_entries returns the filtered lines and their totals by month, heading and flat, so the chart, the totals, the table and the download agree.
+  // On a database without package 7j the page falls back to biz_financial_report_lines, unfiltered, and says so.
   async function Details() {
-    const picker = <nav className={s.toolbar} aria-label={t('metric')}>{METRICS.map((m) => <Link key={m} href={keep({ view: 'details', metric: m })} aria-current={m === metric ? 'page' : undefined} className={m === metric ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`m_${m}`)}</Link>)}</nav>
+    const picker = <nav className={s.toolbar} aria-label={t('metric')}>{METRICS.map((m) => <Link key={m} href={keep({ view: 'details', metric: m, ...fq })} aria-current={m === metric ? 'page' : undefined} className={m === metric ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`m_${m}`)}</Link>)}</nav>
     if (!metric) return <Section title={t('v_details')}>{picker}<p className={s.sub}>{t('pickFigure')}</p></Section>
-    const r = await runOperation(supabase, 'apartment', apartment.id, 'report/lines', { metric, from, to, limit: SIZE, offset: page * SIZE }, null)
-    if (!r.ok) return <Section title={t('v_details')}>{picker}<ErrorState title={t('failed')} hint={t('failedHint')} /></Section>
-    const d = r.value as J, rows = (d.lines ?? []) as Row[], total = num(d.total_lines)
+    const r = await runOperation(supabase, 'apartment', apartment.id, 'report/entries', { metric, from, to, flatId: flat || undefined, blockId: block || undefined, category: cat || undefined, status: st, limit: SIZE, offset: page * SIZE }, null)
+    // a refusal (a flat or block of another apartment, a bad filter, not a manager) is shown as such; only a database without package 7j falls back to the unfiltered lines
+    if (!r.ok && r.error.reason !== 'database_error') return <Section title={t('v_details')}>{picker}<ErrorState title={t('failed')} hint={t('failedHint')} /><p><Link href={keep({ view: 'details', metric })}>{t('fClear')}</Link></p></Section>
+    const filtered = r.ok
+    const r0 = r.ok ? r : await runOperation(supabase, 'apartment', apartment.id, 'report/lines', { metric, from, to, limit: SIZE, offset: page * SIZE }, null)
+    if (!r0.ok) return <Section title={t('v_details')}>{picker}<ErrorState title={t('failed')} hint={t('failedHint')} /></Section>
+    const d = r0.value as J, rows = (d.lines ?? []) as Row[], total = num(d.total_lines)
     const kindText = (k: unknown) => { const key = `k_${String(k ?? '')}`; return has(REPORT, key) ? t(key) : String(k ?? '') }
+    const catKind = EXPENSE_METRICS.includes(metric) ? 'expense' : INCOME_METRICS.includes(metric) ? 'income' : null
+    const [dir, cats] = await Promise.all([get('flatDirectory', {}, 'flat_no'), catKind === 'expense' ? get('expenseCategories') : catKind === 'income' ? get('incomeCategories') : Promise.resolve(null)])
+    const catName = (code: unknown) => {
+      if (code == null || code === '') return t('noHeading')
+      const k = (cats ?? []).find((x) => x.code === code), key = String(code)
+      if (catKind === 'income') return has(INCOME_CATEGORY, key) && (!k || k.standard) ? ti(key) : String(k?.name ?? code)
+      return k && !k.system ? String(k.name ?? code) : has(EXPENSE_CATEGORY, key) ? te(key) : String(k?.name ?? code)
+    }
+    const flats = (dir ?? []).map((x) => ({ id: String(x.flat_id), no: String(x.flat_no ?? ''), block: x.block_id ? String(x.block_id) : '', blockCode: String(x.block_code ?? '') }))
+    const blocks = [...new Map(flats.filter((x) => x.block).map((x) => [x.block, x.blockCode])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+    const hidden = { g, from, to, cmp: cmp ? '1' : '0', view: 'details', metric }
+    const what = [flat ? `${t('fFlat')} ${flats.find((x) => x.id === flat)?.no ?? ''}` : '', block ? `${t('fBlock')} ${blocks.find((x) => x[0] === block)?.[1] ?? ''}` : '', cat ? `${t('fCategory')}: ${catName(cat)}` : '', st !== 'all' ? t(`st_${st}` as keyof typeof REPORT) : ''].filter(Boolean).join(' · ')
+    const filters = filtered ? <form className={s.panel} method="get" action={BASE} aria-label={t('filtersLabel')}>
+      {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <div className={c.range}>
+        <div className={s.field}><label htmlFor="rf-flat">{t('fFlat')}</label><select id="rf-flat" name="flat" className={s.select} defaultValue={flat}><option value="">{t('fAny')}</option>{flats.map((x) => <option key={x.id} value={x.id}>{x.no}</option>)}</select></div>
+        {blocks.length ? <div className={s.field}><label htmlFor="rf-block">{t('fBlock')}</label><select id="rf-block" name="block" className={s.select} defaultValue={block}><option value="">{t('fAny')}</option>{blocks.map(([id, code]) => <option key={id} value={id}>{code}</option>)}</select></div> : null}
+        {catKind ? <div className={s.field}><label htmlFor="rf-cat">{t('fCategory')}</label><select id="rf-cat" name="cat" className={s.select} defaultValue={cat}><option value="">{t('fAny')}</option>{(cats ?? []).map((x) => <option key={String(x.code)} value={String(x.code)}>{catName(x.code)}</option>)}</select></div> : null}
+        <div className={s.field}><label htmlFor="rf-st">{t('fStatus')}</label><select id="rf-st" name="st" className={s.select} defaultValue={st}>{STATUSES.map((v) => <option key={v} value={v}>{t(`st_${v}`)}</option>)}</select></div>
+        <div className={s.actions}><button type="submit" className={s.btn}>{t('fApply')}</button>{Object.keys(fq).length ? <Link className={s.btnQuiet} href={keep({ view: 'details', metric })}>{t('fClear')}</Link> : null}</div>
+      </div>
+    </form> : <Notice tone="warn">{t('filtersUnavailable')}</Notice>
+    const money = (v: number) => new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(v)
+    const byCat = ((d.by_category ?? []) as J[]).filter((x) => num(x.amount) !== 0), byFlat = ((d.by_flat ?? []) as J[]).filter((x) => num(x.amount) !== 0)
+    const chart = !filtered || total === 0 ? null : catKind && byCat.length > 1
+      ? <BarList title={t('cByCategory')} rows={byCat.map((x) => ({ name: catName(x.category), value: num(x.amount), count: num(x.lines) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colHeading')} valueLabel={t('colAmount')} countLabel={t('details')} />
+      : !catKind && byFlat.length > 1 ? <BarList title={t('cByFlat')} rows={byFlat.map((x) => ({ name: x.flat_no ? `${x.flat_no}${x.block ? ` · ${x.block}` : ''}` : t('noFlatRow'), value: num(x.amount) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colFlat')} valueLabel={t('colAmount')} /> : null
+    const dl = new URLSearchParams({ metric, from, to, ...(flat ? { flat } : {}), ...(block ? { block } : {}), ...(cat ? { category: cat } : {}), status: st })
     return <Section title={t('detailsFor', { what: t(`m_${metric}` as keyof typeof REPORT) })}>
       {picker}
-      <p className={s.sub}>{t('detailsSummary', { n: total, amount: new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(num(d.total_amount)), from: day(from), to: day(to) })}</p>
+      {filters}
+      {filtered && what ? <p className={s.sub}>{t('filteredBy', { what })}</p> : null}
+      {filtered && (flat || block) && metric === 'expenditure' ? <Notice tone="neutral">{t('filterNoFlat')}</Notice> : null}
+      <p className={s.sub}>{t('detailsSummary', { n: total, amount: money(num(d.total_amount)), from: day(from), to: day(to) })}</p>
+      {chart ? <div className={c.grid2}>{chart}</div> : null}
       <DataTable<Row> caption={t(`m_${metric}` as keyof typeof REPORT)} rows={rows} rowKey={(x) => `${x.txn_id}-${x.account}-${x.side}-${x.amount}`} empty={<EmptyState title={t('nothing')} />} columns={[
         { key: 'd', label: t('colDate'), render: (x) => day(String(x.date).slice(0, 10)) },
-        { key: 'k', label: t('colWhat'), render: (x) => kindText(x.kind) },
+        { key: 'k', label: t('colWhat'), render: (x) => <>{kindText(x.kind)}{x.is_reversal ? <span className={c.tag}>{t('tagCancellation')}</span> : x.reversed ? <span className={c.tag}>{t('tagCancelled')}</span> : null}</> },
         { key: 'e', label: t('colDescription'), render: (x) => <span style={{ overflowWrap: 'anywhere' }}>{String(x.description ?? '')}</span> },
         { key: 'f', label: t('colFlat'), render: (x) => String(x.flat_no ?? '—') },
+        ...(filtered && catKind ? [{ key: 'h', label: t('colHeading'), render: (x: Row) => catName(x.category) }] : []),
         { key: 'a', label: t('colAmount'), numeric: true, render: (x) => <Money value={num(x.amount)} /> },
+        ...(filtered ? [{ key: 'r', label: t('colRecord'), render: (x: Row) => <Link href={keep({ view: 'source', metric, txn: String(x.txn_id), ...fq, ...(page ? { page: String(page) } : {}) })}>{t('openRecord')}</Link> }] : []),
       ]} />
-      <Pager base={BASE} params={{ g, from, to, cmp: cmp ? '1' : '0', view: 'details', metric }} page={page} more={(page + 1) * SIZE < total} t={tm} />
+      <Pager base={BASE} params={{ g, from, to, cmp: cmp ? '1' : '0', view: 'details', metric, ...fq }} page={page} more={(page + 1) * SIZE < total} t={tm} />
+      {filtered ? <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/report-entries?format=${f}&${dl.toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p> : null}
+    </Section>
+  }
+
+  // ── where one ledger entry came from (package 7j): only authoritative links; when there is no record, the reason is shown ──
+  async function Source() {
+    const back = <p><Link href={keep({ view: 'details', ...(metric ? { metric } : {}), ...fq, ...(page ? { page: String(page) } : {}) })}>{t('srcBack')}</Link></p>
+    const r = txn ? await runOperation(supabase, 'apartment', apartment.id, 'report/source', { txnId: txn }, null) : null
+    if (!r || !r.ok) return <Section title={t('srcTitle')}>{back}<ErrorState title={t('srcFailed')} hint={t('failedHint')} /></Section>
+    const d = r.value as J, tx = d.txn as J, src = d.source as J, rec = (src.record ?? null) as J | null
+    const kindText = (k: unknown) => { const key = `k_${String(k ?? '')}`; return has(REPORT, key) ? t(key) : String(k ?? '') }
+    const cats = await get(src.kind === 'money_entry' ? 'incomeCategories' : 'expenseCategories')
+    const catName = (code: unknown) => { const k = (cats ?? []).find((x) => x.code === code), key = String(code ?? ''); return has(EXPENSE_CATEGORY, key) && (!k || k.system || k.standard) ? te(key) : has(INCOME_CATEGORY, key) && (!k || k.standard) ? ti(key) : String(k?.name ?? code ?? '') }
+    const MONEY_KEYS = ['amount', 'principal', 'billed', 'unallocated', 'proposed_amount', 'total']
+    const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(T|$)/.test(v)
+    const plain = (v: unknown) => String(v).replace(/_/g, ' ')
+    const value = (k: string, v: unknown): ReactNode => v == null || v === '' ? '—' : MONEY_KEYS.includes(k) ? <Money value={num(v)} /> : k === 'category' ? catName(v) : k === 'month' || k === 'cycle_month' || k === 'original_month' ? mon(String(v).slice(0, 10), true)
+      : isDate(v) ? day(String(v).slice(0, 10)) : typeof v === 'boolean' ? (v ? '✓' : '✗') : plain(v)
+    const fieldLabel = (k: string) => { const key = `rf_${k}`; return has(REPORT, key) ? t(key) : plain(k).replace(/^./, (x) => x.toUpperCase()) }
+    const skip = (k: string, v: unknown) => k === 'id' || k.endsWith('_id') || k.endsWith('_txn_id') || (v !== null && typeof v === 'object')
+    // a fixed reading order (the database returns keys in its own storage order): what, how much, when, who, then the rest
+    const ORDER = ['label', 'kind', 'category', 'description', 'vendor', 'amount', 'proposed_amount', 'principal', 'billed', 'bills', 'date', 'expense_date', 'recognition_date', 'paid_date', 'month', 'original_month', 'cycle_month', 'flat', 'from_flat', 'to_flat', 'payer_flat', 'paid_by_flat', 'payer_name', 'method', 'reference', 'status', 'fund', 'funding', 'reason', 'reversal_reason', 'void_reason']
+    const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i }
+    const fields = rec ? Object.entries(rec).filter(([k, v]) => !skip(k, v) && v != null && v !== '').sort((a, b) => rank(a[0]) - rank(b[0])) : []
+    const allocations = (rec?.allocations ?? []) as J[]
+    const nested = rec ? (['payment', 'deposit'] as const).filter((k) => rec[k]).map((k) => [k, rec[k] as J] as const) : []
+    const docs = (src.documents ?? []) as J[], appr = (src.approvals ?? []) as J[], related = (src.related ?? []) as J[], bank = (d.bank ?? []) as J[]
+    const sk = `sk_${String(src.kind ?? '')}`
+    const link = (id: unknown, text: string) => <Link href={keep({ view: 'source', ...(metric ? { metric } : {}), txn: String(id), ...fq })}>{text}</Link>
+    return <Section title={t('srcTitle')}>
+      {back}
+      <div className={s.panel}>
+        <p><strong>{kindText(tx.kind)}</strong> · {day(String(tx.date).slice(0, 10))}</p>
+        {tx.description ? <p style={{ overflowWrap: 'anywhere' }}>{String(tx.description)}</p> : null}
+        <p className={s.sub}>{t('srcPosted', { date: day(String(tx.posted_at ?? tx.date).slice(0, 10)), who: tx.posted_by ? t('srcBy', { name: String(tx.posted_by) }) : '' })}</p>
+        {d.reverses ? <p>{t('srcReverses')}: {link((d.reverses as J).txn_id, `${kindText((d.reverses as J).kind)} · ${day(String((d.reverses as J).date).slice(0, 10))}`)}{tx.reversal_reason ? ` — ${String(tx.reversal_reason)}` : ''}</p> : null}
+        {((d.reversed_by ?? []) as J[]).map((z) => <p key={String(z.txn_id)}>{t('srcReversedBy')}: {link(z.txn_id, day(String(z.date).slice(0, 10)))}{z.reason ? ` — ${String(z.reason)}` : ''}</p>)}
+      </div>
+      <DataTable<J> caption={t('srcLines')} rows={(d.entries ?? []) as J[]} rowKey={(x) => `${x.account}-${x.side}-${x.amount}-${x.flat ?? ''}-${x.memo ?? ''}`} columns={[
+        { key: 'a', label: t('colAccount'), render: (x) => String(x.account_name ?? x.account) },
+        { key: 'f', label: t('colFlat'), render: (x) => String(x.flat ?? '—') },
+        { key: 'dr', label: t('colDebit'), numeric: true, render: (x) => x.side === 'debit' ? <Money value={num(x.amount)} /> : '' },
+        { key: 'cr', label: t('colCredit'), numeric: true, render: (x) => x.side === 'credit' ? <Money value={num(x.amount)} /> : '' },
+      ]} />
+      <h3 className={c.srcHead}>{src.available ? t('srcRecord', { kind: has(REPORT, sk) ? t(sk) : String(src.kind) }) : t('srcRecord', { kind: '—' })}</h3>
+      {!src.available ? <Notice tone="neutral">{t(`src_${String(src.reason ?? 'not_linked')}` as keyof typeof REPORT)}</Notice> : <>
+        <dl className={c.facts}>{fields.map(([k, v]) => <div key={k}><dt>{fieldLabel(k)}</dt><dd style={{ overflowWrap: 'anywhere' }}>{value(k, v)}</dd></div>)}
+          {nested.map(([k, o]) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([kk, v]) => <div key={k + kk}><dt>{fieldLabel(kk)}</dt><dd>{value(kk, v)}</dd></div>))}</dl>
+        {allocations.length ? <><h4 className={c.srcSub}>{t('rf_allocations')}</h4><ul>{allocations.map((a, i) => <li key={i}>{mon(String(a.month).slice(0, 10), true)}: <Money value={num(a.amount)} /></li>)}</ul></> : null}
+        <h4 className={c.srcSub}>{t('srcDocs')}</h4>
+        {docs.length === 0 ? <p className={s.sub}>{t('srcDocsNone')}</p> : <><ul>{docs.map((x) => <li key={String(x.id)}>{String(x.mime_type ?? '')} · {Math.max(1, Math.round(num(x.bytes) / 1024))} KB · {day(String(x.added_at).slice(0, 10))}{x.added_by ? ` · ${String(x.added_by)}` : ''}{x.removed_at ? ` · ${t('srcDocRemoved', { reason: String(x.removed_reason ?? '') })}` : ''}</li>)}</ul><p className={s.sub}>{t('srcDocsNote')}</p></>}
+        <h4 className={c.srcSub}>{t('srcApprovals')}</h4>
+        {appr.length === 0 ? <p className={s.sub}>{t('srcNoApprovals')}</p> : <ul>{appr.map((x, i) => <li key={i}>{day(String(x.at).slice(0, 10))} · {plain(x.action ?? '')}{x.approved === false ? ' ✗' : x.approved === true ? ' ✓' : ''}{x.by ? ` · ${String(x.by)}` : ''}{x.note ? ` — ${String(x.note)}` : ''}</li>)}</ul>}
+        {related.length ? <><h4 className={c.srcSub}>{t('srcRelated')}</h4><ul>{related.map((x, i) => <li key={i}>{link(x.txn_id, `${plain(x.label)}${x.date ? ` · ${day(String(x.date).slice(0, 10))}` : ''}`)}{x.amount != null ? <> · <Money value={num(x.amount)} /></> : null}</li>)}</ul></> : null}
+      </>}
+      <h3 className={c.srcHead}>{t('srcBank')}</h3>
+      {bank.length === 0 ? <p className={s.sub}>{t('srcNoBank')}</p> : <ul>{bank.map((x, i) => <li key={i}>{day(String(x.date).slice(0, 10))} · {plain(x.direction)} · <Money value={num(x.amount)} />{x.reference ? ` · ${String(x.reference)}` : ''}{x.description ? ` · ${String(x.description)}` : ''}</li>)}</ul>}
+    </Section>
+  }
+
+  // ── the approved budget against actual spending (package 7j): whole months; no approved budget is never shown as zero ──
+  async function Budget() {
+    const r = await runOperation(supabase, 'apartment', apartment.id, 'report/budget', { from, to }, null)
+    if (!r.ok) return <Section title={t('v_budget')}><Notice>{t('bFailed')}</Notice></Section>
+    const b = r.value as J, ov = b.overall as J, cats = await get('expenseCategories')
+    const catName = (code: unknown) => {
+      if (code == null) return t('notFromExpense')
+      const k = (cats ?? []).find((x) => x.code === code), key = String(code)
+      return k && !k.system ? String(k.name ?? code) : has(EXPENSE_CATEGORY, key) ? te(key) : String(k?.name ?? code)
+    }
+    const money = (v: number) => new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(v)
+    const plain = (v: unknown) => String(v ?? '').replace(/_/g, ' ')
+    const pct = (v: unknown) => v == null ? '—' : `${new Intl.NumberFormat(fmt.locale, { maximumFractionDigits: 1 }).format(num(v))}%`
+    const fyThis = fyStart, fyEnd = `${Number(fyStart.slice(0, 4)) + 1}-03-31`, lastStart = `${Number(fyStart.slice(0, 4)) - 1}-04-01`, lastEnd = `${fyStart.slice(0, 4)}-03-31`
+    const quick = <p className={s.actions}>{[[t('fyThis'), fyThis, fyEnd], [t('fyLast'), lastStart, lastEnd]].map(([l, f, e]) => <Link key={l} className={s.btnQuiet} href={`${BASE}?${new URLSearchParams({ g: 'financial_year', from: f, to: e, cmp: cmp ? '1' : '0', view: 'budget' }).toString()}`}>{l}</Link>)}</p>
+    const months = (b.by_month ?? []) as J[], heads = (b.categories ?? []) as J[], drafts = (b.drafts ?? []) as J[]
+    const has_ = !!b.has_approved_budget, covered = num(b.months_covered), all = num(b.months)
+    const over = num(ov.over_budget)
+    const tiles: [string, ReactNode][] = [
+      [t('tBudget'), has_ ? <Money value={num(ov.budget)} /> : t('bNone')],
+      [t('tActual'), <Money key="a" value={num(ov.actual_budgeted)} />],
+      [over > 0 ? t('tOver') : t('tRemaining'), has_ ? <Money value={over > 0 ? over : num(ov.remaining)} /> : '—'],
+      [t('tUsed'), pct(ov.utilisation)],
+    ]
+    const missing = t('bNone')
+    return <Section title={t('v_budget')}>
+      <p className={s.sub}>{t('bLead')}</p>
+      {quick}
+      <p className={s.sub}>{t('bMonths', { from: mon(String(b.from).slice(0, 10), true), to: mon(String(b.to).slice(0, 10), true) })}</p>
+      {!has_ ? <Notice tone="neutral" title={t('bNone')}>{t('bNoneHint')}</Notice> : covered < all ? <Notice tone="neutral">{t('bPartCovered', { n: covered, m: all })}</Notice> : null}
+      {drafts.length ? <Notice tone="neutral" title={t('bDrafts', { n: drafts.length })}><ul>{drafts.map((x) => <li key={String(x.request_id)}>{t('bDraftLine', { month: mon(String(x.start_month).slice(0, 10), true), months: num(x.months), amount: money(num(x.total)), status: plain(x.status) })}</li>)}</ul></Notice> : null}
+      <div className={c.tiles}>{tiles.map(([l, v]) => <div key={l} className={c.tile}><span>{l}</span><strong>{v}</strong></div>)}</div>
+      {months.length && has_ ? <div className={c.grid2}>
+        <ColumnChart title={t('bChart')} note={t('bChartNote')} labels={months.map((m) => mon(String(m.month).slice(0, 10)))} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colMonth')} missing={missing}
+          series={[{ name: t('colBudget'), values: months.map((m) => m.covered ? num(m.budget) : null) }, { name: t('colActual'), values: months.map((m) => m.covered ? num(m.actual_budgeted) : null) }]} />
+      </div> : null}
+      <h3 className={c.srcHead}>{t('bByHeading')}</h3>
+      <DataTable<J> caption={t('bByHeading')} rows={heads} rowKey={(x) => String(x.category ?? '-')} empty={<EmptyState title={t('nothing')} />} columns={[
+        { key: 'h', label: t('colHeading'), render: (x) => <>{catName(x.category)}{x.budgeted ? null : <span className={c.tag}>{t('notBudgeted')}</span>}</> },
+        { key: 'b', label: t('colBudget'), numeric: true, render: (x) => x.budgeted ? <Money value={num(x.budget)} /> : '—' },
+        { key: 'a', label: t('colActual'), numeric: true, render: (x) => <Money value={num(x.budgeted ? x.actual_in_budget_months : x.actual)} /> },
+        { key: 'r', label: t('colRemaining'), numeric: true, render: (x) => x.budgeted ? <Money value={num(x.remaining)} /> : '—' },
+        { key: 'o', label: t('colOver'), numeric: true, render: (x) => x.budgeted ? (num(x.over_budget) > 0 ? <strong><Money value={num(x.over_budget)} /></strong> : <Money value={0} />) : '—' },
+        { key: 'u', label: t('colUsed'), numeric: true, render: (x) => pct(x.utilisation) },
+        { key: 'p', label: t('colPaid'), numeric: true, render: (x) => <Money value={num(x.paid)} /> },
+        { key: 'e', label: t('details'), render: (x) => x.category ? <Link href={`${BASE}?${new URLSearchParams({ g, from: String(b.from).slice(0, 10), to: String(b.to).slice(0, 10), cmp: cmp ? '1' : '0', view: 'details', metric: 'expenditure', cat: String(x.category) }).toString()}`}>{t('bSeeEntries')}</Link> : '—' },
+      ]} />
+      <h3 className={c.srcHead}>{t('bByMonth')}</h3>
+      <DataTable<J> caption={t('bByMonth')} rows={months} rowKey={(x) => String(x.month)} columns={[
+        { key: 'm', label: t('colMonth'), render: (x) => mon(String(x.month).slice(0, 10), true) },
+        { key: 'b', label: t('colBudget'), numeric: true, render: (x) => x.covered ? <Money value={num(x.budget)} /> : missing },
+        { key: 'a', label: t('colActual'), numeric: true, render: (x) => x.covered ? <Money value={num(x.actual_budgeted)} /> : '—' },
+        { key: 'all', label: t('colAllSpending'), numeric: true, render: (x) => <Money value={num(x.actual)} /> },
+        { key: 'v', label: t('colVariance'), numeric: true, render: (x) => x.covered ? <Money value={num(x.variance)} /> : '—' },
+        { key: 'p', label: t('colPaid'), numeric: true, render: (x) => <Money value={num(x.paid)} /> },
+      ]} />
+      <p className={s.sub}>{t('bOutside', { amount: money(num(ov.actual_unbudgeted)) })}</p>
+      {num(b.capital) !== 0 ? <p className={s.sub}>{t('bCapital', { amount: money(num(b.capital)) })}</p> : null}
+      <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/budget?${new URLSearchParams({ format: f, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
     </Section>
   }
 }

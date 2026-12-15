@@ -8,6 +8,7 @@ const { Client } = require('pg')
 const { assertSafeScriptTarget, refsFromEnv } = require('../lib/target-guard.cjs')
 const { inspectDbEnv, tlsOptions } = require('../lib/conn-diagnostics.cjs')
 const manifest = require('../lib/migration-manifest.cjs')
+const { markValidated } = require('../lib/validation-marker.cjs')
 const STAGING_REFS = ['ynmqvpkkygbekowbodun']
 assertSafeScriptTarget({ purpose: 'read', script: 'staging financial-readiness' })
 if (process.env.NIVENXA_TARGET !== 'staging') { console.error('Run through the launcher (npm run staging:financial-readiness): NIVENXA_TARGET=staging is required. Nothing was run.'); process.exit(3) }
@@ -53,8 +54,9 @@ if (cfg.problems.length) { console.error('Invalid staging database configuration
     out.manifest = manifest.ordered().map((p) => ({ key: p.key, file: p.file, sha256: p.sha256.slice(0, 16) + '…', requires: p.requires }))
     out.verdict = {
       financialSchemaAlreadyPresent: out.counts.financial_tables > 0,
-      note: out.counts.financial_tables > 0 ? 'financial objects exist: the migration pre-checks decide per package; nothing is assumed' : 'no fnd_/biz_ object exists: packages 1 to 6i apply as a fresh install in manifest order',
+      note: out.counts.financial_tables > 0 ? 'financial objects exist: the migration pre-checks decide per package; nothing is assumed' : 'no fnd_/biz_ object exists: packages 1 to 7i apply as a fresh install in manifest order',
     }
   } finally { await c.query('rollback').catch(() => {}); await c.end() }
   console.log(JSON.stringify(out, null, 1))
+  if (out.transactionReadOnly === 'on') markValidated('staging financial-readiness', { project: out.project, readOnly: out.transactionReadOnly })
 })().catch((e) => { console.error('failed (nothing was changed): ' + String(e.message).slice(0, 200)); process.exit(1) })

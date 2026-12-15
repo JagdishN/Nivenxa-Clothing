@@ -8,6 +8,8 @@ import c from './reports.module.scss'
 // Every chart has a legend for two or more series, a tooltip on hover and on keyboard focus (arrow keys), and a table view with the same numbers.
 export const SERIES = ['#007C99', '#BD7A1F', '#9A4580'] as const
 export interface Series { name: string; values: number[] }
+/** A column series may have gaps: null is drawn as no column and read out as the chart's missing text (for example a month with no approved budget), never as zero. */
+export interface ColumnSeries { name: string; values: (number | null)[] }
 interface Fmt { locale: string; currency: string }
 
 const money = (f: Fmt, n: number) => { try { return new Intl.NumberFormat(f.locale, { style: 'currency', currency: f.currency, maximumFractionDigits: 0 }).format(n) } catch { return String(Math.round(n)) } }
@@ -60,20 +62,21 @@ function barPath(x: number, w: number, y0: number, y1: number, horizontal = fals
   return `M${b},${x} L${e - dir * r},${x} Q${e},${x} ${e},${x + r} L${e},${x + w - r} Q${e},${x + w} ${e - dir * r},${x + w} L${b},${x + w} Z`
 }
 
-function Tip({ x, y, width, title, lines, f }: { x: number; y: number; width: number; title: string; lines: { name: string; value: number; i: number }[]; f: Fmt }) {
+function Tip({ x, y, width, title, lines, f, missing = '—' }: { x: number; y: number; width: number; title: string; lines: { name: string; value: number | null; i: number }[]; f: Fmt; missing?: string }) {
   const left = Math.max(8, Math.min(x + 12, width - 264))
-  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ background: SERIES[l.i] }} aria-hidden="true" />{l.name}: <b>{money(f, l.value)}</b></span>)}</div>
+  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ background: SERIES[l.i] }} aria-hidden="true" />{l.name}: <b>{l.value == null ? missing : money(f, l.value)}</b></span>)}</div>
 }
 
 /** Paired columns per period (for example billed and collected). */
-export function ColumnChart({ title, note, labels, series, fmt, tableLabel, periodLabel }: { title: string; note?: string; labels: string[]; series: Series[]; fmt: Fmt; tableLabel: string; periodLabel: string }) {
+export function ColumnChart({ title, note, labels, series, fmt, tableLabel, periodLabel, missing = '—' }: { title: string; note?: string; labels: string[]; series: ColumnSeries[]; fmt: Fmt; tableLabel: string; periodLabel: string; missing?: string }) {
   const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null)
   const H = 240, L = 52, R = 8, T = 12, B = 44
-  const all = series.flatMap((x) => x.values), ticks = niceTicks(Math.min(...all, 0), Math.max(...all, 0)), lo = ticks[0], hi = ticks[ticks.length - 1]
+  const all = series.flatMap((x) => x.values.filter((v): v is number => v != null)), ticks = niceTicks(Math.min(...all, 0), Math.max(...all, 0)), lo = ticks[0], hi = ticks[ticks.length - 1]
+  const show = (v: number | null | undefined) => v == null ? missing : money(fmt, v)
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1)), band = (width - L - R) / Math.max(1, labels.length)
   const bw = Math.min(24, Math.max(4, (band * 0.7 - 2 * (series.length - 1)) / series.length)), group = bw * series.length + 2 * (series.length - 1)
   const every = Math.ceil(labels.length / Math.max(1, Math.floor((width - L - R) / 64)))
-  const summary = labels.map((l, i) => `${l}: ${series.map((x) => `${x.name} ${money(fmt, x.values[i] ?? 0)}`).join(', ')}`).join('; ')
+  const summary = labels.map((l, i) => `${l}: ${series.map((x) => `${x.name} ${show(x.values[i])}`).join(', ')}`).join('; ')
   const pick = (e: PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L) / band); setHot(i >= 0 && i < labels.length ? i : null) }
   const key = (e: KeyboardEvent<SVGSVGElement>) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setHot((h) => Math.min(labels.length - 1, Math.max(0, (h ?? -1) + (e.key === 'ArrowRight' ? 1 : -1)))) } else if (e.key === 'Escape') setHot(null) }
   return (
@@ -87,14 +90,14 @@ export function ColumnChart({ title, note, labels, series, fmt, tableLabel, peri
             const x0 = L + band * i + (band - group) / 2
             return <g key={i}>
               {hot === i ? <rect x={L + band * i} y={T} width={band} height={H - T - B} className={c.hot} /> : null}
-              {series.map((sr, k) => <path key={k} d={barPath(x0 + k * (bw + 2), bw, y(0), y(sr.values[i] ?? 0))} fill={SERIES[k]} />)}
+              {series.map((sr, k) => sr.values[i] == null ? null : <path key={k} d={barPath(x0 + k * (bw + 2), bw, y(0), y(sr.values[i] ?? 0))} fill={SERIES[k]} />)}
               {i % every === 0 ? <text x={L + band * i + band / 2} y={H - B + 16} textAnchor="middle" className={c.tick}>{l}</text> : null}
             </g>
           })}
         </svg>
-        {hot != null ? <Tip x={L + band * hot + band / 2} y={T} width={width} title={labels[hot]} lines={series.map((x, i) => ({ name: x.name, value: x.values[hot] ?? 0, i }))} f={fmt} /> : null}
+        {hot != null ? <Tip x={L + band * hot + band / 2} y={T} width={width} title={labels[hot]} lines={series.map((x, i) => ({ name: x.name, value: x.values[hot] ?? null, i }))} f={fmt} missing={missing} /> : null}
       </div>
-      <TableView caption={title} label={tableLabel} head={[periodLabel, ...series.map((x) => x.name)]} rows={labels.map((l, i) => [l, ...series.map((x) => money(fmt, x.values[i] ?? 0))])} />
+      <TableView caption={title} label={tableLabel} head={[periodLabel, ...series.map((x) => x.name)]} rows={labels.map((l, i) => [l, ...series.map((x) => show(x.values[i]))])} />
     </figure>
   )
 }

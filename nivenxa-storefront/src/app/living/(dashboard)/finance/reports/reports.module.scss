@@ -33,3 +33,9 @@
 .statement { th[scope='rowgroup'] { background: var(--nx-background, #F5F0E6); text-align: left; font-weight: 600; } .note { font-weight: 400; display: block; font-size: 0.8125rem; color: var(--nx-text-secondary, #625C60); } }
 .tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--nx-border); border-radius: 999px; font-size: 0.75rem; color: var(--nx-text-secondary, #625C60); white-space: nowrap; }
 .range { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+/* the facts of a source record (package 7j): label above value on a phone, two columns on wider screens */
+.facts { display: grid; gap: 0.5rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin: 0 0 1rem;
+  div { min-width: 0; } dt { font-size: 0.8125rem; color: var(--nx-text-secondary, #625C60); } dd { margin: 0; color: var(--nx-heading); }
+}
+.srcHead { margin: 1.5rem 0 0.5rem; font-size: 1.125rem; }
+.srcSub { margin: 1rem 0 0.35rem; font-size: 1rem; }

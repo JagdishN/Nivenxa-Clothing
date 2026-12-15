@@ -35,6 +35,14 @@ const urls = routeFiles(apiRoot).map((d) => '/api/v1/living/' + path.relative(ap
   for (let i = 0; i < 60 && !/Ready/.test(out); i++) await sleep(1000)
   rec('NORMAL `next start` SERVES (production mode, no launcher, no tsconfig touch)', /Ready/.test(out), out.slice(-300))
   const hit = async (method, u) => { try { const r = await fetch(`http://localhost:${PORT}${u}`, { method, headers: { 'content-type': 'application/json', origin: `http://localhost:${PORT}` }, body: method === 'POST' ? '{}' : undefined }); return { status: r.status, html: /html/.test(r.headers.get('content-type') || ''), text: (await r.text()).slice(0, 120) } } catch (e) { return { status: 0, html: false, text: String(e) } } }
+  // FIRST REQUEST to every export kind and format, before anything else touches the export route (item 5 of the 15 December closure: on the development server the export route answered the HTML 404
+  // page when a suite started before the launcher's ROUTES-READY line). No session, so each must be refused as JSON (401), never the HTML 404 page and never a server error. One request each, no retries.
+  // the kinds are read from the export module itself, so a new kind is covered without editing this file
+  const EXPORT_KINDS = [...fs.readFileSync(path.join(root, 'src', 'lib', 'living', 'api', 'exports.ts'), 'utf8').match(/export const EXPORT_KINDS = \[([^\]]*)\]/)[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
+  const first = []
+  for (const k of EXPORT_KINDS) for (const f of ['csv', 'xlsx', 'pdf']) { const r = await hit('GET', `/api/v1/living/finance/apartments/${SAMPLE}/export/${k}?format=${f}&from=2026-04-01&to=2026-12-31&metric=expenditure`); first.push({ k, f, status: r.status, html: r.html }) }
+  const badFirst = first.filter((x) => x.status !== 401 || x.html)
+  rec(`EVERY EXPORT (${first.length}: ${EXPORT_KINDS.length} kinds x csv, xlsx, pdf) ANSWERS ITS FIRST REQUEST FROM THE ROUTE ITSELF (401 JSON without a session; never the HTML 404 page)`, badFirst.length === 0, JSON.stringify(badFirst.slice(0, 5)))
   const miss = [], seen = []
   for (const u of urls) { const r = await hit('POST', u); const g = r.status === 405 ? await hit('GET', u) : r; seen.push(`${g.status}`); if (g.status === 0 || (g.status === 404 && g.html)) miss.push(`${u} -> ${g.status}`) }
   rec(`ALL ${urls.length} LIVING API ROUTES ARE REGISTERED IN THE PRODUCTION SERVER AT FIRST REQUEST (none answers the HTML 404 page; statuses seen: ${[...new Set(seen)].sort().join(', ')})`, miss.length === 0, miss.slice(0, 5).join(' ; '))

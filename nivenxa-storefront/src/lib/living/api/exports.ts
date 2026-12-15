@@ -4,12 +4,13 @@ import { isUuid } from '@nivenxa/validation'
 import { readView, type HandlerResult } from './finance'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
 import { buildDuesAgeing, DUE_BAND_EN, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
+import { REPORT } from '@/app/living/_ui/text/report'
 
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
 
 export type ExportFormat = 'xlsx' | 'csv' | 'pdf'
-export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation', 'receipt', 'other-income'] as const
+export const EXPORT_KINDS = ['flat-ledger', 'dashboard', 'billing-month', 'dues', 'financial-report', 'bank-reconciliation', 'receipt', 'other-income', 'report-entries', 'budget'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 export const isExportKind = (k: string): k is ExportKind => (EXPORT_KINDS as readonly string[]).includes(k)
 export const isExportFormat = (f: string): f is ExportFormat => f === 'xlsx' || f === 'csv' || f === 'pdf'
@@ -29,6 +30,9 @@ const TYPE: Record<string, string> = {
 const METHOD: Record<string, string> = { bank_transfer: 'Bank transfer', upi: 'UPI', cheque: 'Cheque', cash: 'Cash', other: 'Other' }
 const RECEIPT_FOR: Record<string, string> = { maintenance: 'Maintenance', water: 'Water', opening: 'Earlier balance', advance: 'Advance for future bills' }
 const STATUS: Record<string, string> = { waiting: 'Waiting for approval (not counted)', posted: 'Recorded', reversal_waiting: 'Recorded, cancellation asked for', reversed: 'Cancelled (not counted)' }
+const REPORT_METRICS = ['billed', 'collections', 'expenditure', 'cash_receipts', 'cash_payments', 'advances_received', 'other_income'] as const
+const REPORT_METRIC_EN: Record<string, string> = Object.fromEntries(REPORT_METRICS.map((m) => [m, REPORT[`m_${m}`].en]))
+const KIND_EN: Record<string, string> = Object.fromEntries(Object.entries(REPORT).filter(([k]) => k.startsWith('k_')).map(([k, v]) => [k.slice(2), v.en]))
 const HEAD: Record<string, string> = { receivable: 'Bills and payments', advance: 'Advances', reimbursement: 'Spent for the apartment' }
 
 /** Regional formatting comes from the apartment's own settings where the caller may read them; otherwise Indian rupees in the Indian grouping. */
@@ -41,7 +45,7 @@ export async function regionalFor(supabase: SupabaseClient, apartmentId: string)
   return { locale: 'en-IN', currency: 'INR' }
 }
 
-export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null; receipt?: string | null }): Promise<HandlerResult<ExportDoc>> {
+export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null; receipt?: string | null; metric?: string | null; block?: string | null; category?: string | null; status?: string | null }): Promise<HandlerResult<ExportDoc>> {
   if (!isUuid(apartmentId)) return bad('validation_failed', 'A valid apartment id is required.')
   const stamp = new Date().toISOString().slice(0, 10)
   if (kind === 'flat-ledger') {
@@ -124,6 +128,55 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
       sections.push({ name: 'Dues by age: check', headers: ['Check'], rows: [[ag.difference === 0 ? 'The age bands, late charges and other amounts add up to the total owed in the ledger.' : 'CHECK FAILED: the age bands do not add up to the total owed in the ledger (difference ' + r2(ag.difference).toFixed(2) + '). Do not rely on the split by age.']], money: [] })
     }
     return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections } }
+  }
+  // package 7j: the entries behind a figure with the SAME filters as the screen (biz_report_entries), and the approved budget against actual (biz_report_budget).
+  // Both are read-only database functions called through the caller's client; the database refuses anyone but the apartment's managers and a flat or block of another apartment.
+  if (kind === 'report-entries' || kind === 'budget') {
+    const date = /^\d{4}-\d{2}-\d{2}$/
+    if (!q.from || !q.to || !date.test(q.from) || !date.test(q.to)) return bad('validation_failed', 'A from and a to date (YYYY-MM-DD) are required.')
+    const refused = (e: { code?: string } | null): HandlerResult<never> => e?.code === '22023' ? bad('validation_failed', 'Those filters are not valid.') : { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
+    const catLabel = (code: unknown) => code == null || code === '' ? '' : EXPENSE_CATEGORY[String(code) as keyof typeof EXPENSE_CATEGORY]?.en ?? INCOME_CATEGORY[String(code) as keyof typeof INCOME_CATEGORY]?.en ?? String(code)
+    if (kind === 'report-entries') {
+      const metric = q.metric ?? ''
+      if (!(REPORT_METRICS as readonly string[]).includes(metric)) return bad('validation_failed', 'That figure is not valid.')
+      if ((q.flat && !isUuid(q.flat)) || (q.block && !isUuid(q.block)) || (q.category && !/^[A-Z][A-Z0-9_]{1,40}$/.test(q.category)) || (q.status && !['all', 'active', 'reversed'].includes(q.status))) return bad('validation_failed', 'Those filters are not valid.')
+      const args = { p_apartment: apartmentId, p_metric: metric, p_from: q.from, p_to: q.to, p_flat: q.flat || null, p_block: q.block || null, p_category: q.category || null, p_status: q.status || 'all', p_limit: 500 }
+      const first = await supabase.rpc('biz_report_entries', { ...args, p_offset: 0 })
+      if (first.error || !first.data) return refused(first.error)
+      const head = first.data as Row & { lines: Row[]; by_category: Row[]; by_flat: Row[] }, lines = [...head.lines], total = num(head.total_lines)
+      // every line, 500 at a time, up to 20,000 lines; the totals come from the database for the whole filtered set either way
+      for (let off = 500; off < Math.min(total, 20000); off += 500) {
+        const r = await supabase.rpc('biz_report_entries', { ...args, p_offset: off })
+        if (r.error || !r.data) return refused(r.error)
+        lines.push(...((r.data as { lines: Row[] }).lines))
+      }
+      const label = REPORT_METRIC_EN[metric] ?? metric
+      const filters = [q.flat ? `Flat ${String(head.by_flat?.find((x) => x.flat_id === q.flat)?.flat_no ?? 'selected')}` : '', q.block ? 'Block selected' : '', q.category ? `Heading ${catLabel(q.category)}` : '', q.status && q.status !== 'all' ? (q.status === 'active' ? 'Not cancelled' : 'Cancelled and cancellations') : ''].filter(Boolean).join(', ') || 'None'
+      const sections: Section[] = [
+        { name: 'Summary', headers: ['Item', 'Detail'], rows: [['Figure', label], ['From', q.from], ['To', q.to], ['Filters', filters], ['Lines', total], ['Total', num(head.total_amount)], ...(total > lines.length ? [['Note', `Only the first ${lines.length} of ${total} lines are listed; the totals cover all of them.`]] : [])], money: [] },
+        { name: 'Entries', headers: ['Date', 'What', 'Description', 'Flat', 'Block', 'Heading', 'Account', 'Debit or credit', 'Amount', 'Cancelled'], money: [8],
+          rows: lines.map((x) => [String(x.date).slice(0, 10), KIND_EN[String(x.kind)] ?? String(x.kind), String(x.description ?? ''), String(x.flat_no ?? ''), String(x.block ?? ''), catLabel(x.category), String(x.account ?? ''), x.side === 'debit' ? 'Debit' : 'Credit', num(x.amount), x.is_reversal ? 'Cancellation' : x.reversed ? 'Cancelled' : '']) },
+        { name: 'By heading', headers: ['Heading', 'Amount', 'Lines'], rows: (head.by_category ?? []).map((x) => [catLabel(x.category) || 'No heading', num(x.amount), num(x.lines)]), money: [1] },
+        { name: 'By flat', headers: ['Flat', 'Block', 'Amount'], rows: (head.by_flat ?? []).map((x) => [String(x.flat_no ?? 'Not for a flat'), String(x.block ?? ''), num(x.amount)]), money: [2] },
+      ]
+      return { ok: true, value: { title: `Entries: ${label}`, subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-entries-${metric}-${q.from}-to-${q.to}`, sections } }
+    }
+    const { data, error } = await supabase.rpc('biz_report_budget', { p_apartment: apartmentId, p_from: q.from, p_to: q.to })
+    if (error || !data) return refused(error)
+    const b = data as Row & { overall: Row; categories: Row[]; by_month: Row[]; drafts: Row[]; budgets: Row[] }
+    const none = 'No approved budget', o = b.overall, has = !!b.has_approved_budget
+    const pct = (v: unknown) => v == null ? '' : `${num(v)}%`
+    const sections: Section[] = [
+      { name: 'Summary', headers: ['Item', 'Detail'], money: [], rows: [['Months', `${String(b.from).slice(0, 7)} to ${String(b.to).slice(0, 7)}`], ['Approved budget', has ? num(o.budget) : none], ['Actual spending (budgeted headings, months with a budget)', num(o.actual_budgeted)],
+        ['Remaining', has ? num(o.remaining) : ''], ['Over budget', has ? num(o.over_budget) : ''], ['Used', pct(o.utilisation)], ['Spending outside the budget', num(o.actual_unbudgeted)], ['All operating spending', num(o.actual_all)], ['Paid out for these expenses', num(o.paid)],
+        ['Capital purchases (not compared)', num(b.capital)], ['Basis', 'Actual is spending recognised in the ledger when the expense is recorded. Advances, deposits and transfers are not spending; an expense recovered from flats is counted once. Budgets waiting for approval are not counted.']] },
+      { name: 'By heading', headers: ['Heading', 'In the budget', 'Budget', 'Actual', 'Remaining', 'Over budget', 'Used', 'Paid out'], money: [2, 3, 4, 5, 7],
+        rows: b.categories.map((x) => [catLabel(x.category) || 'Not from an expense record', x.budgeted ? 'Yes' : 'No', x.budgeted ? num(x.budget) : '', num(x.budgeted ? x.actual_in_budget_months : x.actual), x.budgeted ? num(x.remaining) : '', x.budgeted ? num(x.over_budget) : '', pct(x.utilisation), num(x.paid)]) },
+      { name: 'By month', headers: ['Month', 'Budget', 'Actual (budgeted headings)', 'All operating spending', 'Budget less actual', 'Paid out'], money: [1, 2, 3, 4, 5],
+        rows: b.by_month.map((x) => [String(x.month).slice(0, 7), x.covered ? num(x.budget) : none, x.covered ? num(x.actual_budgeted) : '', num(x.actual), x.covered ? num(x.variance) : '', num(x.paid)]) },
+      { name: 'Budgets waiting for approval (not counted)', headers: ['From', 'Months', 'Total', 'Status'], money: [2], rows: b.drafts.map((x) => [String(x.start_month).slice(0, 7), num(x.months), num(x.total), String(x.status)]) },
+    ]
+    return { ok: true, value: { title: 'Budget against actual', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-budget-${q.from}-to-${q.to}`, sections } }
   }
   if (kind === 'bank-reconciliation') {
     if (!q.account || !isUuid(q.account)) return bad('validation_failed', 'A bank account is required.')
