@@ -11,7 +11,7 @@ const MIG = fs.readFileSync(path.join(repo, 'supabase', 'proposed', '20261208100
 const BASE = process.env.NIVENXA_TEST_DATABASE_URL
 const target = assertTestDatabaseTarget(BASE)
 if (target.kind !== 'local') { console.error('These tests only run on a LOCAL PostgreSQL.'); process.exit(3) }
-const TEMPLATE = 'nivenxa_baseline_production'
+const TEMPLATE = process.env.NIVENXA_RECOVERY_TEMPLATE || 'nivenxa_baseline_production'   // R42 (15 Dec 2026): may name a restored copy of staging (all redesign packages) to prove compatibility
 const out = process.argv[2]
 const results = []; let fails = 0
 const rec = (name, ok, detail) => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail || '') }); if (!ok) fails++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '   -> ' + String(detail).slice(0, 260))) }
