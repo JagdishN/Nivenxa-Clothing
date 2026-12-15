@@ -67,9 +67,28 @@ ${v.def.replace(/;s*$/, '')};`)
   return { text: out.join('\n') + '\n', tables: tables.map((t) => t.relname) }
 }
 
+// TLS for the export connection. A remote database is reached ONLY with certificate-chain AND host-name verification against the
+// CA file in SUPABASE_CA_CERT_FILE (rejectUnauthorized true). There is no fallback: no CA file, an unreadable or invalid CA file,
+// the staging-only NIVENXA_ALLOW_INSECURE_TLS override or NIVENXA_DB_SSL=0 all REFUSE before any connection is opened.
+// Plain (non-TLS) connections are allowed only to a loopback host (local throwaway and test databases).
+// Until 15 Dec 2026 this line was ssl: { rejectUnauthorized: false } (no verification).
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1']
+function exportSsl(env) {
+  const host = String(env.SUPABASE_host || '')
+  if (LOOPBACK_HOSTS.includes(host)) return env.NIVENXA_DB_SSL === '0' ? false : undefined
+  const refuse = (why) => { console.error('export refused before connecting: ' + why); process.exit(2) }
+  if (!host) refuse('SUPABASE_host is not set')
+  if (env.NIVENXA_DB_SSL === '0') refuse('NIVENXA_DB_SSL=0 (no TLS) is allowed only for a loopback host')
+  if (!env.SUPABASE_CA_CERT_FILE) refuse('SUPABASE_CA_CERT_FILE is not set: a remote export needs certificate verification against the configured CA file')
+  let pem
+  try { pem = require('../lib/conn-diagnostics.cjs').loadCa(env.SUPABASE_CA_CERT_FILE).pem } catch (e) { refuse('the CA file could not be used (' + String(e.message).split('\n')[0] + ')') }
+  return { ca: pem, rejectUnauthorized: true }   // node-postgres sets servername to the host, so the host name is verified too
+}
+const EXPORT_SSL = exportSsl(process.env)   // decided before any folder is created or connection opened
+
 ;(async () => {
   fs.mkdirSync(path.join(outDir, 'data'), { recursive: true })
-  const c = new Client({ host: process.env.SUPABASE_host, port: Number(process.env.SUPABASE_port || 5432), database: process.env.SUPABASE_database || 'postgres', user: process.env.SUPABASE_user, password: process.env.SUPABASE_DB_PASSWORD, ssl: process.env.NIVENXA_DB_SSL === '0' ? false : { rejectUnauthorized: false } })
+  const c = new Client({ host: process.env.SUPABASE_host, port: Number(process.env.SUPABASE_port || 5432), database: process.env.SUPABASE_database || 'postgres', user: process.env.SUPABASE_user, password: process.env.SUPABASE_DB_PASSWORD, ssl: EXPORT_SSL })
   await c.connect()
   await c.query("set timezone = 'UTC'")   // fingerprints and data files must not depend on the server's local timezone
   await c.query('BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ')   // one consistent snapshot across every table
