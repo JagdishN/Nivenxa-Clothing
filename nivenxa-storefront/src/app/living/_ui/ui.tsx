@@ -43,7 +43,7 @@ export interface Column<R> { key: string; label: string; numeric?: boolean; rend
 export function DataTable<R>({ caption, columns, rows, rowKey, empty }: { caption: string; columns: Column<R>[]; rows: R[]; rowKey: (row: R) => string; empty?: ReactNode }) {
   if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show yet." />}</>
   return (
-    <div className={s.tableWrap}>
+    <div className={s.tableWrap} tabIndex={0} role="region" aria-label={caption}>
       <table className={`${s.table} ${s.stack}`}>
         <caption className={s.sr}>{caption}</caption>
         <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={c.numeric ? s.num : undefined}>{c.label}</th>)}</tr></thead>

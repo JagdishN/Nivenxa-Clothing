@@ -96,7 +96,7 @@ async function main() {
     const q = { from: '2026-05-01', to: '2026-05-31', granularity: 'custom' }
     const d = await buildExport(as(U.admin), A, 'A', 'other-income', q); assert.ok(d.ok, JSON.stringify(d)); const rows = d.value.sections[0].rows
     assert.equal(rows.length, 3); assert.equal(rows[2][6], 250); assert.ok(rows.some((x) => String(x[5]).startsWith('Cancelled')))
-    const f = await buildExport(as(U.admin), A, 'A', 'financial-report', q); assert.ok(f.ok, JSON.stringify(f)); const row = f.value.sections[0].rows.find((x) => x[0] === 'Other income')!; assert.equal(row[1], 250, JSON.stringify(row))
+    const f = await buildExport(as(U.admin), A, 'A', 'financial-report', q); assert.ok(f.ok, JSON.stringify(f)); const row = f.value.sections.flatMap((x) => x.rows).find((x) => x[0] === 'Other income (not from bills)')!; assert.equal(row[1], 250, JSON.stringify(row))
     const no = await buildExport(as(U.owner), A, 'A', 'financial-report', q); assert.ok(!no.ok)
     const ro = await buildExport(as(U.owner), A, 'A', 'other-income', q); assert.ok(!ro.ok || ro.value.sections[0].rows.length === 1)
   })

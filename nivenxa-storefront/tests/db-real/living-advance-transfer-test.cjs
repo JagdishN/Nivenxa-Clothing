@@ -99,7 +99,7 @@ const pay = (flat, key, on, amt) => W(U.treas, `public.biz_record_resident_payme
   rec('REVERSE: with 400 held by 101, moving 200 back is posted at once under the one-person rule', (await W(U.treas, `public.biz_reverse_advance_transfer($1,'entered against the wrong flat')`, [t1.transfer_id])).status === 'reversed' && await adv(FL[102]) === 300 && await adv(FL[101]) === 200)
   rec('REVERSE: a second reversal replays and changes nothing', (await W(U.treas, `public.biz_reverse_advance_transfer($1,'again please')`, [t1.transfer_id])).replayed === true && await adv(FL[101]) === 200)
   const raceId = (await S(`select id from public.biz_advance_transfers where status = 'posted' and idem_key like 'race-%'`))[0].id
-  await W(U.treas, `public.biz_apply_advance($1,'apply-101',current_date,$2,150)`, [A, FL[101]])
+  await W(U.treas, `public.biz_apply_advance($1,'apply-101',public.biz_apartment_today($1),$2,150)`, [A, FL[101]])
   rec('REVERSE: refused once 101 has used the moved advance for its dues (only 50 left)', await code(U.treas, `public.biz_reverse_advance_transfer($1,'too late now')`, [raceId]) === '23514' && await adv(FL[101]) === 50)
 
   // ══ 7. Visibility, notices, reports, reconciliation ══
@@ -107,9 +107,9 @@ const pay = (flat, key, on, amt) => W(U.treas, `public.biz_record_resident_payme
   rec('VIEW: the owner of 101 sees moves into or out of 101 without the payer\'s reference; managers see all with it; another apartment sees none', v1.length > 0 && v1.every((r) => r.from_flat_id === FL[101] || r.to_flat_id === FL[101]) && v1.every((r) => r.consent_reference === null) && vt.some((r) => r.consent_reference) && vo.length === 0)
   const n1 = await see(U.owner1, `select title from public.biz_v_my_notifications where apartment_id = $1 and kind = 'advance' order by created_at`, [A]), n2 = await see(U.owner2, `select title from public.biz_v_my_notifications where apartment_id = $1 and kind = 'advance' order by created_at`, [A])
   rec('NOTICES: both flats are told in the app (moved, received, taken back)', n1.some((n) => /received from flat 102/.test(n.title)) && n1.some((n) => /taken back/.test(n.title)) && n2.some((n) => /moved to flat 101/.test(n.title)), J({ n1, n2 }))
-  const st = (await S(`select public.biz_i_statement($1,'2026-10-01',current_date) s`, [A]))[0].s.advances
+  const st = (await S(`select public.biz_i_statement($1,'2026-10-01',public.biz_i_local_today($1)) s`, [A]))[0].s.advances
   rec('STATEMENT: advances received count only real money (500), the moves are shown on their own, and opening + received − used = closing', num(st.received) === 500 && num(st.moved_between_flats) > 0 && num(st.opening) + num(st.received) - num(st.used) === num(st.closing), J(st))
-  const lines = await W(U.treas, `public.biz_financial_report_lines($1,'advances_received','2026-10-01',current_date)`, [A])
+  const lines = await W(U.treas, `public.biz_financial_report_lines($1,'advances_received','2026-10-01',public.biz_apartment_today($1))`, [A])
   rec('REPORT LINES: "advances received" lists only the payment, not the moves', lines.lines.length === 1 && num(lines.lines[0].amount) === 500, J(lines))
   const recon = (await c.query(fs.readFileSync(require('path').join(__dirname, '../../supabase/proposed/financial-acceptance-reconciliation.sql'), 'utf8'))).rows
   rec('RECONCILIATION: the strict reconciliation passes, including advances per flat and the moves check', recon[0].status === 'PASS' && recon.some((r) => r.seq === 45 && r.status === 'PASS'), J(recon.filter((r) => r.status !== 'PASS')))

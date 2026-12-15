@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActionResponse, ApiError, CreateExpenseRequest, ExpenseAction, ExpenseActionRequest, FinanceErrorReason, PublishMaintenancePeriodResponse } from '@nivenxa/contracts'
 import { isIdempotencyKey, isUuid, validateCreateExpense, validateExpenseAction } from '@nivenxa/validation'
+import { explainCode } from '@/lib/living/messages'
 
 // Finance API handlers (expenses, maintenance publication). Business rules and money live in the DATABASE (SECURITY DEFINER functions with explicit authorisation, see
 // supabase/proposed/20261212100000_*.sql); this layer validates the request, calls ONE function through the CALLER'S client (so the database decides who may do what) and maps database
@@ -25,7 +26,9 @@ export function mapDbError(err: PgErrorLike | null | undefined): ApiError {
   const hit = err?.code ? REASONS[err.code] : undefined
   // the two codes our own functions raise for a business refusal carry the function's authored sentence as an EXPLANATION (the stable message above is unchanged), so a person can see why; anything that looks like database wording is dropped
   const why = (err?.code === '22023' || err?.code === '55000') && err.message && err.message.length <= 300 && !/(relation|column|constraint|violates|pg_|public.|syntax|schema|sqlstate)/i.test(err.message) ? err.message : undefined
-  if (hit) return { code: hit.code, reason: hit.reason, message: hit.message, ...(why ? { details: { explanation: why } } : {}) }
+  // explanationCode/explanationParams (added later, optional) let a screen translate the explanation; existing consumers keep reading message/explanation unchanged
+  const ex = why ? explainCode(why) : null
+  if (hit) return { code: hit.code, reason: hit.reason, message: hit.message, ...(why ? { details: { explanation: why, ...(ex ? { explanationCode: ex.code, explanationParams: ex.params } : {}) } } : {}) }
   return { code: 'internal', reason: 'database_error', message: 'Something went wrong. Please try again.' }
 }
 
@@ -234,10 +237,33 @@ export const FINANCE_VIEWS = {
   manualAdjustments: 'biz_v_manual_adjustments',
   paymentSettlements: 'biz_v_payment_settlements',
   unappliedMoney: 'biz_v_unapplied_money',
+  // package 7h: per flat, what happened to advances and to money owed to residents (received, transferred, automatic, by hand, refunded, remaining)
+  creditBreakdown: 'biz_v_credit_breakdown',
+  // package 7i: spending by month, heading, fund and kind, from the same ledger rows as the financial statement (managers only)
+  reportSpending: 'biz_v_report_spending',
 } as const
 export type FinanceViewName = keyof typeof FINANCE_VIEWS
 /** Optional equality filters a caller may add (validated by shape; the database still filters by who they are). */
-const FILTERS: Record<string, RegExp> = { request_id: /^[0-9a-f-]{36}$/i, period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i, batch_id: /^[0-9a-f-]{36}$/i, statement_id: /^[0-9a-f-]{36}$/i, line_id: /^[0-9a-f-]{36}$/i, money_account_id: /^[0-9a-f-]{36}$/i, meter_id: /^[0-9a-f-]{36}$/i, entry_id: /^[0-9a-f-]{36}$/i, payment_id: /^[0-9a-f-]{36}$/i, receipt_id: /^[0-9a-f-]{36}$/i, kind: /^[a-z_]{1,30}$/, record_type: /^[a-z_]{1,40}$/, deposit_id: /^[0-9a-f-]{36}$/i, reviewer_id: /^[0-9a-f-]{36}$/i, adjustment_id: /^[0-9a-f-]{36}$/i, target_kind: /^[a-z_]{1,20}$/ }
+const FILTERS: Record<string, RegExp> = { request_id: /^[0-9a-f-]{36}$/i, period_id: /^[0-9a-f-]{36}$/i, month: /^\d{4}-\d{2}-01$/, flat_id: /^[0-9a-f-]{36}$/i, status: /^[a-z_]{1,30}$/, expense_id: /^[0-9a-f-]{36}$/i, fault_id: /^[0-9a-f-]{36}$/i, batch_id: /^[0-9a-f-]{36}$/i, statement_id: /^[0-9a-f-]{36}$/i, line_id: /^[0-9a-f-]{36}$/i, money_account_id: /^[0-9a-f-]{36}$/i, meter_id: /^[0-9a-f-]{36}$/i, entry_id: /^[0-9a-f-]{36}$/i, payment_id: /^[0-9a-f-]{36}$/i, receipt_id: /^[0-9a-f-]{36}$/i, head: /^[a-z_]{1,20}$/, direction: /^(charge|credit)$/, kind: /^[a-z_]{1,30}$/, record_type: /^[a-z_]{1,40}$/, deposit_id: /^[0-9a-f-]{36}$/i, reviewer_id: /^[0-9a-f-]{36}$/i, adjustment_id: /^[0-9a-f-]{36}$/i, target_kind: /^[a-z_]{1,20}$/ }
+/** One page of a view, read in the database (range + order), newest first by default. Asks for one row more than the page to know whether another page follows
+ *  (the synthetic acceptance client does not count rows). Optional date bounds apply to the ordering column. */
+export async function readViewPage(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string, opts: { order: string; desc?: boolean; page: number; size: number; filters?: Record<string, string>; from?: string; to?: string; search?: { column: string; text: string } }): Promise<HandlerResult<{ rows: unknown[]; more: boolean }>> {
+  if (!isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')
+  if (!/^[a-z_]{1,40}$/.test(opts.order)) return bad('order', 'That ordering is not valid.')
+  for (const [k, v] of Object.entries(opts.filters ?? {})) if (!FILTERS[k] || !FILTERS[k].test(v)) return bad(k, 'That filter is not valid.')
+  for (const d of [opts.from, opts.to]) if (d !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return bad('date', 'That date is not valid.')
+  if (opts.search && (!/^[a-z_]{1,40}$/.test(opts.search.column) || opts.search.text.length > 60)) return bad('search', 'That search is not valid.')
+  const size = Math.min(Math.max(opts.size, 1), 100), page = Math.max(0, Math.floor(opts.page))
+  let q = supabase.from(FINANCE_VIEWS[view]).select('*').eq('apartment_id', apartmentId)
+  for (const [k, v] of Object.entries(opts.filters ?? {})) q = q.eq(k, v)
+  if (opts.from) q = q.gte(opts.order, opts.from)
+  if (opts.to) q = q.lte(opts.order, opts.to)
+  if (opts.search && opts.search.text.trim()) q = q.ilike(opts.search.column, `%${opts.search.text.trim().replace(/[%_\\]/g, (c) => '\\' + c)}%`)
+  const { data, error } = await q.order(opts.order, { ascending: !(opts.desc ?? true) }).range(page * size, page * size + size)
+  if (error) return { ok: false, error: mapDbError(error) }
+  const rows = data ?? []
+  return { ok: true, value: { rows: rows.slice(0, size), more: rows.length > size } }
+}
 /** Reads a view. By default the first 500 rows. With opts.all the view is read in pages of 500 by opts.order until it ends (up to 20 pages, 10,000 rows), so an apartment with hundreds of flats is never silently cut off. */
 export async function readView(supabase: SupabaseClient, view: FinanceViewName, apartmentId: string | null, filters: Record<string, string> = {}, opts: { all?: boolean; order?: string } = {}): Promise<HandlerResult<unknown[]>> {
   if (apartmentId !== null && !isUuid(apartmentId)) return bad('apartmentId', 'A valid apartment id is required.')

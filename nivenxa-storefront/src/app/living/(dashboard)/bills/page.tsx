@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
+import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { getLang } from '@/lib/living/i18n'
+import { monthParam } from '../finance/shared'
+import BillsList from './BillsList'
+import { FILTERS, type Filter } from '@/lib/living/billsView'
 import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { computeBillForFlat, getApartmentReimbursementsDue, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentStatus } from '@/lib/living/types'
@@ -39,8 +44,15 @@ function filterHref(filter: QuickFilter, q: string): string {
  * standalone row here — their charges are folded into whichever flat
  * getBillableFlats() says they belong to (see queries.ts).
  */
-export default async function LivingBillsPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string }> }) {
-  const { q: qParam, filter: filterParam } = await searchParams
+export default async function LivingBillsPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; show?: string; month?: string; tab?: string }> }) {
+  const sp = await searchParams
+  const { q: qParam, filter: filterParam } = sp
+  // With the finance module the list shows the published bills only (the older version below recalculates from the legacy tables).
+  if (financeModuleEnabled()) {
+    const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+    const show = String(sp.show ?? sp.tab ?? 'all') as Filter
+    return <BillsList supabase={supabase} apartmentId={apartment.id} month={monthParam(sp.month)} filter={FILTERS.includes(show) ? show : 'all'} q={String(sp.q ?? '').trim().slice(0, 20)} lang={await getLang()} />
+  }
   const q = (qParam ?? '').trim()
   const validFilters: QuickFilter[] = ['unpaid', 'partial', 'paid', 'advance', 'reimbursement_due']
   const filter: QuickFilter = validFilters.includes(filterParam as QuickFilter) ? (filterParam as QuickFilter) : 'all'

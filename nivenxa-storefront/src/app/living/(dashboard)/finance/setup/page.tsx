@@ -1,6 +1,12 @@
+import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
-import { EmptyState, ErrorState, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
+import { getLang } from '@/lib/living/i18n'
+import { translator, type T } from '@/app/living/_ui/i18n'
+import { SETUP } from '@/app/living/_ui/text/setup'
+import { GOV } from '@/app/living/_ui/text/govern'
+import { DataTable, EmptyState, PageHeader, PermissionState, Section, StatCard, StatusBadge } from '@/app/living/_ui/ui'
+import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import ChangeRequests from '../ChangeRequests'
@@ -8,79 +14,115 @@ import ImportPanel from '../ImportPanel'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
-// Apartment setup: checklist, flats with their effective-dated configuration, occupancy, bulk import with review, and expected residents. Management only; imports and links are administrator only.
+// Apartment setup: checklist, flats with their effective-dated configuration, occupancy, facilities, bulk import with review, and expected residents.
+// Management only; imports, links and facilities are administrator only. A flat change is a proposal that goes through the approval rule (no shortcut).
 export const dynamic = 'force-dynamic'
 type Row = Record<string, string | number | boolean | null>
-const rd = async (...a: Parameters<typeof readView>) => { const r = await readView(...a); return { value: r.ok ? (r.value as Row[]) : [] } }
+type TS = T<typeof SETUP>
+const rd = async (...a: Parameters<typeof readView>) => { const r = await readView(...a); return r.ok ? (r.value as Row[]) : [] }
 const num = (x: unknown) => Number(x ?? 0)
+const k = (t: TS, prefix: string, v: unknown) => { const key = `${prefix}${String(v ?? '')}` as keyof typeof SETUP; return key in SETUP ? t(key) : String(v ?? '') }
 
 export default async function SetupPage() {
   const { supabase, apartment, membership } = await requireMembership()
+  const lang = await getLang(); const t = translator(SETUP, lang), g = translator(GOV, lang)
   const admin = membership.role === 'admin'
-  if (membership.role !== 'admin' && membership.role !== 'treasurer') return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Apartment setup" /><ErrorState title="Apartment setup is for the apartment's managers." /></div>
+  const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} sub={t('lead')} />{body}</div>
+  if (membership.role !== 'admin' && membership.role !== 'treasurer') return shell(<PermissionState title={t('managersOnly')} hint="" />)
   const sv = await readView(supabase, 'apartmentSetup', apartment.id, {}, { all: true })
-  if (!sv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Apartment setup" /><ErrorState title="Apartment setup is for the apartment's managers." /></div>
+  if (!sv.ok) return shell(<PermissionState title={t('managersOnly')} hint="" />)
   const setup = (sv.value as Row[])[0] ?? {}
-  const flats = ((await rd(supabase, 'flatDirectory', apartment.id, {}, { all: true, order: 'flat_no' })).value ?? []) as Row[]
-  const expected = admin ? (((await rd(supabase, 'expectedResidents', apartment.id, {}, { all: true, order: 'flat_no' })).value ?? []) as Row[]).filter((e) => e.status === 'expected') : []
-  const members = admin ? (((await rd(supabase, 'members', apartment.id, {}, { all: true })).value ?? []) as Row[]) : []
-  const batches = admin ? (((await rd(supabase, 'importBatches', apartment.id, {}, { all: true, order: 'created_at' })).value ?? []) as Row[]).filter((b) => b.status === 'staged').slice(-3) : []
-  const staged = await Promise.all(batches.map(async (b) => ({ b, rows: (((await rd(supabase, 'importRows', apartment.id, { batch_id: String(b.batch_id) }, { all: true, order: 'row_no' })).value ?? []) as Row[]) })))
+  const [flats, expectedAll, members, batchesAll, facilities, changes, impacts, details, effects] = await Promise.all([
+    rd(supabase, 'flatDirectory', apartment.id, {}, { all: true, order: 'flat_no' }),
+    admin ? rd(supabase, 'expectedResidents', apartment.id, {}, { all: true, order: 'flat_no' }) : Promise.resolve([] as Row[]),
+    admin ? rd(supabase, 'members', apartment.id, {}, { all: true }) : Promise.resolve([] as Row[]),
+    admin ? rd(supabase, 'importBatches', apartment.id, {}, { all: true, order: 'created_at' }) : Promise.resolve([] as Row[]),
+    rd(supabase, 'facilities', apartment.id, {}, { all: true, order: 'sort_order' }),
+    rd(supabase, 'changeRequests', apartment.id, {}, { all: true }), rd(supabase, 'changeImpact', apartment.id, {}, { all: true }), rd(supabase, 'changeDetails', apartment.id, {}, { all: true }), rd(supabase, 'changeFlatEffects', apartment.id, {}, { all: true, order: 'flat_no' })])
+  const expected = expectedAll.filter((e) => e.status === 'expected')
+  const batches = batchesAll.filter((b) => b.status === 'staged').slice(-3)
+  const staged = await Promise.all(batches.map(async (b) => ({ b, rows: await rd(supabase, 'importRows', apartment.id, { batch_id: String(b.batch_id) }, { all: true, order: 'row_no' }) })))
   const check: [string, boolean, string][] = [
-    ['Blocks and flats added', num(setup.flats) > 0, `${num(setup.flats)} flat(s), ${num(setup.blocks)} block(s)`],
-    ['Every flat has a chargeable area or is configured', num(setup.flats_without_area) === 0, `${num(setup.flats_without_area)} flat(s) without an area`],
-    ['Every flat has a responsible person', num(setup.flats_without_responsible) === 0, `${num(setup.flats_without_responsible)} flat(s) without one`],
-    ['An administrator and a treasurer are set', num(setup.administrators) > 0 && num(setup.treasurers) > 0, `${num(setup.administrators)} administrator(s), ${num(setup.treasurers)} treasurer(s)`],
-    ['A bank account exists', num(setup.bank_accounts) > 0, `${num(setup.bank_accounts)} bank account(s)`],
-    ['Regional settings chosen', !!setup.regional_settings, setup.regional_settings ? 'set' : 'not set'],
+    [t('c_flats'), num(setup.flats) > 0, t('c_flatsD', { flats: num(setup.flats), blocks: num(setup.blocks) })],
+    [t('c_area'), num(setup.flats_without_area) === 0, t('c_areaD', { n: num(setup.flats_without_area) })],
+    [t('c_resp'), num(setup.flats_without_responsible) === 0, t('c_respD', { n: num(setup.flats_without_responsible) })],
+    [t('c_people'), num(setup.administrators) > 0 && num(setup.treasurers) > 0, t('c_peopleD', { a: num(setup.administrators), t: num(setup.treasurers) })],
+    [t('c_bank'), num(setup.bank_accounts) > 0, t('c_bankD', { n: num(setup.bank_accounts) })],
+    [t('c_region'), !!setup.regional_settings, setup.regional_settings ? t('c_set') : t('c_notSet')],
   ]
-  const [changes, impacts, details, effects] = await Promise.all([rd(supabase, 'changeRequests', apartment.id, {}, { all: true }), rd(supabase, 'changeImpact', apartment.id, {}, { all: true }), rd(supabase, 'changeDetails', apartment.id, {}, { all: true }), rd(supabase, 'changeFlatEffects', apartment.id, {}, { all: true, order: 'flat_no' })])
-  const flatOpts = flats.map((f) => ({ value: String(f.flat_id), label: `Flat ${f.flat_no}` }))
+  const flatOpts = flats.map((f) => ({ value: String(f.flat_id), label: t('flatN', { n: String(f.flat_no) }) }))
   const memberOpts = members.map((m) => ({ value: String(m.membership_id), label: String(m.email) }))
-  return (
-    <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title="Apartment setup" sub="Flats, their area, eligibility and classification from a chosen month, who lives in each, and bulk import with a review step." />
-      <div className={s.cards}><StatCard label="Flats" value={num(setup.flats)} /><StatCard label="Expected residents" value={num(setup.residents_expected)} /><StatCard label="Facilities in use" value={num(setup.facilities_enabled)} /></div>
-      <section aria-label="Setup checklist"><h2>Checklist</h2>
-        <ul>{check.map(([t, ok, d]) => <li key={t}><StatusBadge tone={ok ? 'ok' : 'warn'}>{ok ? 'Done' : 'To do'}</StatusBadge> {t} <span className={s.sub}>({d})</span></li>)}</ul></section>
-      <section aria-label="Flats"><h2>Flats</h2>
-        {flats.length === 0 ? <EmptyState title="No flats yet" hint="Import a spreadsheet below." /> : (
-          <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Flats and their configuration today</caption>
-            <thead><tr><th scope="col">Flat</th><th scope="col">Block</th><th className={s.num} scope="col">Chargeable area</th><th scope="col">Eligible now</th><th scope="col">Classification</th><th scope="col">Occupancy</th><th className={s.num} scope="col">Residents</th></tr></thead>
-            <tbody>{flats.map((f) => <tr key={String(f.flat_id)}><td>{String(f.flat_no)}</td><td>{String(f.block_code ?? '')}</td><td className={s.num}>{f.chargeable_area_now ?? 'Not set'}</td><td>{f.eligible_now ? 'Yes' : 'No'}</td><td>{String(f.classification_now ?? '')}</td><td>{String(f.occupancy_now ?? 'Not recorded')}{f.occupant_now ? ` (${f.occupant_now})` : ''}</td><td className={s.num}>{num(f.residents_linked)}{num(f.residents_expected) ? ` + ${num(f.residents_expected)} expected` : ''}</td></tr>)}</tbody></table></div>)}
-      </section>
-      <section aria-label="Configuration">
-        <h2>Change a flat from a month</h2>
-        <p className={s.sub}>The change is proposed first, then approved and applied under your apartment&apos;s approval rule. It applies from the month you choose. Bills already published for earlier months are not recalculated, and the flat&apos;s creation date is never used to decide eligibility.</p>
-        <OpForm title="Flat configuration" path={`apartments/${apartment.id}/ops/change/propose-flat-config`} submit="Send for approval" fields={[
-          { name: 'flatId', label: 'Flat', type: 'select', options: flatOpts, required: true }, { name: 'effectiveFrom', label: 'Effective from (YYYY-MM)', type: 'month', required: true },
-          { name: 'area', label: 'Chargeable area (sq ft), blank to keep', type: 'number' }, { name: 'eligible', label: 'Eligible for billing from this month', type: 'checkbox' }, { name: 'flatType', label: 'Classification, blank to keep' }, { name: 'reason', label: 'Reason (at least 10 characters)', required: true }]} />
-        <ChangeRequests apartmentId={apartment.id} changes={changes.value} impacts={impacts.value} details={details.value} effects={effects.value} kinds={['flat_config']} />
-        <OpForm title="Occupancy (kept separate from who pays)" path={`apartments/${apartment.id}/ops/occupancy/set`} submit="Save occupancy" fields={[
-          { name: 'flatId', label: 'Flat', type: 'select', options: flatOpts, required: true }, { name: 'from', label: 'From', type: 'date', required: true },
-          { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'occupied', label: 'Occupied' }, { value: 'vacant', label: 'Vacant' }] },
-          { name: 'occupant', label: 'Occupant', type: 'select', options: [{ value: 'owner', label: 'Owner' }, { value: 'tenant', label: 'Tenant' }, { value: 'other', label: 'Other' }] }, { name: 'note', label: 'Note (optional)' }]} />
-      </section>
-      {admin ? (<>
-        <section aria-label="Import"><h2>Bulk import</h2>
-          <p className={s.sub}>Columns are recognised by name (flat number, block, area, eligible, name, email, relationship, responsible). Nothing is applied until you confirm the review.</p>
-          <ImportPanel apartmentId={apartment.id} kind="flats" label="Import flats" />
-          <ImportPanel apartmentId={apartment.id} kind="residents" label="Import residents" />
-          {staged.map(({ b, rows }) => (
-            <div key={String(b.batch_id)} className={s.panel}><h3 style={{ marginTop: 0 }}>Awaiting confirmation: {String(b.kind)} from {String(b.source_name)}</h3>
-              <p>{num(b.valid_count)} valid, {num(b.warning_count)} warning(s), {num(b.error_count)} error(s).</p>
-              <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Staged rows</caption><thead><tr><th scope="col">Row</th><th scope="col">Status</th><th scope="col">Data</th><th scope="col">Messages</th></tr></thead>
-                <tbody>{rows.slice(0, 200).map((r) => <tr key={String(r.row_no)}><td>{String(r.row_no)}</td><td><StatusBadge tone={r.status === 'error' ? 'bad' : r.status === 'warning' ? 'warn' : 'ok'}>{String(r.status)}</StatusBadge></td><td>{Object.values((r.normalized ?? r.raw ?? {}) as Record<string, unknown>).join(' · ')}</td><td>{Array.isArray(r.messages) ? (r.messages as unknown[]).join('; ') : String(r.messages ?? '')}</td></tr>)}</tbody></table></div>
-              <div className={s.actions}>{num(b.error_count) === 0 ? <ActionButton path={`apartments/${apartment.id}/ops/import/confirm`} label="Confirm import" body={{ batchId: b.batch_id }} needsKey /> : null}<ActionButton path={`apartments/${apartment.id}/ops/import/discard`} label="Discard" quiet body={{ batchId: b.batch_id }} /></div>
-            </div>))}
-        </section>
-        <section aria-label="Expected residents"><h2>Expected residents</h2>
-          <p className={s.sub}>People named in an import who have not joined yet. When they sign up, link them to their flat.</p>
-          {expected.length === 0 ? <EmptyState title="No one is waiting" /> : expected.map((e) => (
-            <div key={String(e.expected_id)} className={s.panel}><p><strong>{String(e.full_name ?? e.email)}</strong> · flat {String(e.flat_no)} · {String(e.relationship)}{e.responsible ? ' · responsible' : ''} <span className={s.sub}>{String(e.email ?? '')}</span></p>
-              <OpForm compact path={`apartments/${apartment.id}/ops/resident/link-expected`} submit="Link to a member" fixed={{ expectedId: e.expected_id }} fields={[{ name: 'membershipId', label: 'Member', type: 'select', options: memberOpts, required: true }]} />
-              <ActionButton path={`apartments/${apartment.id}/ops/resident/cancel-expected`} label="Cancel" quiet body={{ expectedId: e.expected_id }} confirm="Remove this expected resident?" /></div>))}
-        </section></>) : null}
-    </div>
-  )
+  // a standard facility is named by its catalogue code (translated); one the apartment added keeps the name it was given
+  const facName = (f: Row) => { const key = `fac_${String(f.catalog_code ?? '')}` as keyof typeof GOV; return f.standard && key in GOV ? g(key) : String(f.name ?? '') }
+  const A = `apartments/${apartment.id}/ops`
+  return shell(<>
+    <div className={s.cards}><StatCard label={t('flats')} value={num(setup.flats)} /><StatCard label={t('expected')} value={num(setup.residents_expected)} /><StatCard label={t('facilitiesOn')} value={num(setup.facilities_enabled)} /></div>
+    <Section title={t('checklist')}>
+      <ul className={s.plainList}>{check.map(([label, ok, d]) => <li key={label}><StatusBadge tone={ok ? 'ok' : 'warn'}>{ok ? t('done') : t('todo')}</StatusBadge> {label} <span className={s.sub}>({d})</span></li>)}</ul>
+      <p className={s.sub}>{t('more')}: <Link href="/living/finance/governance">{t('linkPeople')}</Link> · <Link href="/living/finance/opening">{t('linkOpening')}</Link> · <Link href="/living/finance/audit">{t('linkAudit')}</Link></p>
+    </Section>
+    <Section title={t('flats')} actions={<div className={s.actions}>
+      <Drawer label={t('proposeFlat')}>
+        <p className={s.sub}>{t('changeLead')}</p>
+        <OpForm compact path={`${A}/change/propose-flat-config`} submit={t('sendApproval')} effect={t('flatEffect', { flatId: '{flatId}', effectiveFrom: '{effectiveFrom}' })} fields={[
+          { name: 'flatId', label: t('flat'), type: 'select', options: flatOpts, required: true }, { name: 'effectiveFrom', label: t('effectiveFrom'), type: 'month', required: true },
+          { name: 'area', label: t('area'), type: 'number' }, { name: 'eligible', label: t('eligible'), type: 'checkbox' }, { name: 'flatType', label: t('flatType') }, { name: 'reason', label: t('reason10'), required: true }]} />
+      </Drawer>
+      <Drawer quiet label={t('occupancy')}>
+        <p className={s.sub}>{t('occupancyLead')}</p>
+        <OpForm compact path={`${A}/occupancy/set`} submit={t('saveOcc')} effect={t('occEffect', { flatId: '{flatId}', status: '{status}', from: '{from}' })} fields={[
+          { name: 'flatId', label: t('flat'), type: 'select', options: flatOpts, required: true }, { name: 'from', label: t('from'), type: 'date', required: true },
+          { name: 'status', label: t('status'), type: 'select', required: true, options: [{ value: 'occupied', label: t('occ_occupied') }, { value: 'vacant', label: t('occ_vacant') }] },
+          { name: 'occupant', label: t('occupant'), type: 'select', options: [{ value: 'owner', label: t('occ_owner') }, { value: 'tenant', label: t('occ_tenant') }, { value: 'other', label: t('occ_other') }] }, { name: 'note', label: t('noteOpt') }]} />
+      </Drawer>
+    </div>}>
+      <DataTable<Row> caption={t('flats')} rows={flats} rowKey={(f) => String(f.flat_id)} empty={<EmptyState title={t('noFlats')} hint={admin ? t('noFlatsHint') : undefined} />} columns={[
+        { key: 'f', label: t('colFlat'), render: (f) => String(f.flat_no) },
+        { key: 'b', label: t('colBlock'), render: (f) => String(f.block_code ?? '') },
+        { key: 'a', label: t('colArea'), numeric: true, render: (f) => (f.chargeable_area_now == null ? t('notSet') : String(f.chargeable_area_now)) },
+        { key: 'e', label: t('colEligible'), render: (f) => (f.eligible_now ? t('yes') : t('no')) },
+        { key: 'c', label: t('colClass'), render: (f) => String(f.classification_now ?? '') },
+        { key: 'o', label: t('colOcc'), render: (f) => <>{f.occupancy_now ? k(t, 'occ_', f.occupancy_now) : t('notRecorded')}{f.occupant_now ? ` (${k(t, 'occ_', f.occupant_now)})` : ''}</> },
+        { key: 'r', label: t('colResidents'), numeric: true, render: (f) => num(f.residents_linked) },
+      ]} />
+      <ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={['flat_config']} />
+    </Section>
+    <Section title={g('fTitle')} actions={admin ? <Drawer label={g('fAdd')}>
+      <OpForm compact path={`${A}/facility/add-custom`} submit={g('fAdd')} effect={g('fAddEffect', { name: '{name}' })} fields={[
+        { name: 'kind', label: g('fKind'), type: 'select', required: true, options: [{ value: 'facility', label: g('fFacility') }, { value: 'service', label: g('fService') }] }, { name: 'name', label: g('fName'), required: true }, { name: 'note', label: g('fNote') }]} />
+    </Drawer> : undefined}>
+      <p className={s.sub}>{g('fLead')}</p>
+      {(['facility', 'service'] as const).map((kind) => { const list = facilities.filter((f) => f.kind === kind); return list.length ? <div key={kind}>
+        <h3>{kind === 'facility' ? g('fFacility') : g('fService')}</h3>
+        <ul className={s.plainList}>{list.map((f) => <li key={String(f.facility_id ?? f.catalog_code)}>
+          <StatusBadge tone={f.enabled ? 'ok' : 'neutral'}>{f.enabled ? g('fOn') : g('fOff')}</StatusBadge> {facName(f)}{f.standard ? '' : <span className={s.sub}> · {g('fOwn')}</span>}{f.note ? <span className={s.sub}> · {String(f.note)}</span> : null}{' '}
+          {admin ? <ActionButton quiet path={f.standard ? `${A}/facility/set-enabled` : `${A}/facility/set-active`} label={f.enabled ? g('fTurnOff') : g('fTurnOn')} body={f.standard ? { catalogCode: f.catalog_code, enabled: !f.enabled } : { facilityId: f.facility_id, enabled: !f.enabled }} confirm={g('fToggleEffect', { name: facName(f) })} /> : null}
+        </li>)}</ul></div> : null })}
+    </Section>
+    {admin ? <>
+      <Section title={t('import')} actions={<div className={s.actions}><Drawer label={t('importFlats')}><ImportPanel apartmentId={apartment.id} kind="flats" label={t('importFlats')} /></Drawer><Drawer quiet label={t('importResidents')}><ImportPanel apartmentId={apartment.id} kind="residents" label={t('importResidents')} /></Drawer></div>}>
+        <p className={s.sub}>{t('importLead')}</p>
+        {staged.map(({ b, rows }) => (
+          <div key={String(b.batch_id)} className={s.panel}><h3 style={{ marginTop: 0 }}>{t('awaiting', { kind: k(t, 'kind_', b.kind), source: String(b.source_name ?? '') })}</h3>
+            <p>{t('counts', { valid: num(b.valid_count), warn: num(b.warning_count), err: num(b.error_count) })}</p>
+            <DataTable<Row> caption={t('import')} rows={rows.slice(0, 200)} rowKey={(r) => String(r.row_no)} columns={[
+              { key: 'n', label: t('colRow'), render: (r) => String(r.row_no) },
+              { key: 's', label: t('status'), render: (r) => <StatusBadge tone={r.status === 'error' ? 'bad' : r.status === 'warning' ? 'warn' : 'ok'}>{k(t, 'rs_', r.status)}</StatusBadge> },
+              { key: 'd', label: t('colData'), render: (r) => Object.values((r.normalized ?? r.raw ?? {}) as Record<string, unknown>).join(' · ') },
+              { key: 'm', label: t('colMessages'), render: (r) => (Array.isArray(r.messages) ? (r.messages as unknown[]).join('; ') : '') },
+            ]} />
+            <div className={s.actions}>{num(b.error_count) === 0 ? <ActionButton path={`${A}/import/confirm`} label={t('confirmImport')} body={{ batchId: b.batch_id }} needsKey confirm={t('importEffect', { n: num(b.valid_count) + num(b.warning_count) })} /> : null}<ActionButton path={`${A}/import/discard`} label={t('discard')} quiet body={{ batchId: b.batch_id }} confirm={t('discardConfirm')} /></div>
+          </div>))}
+      </Section>
+      <Section title={t('expected')}>
+        <p className={s.sub}>{t('expectedLead')}</p>
+        {expected.length === 0 ? <EmptyState title={t('noneWaiting')} /> : <ul className={s.plainList}>{expected.map((e) => (
+          <li key={String(e.expected_id)}><strong>{String(e.full_name ?? e.email)}</strong> · {t('flatN', { n: String(e.flat_no) })} · {String(e.relationship ?? '')}{e.responsible ? ` · ${t('responsible')}` : ''} <span className={s.sub}>{String(e.email ?? '')}</span>
+            <div className={s.actions}>
+              <Drawer quiet label={t('linkMember')} title={String(e.full_name ?? e.email)}><OpForm compact path={`${A}/resident/link-expected`} submit={t('linkMember')} fixed={{ expectedId: e.expected_id }} effect={t('linkEffect', { membershipId: '{membershipId}' })} fields={[{ name: 'membershipId', label: t('member'), type: 'select', options: memberOpts, required: true }]} /></Drawer>
+              <ActionButton path={`${A}/resident/cancel-expected`} label={t('cancel')} quiet body={{ expectedId: e.expected_id }} confirm={t('cancelConfirm')} />
+            </div></li>))}</ul>}
+      </Section>
+    </> : null}
+  </>)
 }

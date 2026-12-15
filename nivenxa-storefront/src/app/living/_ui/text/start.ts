@@ -156,6 +156,9 @@ export const START = {
   recordsOpened: { en: 'The money records are open.', te: 'డబ్బు రికార్డులు తెరవబడ్డాయి.', hi: 'पैसे के रिकॉर्ड खुल गए।' },
   managersOnly: { en: 'Only the administrator can change the apartment’s set-up.', te: 'అపార్ట్‌మెంట్ అమరికను అడ్మిన్ మాత్రమే మార్చగలరు.', hi: 'अपार्टमेंट की सेटिंग केवल एडमिन बदल सकते हैं।' },
   welcomeCreated: { en: '{name} is registered. Next, add your flats.', te: '{name} నమోదైంది. తర్వాత, మీ ఫ్లాట్లను జోడించండి.', hi: '{name} पंजीकृत हो गया। अब अपने फ़्लैट जोड़ें।' },
+  gateTitle: { en: 'Money records are not open yet', te: 'డబ్బు రికార్డులు ఇంకా తెరవలేదు', hi: 'पैसे के रिकॉर्ड अभी नहीं खुले' },
+  gateLeadAdmin: { en: 'Bills, payments and expenses stay closed until the apartment’s money records are open. Opening them is safe to repeat and creates nothing twice.', te: 'అపార్ట్‌మెంట్ డబ్బు రికార్డులు తెరిచే వరకు బిల్లులు, చెల్లింపులు, ఖర్చులు మూసి ఉంటాయి. వీటిని మళ్లీ తెరిచినా సురక్షితమే, ఏదీ రెండుసార్లు సృష్టించబడదు.', hi: 'अपार्टमेंट के पैसे के रिकॉर्ड खुलने तक बिल, भुगतान और ख़र्च बंद रहते हैं। इन्हें दोबारा खोलना सुरक्षित है, कुछ भी दो बार नहीं बनता।' },
+  gateLeadMember: { en: 'Bills, payments and expenses will appear here once the apartment’s administrator has finished setting up the money records.', te: 'అపార్ట్‌మెంట్ నిర్వాహకులు డబ్బు రికార్డుల ఏర్పాటు పూర్తి చేసిన తర్వాత బిల్లులు, చెల్లింపులు, ఖర్చులు ఇక్కడ కనిపిస్తాయి.', hi: 'अपार्टमेंट के व्यवस्थापक द्वारा पैसे के रिकॉर्ड तैयार करने के बाद बिल, भुगतान और ख़र्च यहाँ दिखेंगे।' },
   createdNoRecords: { en: '{name} is registered, but its money records could not be opened yet. Use “Finish opening the records” below.', te: '{name} నమోదైంది, కానీ దాని డబ్బు రికార్డులు ఇంకా తెరవబడలేదు. కింద ఉన్న “రికార్డులు తెరవడం పూర్తి చేయండి” ఉపయోగించండి.', hi: '{name} पंजीकृत हो गया, पर इसके पैसे के रिकॉर्ड अभी नहीं खुल सके। नीचे “रिकॉर्ड खोलना पूरा करें” का उपयोग करें।' },
   language: { en: 'Language', te: 'భాష', hi: 'भाषा' },
 } satisfies Dict

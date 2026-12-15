@@ -4,7 +4,11 @@ import { activeFor, navFor, navHrefs, PHONE_KEYS, SHELL_TEXT } from '../../src/a
 
 // The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx), plus the pages added on purpose since (ADDED). Nothing else may appear or disappear.
 const ADDED = { admin: ['/living/start'], treasurer: ['/living/start'], owner: [] as string[] } // step 2: Getting started
-const ADDED_FINANCE = { admin: ['/living/finance/adjustments'], treasurer: ['/living/finance/adjustments'], owner: [] as string[] } // step 4: automatic adjustments, only with the financial module
+const STEP5 = ['/living/finance/approvals', '/living/finance/credits', '/living/finance/charges', '/living/finance/income', '/living/finance/deposits', '/living/finance/receipts', '/living/finance/history']
+// step 4: automatic adjustments; step 5 (Group B): the money screens. Only with the financial module.
+// step 7 (Group B): people and approvals, opening balances, audit history. Residents get people and approvals only (they may object to or confirm a recovery request).
+const STEP7 = ['/living/finance/governance', '/living/finance/opening', '/living/finance/audit', '/living/finance/late-charges', '/living/finance/config']
+const ADDED_FINANCE = { admin: ['/living/finance/adjustments', ...STEP5, ...STEP7], treasurer: ['/living/finance/adjustments', ...STEP5, ...STEP7], owner: ['/living/finance/governance'] }
 const LEGACY = {
   admin: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/water', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents', '/living/setup', '/living/settings/slabs', '/living/settings/tankers'],
   treasurer: ['/living/home', '/living/billing', '/living/finance/billing', '/living/maintenance', '/living/bills', '/living/payments', '/living/billing/ledgers', '/living/finance/bank', '/living/finance/setup', '/living/finance/dashboard', '/living/statements', '/living/finance/reports', '/living/expenses', '/living/pending-works', '/living/service-providers', '/living/inventory', '/living/events', '/living/notices', '/living/meetings', '/living/requests', '/living/disputes', '/living/documents'],

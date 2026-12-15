@@ -355,6 +355,24 @@
         "7f"
       ],
       "released": false
+    },
+    {
+      "key": "7h",
+      "file": "20261231990000_living_adjustment_preview_registration.sql",
+      "sha256": "d96a23202ea48bf8cb483438b0fed26cdae2ba8780bd65a8309da9d5c1e5af5e",
+      "requires": [
+        "7g"
+      ],
+      "released": false
+    },
+    {
+      "key": "7i",
+      "file": "20261231995000_living_reporting_views.sql",
+      "sha256": "dca795e79b4f23c97124ec61bef28721a3cebb300d55c2fed9c81dea4193a43c",
+      "requires": [
+        "7h"
+      ],
+      "released": false
     }
   ]
 }

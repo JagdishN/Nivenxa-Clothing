@@ -20,10 +20,12 @@
 .btn:hover:not([disabled]) { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
 .btn[disabled] { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
 .btnQuiet { composes: btn; background: transparent; color: var(--nx-primary); }
+.btnQuiet:hover:not([disabled]) { color: var(--nx-on-primary); }
 .btnDanger { composes: btn; background: var(--nx-error); border-color: var(--nx-error); }
 .btnDanger:hover:not([disabled]) { filter: brightness(0.9); }
 .linkBtn { min-height: var(--nx-min-target); padding: 0 0.5rem; background: none; border: 0; color: var(--nx-primary); text-decoration: underline; font: inherit; cursor: pointer; text-align: left; }
 .tableWrap { overflow-x: auto; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); }
+.tableWrap:focus-visible { outline: 3px solid var(--nx-heading); outline-offset: 2px; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .table th, .table td { padding: 0.6rem 0.75rem; text-align: left; border-bottom: 1px solid var(--nx-border); vertical-align: top; }
 .table th { font-size: 0.8rem; color: var(--nx-text-secondary); font-weight: 600; white-space: nowrap; }
@@ -44,7 +46,21 @@
 .fieldError { color: var(--nx-error); font-size: 0.85rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
 .notice { padding: 0.6rem 0.9rem; border-radius: 8px; margin-bottom: 0.75rem; }
-.dialog { border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; max-width: 420px; color: var(--nx-text); background: var(--nx-surface); }
+/* centred by margin:auto (a platform reset sets margin 0, which pinned modals to the top-left); scrolls inside itself when its content is taller than the screen */
+.dialog { border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; margin: auto; width: min(36rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; color: var(--nx-text); background: var(--nx-surface); }
+.dialog table { width: 100%; }
+/* confirmation of a financial operation: the effect in plain words, above the confirm button */
+.confirmBox { border: 1px solid var(--nx-border); border-left: 4px solid var(--nx-primary); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; background: var(--nx-surface); }
+/* side drawer: a modal panel on the right that scrolls on its own, so the page behind keeps its place, its menu and its main actions */
+.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(32rem, 100vw); max-width: none; border: 0; border-left: 1px solid var(--nx-border); border-radius: 0; padding: 0; color: var(--nx-text); background: var(--nx-bg, var(--nx-surface)); overflow: hidden; }
+.drawer[open] { display: flex; flex-direction: column; }
+.drawer::backdrop { background: rgba(43, 38, 32, 0.45); }
+.drawerHead { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--nx-border); background: var(--nx-surface); }
+.drawerHead h2 { margin: 0; font-size: 1.15rem; }
+.drawerBody { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0 1rem; }
+.filterBar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin: 0.5rem 0; }
+.filterBar .field { margin: 0; }
 .dialog::backdrop { background: rgba(43, 38, 32, 0.45); }
 .dialog button { min-height: var(--nx-min-target); }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--nx-min-target); cursor: pointer; }
@@ -100,3 +116,4 @@
 .meterTrack > span { display: block; block-size: 100%; border-radius: 999px; background: var(--nx-primary); }
 .meterLabel { font-size: 0.875rem; color: var(--nx-text-secondary); }
 @media (forced-colors: active) { .meterTrack { border: 1px solid CanvasText; } .meterTrack > span { background: Highlight; } }
+.plainList { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }

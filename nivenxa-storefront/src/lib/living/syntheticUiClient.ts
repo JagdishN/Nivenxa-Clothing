@@ -78,6 +78,11 @@ class Query {
     this.filters.push([c, '<=', v])
     return this
   }
+  /** Case-insensitive pattern match, as PostgREST's ilike (the caller escapes % and _). */
+  ilike(c: string, v: string) {
+    this.filters.push([c, 'ilike', v])
+    return this
+  }
   in(c: string, v: unknown[]) {
     this.filters.push([c, '= any', v])
     return this

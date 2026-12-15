@@ -1,87 +1,119 @@
+import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { readiness } from '@/lib/living/api/operations'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
+import { getLang } from '@/lib/living/i18n'
+import { translator } from '@/app/living/_ui/i18n'
+import { MAINT } from '@/app/living/_ui/text/maintenance'
+import { DataTable, EmptyState, ErrorState, Money, Notice, PageHeader, Section, StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { MonthPicker, Readiness, Tabs, explainInputs, monthParam, type ReadinessResult } from '../shared'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
-// Unified maintenance workspace: Readiness, Calculation, Bill preview, Collection, History. Every amount is calculated by the database; this page shows it and explains it. Draft calculation consumes nothing.
+// Maintenance in detail for one month: what is ready, the charges, each flat's bill and why, collection and history. Every amount is the database's; this page formats and explains.
+// Monthly billing (/living/finance/billing) is the usual place to calculate and publish maintenance and water together; this page is the maintenance-only view.
 export const dynamic = 'force-dynamic'
-const TABS = [{ id: 'readiness', label: 'Readiness' }, { id: 'calculation', label: 'Calculation' }, { id: 'preview', label: 'Bill preview' }, { id: 'collection', label: 'Collection' }, { id: 'history', label: 'History' }]
 type Row = Record<string, string | number | boolean | null>
+type K = keyof typeof MAINT
 const BASE = '/living/finance/maintenance'
-const METHOD: Record<string, string> = { equal: 'Equal share per flat', fixed: 'Fixed amount per flat', area: 'By flat area', flat_type: 'By flat type', consumption: 'By consumption', hybrid: 'Part equal, part by area' }
+const METHODS = ['equal', 'fixed', 'area', 'flat_type', 'consumption', 'hybrid'] as const
+const ST_TONE: Record<string, Tone> = { draft: 'warn', calculated: 'warn', published: 'ok', collection: 'info', closed: 'neutral' }
 
 export default async function MaintenancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
-  const month = monthParam(sp.month), tab = TABS.some((t) => t.id === sp.tab) ? String(sp.tab) : 'readiness'
+  const lang = await getLang(), t = translator(MAINT, lang)
+  const TABS = [{ id: 'readiness', label: t('tabReadiness') }, { id: 'calculation', label: t('tabCalculation') }, { id: 'preview', label: t('tabPreview') }, { id: 'collection', label: t('tabCollection') }, { id: 'history', label: t('tabHistory') }]
+  const month = monthParam(sp.month), tab = TABS.some((x) => x.id === sp.tab) ? String(sp.tab) : 'readiness'
+  const header = <PageHeader title={t('title')} sub={t('sub')}><Link className={s.btnQuiet} href={`/living/finance/billing?month=${month.slice(0, 7)}`}>{t('toMonthly')}</Link></PageHeader>
   const rd = await readiness(supabase, 'maintenance', apartment.id, month)
-  if (!rd.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title="Maintenance" /><ErrorState title="The maintenance ledger is not available for this apartment yet." hint="Your existing maintenance pages are unaffected. Ask your administrator when the new ledger will be enabled." /></div>
+  if (!rd.ok) return <div className={`${theme.pageShell} ${s.root}`}>{header}<ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const r = rd.value as ReadinessResult
   const get = async (v: FinanceViewName, f: Record<string, string> = {}) => { const x = await readView(supabase, v, apartment.id, f); return x.ok ? (x.value as Row[]) : [] }
   const pid = r.period_id
   const [charges, preview, bills, periods] = await Promise.all([pid ? get('charges', { period_id: pid }) : [], pid ? get('billPreview', { period_id: pid }) : [], get('bills', { month }), get('periods')])
   const A = `apartments/${apartment.id}/ops/maintenance`, editable = r.period_status === 'draft' || r.period_status === 'calculated'
   const byFlat = new Map<string, Row[]>(); for (const row of preview) { const k = String(row.flat_no); byFlat.set(k, [...(byFlat.get(k) ?? []), row]) }
+  // the bill total of each flat is the database's (bill_total on every line of that flat); adding the flats' totals gives the month's total for the cards
   const previewTotal = [...byFlat.values()].reduce((a, rows) => a + Number(rows[0]?.bill_total ?? 0), 0)
+  const stLabel = (st: string | null) => (st && (`st_${st}` as K) in MAINT ? t(`st_${st}` as K) : String(st ?? ''))
+  const method = (m: unknown) => ((`m_${m}` as K) in MAINT ? t(`m_${m}` as K) : String(m ?? ''))
+  const how = (inputs: unknown) => explainInputs(inputs, lang)
+  const billState = (b: Row): [Tone, string] => { const out = Number(b.outstanding); return out <= 0 ? ['ok', t('paid')] : Number(b.paid) > 0 ? ['warn', t('partPaid')] : ['bad', t('unpaid')] }
+
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title="Maintenance" sub="Check readiness, calculate, preview and publish monthly bills in one place." />
-      <MonthPicker base={BASE} tab={tab} month={month} />
-      <Tabs base={BASE} month={month} active={tab} tabs={TABS} />
+      {header}
+      <MonthPicker base={BASE} tab={tab} month={month} lang={lang} />
+      <Tabs base={BASE} month={month} active={tab} tabs={TABS} lang={lang} />
 
       {tab === 'readiness' ? <div className={s.layout}>
-        <Readiness r={r} month={month}>{pid === null ? <div className={s.actions}><ActionButton path={`${A}/open-period`} body={{ month }} label="Open the billing period for this month" /></div> : null}</Readiness>
-        {r.period_status ? <aside className={s.panel}><h3 style={{ marginTop: 0 }}>Period</h3><p><StatusBadge tone={editable ? 'warn' : 'ok'}>{r.period_status}</StatusBadge></p>
-          <p className={s.sub}>Water billing for this month is separate and is checked in the Water workspace.</p></aside> : null}
+        <Readiness r={r} month={month} lang={lang}>{pid === null ? <div className={s.actions}><ActionButton path={`${A}/open-period`} body={{ month }} label={t('openPeriod')} /></div> : null}</Readiness>
+        {r.period_status ? <aside className={s.panel}><h2 className={s.sectionTitle}>{t('period')}</h2><p><StatusBadge tone={ST_TONE[r.period_status] ?? 'neutral'}>{stLabel(r.period_status)}</StatusBadge></p><p className={s.sub}>{t('waterSeparate')}</p></aside> : null}
       </div> : null}
 
       {tab === 'calculation' ? <div className={s.layout}>
         <div>
-          {pid === null ? <EmptyState title="Open the billing period first" hint="Use the Readiness tab." /> : <>
-            <h2>Charges</h2>
-            {charges.length === 0 ? <EmptyState title="No charges yet" hint="Add the regular monthly charges. Approved recovery instalments due this month are added automatically when the bills are calculated." /> : (
-              <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Charges</caption><thead><tr><th>Description</th><th>How it is shared</th><th className={s.num}>Amount</th><th /></tr></thead>
-                <tbody>{charges.map((c) => <tr key={String(c.id)}><td>{c.description}</td><td>{METHOD[String(c.method)] ?? c.method}</td><td className={s.num}>{c.total_amount !== null ? <Money value={c.total_amount} /> : '—'}</td><td>{editable ? <ActionButton quiet path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: c.id }} label="Remove" confirm={`Remove "${c.description}" from this period?`} /> : null}</td></tr>)}</tbody></table></div>)}
-            {editable ? <div className={s.actions}><ActionButton path={`periods/${pid}/ops/period/calculate`} label={r.period_status === 'calculated' ? 'Recalculate' : 'Calculate draft'} quiet={!r.ready} /></div> : null}
-            {!r.ready ? <p className={s.sub}>The calculation will be refused until the items on the Readiness tab are fixed. Nothing is saved by a refused calculation.</p> : null}
-          </>}
+          {pid === null ? <EmptyState title={t('openFirst')} hint={t('openFirstHint')} /> : <Section title={t('charges')}>
+            <DataTable caption={t('charges')} rows={charges} rowKey={(c) => String(c.id)} empty={<EmptyState title={t('noCharges')} hint={t('noChargesHint')} />} columns={[
+              { key: 'd', label: t('colDescription'), render: (c) => String(c.description ?? '') },
+              { key: 'm', label: t('colShared'), render: (c) => method(c.method) },
+              { key: 'a', label: t('colAmount'), numeric: true, render: (c) => (c.total_amount !== null ? <Money value={c.total_amount} /> : '—') },
+              { key: 'x', label: '', render: (c) => (editable ? <ActionButton quiet path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: c.id }} label={t('remove')} confirm={t('removeConfirm', { name: String(c.description ?? '') })} /> : null) },
+            ]} />
+            {editable ? <div className={s.actions}><ActionButton path={`periods/${pid}/ops/period/calculate`} label={r.period_status === 'calculated' ? t('recalculate') : t('calculate')} quiet={!r.ready} /></div> : null}
+            {!r.ready ? <p className={s.sub}>{t('refusedNote')}</p> : null}
+          </Section>}
         </div>
-        {pid && editable ? <OpForm title="Add a charge" path={`periods/${pid}/ops/period/set-charge`} submit="Add charge" fields={[
-          { name: 'description', label: 'Description', required: true }, { name: 'method', label: 'How it is shared', type: 'select', required: true, options: Object.entries(METHOD).map(([value, label]) => ({ value, label })) },
-          { name: 'total', label: 'Total amount (not needed for fixed)', type: 'number' }, { name: 'amountPerFlat', label: 'Amount per flat (fixed method)', type: 'number' }, { name: 'equalShare', label: 'Equal part, 0 to 1 (hybrid method)', type: 'number' }]} /> : null}
+        {pid && editable ? <OpForm title={t('addCharge')} path={`periods/${pid}/ops/period/set-charge`} submit={t('addChargeBtn')} fields={[
+          { name: 'description', label: t('colDescription'), required: true },
+          { name: 'method', label: t('colShared'), type: 'select', required: true, options: METHODS.map((m) => ({ value: m, label: method(m) })) },
+          { name: 'total', label: t('fTotal'), type: 'number' }, { name: 'amountPerFlat', label: t('fPerFlat'), type: 'number' }, { name: 'equalShare', label: t('fEqualPart'), type: 'number' }]} /> : null}
       </div> : null}
 
       {tab === 'preview' ? <div>
-        {byFlat.size === 0 ? <EmptyState title="No calculated bills for this month" hint="Calculate a draft on the Calculation tab." /> : <>
-          <div className={s.cards}><StatCard label="Flats" value={byFlat.size} /><StatCard label="Total of all bills" value={<Money value={previewTotal} />} /><StatCard label="Status" value={<StatusBadge tone={editable ? 'warn' : 'ok'}>{editable ? 'Draft' : String(r.period_status)}</StatusBadge>} /></div>
+        {byFlat.size === 0 ? <EmptyState title={t('noPreview')} hint={t('noPreviewHint')} /> : <>
+          <div className={s.cards}><StatCard label={t('flats')} value={byFlat.size} /><StatCard label={t('allBills')} value={<Money value={previewTotal} />} /><StatCard label={t('status')} value={<StatusBadge tone={editable ? 'warn' : 'ok'}>{editable ? t('draft') : stLabel(r.period_status)}</StatusBadge>} /></div>
           {[...byFlat.entries()].map(([flat, rows]) => (
-            <section key={flat} aria-label={`Flat ${flat}`} style={{ marginBottom: '1rem' }}>
-              <h3>Flat {flat} · <Money value={rows[0]?.bill_total} /></h3>
-              <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Why flat {flat} is charged</caption><thead><tr><th>Item</th><th>Type</th><th className={s.num}>Amount</th><th>How it was calculated</th></tr></thead>
-                <tbody>{rows.map((x, i) => <tr key={i}><td>{x.description}</td><td>{x.item_kind === 'recovery' ? 'Expense recovery instalment' : 'Regular charge'}</td><td className={s.num}><Money value={x.amount} /></td><td className={s.sub}>{explainInputs(x.inputs)}</td></tr>)}</tbody></table></div>
-            </section>))}
-          {pid && editable ? <div className={s.actions}><ActionButton needsKey path={`periods/${pid}/publish`} label="Publish bills" confirm="Publishing creates the bills for every flat and consumes this month's recovery instalments. Published bills cannot be edited; later corrections are adjustments. Publish now?" /></div> : null}
-          {pid && (r.period_status === 'published' || r.period_status === 'collection') ? <div className={s.actions}><ActionButton quiet path={`periods/${pid}/ops/period/set-status`} body={{ status: 'closed' }} label="Close period" confirm="Closing is only allowed when nothing is outstanding. Close this period?" /></div> : null}
+            <details key={flat} className={s.panel} style={{ marginBottom: '0.5rem' }}>
+              <summary style={{ cursor: 'pointer' }}><strong>{t('flatBill', { flat })}</strong> · <Money value={rows[0]?.bill_total} /></summary>
+              <DataTable caption={t('whyCharged', { flat })} rows={rows} rowKey={(x) => `${flat}-${String(x.description)}-${String(x.amount)}`} columns={[
+                { key: 'i', label: t('colItem'), render: (x) => String(x.description ?? '') },
+                { key: 'k', label: t('colType'), render: (x) => (x.item_kind === 'recovery' ? t('kindRecovery') : t('kindRegular')) },
+                { key: 'a', label: t('colAmount'), numeric: true, render: (x) => <Money value={x.amount} /> },
+                { key: 'h', label: t('colHow'), render: (x) => <span className={s.sub}>{how(x.inputs)}</span> },
+              ]} />
+            </details>))}
+          {pid && editable ? <div className={s.actions}><ActionButton needsKey path={`periods/${pid}/publish`} label={t('publish')} confirm={t('publishConfirm')} /></div> : null}
+          {pid && (r.period_status === 'published' || r.period_status === 'collection') ? <div className={s.actions}><ActionButton quiet path={`periods/${pid}/ops/period/set-status`} body={{ status: 'closed' }} label={t('closePeriod')} confirm={t('closeConfirm')} /></div> : null}
         </>}
-        <OpForm title="Supplementary billing" path={`${A}/open-period`} submit="Open supplementary period" fixed={{ month, supplementary: true }} fields={[]} />
+        <details className={s.panel} style={{ marginTop: '1rem' }}><summary style={{ cursor: 'pointer' }}><strong>{t('supplementary')}</strong></summary>
+          <p className={s.sub}>{t('supplementaryHint')}</p>
+          <OpForm path={`${A}/open-period`} submit={t('supplementaryBtn')} fixed={{ month, supplementary: true }} fields={[]} compact />
+        </details>
       </div> : null}
 
       {tab === 'collection' ? <div>
-        {bills.length === 0 ? <EmptyState title="No published bills for this month" /> : (
-          <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Collection</caption><thead><tr><th>Flat</th><th className={s.num}>Billed</th><th className={s.num}>Paid</th><th className={s.num}>Outstanding</th><th>Status</th></tr></thead>
-            <tbody>{bills.map((b) => { const out = Number(b.outstanding); return <tr key={String(b.bill_id)}><td>{b.flat_no}<div className={s.sub}>{b.period_kind === 'water' ? 'Water' : 'Maintenance'}</div></td><td className={s.num}><Money value={b.total} /></td><td className={s.num}><Money value={b.paid} /></td><td className={s.num}><Money value={b.outstanding} /></td><td><StatusBadge tone={out <= 0 ? 'ok' : Number(b.paid) > 0 ? 'warn' : 'bad'}>{out <= 0 ? 'Paid' : Number(b.paid) > 0 ? 'Part paid' : 'Unpaid'}</StatusBadge></td></tr> })}</tbody></table></div>)}
-        <p className={s.sub}>Payments are recorded from the payments workspace. A payment is confirmed only by a manager from a bank statement or cash receipt; opening a payment app or sending a screenshot confirms nothing.</p>
+        <DataTable caption={t('tabCollection')} rows={bills} rowKey={(b) => String(b.bill_id)} empty={<EmptyState title={t('noBills')} />} columns={[
+          { key: 'f', label: t('colFlat'), render: (b) => <>{String(b.flat_no)}<div className={s.sub}>{b.period_kind === 'water' ? t('water') : t('maintenance')}</div></> },
+          { key: 'b', label: t('colBilled'), numeric: true, render: (b) => <Money value={b.total} /> },
+          { key: 'p', label: t('colPaid'), numeric: true, render: (b) => <Money value={b.paid} /> },
+          { key: 'o', label: t('colOutstanding'), numeric: true, render: (b) => <Money value={b.outstanding} /> },
+          { key: 's', label: t('status'), render: (b) => { const [tone, l] = billState(b); return <StatusBadge tone={tone}>{l}</StatusBadge> } },
+        ]} />
+        <Notice>{t('paymentsNote')}</Notice>
       </div> : null}
 
       {tab === 'history' ? <div>
-        {periods.length === 0 ? <EmptyState title="No billing periods yet" /> : (
-          <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>Billing periods</caption><thead><tr><th>Month</th><th>Status</th><th className={s.num}>Regular</th><th className={s.num}>Recovery</th><th className={s.num}>Flats</th></tr></thead>
-            <tbody>{periods.map((p) => <tr key={String(p.period_id)}><td>{String(p.month).slice(0, 7)}{Number(p.seq) > 1 ? ` (supplementary ${p.seq})` : ''}</td><td><StatusBadge tone={p.status === 'draft' || p.status === 'calculated' ? 'warn' : 'ok'}>{String(p.status)}</StatusBadge></td><td className={s.num}><Money value={p.regular_billed} /></td><td className={s.num}><Money value={p.recovery_billed} /></td><td className={s.num}>{p.flats_billed}</td></tr>)}</tbody></table></div>)}
+        <DataTable caption={t('tabHistory')} rows={periods} rowKey={(p) => String(p.period_id)} empty={<EmptyState title={t('noPeriods')} />} columns={[
+          { key: 'm', label: t('colMonth'), render: (p) => <>{String(p.month).slice(0, 7)}{Number(p.seq) > 1 ? <span className={s.sub}> ({t('suppN', { n: String(Number(p.seq) - 1) })})</span> : null}</> },
+          { key: 's', label: t('status'), render: (p) => <StatusBadge tone={ST_TONE[String(p.status)] ?? 'neutral'}>{stLabel(String(p.status))}</StatusBadge> },
+          { key: 'r', label: t('colRegular'), numeric: true, render: (p) => <Money value={p.regular_billed} /> },
+          { key: 'c', label: t('colRecovery'), numeric: true, render: (p) => <Money value={p.recovery_billed} /> },
+          { key: 'n', label: t('colFlats'), numeric: true, render: (p) => String(p.flats_billed ?? 0) },
+        ]} />
       </div> : null}
     </div>
   )

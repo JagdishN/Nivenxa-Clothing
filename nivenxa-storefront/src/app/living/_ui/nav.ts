@@ -8,21 +8,22 @@ export type NavKey =
   | 'overview' | 'home' | 'billing' | 'billingOverview' | 'monthlyBilling' | 'maintenance' | 'water' | 'bills' | 'expenses' | 'payments' | 'myPayments' | 'ledgers'
   | 'accountHistory' | 'bank' | 'reports' | 'dashboard' | 'statements' | 'financialReports' | 'operations' | 'pendingWorks' | 'providers' | 'inventory' | 'community'
   | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
-  | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments'
+  | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments' | 'credits' | 'charges' | 'income' | 'deposits' | 'receipts' | 'moneyHistory' | 'approvals'
+  | 'people' | 'opening' | 'audit' | 'lateCharges' | 'config'
 export interface NavItem { key: NavKey; href: string }
 export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }
 
 const i = (key: NavKey, href: string): NavItem => ({ key, href })
 const managerAreas = (admin: boolean): NavArea[] => [
   { key: 'overview', icon: 'home', href: '/living/home', items: [] },
-  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('adjustments', '/living/finance/adjustments'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
+  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('adjustments', '/living/finance/adjustments'), i('lateCharges', '/living/finance/late-charges'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
   { key: 'expenses', icon: 'wallet', href: '/living/expenses', items: [] },
-  { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('ledgers', '/living/billing/ledgers'), i('bank', '/living/finance/bank')] },
+  { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('approvals', '/living/finance/approvals'), i('credits', '/living/finance/credits'), i('charges', '/living/finance/charges'), i('income', '/living/finance/income'), i('deposits', '/living/finance/deposits'), i('receipts', '/living/finance/receipts'), i('moneyHistory', '/living/finance/history'), i('ledgers', '/living/billing/ledgers'), i('bank', '/living/finance/bank')] },
   { key: 'reports', icon: 'chart', href: '/living/finance/dashboard', items: [i('dashboard', '/living/finance/dashboard'), i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
   { key: 'operations', icon: 'wrench', href: '/living/pending-works', items: [i('pendingWorks', '/living/pending-works'), i('providers', '/living/service-providers'), i('inventory', '/living/inventory')] },
   { key: 'community', icon: 'users', href: '/living/events', items: [i('events', '/living/events'), i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('disputes', '/living/disputes')] },
   { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
-  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('gettingStarted', '/living/start'), i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('gettingStarted', '/living/start'), i('financeSetup', '/living/finance/setup')] },
+  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('gettingStarted', '/living/start'), i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('config', '/living/finance/config'), i('people', '/living/finance/governance'), i('opening', '/living/finance/opening'), i('audit', '/living/finance/audit'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('gettingStarted', '/living/start'), i('financeSetup', '/living/finance/setup'), i('config', '/living/finance/config'), i('people', '/living/finance/governance'), i('opening', '/living/finance/opening'), i('audit', '/living/finance/audit')] },
 ]
 // A resident's menu is short and in their words ("My bills", "Account history"); "ledger" never appears.
 const ownerAreas: NavArea[] = [
@@ -30,7 +31,7 @@ const ownerAreas: NavArea[] = [
   { key: 'myBills', icon: 'receipt', href: '/living/bill', items: [] },
   { key: 'myPayments', icon: 'card', href: '/living/my-payments', items: [] },
   { key: 'accountHistory', icon: 'history', href: '/living/my-account', items: [] },
-  { key: 'community', icon: 'users', href: '/living/notices', items: [i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests')] },
+  { key: 'community', icon: 'users', href: '/living/notices', items: [i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('people', '/living/finance/governance')] },
   { key: 'reports', icon: 'chart', href: '/living/statements', items: [i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
   { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
   { key: 'notifications', icon: 'bell', href: '/living/finance/notifications', items: [] },
@@ -38,7 +39,7 @@ const ownerAreas: NavArea[] = [
 ]
 // Where the financial module is on, the legacy billing pages are replaced by the finance screens.
 export const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/my-bills' }
-const FINANCE_ONLY = new Set(['/living/finance/adjustments'])
+const FINANCE_ONLY = new Set(['/living/finance/adjustments', '/living/finance/approvals', '/living/finance/credits', '/living/finance/charges', '/living/finance/income', '/living/finance/deposits', '/living/finance/receipts', '/living/finance/history', '/living/finance/governance', '/living/finance/opening', '/living/finance/audit', '/living/finance/late-charges', '/living/finance/config'])
 const fin = (h: string, on: boolean) => (on ? FINANCE_HREF[h] ?? h : h)
 
 export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
@@ -96,7 +97,19 @@ export const SHELL_TEXT = {
   settings: { en: 'Configuration', te: 'అమరికలు', hi: 'सेटिंग्स' },
   gettingStarted: { en: 'Getting started', te: 'ప్రారంభం', hi: 'शुरुआत' },
   adjustments: { en: 'Automatic adjustments', te: 'స్వయంచాలక సర్దుబాట్లు', hi: 'अपने-आप समायोजन' },
+  credits: { en: 'Advances and money owed', te: 'ముందస్తులు, రావలసినవి', hi: 'अग्रिम और देय राशि' },
+  charges: { en: 'Charge adjustments', te: 'ఛార్జీ సర్దుబాట్లు', hi: 'शुल्क समायोजन' },
+  income: { en: 'Other income and transfers', te: 'ఇతర ఆదాయం, బదిలీలు', hi: 'अन्य आय और स्थानांतरण' },
+  deposits: { en: 'Refundable deposits', te: 'తిరిగి ఇచ్చే డిపాజిట్లు', hi: 'वापसी योग्य जमा' },
+  receipts: { en: 'Receipts', te: 'రసీదులు', hi: 'रसीदें' },
+  moneyHistory: { en: 'Transaction history', te: 'లావాదేవీల చరిత్ర', hi: 'लेन-देन का इतिहास' },
+  approvals: { en: 'Approvals', te: 'ఆమోదాలు', hi: 'स्वीकृतियाँ' },
   apartmentSetup: { en: 'Apartment setup', te: 'అపార్ట్‌మెంట్ అమరిక', hi: 'अपार्टमेंट सेटअप' },
+  people: { en: 'People and approvals', te: 'వ్యక్తులు మరియు ఆమోదాలు', hi: 'लोग और मंज़ूरियाँ' },
+  opening: { en: 'Opening balances', te: 'ప్రారంభ నిల్వలు', hi: 'शुरुआती शेष' },
+  config: { en: 'Billing and approval settings', te: 'బిల్లింగ్, ఆమోద అమరికలు', hi: 'बिलिंग और मंज़ूरी सेटिंग' },
+  lateCharges: { en: 'Late charges and disputes', te: 'ఆలస్య రుసుములు, వివాదాలు', hi: 'देर शुल्क और विवाद' },
+  audit: { en: 'Audit history', te: 'ఆడిట్ చరిత్ర', hi: 'ऑडिट इतिहास' },
   financeSetup: { en: 'Money setup', te: 'డబ్బు అమరిక', hi: 'पैसे की सेटिंग' },
   waterRates: { en: 'Water rates', te: 'నీటి ధరలు', hi: 'पानी की दरें' },
   tankers: { en: 'Tanker rates', te: 'ట్యాంకర్ ధరలు', hi: 'टैंकर दरें' },

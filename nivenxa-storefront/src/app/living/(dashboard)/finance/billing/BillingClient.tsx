@@ -1,4 +1,5 @@
 'use client'
+import { useErrorText } from '@/app/living/_ui/useErrorText'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
@@ -15,10 +16,10 @@ import s from '@/app/living/_ui/ui.module.scss'
 
 /** Saves progress on a preparation step (save and resume). Completing is refused by the database while the step still has blocking items. */
 export function StepMark({ apartmentId, month, step, marked, stale, blockers }: { apartmentId: string; month: string; step: string; marked: string | null; stale: boolean; blockers: number }) {
-  const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const t = useT(BILLING)
+  const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const t = useT(BILLING); const errText = useErrorText()
   async function set(status: 'in_progress' | 'complete' | 'reset') {
     setBusy(true); const r = await callFinance(`apartments/${apartmentId}/ops/billing/step`, { month, step, status }); setBusy(false)
-    if (r.ok) { notify('ok', status === 'complete' ? t('stepCompleted') : status === 'reset' ? t('stepReopened') : t('progressSaved')); router.refresh() } else notify('bad', r.explanation ? `${r.message} ${r.explanation}` : r.message)
+    if (r.ok) { notify('ok', status === 'complete' ? t('stepCompleted') : status === 'reset' ? t('stepReopened') : t('progressSaved')); router.refresh() } else notify('bad', errText(r))
   }
   return (
     <div className={s.actions} role="group" aria-label={t('stepProgress')}>
@@ -33,10 +34,10 @@ export function StepMark({ apartmentId, month, step, marked, stale, blockers }: 
 
 /** Calculates what is out of date. When the calculation is stale it is regenerated once on arrival, so nobody has to go back to an earlier step only to refresh dependent figures. */
 export function CalculateControl({ apartmentId, month, state, canCalculate, why }: { apartmentId: string; month: string; state: 'fresh' | 'stale' | 'none' | 'published'; canCalculate: boolean; why: string | null }) {
-  const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const auto = useRef(false); const t = useT(BILLING), c = useT(COMMON)
+  const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const auto = useRef(false); const t = useT(BILLING); const errText = useErrorText(), c = useT(COMMON)
   async function run(automatic: boolean) {
     setBusy(true); const r = await callFinance(`apartments/${apartmentId}/ops/billing/calculate`, { month, kind: 'all' }); setBusy(false)
-    if (r.ok) { const text = automatic ? t('autoRecalc') : t('calculated'); setMsg({ ok: true, text }); notify('ok', text); router.refresh() } else { const e = r.explanation ? `${r.message} ${r.explanation}` : r.message; setMsg({ ok: false, text: e }); notify('bad', e) }
+    if (r.ok) { const text = automatic ? t('autoRecalc') : t('calculated'); setMsg({ ok: true, text }); notify('ok', text); router.refresh() } else { const e = errText(r); setMsg({ ok: false, text: e }); notify('bad', e) }
   }
   useEffect(() => { if (state === 'stale' && canCalculate && !auto.current) { auto.current = true; void run(true) } }, [state, canCalculate]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -50,23 +51,55 @@ export function CalculateControl({ apartmentId, month, state, canCalculate, why 
 
 export interface PublishSummary { apartment: string; monthLabel: string; flats: number; maintenance: number; recovery: number; water: number; newCharges: number; previousDues: number; netPayable: number; creditsAvailable: number; reimbursementPending: number; faultAdjustments: number }
 /** What publication will apply automatically: the totals of the per-flat amounts in the database's preview (biz_preview_bill_adjustments), added up the same way as the other review totals. */
-export interface AdjustmentPreview { enabled: boolean; priority?: string; advanceUsed: number; reimbursementUsed: number }
+export interface AdjustmentPreview { enabled: boolean; priority?: string; advanceUsed: number; reimbursementUsed: number; fingerprint?: string | null; flats?: PlanFlat[] }
+/** One flat in the database's adjustment plan (biz_i_adjustment_plan). The same plan is re-derived and compared at publication. */
+export interface PlanFlat { flat_id: string; flat_no: string; reimbursement_adjustment?: number; advance_adjustment?: number; final_payable?: number; reimbursement_used?: number; advance_used?: number; left_to_pay?: number }
+interface PlanResult { enabled: boolean; priority?: string; fingerprint?: string; flats: PlanFlat[] }
+const n0 = (v: unknown) => Number(v ?? 0) || 0
+const rAdj = (f: PlanFlat) => n0(f.reimbursement_adjustment ?? f.reimbursement_used)
+const aAdj = (f: PlanFlat) => n0(f.advance_adjustment ?? f.advance_used)
+const fin = (f: PlanFlat) => n0(f.final_payable ?? f.left_to_pay)
+/** Per flat, what moved between the reviewed plan and the plan the database holds now. */
+function planChanges(before: PlanFlat[], after: PlanFlat[]) {
+  const was = new Map(before.map((f) => [String(f.flat_id), f]))
+  const out: { flat: string; what: 'r' | 'a' | 'f'; was: number; now: number }[] = []
+  for (const f of after) {
+    const b = was.get(String(f.flat_id)); was.delete(String(f.flat_id))
+    const pairs: ['r' | 'a' | 'f', number, number][] = [['r', b ? rAdj(b) : 0, rAdj(f)], ['a', b ? aAdj(b) : 0, aAdj(f)], ['f', b ? fin(b) : 0, fin(f)]]
+    for (const [what, x, y] of pairs) if (Math.abs(x - y) >= 0.005) out.push({ flat: String(f.flat_no), what, was: x, now: y })
+  }
+  for (const b of was.values()) for (const [what, x] of [['r', rAdj(b)], ['a', aAdj(b)], ['f', fin(b)]] as ['r' | 'a' | 'f', number][]) if (x !== 0) out.push({ flat: String(b.flat_no), what, was: x, now: 0 })
+  return out
+}
 const money = (n: number) => formatCurrency(n)
 /** One Publish action for the combined month. The confirmation states what will be created and what will be applied from advances and money owed to residents;
  *  new charges are shown apart from dues that already exist. Notices go out afterwards in a separate request: if that fails nothing published is affected. */
 export function PublishMonth({ apartmentId, month, summary, adjustments, enabled, why }: { apartmentId: string; month: string; summary: PublishSummary; adjustments: AdjustmentPreview | null; enabled: boolean; why: string | null }) {
-  const router = useRouter(); const { notify } = useToast(); const dlg = useRef<HTMLDialogElement>(null); const [key] = useState(newIdempotencyKey); const [busy, setBusy] = useState(false); const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null); const t = useT(BILLING), c = useT(COMMON)
+  const router = useRouter(); const { notify } = useToast(); const dlg = useRef<HTMLDialogElement>(null); const [key] = useState(newIdempotencyKey); const [busy, setBusy] = useState(false); const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null); const t = useT(BILLING); const errText = useErrorText(), c = useT(COMMON)
+  // The fingerprint names the adjustment plan that was reviewed. Publication re-derives the plan under the posting lock and refuses (40001) if it differs; nothing is published then.
+  const [plan, setPlan] = useState<{ fp: string | null; flats: PlanFlat[] }>({ fp: adjustments?.fingerprint ?? null, flats: adjustments?.flats ?? [] })
+  const [stale, setStale] = useState<ReturnType<typeof planChanges> | null>(null)
   async function go() {
     setBusy(true); setRes(null)
-    const r = await callFinance<{ maintenance_total: number; water_total: number; flats: number; replayed: boolean }>(`apartments/${apartmentId}/ops/billing/publish-month`, { month }, key)
+    const r = plan.fp
+      ? await callFinance<{ maintenance_total: number; water_total: number; flats: number; replayed: boolean }>(`apartments/${apartmentId}/ops/billing/publish-month-confirmed`, { month, expectedAdjustments: plan.fp }, key)
+      : await callFinance<{ maintenance_total: number; water_total: number; flats: number; replayed: boolean }>(`apartments/${apartmentId}/ops/billing/publish-month`, { month }, key)
+    if (!r.ok && r.reason === 'stale_calculation' && plan.fp) {
+      // Re-read the plan from the database (no browser arithmetic), show what changed and ask again. The dialog stays open.
+      const p = await callFinance<PlanResult>(`apartments/${apartmentId}/ops/adjustment/preview`, { month })
+      setBusy(false)
+      if (p.ok) { setStale(planChanges(plan.flats, p.data.flats ?? [])); setPlan({ fp: p.data.fingerprint ?? null, flats: p.data.flats ?? [] }); router.refresh(); return }
+    }
     dlg.current?.close()
-    if (!r.ok) { const e = r.explanation ? `${r.message} ${r.explanation}` : r.message; setRes({ ok: false, text: e }); notify('bad', e); setBusy(false); return }
+    if (!r.ok) { const e = errText(r); setRes({ ok: false, text: e }); notify('bad', e); setBusy(false); return }
+    setStale(null)
     setRes({ ok: true, text: t('publishedFor', { n: r.data.flats }) }); notify('ok', t('monthWasPublished'))
     // notices are a separate step on purpose: a failure here leaves the publication untouched
     const n = await callFinance(`apartments/${apartmentId}/ops/notification/generate`, {})
     if (!n.ok) notify('info', t('noticesLater'))
     setBusy(false); router.refresh()
   }
+  const whatLabel = (w: 'r' | 'a' | 'f') => (w === 'r' ? t('colRAdj') : w === 'a' ? t('colAAdj') : t('colFinal'))
   const row = (label: string, v: number, strong = false) => <tr><th scope="row">{strong ? <strong>{label}</strong> : label}</th><td className={s.num}>{strong ? <strong>{money(v)}</strong> : money(v)}</td></tr>
   return (
     <div>
@@ -89,8 +122,14 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
         </tbody></table>
         {adjustments?.enabled ? <p className={s.sub}>{t('adjAfterNote')}</p> : <p className={s.sub}>{t('pAdjOff', { adv: money(summary.creditsAvailable), reimb: money(summary.reimbursementPending) })}</p>}
         {summary.faultAdjustments !== 0 ? <p className={s.sub}>{t('pFaults', { amount: money(summary.faultAdjustments) })}</p> : null}
+        {stale ? <div role="alert" className={s.notice}>
+          <h3 style={{ marginTop: 0 }}>{t('staleTitle')}</h3><p>{t('staleLead')}</p>
+          {stale.length === 0 ? <p className={s.sub}>{t('staleNoChange')}</p> : <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t('staleTitle')}</caption>
+            <thead><tr><th scope="col">{t('flat')}</th><th scope="col">{t('colWhat')}</th><th scope="col" className={s.num}>{t('colWas')}</th><th scope="col" className={s.num}>{t('colNow')}</th></tr></thead>
+            <tbody>{stale.map((x, i) => <tr key={i}><td>{x.flat}</td><td>{whatLabel(x.what)}</td><td className={s.num}>{money(x.was)}</td><td className={s.num}><strong>{money(x.now)}</strong></td></tr>)}</tbody></table></div>}
+        </div> : null}
         <p>{t('pFinal')}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{c('cancel')}</button><button type="button" className={s.btn} disabled={busy} onClick={() => void go()}>{t('publishNow')}</button></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={s.btn} disabled={busy} onClick={() => void go()}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
       </dialog>
     </div>
   )

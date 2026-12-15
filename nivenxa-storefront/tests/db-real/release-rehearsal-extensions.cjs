@@ -51,6 +51,8 @@ const PK = [
   { k: '7e', slug: 'bill-adjustments', file: '20261231960000_living_automatic_bill_adjustments.sql' },
   { k: '7f', slug: 'late-charges', file: '20261231970000_living_late_charges.sql' },
   { k: '7g', slug: 'payment-settlement', file: '20261231980000_living_payment_settlement.sql' },
+  { k: '7h', slug: 'adjustment-preview-registration', file: '20261231990000_living_adjustment_preview_registration.sql' },
+  { k: '7i', slug: 'reporting-views', file: '20261231995000_living_reporting_views.sql' },
 ]
 function runner(file, pre, post, expectPre = 'PASS') {
   const args = [path.join(repo, 'scripts', 'ops', 'migrate.cjs'), '--file', P(file), '--sha256', sha(file), '--approval-ref', 'LOCAL-REHEARSAL', '--audit-dir', audit, '--no-history', '--pre-verify', P(pre), '--pre-verify-sha256', sha(pre), '--pre-expect', expectPre, '--post-verify', P(post), '--post-verify-sha256', sha(post)]
@@ -109,8 +111,8 @@ const failing = (v) => v.rows.filter((x) => x.status === 'FAIL').map((x) => x.se
   rec('FORWARD RECOVERY of package 6d is scoped: the policy configuration, preview and application stop, while the period calculation and the water functions stay callable', !(await callable('public.biz_set_maintenance_policy(uuid,date,text,numeric,numeric,jsonb,numeric,text,boolean,integer,text)')) && !(await callable('public.biz_apply_maintenance_policy(uuid)')) && (await callable('public.biz_calculate_period(uuid)')) && (await callable('public.biz_water_prepare_period(uuid)')))
   await exec(c, 'maintenance-policies-forward-recovery-reenable.sql')
   rec('...and its re-enable restores the identical privilege state', (await priv()).m === before.m)
-  for (const s of ['billing-workspace-ledgers-notifications', 'flat-configuration-onboarding', 'bank-reconciliation', 'historical-reporting', 'configuration-approval', 'cutover-opening-balances', 'posting-permissions', 'other-income', 'receipts', 'approval-governance', 'opening-reviewer', 'refundable-deposits', 'money-summary', 'advance-transfers', 'financial-controls', 'bill-adjustments', 'late-charges', 'payment-settlement']) { await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery-reenable.sql'); if (process.env.DBG) { const now = await items(); console.log(s, 'DIFF', now.filter((x) => !items0.includes(x)).join(' ; ')) } }
-  rec('THE SWITCHES OF 6p, 6q, 6r, 6s, 6t AND 7g run twice (idempotent) and reverse to the identical privilege state', (await priv()).m === before.m)
+  for (const s of ['billing-workspace-ledgers-notifications', 'flat-configuration-onboarding', 'bank-reconciliation', 'historical-reporting', 'configuration-approval', 'cutover-opening-balances', 'posting-permissions', 'other-income', 'receipts', 'approval-governance', 'opening-reviewer', 'refundable-deposits', 'money-summary', 'advance-transfers', 'financial-controls', 'bill-adjustments', 'late-charges', 'payment-settlement', 'adjustment-preview-registration', 'reporting-views']) { await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery.sql'); await exec(c, s + '-forward-recovery-reenable.sql'); if (process.env.DBG) { const now = await items(); console.log(s, 'DIFF', now.filter((x) => !items0.includes(x)).join(' ; ')) } }
+  rec('THE SWITCHES OF 6p, 6q, 6r, 6s, 6t, 7g, 7h AND 7i run twice (idempotent) and reverse to the identical privilege state', (await priv()).m === before.m)
   // the re-enable refuses a weakened database
   await c.query('alter table public.biz_water_tariffs disable row level security')
   const weak = await exec(c, 'water-extensions-forward-recovery-reenable.sql').then(() => 'ran', (e) => e.message); await c.query('rollback').catch(() => {})

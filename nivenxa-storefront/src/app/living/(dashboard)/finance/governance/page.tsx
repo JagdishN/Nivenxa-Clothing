@@ -1,0 +1,152 @@
+import { DataTable, EmptyState, ErrorState, PageHeader, Section, StatusBadge } from '@/app/living/_ui/ui'
+import Drawer from '@/app/living/_ui/Drawer'
+import { translator, type T } from '@/app/living/_ui/i18n'
+import { GOV } from '@/app/living/_ui/text/govern'
+import OpForm from '../OpForm'
+import { Tabs } from '../shared'
+import { moneyCtx, statusTone, str, todayIST, type Row } from '../_money/kit'
+import s from '@/app/living/_ui/ui.module.scss'
+import theme from '../../../LivingTheme.module.scss'
+
+// People and approvals (package 6y and its recovery revision): who can approve money, role requests, the approval rule, and controlled recovery.
+// Every change here is a REQUEST that the database carries out only with a second person (or, for recovery, independent confirmation, a waiting period and no open objection).
+// The direct role/grant, role/remove, member/revoke and approval/set-policy operations are deliberately not offered: the request routes are the only way in from this screen.
+// Residents see only the recovery section, because any member may object and an independent member (a flat owner among them) must confirm.
+export const dynamic = 'force-dynamic'
+type TG = T<typeof GOV>
+const BASE = '/living/finance/governance'
+const k = (t: TG, prefix: string, v: unknown) => { const key = `${prefix}${String(v ?? '')}` as keyof typeof GOV; return key in GOV ? t(key) : String(v ?? '') }
+const day = (v: unknown) => String(v ?? '').slice(0, 10)
+
+export default async function GovernancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const { isManager, get, A, lang, money } = await moneyCtx()
+  const t = translator(GOV, lang)
+  const month = todayIST().slice(0, 8) + '01'
+  const tabs = isManager ? [{ id: 'people', label: t('tabPeople') }, { id: 'requests', label: t('tabRequests') }, { id: 'policy', label: t('tabPolicy') }, { id: 'recovery', label: t('tabRecovery') }] : [{ id: 'recovery', label: t('tabRecovery') }]
+  const tab = tabs.some((x) => x.id === str(sp.tab)) ? str(sp.tab) : tabs[0].id
+  const roleText = (r: unknown) => k(t, 'r_', r)
+  return (
+    <div className={`${theme.pageShell} ${s.root}`}>
+      <PageHeader title={t('gTitle')} sub={isManager ? t('gLead') : t('gResidentLead')} />
+      {tabs.length > 1 ? <Tabs base={BASE} month={month} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} /> : null}
+      {tab === 'people' ? await People() : tab === 'requests' ? await Requests() : tab === 'policy' ? await Policy() : await Recovery()}
+    </div>
+  )
+
+  async function People() {
+    const members = await get('members')
+    if (members === null) return <ErrorState title={t('notAvailable')} />
+    const active = members.filter((m) => m.status === 'active')
+    const opts = active.map((m) => ({ value: String(m.membership_id), label: String(m.email) }))
+    return <>
+      <Section title={t('tabPeople')} actions={<Drawer label={t('askChange')}>
+        <OpForm compact path={`${A}/governance/request-change`} submit={t('sendRequest')} needsKey effect={t('changeEffect', { kind: '{kind}' })} fields={[
+          { name: 'kind', label: t('changeKind'), type: 'select', required: true, options: (['grant_role', 'remove_role', 'revoke_membership'] as const).map((x) => ({ value: x, label: t(`kind_${x}`) })) },
+          { name: 'membershipId', label: t('member'), type: 'select', required: true, options: opts },
+          { name: 'role', label: t('role'), type: 'select', hint: t('roleHint'), options: (['admin', 'treasurer'] as const).map((x) => ({ value: x, label: t(`r_${x}`) })) },
+          { name: 'thenSingle', label: t('thenSingle'), type: 'checkbox' },
+          { name: 'reason', label: t('reason'), required: true }]} />
+      </Drawer>}>
+        <DataTable<Row> caption={t('tabPeople')} rows={members} rowKey={(m) => String(m.membership_id)} empty={<EmptyState title={t('noMembers')} />} columns={[
+          { key: 'm', label: t('colMember'), render: (m) => String(m.email ?? '') },
+          { key: 'r', label: t('colRoles'), render: (m) => { const r = Array.isArray(m.roles) ? (m.roles as unknown[]) : []; return r.length ? r.map(roleText).join(', ') : t('noRole') } },
+          { key: 'f', label: t('colFlats'), render: (m) => (Array.isArray(m.flats) ? (m.flats as unknown as Record<string, unknown>[]).map((f) => String(f.flat_no ?? '')).filter(Boolean).join(', ') : '') },
+          { key: 's', label: t('colStatus'), render: (m) => <StatusBadge tone={m.status === 'active' ? 'ok' : 'neutral'}>{k(t, 'st_', m.status)}</StatusBadge> },
+        ]} />
+      </Section>
+    </>
+  }
+
+  async function Requests() {
+    const all = await get('governanceRequests')
+    if (all === null) return <ErrorState title={t('notAvailable')} />
+    const reqs = all.filter((r) => r.kind !== 'recovery_single')
+    const what = (r: Row) => `${k(t, 'kind_', r.kind)}${r.role ? ` · ${roleText(r.role)}` : ''}`
+    const cols = (decide: boolean) => [
+      { key: 'w', label: t('colWhat'), render: (r: Row) => <>{what(r)}<div className={s.sub}>{String(r.member_name ?? '')}</div></> },
+      { key: 'why', label: t('colReason'), render: (r: Row) => String(r.reason ?? '') },
+      { key: 'b', label: t('colAsked'), render: (r: Row) => <>{r.mine ? t('you') : ''}<div className={s.sub}>{day(r.requested_at)}</div></> },
+      { key: 's', label: t('colStatus'), render: (r: Row) => <><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge>{r.decision_note ? <div className={s.sub}>{String(r.decision_note)}</div> : null}</> },
+      ...(decide ? [{ key: 'x', label: t('colActions'), render: (r: Row) => <Drawer label={t('approveOrReject')} title={what(r)}>
+        <OpForm compact path={`${A}/governance/decide`} submit={t('approve')} needsKey fixed={{ requestId: r.request_id, approve: true }} effect={t('decideEffect', { what: what(r), who: String(r.member_name ?? '') })} fields={[{ name: 'note', label: t('note') }]} />
+        <OpForm compact path={`${A}/governance/decide`} submit={t('reject')} needsKey fixed={{ requestId: r.request_id, approve: false }} effect={t('decideEffect', { what: what(r), who: String(r.member_name ?? '') })} fields={[{ name: 'note', label: t('note'), required: true }]} />
+      </Drawer> }] : []),
+    ]
+    const forMe = reqs.filter((r) => r.status === 'waiting' && r.i_can_decide), others = reqs.filter((r) => r.status === 'waiting' && !r.i_can_decide), done = reqs.filter((r) => r.status !== 'waiting').slice(0, 50)
+    return <>
+      <Section title={t('waitingYou')}><DataTable<Row> caption={t('waitingYou')} rows={forMe} rowKey={(r) => String(r.request_id)} empty={<EmptyState title={t('nothingWaiting')} />} columns={cols(true)} /></Section>
+      {others.length ? <Section title={t('waitingOthers')}><DataTable<Row> caption={t('waitingOthers')} rows={others} rowKey={(r) => String(r.request_id)} columns={cols(false)} /></Section> : null}
+      {done.length ? <Section title={t('decided')}><DataTable<Row> caption={t('decided')} rows={done} rowKey={(r) => String(r.request_id)} columns={cols(false)} /></Section> : null}
+    </>
+  }
+
+  async function Policy() {
+    const [pol, reqs] = await Promise.all([get('approvalPolicy'), get('approvalPolicyRequests')])
+    if (pol === null || reqs === null) return <ErrorState title={t('notAvailable')} />
+    const cur = pol.find((p) => p.is_current)
+    const modeText = (r: Row) => `${k(t, 'mode_', r.mode)}${r.mode === 'threshold' && r.threshold != null ? ` (${money(r.threshold)})` : ''}`
+    const modes = (['single', 'maker_checker', 'threshold'] as const).map((x) => ({ value: x, label: t(`mode_${x}`) }))
+    return <>
+      <Section title={t('polNow')} actions={<Drawer label={t('proposePolicy')}>
+        <OpForm compact path={`${A}/approval/propose-policy`} submit={t('sendRequest')} needsKey effect={t('polEffect', { mode: '{mode}' })} fields={[
+          { name: 'mode', label: t('mode'), type: 'select', required: true, options: modes }, { name: 'threshold', label: t('threshold'), type: 'number' }, { name: 'reason', label: t('reason'), required: true }]} />
+      </Drawer>}>
+        {cur ? <p><strong>{modeText(cur)}</strong> <span className={s.sub}>{t('setOn', { date: day(cur.set_at) })}{cur.reason ? ` · ${String(cur.reason)}` : ''}</span></p> : <p>{t('polNone')}</p>}
+      </Section>
+      <Section title={t('polRequests')}>
+        <DataTable<Row> caption={t('polRequests')} rows={reqs.slice(0, 50)} rowKey={(r) => String(r.request_id)} empty={<EmptyState title={t('nothingWaiting')} />} columns={[
+          { key: 'm', label: t('mode'), render: (r) => modeText(r) },
+          { key: 'why', label: t('colReason'), render: (r) => String(r.reason ?? '') },
+          { key: 'b', label: t('colAsked'), render: (r) => <>{r.mine ? t('you') : ''}<div className={s.sub}>{day(r.requested_at)}</div></> },
+          { key: 's', label: t('colStatus'), render: (r) => <><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge>{r.decision_note ? <div className={s.sub}>{String(r.decision_note)}</div> : null}</> },
+          { key: 'x', label: t('colActions'), render: (r) => r.status === 'waiting' && !r.mine ? <Drawer label={t('approveOrReject')} title={modeText(r)}>
+            <OpForm compact path={`${A}/approval/decide-policy`} submit={t('approve')} needsKey fixed={{ requestId: r.request_id, approve: true }} effect={t('polDecideEffect', { mode: modeText(r) })} fields={[{ name: 'note', label: t('note'), required: true }]} />
+            <OpForm compact path={`${A}/approval/decide-policy`} submit={t('reject')} needsKey fixed={{ requestId: r.request_id, approve: false }} effect={t('polDecideEffect', { mode: modeText(r) })} fields={[{ name: 'note', label: t('note'), required: true }]} />
+          </Drawer> : null },
+        ]} />
+      </Section>
+    </>
+  }
+
+  async function Recovery() {
+    const [recs, objs] = await Promise.all([get('governanceRecovery'), get('recoveryObjections')])
+    if (recs === null) return <ErrorState title={t('notAvailable')} />
+    const open = recs.filter((r) => r.status === 'waiting' || r.status === 'approved'), past = recs.filter((r) => !(r.status === 'waiting' || r.status === 'approved')).slice(0, 20)
+    const objFor = (id: unknown) => (objs ?? []).filter((o) => o.request_id === id)
+    const card = (r: Row) => <div key={String(r.request_id)} className={s.panel}>
+      <p style={{ marginTop: 0 }}><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge> <strong>{k(t, 'route_', r.route ?? 'standard')}</strong> · {String(r.requested_by_name ?? '')} · {day(r.requested_at)}</p>
+      <p>{String(r.reason ?? '')}</p>
+      <ul className={s.plainList}>
+        {r.effective_after ? <li>{t('earliest', { date: day(r.effective_after) })}</li> : null}
+        <li>{t('confirmations', { given: String(r.confirmations_given ?? 0), needed: String(r.confirmations_needed ?? 1) })}{r.confirmed_by_name ? ` · ${t('confirmedBy', { name: String(r.confirmed_by_name) })}` : ''}{r.confirmed2_by_name ? ` · ${t('confirmedBy', { name: String(r.confirmed2_by_name) })}` : ''}</li>
+        <li>{t('objectionsOpen', { n: String(r.open_objections ?? 0) })}</li>
+      </ul>
+      {objFor(r.request_id).length ? <><h3>{t('objections')}</h3><ul className={s.plainList}>{objFor(r.request_id).map((o) => <li key={String(o.objection_id)}>
+        <StatusBadge tone={statusTone(o.status)}>{k(t, 'st_', o.status)}</StatusBadge> {String(o.note ?? '')} <span className={s.sub}>{t('raisedBy', { name: String(o.raised_by_name ?? '') })} · {day(o.raised_at)}{o.close_note ? ` · ${String(o.close_note)}` : ''}</span>
+        {o.status === 'open' && o.mine ? <Drawer quiet label={t('closeObjection')}><OpForm compact path={`${A}/governance/close-objection`} submit={t('closeObjection')} fixed={{ objectionId: o.objection_id }} effect={t('closeObjEffect')} fields={[{ name: 'note', label: t('note') }]} /></Drawer> : null}
+        {o.status === 'open' && o.i_can_close && !o.mine ? <Drawer quiet label={t('resolveObjection')}><OpForm compact path={`${A}/governance/resolve-objection`} submit={t('resolveObjection')} fixed={{ objectionId: o.objection_id }} effect={t('resolveEffect')} fields={[{ name: 'note', label: t('note'), required: true }, { name: 'evidence', label: t('evidenceRef'), required: true }]} /></Drawer> : null}
+      </li>)}</ul></> : null}
+      {r.status === 'waiting' ? <div className={s.actions}>
+        {r.i_can_confirm ? <Drawer label={t('confirmRec')}>
+          <OpForm compact path={`${A}/governance/${r.route === 'exceptional' ? 'confirm-recovery-exceptional' : 'confirm-recovery'}`} submit={t('confirmYes')} needsKey fixed={{ requestId: r.request_id, approve: true }} effect={t('confirmRecEffect')} fields={[{ name: 'note', label: t('note'), required: true }, ...(r.route === 'exceptional' ? [{ name: 'authority', label: t('authority'), required: true }] : [])]} />
+          <OpForm compact path={`${A}/governance/confirm-recovery`} submit={t('confirmNo')} needsKey fixed={{ requestId: r.request_id, approve: false }} effect={t('confirmRecEffect')} fields={[{ name: 'note', label: t('note'), required: true }]} />
+        </Drawer> : null}
+        {r.i_confirmed || r.i_confirmed2 ? <Drawer quiet label={t('revokeConf')}><OpForm compact path={`${A}/governance/revoke-confirmation`} submit={t('revokeConf')} fixed={{ requestId: r.request_id }} effect={t('revokeConfEffect')} fields={[{ name: 'note', label: t('note') }]} /></Drawer> : null}
+        {r.i_can_object ? <Drawer quiet label={t('object')}><OpForm compact path={`${A}/governance/object-recovery`} submit={t('object')} needsKey fixed={{ requestId: r.request_id }} effect={t('objectEffect')} fields={[{ name: 'note', label: t('reason'), required: true }]} /></Drawer> : null}
+        {r.i_can_complete ? <Drawer label={t('complete')}><OpForm compact path={`${A}/governance/complete-recovery`} submit={t('complete')} needsKey fixed={{ requestId: r.request_id }} effect={t('completeEffect')} fields={[]} /></Drawer> : null}
+        {r.mine ? <Drawer quiet label={t('withdraw')}><OpForm compact path={`${A}/governance/withdraw-recovery`} submit={t('withdraw')} fixed={{ requestId: r.request_id }} effect={t('withdrawRecEffect')} fields={[{ name: 'note', label: t('note') }]} /></Drawer> : null}
+      </div> : null}
+    </div>
+    return <>
+      <Section title={t('recTitle')} actions={isManager ? <div className={s.actions}>
+        <Drawer label={t('recAsk')}><OpForm compact path={`${A}/governance/request-recovery`} submit={t('sendRequest')} needsKey effect={t('recAskEffect')} fields={[{ name: 'reason', label: t('reason'), required: true }]} /></Drawer>
+        <Drawer quiet label={t('recExceptional')}><OpForm compact path={`${A}/governance/request-recovery-exceptional`} submit={t('sendRequest')} needsKey effect={`${t('recAskEffect')} ${t('recExEffect')}`} fields={[{ name: 'reason', label: t('reason'), required: true }, { name: 'basis', label: t('basis'), required: true }]} /></Drawer>
+      </div> : undefined}>
+        <p className={s.sub}>{t('recLead')}</p>
+        {open.length ? open.map(card) : <EmptyState title={t('recNone')} />}
+      </Section>
+      {past.length ? <Section title={t('decided')}>{past.map(card)}</Section> : null}
+    </>
+  }
+}

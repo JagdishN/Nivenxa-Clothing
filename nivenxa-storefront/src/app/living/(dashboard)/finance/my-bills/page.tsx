@@ -5,6 +5,10 @@ import { readView } from '@/lib/living/api/finance'
 import { formatCurrency } from '@/lib/living/format'
 import { getLang, makeT, LOCALE, type Key } from '@/lib/living/i18n'
 import { EmptyState, ErrorState, Money, PageHeader, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import Drawer from '@/app/living/_ui/Drawer'
+import { translator } from '@/app/living/_ui/i18n'
+import { LATE } from '@/app/living/_ui/text/late'
+import OpForm from '../OpForm'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -25,13 +29,15 @@ export default async function MyBillsPage() {
   const monthName = (x: unknown) => (x ? new Date(String(x).slice(0, 10) + 'T00:00:00').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' }) : '')
   const flatId = membership.flat_id
   if (!flatId) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><EmptyState title={t('notLinked')} hint={t('askAdminLink')} /></div>
-  const [dv, lv, rv] = await Promise.all([
+  const tl = translator(LATE, lang)
+  const [dv, lv, rv, qv] = await Promise.all([
     readView(supabase, 'billDues', apartment.id, { flat_id: flatId }, { all: true, order: 'billing_month' }),
     readView(supabase, 'billLines', apartment.id, { flat_id: flatId }, { all: true, order: 'billing_month' }),
     readView(supabase, 'waterReadings', apartment.id, { flat_id: flatId }, { all: true, order: 'month' }),
+    readView(supabase, 'billDisputes', apartment.id, { flat_id: flatId }, { all: true }),
   ])
   if (!dv.ok || !lv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><ErrorState title={t('billsUnavailable')} hint={t('billsUnavailableHint')} /></div>
-  const dues = dv.value as Row[], lines = lv.value as Row[], readings = (rv.ok ? rv.value : []) as Row[]
+  const dues = dv.value as Row[], lines = lv.value as Row[], readings = (rv.ok ? rv.value : []) as Row[], disputes = (qv.ok ? qv.value : []) as Row[]
   const months = [...new Set(dues.map((d) => day(d.billing_month)))].sort().reverse()
   if (months.length === 0) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><EmptyState title={t('noBillYet')} /></div>
   const owed = dues.reduce((a, d) => a + n(d.outstanding), 0)
@@ -70,6 +76,14 @@ export default async function MyBillsPage() {
                 </tbody>
               </table>
             </div>
+            {disputes.filter((q) => md.some((d) => d.bill_id === q.bill_id)).map((q) => <p key={String(q.dispute_id)} className={s.sub}>
+              <StatusBadge tone={q.status === 'open' ? 'warn' : 'ok'}>{q.status === 'open' ? tl('ds_open') : tl('ds_resolved')}</StatusBadge> {String(q.reason ?? '')}{q.resolution ? ` · ${String(q.resolution)}` : ''}</p>)}
+            {/* a resident may question their own published bill (bill/dispute); the database checks the flat. While open, the amount is left out of late charges. */}
+            <Drawer quiet label={tl('raiseMine')} title={monthName(m)}>
+              <OpForm compact path={`apartments/${apartment.id}/ops/bill/dispute`} submit={tl('raiseMine')} effect={tl('raiseEffect')} fixed={md.length === 1 ? { billId: md[0].bill_id } : {}} fields={[
+                ...(md.length > 1 ? [{ name: 'billId', label: tl('bill'), type: 'select' as const, required: true, options: md.map((d) => ({ value: String(d.bill_id), label: `${monthName(d.month)} · ${formatCurrency(n(d.total))}` })) }] : []),
+                { name: 'amount', label: tl('dAmount'), type: 'number' }, { name: 'reason', label: tl('dReason'), required: true }]} />
+            </Drawer>
             {rd.length > 0 ? (
               <p className={s.sub}>{t('waterMeters')}: {rd.map((r) => `${r.serial ? String(r.serial) + ': ' : ''}${n(r.opening)} → ${n(r.closing)}, ${n(r.consumption)} ${t('units')}${r.estimated ? ` (${t('estimated')})` : ''}`).join('; ')}</p>
             ) : null}

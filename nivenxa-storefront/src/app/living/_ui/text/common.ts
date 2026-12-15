@@ -2,6 +2,7 @@
 import type { Dict } from '../i18n'
 
 export const COMMON = {
+  sections: { en: 'Sections', te: 'విభాగాలు', hi: 'अनुभाग' },
   required: { en: '(required)', te: '(తప్పనిసరి)', hi: '(अनिवार्य)' },
   optional: { en: '(optional)', te: '(ఐచ్ఛికం)', hi: '(वैकल्पिक)' },
   choose: { en: 'Choose…', te: 'ఎంచుకోండి…', hi: 'चुनें…' },
@@ -27,6 +28,12 @@ export const COMMON = {
   removeSlab: { en: 'Remove slab {n}', te: 'స్లాబ్ {n} తొలగించండి', hi: 'स्लैब {n} हटाएँ' },
   remove: { en: 'Remove', te: 'తొలగించండి', hi: 'हटाएँ' },
   addSlab: { en: 'Add a slab', te: 'స్లాబ్ జోడించండి', hi: 'स्लैब जोड़ें' },
+  confirmEffect: { en: 'Check what this will do', te: 'ఇది ఏమి చేస్తుందో చూడండి', hi: 'देखें कि इससे क्या होगा' },
+  confirmGo: { en: 'Yes, go ahead', te: 'అవును, కొనసాగించండి', hi: 'हाँ, आगे बढ़ें' },
+  goBack: { en: 'Go back', te: 'వెనక్కి', hi: 'वापस जाएँ' },
+  close: { en: 'Close', te: 'మూసివేయండి', hi: 'बंद करें' },
+  openPanel: { en: '{what}: open the form', te: '{what}: ఫారం తెరవండి', hi: '{what}: फ़ॉर्म खोलें' },
+  notInstalled: { en: 'This part is not available on this server yet. Nothing is affected.', te: 'ఈ భాగం ఈ సర్వర్‌లో ఇంకా అందుబాటులో లేదు. దేనికీ ప్రభావం లేదు.', hi: 'यह हिस्सा इस सर्वर पर अभी उपलब्ध नहीं है। किसी चीज़ पर असर नहीं है।' },
   yes: { en: 'Yes', te: 'అవును', hi: 'हाँ' },
   no: { en: 'No', te: 'కాదు', hi: 'नहीं' },
 } satisfies Dict

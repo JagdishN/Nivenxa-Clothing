@@ -9,6 +9,8 @@ import { MonthPicker, explainInputs, monthKey, monthParam } from '../shared'
 import BulkReadings from '../water/BulkReadings'
 import { CalculateControl, PublishMonth, StepMark, type AdjustmentPreview } from './BillingClient'
 import { getLang } from '@/lib/living/i18n'
+import { readinessDetail, readinessText } from '@/lib/living/messages'
+import { formatCurrency } from '@/lib/living/format'
 import { BILLING } from '@/app/living/_ui/text/billing'
 import { COMMON } from '@/app/living/_ui/text/common'
 import { LOCALE, translator } from '@/app/living/_ui/i18n'
@@ -19,7 +21,7 @@ import theme from '../../../LivingTheme.module.scss'
 // consolidated preview view); this page shows them and offers the action that resolves each item in place. Maintenance and water remain separate financial modules underneath.
 export const dynamic = 'force-dynamic'
 type Row = Record<string, string | number | boolean | null>
-interface Item { code: string; severity: 'blocker' | 'warning' | 'info'; message: string; flat_no?: string; serial?: string; fault_id?: string }
+interface Item { code: string; severity: 'blocker' | 'warning' | 'info'; message: string; flat_no?: string; serial?: string; fault_id?: string; count?: number; amount?: number; water_period_status?: string }
 interface Step { step: string; order: number; applicable: boolean; marked: string | null; stale: boolean; blockers: number; items: Item[]; needs_period: boolean }
 interface Calc { period_id: string | null; period_status: string | null; calculation: 'fresh' | 'stale' | 'none' | 'unknown' | 'published' | 'not_opened' | 'not_applicable'; calculated_at?: string | null; snapshot?: { total_cost: number; recoverable: number; gap: number; common_units: number; estimated_readings: number } | null }
 interface Workspace { month: string; water_applicable: boolean; steps: Step[]; maintenance: Calc; water: Calc; publish_blockers: { code: string; message: string }[]; can_publish: boolean }
@@ -69,7 +71,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const issues = (items: Item[]) => items.length === 0 ? <p className={s.sub}>{t('nothingToFix')}</p> : (
     <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{items.map((i, n) => (
       <li key={n} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', padding: '0.4rem 0', borderBottom: '1px solid var(--nx-border)' }}>
-        <StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge><span style={{ flex: 1 }}>{i.message}</span>
+        <StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge><span style={{ flex: 1 }}>{readinessText(i, lang, formatCurrency)}{readinessDetail(i) ? <span className={s.sub}> ({readinessDetail(i)})</span> : null}</span>
         {i.code === 'utility_estimate_available' && i.fault_id ? <ActionButton quiet path={`${A}/utility-fault/apply-estimate`} body={{ faultId: i.fault_id, month }} label={t('applyEstimate')} /> : null}
       </li>))}</ul>)
 
@@ -144,9 +146,12 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const wOk = snap ? Math.abs(num(snap.recoverable) - sum(cons, 'water')) < 0.005 : true
     const published = w.maintenance.calculation === 'published'
     // What publication will apply automatically, straight from biz_preview_bill_adjustments (nothing is applied until publication).
-    const pv = pr.ok ? (pr.value as { enabled: boolean; priority?: string; flats: Row[] }) : null
-    const adjRows = (pv?.flats ?? []).filter((f) => num(f.advance_used) > 0 || num(f.reimbursement_used) > 0)
-    const adjustments: AdjustmentPreview | null = pv ? { enabled: pv.enabled, priority: pv.priority, advanceUsed: sum(pv.flats, 'advance_used'), reimbursementUsed: sum(pv.flats, 'reimbursement_used') } : null
+    // With package 7h the plan also carries opening and closing balances, the final amount payable, totals and a fingerprint; without it the older keys are shown.
+    const pv = pr.ok ? (pr.value as { enabled: boolean; priority?: string; flats: Row[]; fingerprint?: string; totals?: Record<string, number> }) : null
+    const full = !!pv?.fingerprint
+    const adjRows = (pv?.flats ?? []).filter((f) => !f.excluded && (num(f.advance_used) > 0 || num(f.reimbursement_used) > 0 || num(f.reimbursement_opening) > 0 || num(f.advance_opening) > 0))
+    const adjustments: AdjustmentPreview | null = pv ? { enabled: pv.enabled, priority: pv.priority, advanceUsed: sum(pv.flats, 'advance_used'), reimbursementUsed: sum(pv.flats, 'reimbursement_used'), fingerprint: pv.fingerprint ?? null, flats: pv.flats as never } : null
+    const tot = (k: string) => (pv?.totals && k in pv.totals ? num(pv.totals[k]) : sum(pv?.flats ?? [], k))
     const order = pv?.priority === 'advance_first' ? t('orderAdvFirst') : t('orderReimbFirst')
     const summary = { apartment: apartment.name ?? '', monthLabel: monthLabel(month), flats: cons.length, maintenance: sum(cons, 'maintenance'), recovery: sum(cons, 'recovery'), water: sum(cons, 'water'), newCharges: sum(cons, 'new_charges'), previousDues: sum(cons, 'previous_outstanding'), netPayable: sum(cons, 'net_payable'), creditsAvailable: sum(cons, 'advance_available'), reimbursementPending: sum(cons, 'reimbursement_pending'), faultAdjustments: sum(cons, 'fault_adjustments') }
     const kind = (k: string) => (k.startsWith('water') ? t('kindWater') : k.endsWith('recovery') ? t('kindRecovery') : t('kindRegular'))
@@ -158,7 +163,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
         <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('oneBillPerFlat')}</caption>
           <thead><tr><th scope="col">{t('flat')}</th><th scope="col" className={s.num}>{t('maintenance')}</th><th scope="col" className={s.num}>{t('recovery')}</th><th scope="col" className={s.num}>{t('water')}</th><th scope="col" className={s.num}>{t('newCharges')}</th><th scope="col" className={s.num}>{t('earlierDues')}</th><th scope="col" className={s.num}>{t('netPayable')}</th></tr></thead>
           <tbody>{cons.map((x) => <tr key={String(x.flat_id)}><td data-label={t('flat')}><details><summary>{x.flat_no}</summary>
-            <ul style={{ margin: '0.5rem 0', paddingLeft: '1rem', textAlign: 'start' }}>{(x.items as unknown as { kind: string; description: string; amount: number; inputs: unknown }[]).map((i, n) => <li key={n}>{i.description}: <Money value={i.amount} /> <span className={s.sub}>({kind(String(i.kind))}{explainInputs(i.inputs) ? `; ${explainInputs(i.inputs)}` : ''})</span></li>)}
+            <ul style={{ margin: '0.5rem 0', paddingLeft: '1rem', textAlign: 'start' }}>{(x.items as unknown as { kind: string; description: string; amount: number; inputs: unknown }[]).map((i, n) => <li key={n}>{i.description}: <Money value={i.amount} /> <span className={s.sub}>({kind(String(i.kind))}{explainInputs(i.inputs, lang) ? `; ${explainInputs(i.inputs, lang)}` : ''})</span></li>)}
               {num(x.fault_adjustments) !== 0 ? <li>{t('faultCharges')}: <Money value={x.fault_adjustments} /></li> : null}
               {pv && !pv.enabled && num(x.advance_available) > 0 ? <li>{t('advNotApplied')}: <Money value={x.advance_available} /></li> : null}
               {pv && !pv.enabled && num(x.reimbursement_pending) > 0 ? <li>{t('reimbNotApplied')}: <Money value={x.reimbursement_pending} /></li> : null}</ul></details></td>
@@ -170,7 +175,26 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
             : !pv.enabled ? <Notice tone="neutral">{t('adjOff')}</Notice>
             : <>
               <Notice tone="info">{t('adjOnLead', { order })}</Notice>
-              <DataTable<Row> caption={t('adjPreviewTitle')} rows={adjRows} rowKey={(f) => String(f.flat_id)} empty={<p className={s.sub}>{t('adjNone')}</p>} columns={[
+              {full ? <><Notice tone="warn"><strong>{t('projected')}.</strong> {t('projectedNote')}</Notice>
+                <h4 className={s.sectionTitle}>{t('adjTotals')}</h4>
+                <div className={s.cards}>
+                  <StatCard label={`${t('colOriginal')} · ${t('projected')}`} value={<Money value={tot('original_bill')} />} />
+                  <StatCard label={`${t('colRAdj')} · ${t('projected')}`} value={<Money value={tot('reimbursement_adjustment')} />} />
+                  <StatCard label={`${t('colAAdj')} · ${t('projected')}`} value={<Money value={tot('advance_adjustment')} />} />
+                  <StatCard label={`${t('colFinal')} · ${t('projected')}`} value={<Money value={tot('final_payable')} />} />
+                </div></> : null}
+              <DataTable<Row> caption={full ? `${t('adjPreviewTitle')} (${t('projected')})` : t('adjPreviewTitle')} rows={adjRows} rowKey={(f) => String(f.flat_id)} empty={<p className={s.sub}>{t('adjNone')}</p>} columns={full ? [
+                { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
+                { key: 'orig', label: t('colOriginal'), numeric: true, render: (f) => <Money value={f.original_bill} /> },
+                { key: 'prev', label: t('colEarlier'), numeric: true, render: (f) => <Money value={f.previous_owed} /> },
+                { key: 'ro', label: t('colROpen'), numeric: true, render: (f) => <Money value={f.reimbursement_opening} /> },
+                { key: 'ra', label: t('colRAdj'), numeric: true, render: (f) => <Money value={f.reimbursement_adjustment} /> },
+                { key: 'rc', label: t('colRClose'), numeric: true, render: (f) => <Money value={f.reimbursement_closing} /> },
+                { key: 'ao', label: t('colAOpen'), numeric: true, render: (f) => <Money value={f.advance_opening} /> },
+                { key: 'aa', label: t('colAAdj'), numeric: true, render: (f) => <Money value={f.advance_adjustment} /> },
+                { key: 'ac', label: t('colAClose'), numeric: true, render: (f) => <Money value={f.advance_closing} /> },
+                { key: 'fin', label: t('colFinal'), numeric: true, render: (f) => <strong><Money value={f.final_payable} /></strong> },
+              ] : [
                 { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
                 { key: 'owed', label: t('colOwed'), numeric: true, render: (f) => <Money value={f.owed_after_publication} /> },
                 { key: 'ra', label: t('colReimbAvail'), numeric: true, render: (f) => <Money value={f.reimbursement_available} /> },
@@ -185,7 +209,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
 
         <div className={s.actions}><Link className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=xlsx`}>Excel</Link><Link className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=pdf`}>PDF</Link></div>
         {published ? <p><StatusBadge tone="ok">{t('stPublished')}</StatusBadge> {t('publishedNote')}</p>
-          : <PublishMonth apartmentId={apartment.id} month={month} summary={summary} adjustments={adjustments} enabled={w.can_publish && mOk && wOk} why={w.publish_blockers[0]?.message ?? (!mOk || !wOk ? t('notReconciled') : null)} />}
+          : <PublishMonth apartmentId={apartment.id} month={month} summary={summary} adjustments={adjustments} enabled={w.can_publish && mOk && wOk} why={w.publish_blockers[0] ? readinessText(w.publish_blockers[0] as never, lang, formatCurrency) : (!mOk || !wOk ? t('notReconciled') : null)} />}
       </>}
     </div>
   }

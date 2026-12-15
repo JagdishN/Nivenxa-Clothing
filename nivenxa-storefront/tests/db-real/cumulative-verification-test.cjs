@@ -130,6 +130,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7g')))
       const rows_7g = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7g: cumulative verification passes with the payment settlement package installed; check 430 passes', overall(rows_7g) === 'PASS' && rows_7g.find((r) => r.seq === 430).status === 'PASS', failing(rows_7g))
+      await c.query(readMigration(pkf('7h')))
+      const rows_7h = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7h: cumulative verification passes with the adjustment preview and registration package installed; check 440 passes', overall(rows_7h) === 'PASS' && rows_7h.find((r) => r.seq === 440).status === 'PASS', failing(rows_7h))
       last = c
     } else await c.end()
   }

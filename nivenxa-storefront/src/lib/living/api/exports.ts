@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@nivenxa/validation'
 import { readView, type HandlerResult } from './finance'
+import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
 
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
@@ -69,14 +70,49 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
     const date = /^\d{4}-\d{2}-\d{2}$/
     if (!q.from || !q.to || !date.test(q.from) || !date.test(q.to)) return bad('validation_failed', 'A from and a to date (YYYY-MM-DD) are required.')
     const gran = q.granularity ?? 'custom'
+    if (!['monthly', 'quarterly', 'half_yearly', 'annual', 'financial_year', 'custom'].includes(gran)) return bad('validation_failed', 'That period type is not valid.')
     const { data, error } = await supabase.rpc('biz_financial_report', { p_apartment: apartmentId, p_granularity: gran, p_from: q.from, p_to: q.to, p_compare: true })
     if (error || !data) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to export this.' } }
     type St = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any -- opaque database result
+    type Line = [string, (x: St) => unknown]
     const periods = (data as { periods: { label: string; partial?: boolean; statement: St }[] }).periods
-    const get: [string, (x: St) => unknown][] = [['Billed: maintenance', (x) => x.billing?.maintenance], ['Billed: water', (x) => x.billing?.water], ['Billed: expense recovery', (x) => x.billing?.recovery], ['Collections received', (x) => x.collections?.received], ['Collections net of reversals', (x) => x.collections?.net], ['Other income', (x) => x.income?.other?.total ?? 0],
-      ['Outstanding at start', (x) => x.outstanding?.opening], ['Outstanding at end', (x) => x.outstanding?.closing], ['Operating expenditure', (x) => x.expenditure?.operating], ['Capital expenditure', (x) => x.expenditure?.capital], ['Bank at start', (x) => x.cash?.bank?.opening], ['Bank receipts', (x) => x.cash?.bank?.receipts],
-      ['Bank payments', (x) => x.cash?.bank?.payments], ['Bank at end', (x) => x.cash?.bank?.closing], ['Cash in hand at end', (x) => x.cash?.cash_in_hand?.closing], ['Advances held at end', (x) => x.advances?.closing], ['Owed to vendors at end', (x) => x.liabilities?.vendors?.closing], ['Reimbursements payable at end', (x) => x.liabilities?.reimbursements_payable?.closing]]
-    return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections: [{ name: 'Report', headers: ['Figure', ...periods.map((p) => p.label + (p.partial ? ' (to date)' : ''))], rows: get.map(([k, f]) => [k, ...periods.map((p) => num(f(p.statement)))]), money: periods.map((_, i) => i + 1) }] } }
+    // the same sections as the reports page: money that moved, billing, amounts owed, recognised income and spending, liabilities, advances, funds; lines that moved no money are marked
+    const NC = ' (no money moved)'
+    const mv = (k: string) => (x: St) => x.outstanding?.movement?.[k]
+    const incomeCats = [...new Set(periods.flatMap((p) => Object.keys(p.statement?.income?.other?.by_category ?? {})))]
+    const funds = [...new Set(periods.flatMap((p) => Object.keys(p.statement?.funds ?? {})))]
+    const groups: [string, Line[]][] = [
+      ['Cash: money in the bank and in hand', [['Bank at the start', (x) => x.cash?.bank?.opening], ['Into the bank', (x) => x.cash?.bank?.receipts], ['Out of the bank', (x) => x.cash?.bank?.payments], ['Bank at the end', (x) => x.cash?.bank?.closing],
+        ['Cash in hand at the start', (x) => x.cash?.cash_in_hand?.opening], ['Cash received', (x) => x.cash?.cash_in_hand?.receipts], ['Cash paid out', (x) => x.cash?.cash_in_hand?.payments], ['Cash in hand at the end', (x) => x.cash?.cash_in_hand?.closing], ['Bank and cash at the end', (x) => x.cash?.total_closing]]],
+      ['Billed to flats (charges, not money received)', [['Maintenance', (x) => x.billing?.maintenance], ['Water', (x) => x.billing?.water], ['Recovery of shared expenses', (x) => x.billing?.recovery], ['Billing cancelled' + NC, (x) => x.billing?.reversed], ['Total billed', (x) => x.billing?.billed_total]]],
+      ['Collected from flats', [['Payments received', (x) => x.collections?.received], ['Payments cancelled', (x) => x.collections?.reversed], ['Collected', (x) => x.collections?.net]]],
+      ['Still owed by flats', [['Owed at the start', (x) => x.outstanding?.opening], ['Added: billed' + NC, (x) => num(x.billing?.maintenance) + num(x.billing?.water) + num(x.billing?.recovery)], ['Added: earlier balances entered' + NC, mv('opening_balances_entered')],
+        ['Added: payments cancelled', mv('payments_reversed')], ['Added: other charges' + NC, mv('other_debits')], ['Less: payments', mv('payments_applied')], ['Less: advances used for bills' + NC, mv('advance_applied')],
+        ['Less: money owed to residents set against bills' + NC, mv('reimbursement_applied')], ['Less: billing cancelled' + NC, mv('billing_reversed')], ['Less: other credits' + NC, mv('other_credits')], ['Owed at the end', (x) => x.outstanding?.closing]]],
+      ['Income recognised (when earned or billed)', [['All income recognised', (x) => x.income?.recognised], ['Other income (not from bills)', (x) => x.income?.other?.total ?? 0],
+        ...incomeCats.map((k): Line => [`Other income: ${INCOME_CATEGORY[k as keyof typeof INCOME_CATEGORY]?.en ?? k}`, (x) => x.income?.other?.by_category?.[k] ?? 0])]],
+      ['Spending recognised (when the expense is recorded)', [['Operating spending', (x) => x.expenditure?.operating], ['Capital purchases', (x) => x.expenditure?.capital], ['Paid out for expenses', (x) => x.expenditure?.paid_in_cash]]],
+      ['Owed by the apartment', [['Owed to vendors at the start', (x) => x.liabilities?.vendors?.opening], ['Owed to vendors at the end', (x) => x.liabilities?.vendors?.closing], ['Owed to residents at the start', (x) => x.liabilities?.reimbursements_payable?.opening], ['Owed to residents at the end', (x) => x.liabilities?.reimbursements_payable?.closing]]],
+      ['Advances held for flats', [['Held at the start', (x) => x.advances?.opening], ['Received', (x) => x.advances?.received], ['Used for bills' + NC, (x) => x.advances?.used], ['Moved between flats' + NC, (x) => x.advances?.moved_between_flats], ['Held at the end', (x) => x.advances?.closing]]],
+      ['Bank and cash by fund', funds.flatMap((f): Line[] => { const n = FUND[f as keyof typeof FUND]?.en ?? f; return [[`${n} at the start`, (x) => x.funds?.[f]?.opening], [`${n} at the end`, (x) => x.funds?.[f]?.closing]] })],
+    ]
+    const head = ['Figure', ...periods.map((p) => p.label + (p.partial ? ' (to date)' : ''))], moneyCols = periods.map((_, i) => i + 1)
+    const sections: Section[] = groups.filter(([, l]) => l.length).map(([name, lines]) => ({ name, headers: head, rows: lines.map(([k, f]) => [k, ...periods.map((p) => num(f(p.statement)))]), money: moneyCols }))
+    // spending by heading for the range (package 7i); left out where the view is not installed
+    const sv = await readView(supabase, 'reportSpending', apartmentId, {}, { all: true, order: 'month' })
+    if (sv.ok) {
+      const cats = await readView(supabase, 'expenseCategories', apartmentId)
+      const catRows = (cats.ok ? cats.value : []) as Row[]
+      const name = (code: unknown) => { if (code == null) return 'Not from an expense record'; const c = catRows.find((x) => x.code === code); return c && !c.system ? String(c.name ?? code) : EXPENSE_CATEGORY[String(code) as keyof typeof EXPENSE_CATEGORY]?.en ?? String(c?.name ?? code) }
+      const by = new Map<string, [string, number, number, number]>()
+      for (const r of (sv.value as Row[]).filter((x) => { const m = String(x.month).slice(0, 10); return m >= q.from!.slice(0, 7) + '-01' && m <= q.to! })) {
+        const k = String(r.category_code ?? ''), cur = by.get(k) ?? [name(r.category_code), 0, 0, 0]
+        if (r.kind === 'capital') cur[2] += num(r.amount); else cur[1] += num(r.amount)
+        cur[3] += num(r.expenses); by.set(k, cur)
+      }
+      sections.push({ name: 'Spending by heading', headers: ['Heading', 'Operating', 'Capital', 'Expenses'], rows: [...by.values()].sort((a, b) => b[1] + b[2] - a[1] - a[2]), money: [1, 2] })
+    }
+    return { ok: true, value: { title: 'Financial report', subtitle: `${apartmentName} · ${q.from} to ${q.to} · ${stamp}`, filename: `nivenxa-report-${q.from}-to-${q.to}`, sections } }
   }
   if (kind === 'bank-reconciliation') {
     if (!q.account || !isUuid(q.account)) return bad('validation_failed', 'A bank account is required.')
@@ -135,18 +171,22 @@ export async function buildExport(supabase: SupabaseClient, apartmentId: string,
 
 // ── formats ──
 const fmtMoney = (n: number, r: Regional) => { try { return new Intl.NumberFormat(r.locale, { style: 'currency', currency: r.currency }).format(n) } catch { return n.toFixed(2) } }
+// an amount is written as a plain number (a minus sign is not a formula); only typed text gets the leading apostrophe that stops a spreadsheet running it
 const csvCell = (v: string | number) => { const t = String(v); const safe = /^[=+\-@\t\r]/.test(t) && typeof v === 'string' ? `'${t}` : t; return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe }
 
 export function toCsv(doc: ExportDoc): Uint8Array {
   const out: string[] = [csvCell(doc.title), csvCell(doc.subtitle), '']
-  for (const sec of doc.sections) { out.push(csvCell(sec.name)); out.push(sec.headers.map(csvCell).join(',')); for (const r of sec.rows) out.push(r.map((c, i) => csvCell(sec.money.includes(i) ? Number(c).toFixed(2) : c)).join(',')); out.push('') }
+  for (const sec of doc.sections) { out.push(csvCell(sec.name)); out.push(sec.headers.map(csvCell).join(',')); for (const r of sec.rows) out.push(r.map((c, i) => (sec.money.includes(i) ? Number(c).toFixed(2) : csvCell(c))).join(',')); out.push('') }
   return new TextEncoder().encode('﻿' + out.join('\r\n'))
 }
 
 export async function toXlsx(doc: ExportDoc, regional: Regional): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook(); wb.creator = 'NIVENXA Living'; wb.created = new Date()
+  const used = new Set<string>()
+  // Excel sheet names: at most 31 characters, none of : \\ / ? * [ ], no leading or trailing apostrophe, unique (case ignored)
+  const sheetName = (raw: string) => { const base = raw.replace(/[:\\/?*[\]]/g, ' ').replace(/\s+/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31) || 'Sheet'; let n = base, i = 2; while (used.has(n.toLowerCase())) { const suffix = ` (${i++})`; n = base.slice(0, 31 - suffix.length) + suffix } used.add(n.toLowerCase()); return n }
   for (const sec of doc.sections) {
-    const ws = wb.addWorksheet(sec.name.slice(0, 31))
+    const ws = wb.addWorksheet(sheetName(sec.name))
     ws.addRow([doc.title]).font = { bold: true, size: 14 }; ws.addRow([doc.subtitle]); ws.addRow([])
     const h = ws.addRow(sec.headers); h.font = { bold: true }
     for (const r of sec.rows) ws.addRow(r.map((c, i) => (sec.money.includes(i) ? Number(c) : typeof c === 'string' && /^[=+\-@]/.test(c) ? `'${c}` : c)))
