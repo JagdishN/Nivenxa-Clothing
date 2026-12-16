@@ -382,6 +382,15 @@
         "7i"
       ],
       "released": false
+    },
+    {
+      "key": "7k",
+      "file": "20261231999500_living_initial_settings_and_activation.sql",
+      "sha256": "9793343ee83d697e278e66367cf7c9f57f068bc6fa7f3c548a69f7188692431d",
+      "requires": [
+        "7j"
+      ],
+      "released": false
     }
   ]
 }

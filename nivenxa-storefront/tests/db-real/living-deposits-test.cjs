@@ -105,6 +105,10 @@ const dep = async (u, id) => (await see(u, 'select * from public.biz_v_deposits 
   await W(U.c1, 'public.biz_opening_submit($1)', [b]); await W(U.c2, `public.biz_opening_decide($1,true,'checked against the register',true)`, [b]); await W(U.c1, 'public.biz_opening_post($1,true)', [b])
   const od = (await see(U.c1, 'select * from public.biz_v_deposits where apartment_id = $1', [C]))[0]
   rec('OPENING: posting creates the deposit with 3000 held, as a liability against the opening balance', od?.source === 'opening' && num(od.held) === 3000 && await bal('DEPOSITS_HELD', C) === -3000 && await bal('OPENING_BALANCE', C) === 3000, J(od))
+  if (manifest.ordered().some((p) => p.key === '7k')) {   // package 7k: ordinary work waits for the genuine activation by an administrator
+    rec('ACTIVATION (7k): before activation, the opening deposit cannot be refunded', await code(U.c1, `public.biz_refund_deposit($1,'open-ref-0','2026-11-15',1,'BANK','upi','returned after inspection')`, [od.deposit_id]) === '55000')
+    const act = await err(() => W(U.c1, `public.biz_activate_apartment($1,'deposits held at cutover verified; checks for C pass',true)`, [C])); rec('ACTIVATION (7k): C is activated by its administrator', act === null, act && act.message)
+  }
   const f3 = await W(U.c1, `public.biz_refund_deposit($1,'open-ref-1','2026-11-15',3000,'BANK','upi','returned after inspection')`, [od.deposit_id])
   rec('OPENING: it is refunded like any deposit (it waits for the other administrator)', f3.status === 'waiting' && (await dec(U.c2, f3.entry_id)).status === 'posted' && await bal('DEPOSITS_HELD', C) === 0)
   const aud = await S(`select distinct action from public.fnd_audit_events where action in ('deposit_opened','money_entry_recorded','money_entry_posted','money_entry_reversed','receipt_issued','deposit_purpose_added')`)

@@ -118,6 +118,11 @@ const prepare = async (apt, by, adv, bank, cash) => {
   await planted('a stray advance in apartment B (only B\'s flat differs; none of A\'s)', `with t as (insert into public.fnd_ledger_transactions (apartment_id, period_id, txn_date, kind, source_type, currency_code, idempotency_key, payload_hash, posted_by) select apartment_id, period_id, '2026-12-02', 'adjustment', 'test', currency_code, 'r49-b', 'x', posted_by from public.fnd_ledger_transactions where apartment_id = '${B}' limit 1 returning id) insert into public.fnd_ledger_entries (txn_id, apartment_id, line_no, account_id, fund_id, flat_id, side, amount) select t.id, '${B}', n, a.id, (select id from public.fnd_funds where apartment_id = '${B}' and code = 'OPERATING'), case when n = 1 then '${FL[202]}'::uuid end, case when n = 1 then 'credit' else 'debit' end, 40 from t, generate_series(1, 2) n join lateral (select id from public.fnd_ledger_accounts where apartment_id = '${B}' and code = case when n = 1 then 'RESIDENT_ADVANCE' else 'CASH' end) a on true`, 1)
 
   // ══ 6. Opening advances used afterwards ══
+  // package 7k: nothing but opening balances posts until the apartment's administrator activates it through the genuine workflow (stored reconciliation, its own checks)
+  if (manifest.ordered().some((p) => p.key === '7k')) {
+    rec('ACTIVATION (7k): ordinary work is refused until A is activated', await code(U.tr, 'public.biz_create_period($1,$2)', [A, '2026-12-01']) === '55000')
+    const act = await W(U.a1, `public.biz_activate_apartment($1,'opening advances reconciled; checks for A pass',true)`, [A]); rec('ACTIVATION (7k): A is activated by its administrator; shared integrity PASS', act.shared_integrity === 'PASS' && act.apartment_result === 'READY', J(act))
+  }
   const p = await W(U.tr, 'public.biz_create_period($1,$2)', [A, '2026-12-01']); await W(U.tr, `public.biz_set_period_charge($1,'General maintenance','equal',4000,'{}')`, [p]); await W(U.tr, 'public.biz_calculate_period($1)', [p]); await W(U.tr, 'public.biz_publish_period($1,$2)', [p, 'r49-dec'])
   if (await advOf(FL[101]) === 3600) await W(U.tr, 'public.biz_apply_advance($1,$2,$3,$4,$5)', [A, 'r49-ap101', '2026-12-03', FL[101], 1000])
   if (await advOf(FL[102]) === 3600) await W(U.tr, 'public.biz_apply_advance($1,$2,$3,$4,$5)', [A, 'r49-ap102', '2026-12-03', FL[102], 1000])
