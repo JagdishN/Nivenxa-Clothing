@@ -386,7 +386,7 @@
     {
       "key": "7k",
       "file": "20261231999500_living_initial_settings_and_activation.sql",
-      "sha256": "9793343ee83d697e278e66367cf7c9f57f068bc6fa7f3c548a69f7188692431d",
+      "sha256": "47f4cb827477feaa1833ff9900e99998ec92b2e2bbf590370d738b510bb369f5",
       "requires": [
         "7j"
       ],

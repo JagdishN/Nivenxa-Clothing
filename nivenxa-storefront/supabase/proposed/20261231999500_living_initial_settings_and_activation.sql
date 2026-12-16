@@ -1,9 +1,9 @@
--- LIVING PACKAGE 7k (20261231999500): INITIAL REGIONAL SETTINGS (R50) AND APARTMENT LIFECYCLE AND ACTIVATION (R53). Revision 2, 16 December 2026.
+-- LIVING PACKAGE 7k (20261231999500): INITIAL REGIONAL SETTINGS (R50) AND APARTMENT LIFECYCLE AND ACTIVATION (R53). Revision 3, 16 December 2026.
 -- PROPOSED. Built by tools/r50-r53/build.cjs, which embeds the EXACT committed strict reconciliation script (R49) and its SHA-256.
 --
 -- R50. The first regional settings of an apartment moving from earlier records may apply from a chosen date, bounded and explained:
 --   fnd_apply_initial_settings(apartment, template, effective_from, cutover, reason): administrator only; only while the apartment has NO settings and NO ledger
---   transaction; the cutover is the first day of a month, at most 12 months before and at most one month after the apartment's LOCAL today; the settings apply
+--   transaction; the cutover is the first day of a month, at most one month after the apartment's LOCAL today (no limit on how far back: revision 3); the settings apply
 --   from a date between the first day of the month before the cutover and the day before it, never after local today; a reason of 10 to 300 characters; the
 --   cutover must match opening balances already being prepared. Who, the dates and why go to the audit record. Later changes keep using fnd_set_regional_config
 --   and its unchanged guard. fnd_apply_regional_template no longer takes a client-chosen historical date (local today or yesterday only); the database owner is
@@ -14,6 +14,9 @@
 --   migrating        its earlier records are frozen, or opening balances are being prepared
 --   openings_posted  its opening balances are posted; it is not activated yet
 --   active           activated after its cutover, OR a new apartment: regional settings and no earlier financial records, so nothing to migrate
+--   EARLIER RECORDS (revision 3) means: the apartment ever had a row in any of the 14 earlier-record tables, or a non-zero earlier opening cash balance. It is kept as
+--   a permanent mark (biz_earlier_record_marks): written for every such apartment at installation, and by the earlier-record guard whenever an earlier record is
+--   written. Deleting earlier records never turns an existing apartment into a new one.
 -- CONTROLS
 --   1. Ledger: every new transaction except an opening balance needs an ACTIVE apartment (opening balances keep the package 6u guard: only from an approved batch).
 --   2. New-system money records (bills, periods, payments, allocations, expenses, expense payments, adjustments, receipts, money entries, deposits, transfers,
@@ -51,8 +54,8 @@ begin
   if exists (select 1 from public.fnd_ledger_transactions where apartment_id = p_apartment) then raise exception 'this apartment already has financial transactions' using errcode = '55000'; end if;
   v_today := public.fnd_i_local_today(t.timezone);
   if p_cutover is null or p_cutover <> date_trunc('month', p_cutover)::date then raise exception 'the cutover is the first day of a month' using errcode = '22023'; end if;
-  if p_cutover < (date_trunc('month', v_today) - interval '12 months')::date or p_cutover > (date_trunc('month', v_today) + interval '1 month')::date then
-    raise exception 'the cutover must be at most 12 months back and at most next month (local today %)', v_today using errcode = '22023'; end if;
+  if p_cutover > (date_trunc('month', v_today) + interval '1 month')::date then
+    raise exception 'the cutover can be at most next month (local today %)', v_today using errcode = '22023'; end if;
   if p_effective_from is null or p_effective_from < (p_cutover - interval '1 month')::date or p_effective_from > p_cutover - 1 then
     raise exception 'the settings must apply from a date between % and % (the day before the cutover)', (p_cutover - interval '1 month')::date, p_cutover - 1 using errcode = '22023'; end if;
   if p_effective_from > v_today then raise exception 'the settings cannot start in the future (local today %)', v_today using errcode = '22023'; end if;
@@ -307,9 +310,26 @@ create policy biz_apartment_activations_manager_read on public.biz_apartment_act
 create trigger biz_apartment_activations_immutable before update or delete on public.biz_apartment_activations for each row execute function public.biz_i_forbid_change();
 
 -- ═══ R53: lifecycle ═══
+-- an apartment that has ever had earlier financial records (revision 3): written once, never changed or removed; no client access
+create table public.biz_earlier_record_marks (
+  apartment_id uuid primary key references public.living_apartments (id) on delete restrict,
+  marked_at timestamptz not null default now(),
+  source text not null check (source in ('installation', 'earlier_record'))
+);
+alter table public.biz_earlier_record_marks enable row level security;
+revoke all on public.biz_earlier_record_marks from public, anon, authenticated;
+create trigger biz_earlier_record_marks_immutable before update or delete on public.biz_earlier_record_marks for each row execute function public.biz_i_forbid_change();
+do $$
+declare t text;
+begin
+  insert into public.biz_earlier_record_marks (apartment_id, source) select a.id, 'installation' from public.living_apartments a where coalesce(a.opening_cash_balance, 0) <> 0 on conflict do nothing;
+  foreach t in array array['living_maintenance_months', 'living_flat_ledger', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_advance_transfers', 'living_water_readings', 'living_water_bill_snapshots', 'living_water_supply_costs',
+                           'living_financial_statements', 'living_event_collections', 'living_event_expenses', 'living_slab_configs', 'living_tanker_rates'] loop
+    execute format('insert into public.biz_earlier_record_marks (apartment_id, source) select distinct x.apartment_id, %L from public.%I x where x.apartment_id is not null on conflict do nothing', 'installation', t);
+  end loop;
+end $$;
 create function public.biz_i_has_earlier_records(p_apartment uuid) returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.living_maintenance_months where apartment_id = p_apartment) or exists (select 1 from public.living_payments where apartment_id = p_apartment)
-      or exists (select 1 from public.living_expenses where apartment_id = p_apartment)
+  select exists (select 1 from public.biz_earlier_record_marks k where k.apartment_id = p_apartment)
 $$;
 create function public.biz_i_lifecycle(p_apartment uuid) returns text language sql stable security definer set search_path = '' as $$
   select case
@@ -334,8 +354,7 @@ create view public.biz_v_apartment_lifecycle with (security_barrier = true) as
     from (select a.id as apartment_id, b.id as opening_batch_id, b.cutover_date, b.status as opening_status, x.activated_at,
                  exists (select 1 from public.biz_legacy_freeze f where f.apartment_id = a.id and f.lifted_at is null) as frozen,
                  exists (select 1 from public.fnd_apartment_settings s where s.apartment_id = a.id) as has_settings,
-                 exists (select 1 from public.living_maintenance_months m where m.apartment_id = a.id) or exists (select 1 from public.living_payments p where p.apartment_id = a.id)
-                   or exists (select 1 from public.living_expenses e where e.apartment_id = a.id) as has_earlier_records
+                 exists (select 1 from public.biz_earlier_record_marks k where k.apartment_id = a.id) as has_earlier_records
             from public.living_apartments a
             left join public.biz_opening_batches b on b.apartment_id = a.id and b.status <> 'cancelled'
             left join public.biz_apartment_activations x on x.apartment_id = a.id
@@ -402,6 +421,10 @@ begin
     if s = 'legacy' or (s = 'migrating' and public.biz_i_has_earlier_records(v)) then continue; end if;   -- the package 6u freeze decides for a migrating apartment
     raise exception 'this apartment uses the new billing system (%): its earlier financial records cannot be written', s using errcode = '55000';
   end loop;
+  -- an earlier financial record is being written: the apartment has earlier records from now on, whatever happens to the row later (revision 3)
+  if tg_op <> 'DELETE' and tg_table_name <> 'living_bill_documents' and (tg_table_name <> 'living_apartments' or coalesce((to_jsonb(new)->>'opening_cash_balance')::numeric, 0) <> 0) then
+    insert into public.biz_earlier_record_marks (apartment_id, source) values ((to_jsonb(new)->>k)::uuid, 'earlier_record') on conflict do nothing;
+  end if;
   return case when tg_op = 'DELETE' then old else new end;
 end $$;
 revoke all on function public.biz_i_legacy_lifecycle_guard() from public, anon, authenticated;
