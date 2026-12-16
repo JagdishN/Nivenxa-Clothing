@@ -1,4 +1,4 @@
--- LIVING PACKAGE 7k (20261231999500): INITIAL REGIONAL SETTINGS (R50) AND APARTMENT LIFECYCLE AND ACTIVATION (R53). Revision 3, 16 December 2026.
+-- LIVING PACKAGE 7k (20261231999500): INITIAL REGIONAL SETTINGS (R50) AND APARTMENT LIFECYCLE AND ACTIVATION (R53). Revision 4, 16 December 2026.
 -- PROPOSED. Built by tools/r50-r53/build.cjs, which embeds the EXACT committed strict reconciliation script (R49) and its SHA-256.
 --
 -- R50. The first regional settings of an apartment moving from earlier records may apply from a chosen date, bounded and explained:
@@ -17,6 +17,9 @@
 --   EARLIER RECORDS (revision 3) means: the apartment ever had a row in any of the 14 earlier-record tables, or a non-zero earlier opening cash balance. It is kept as
 --   a permanent mark (biz_earlier_record_marks): written for every such apartment at installation, and by the earlier-record guard whenever an earlier record is
 --   written. Deleting earlier records never turns an existing apartment into a new one.
+--   Revision 4: an apartment CREATED with a non-zero earlier opening cash balance is marked in the same transaction (living_lifecycle_mark), and the earlier-record
+--   guard takes the apartment's lock (the one every posting takes) before it reads the lifecycle, so a posting can never slip in while an earlier record is
+--   still being written: it waits, then sees the mark and is refused.
 -- CONTROLS
 --   1. Ledger: every new transaction except an opening balance needs an ACTIVE apartment (opening balances keep the package 6u guard: only from an approved batch).
 --   2. New-system money records (bills, periods, payments, allocations, expenses, expense payments, adjustments, receipts, money entries, deposits, transfers,
@@ -417,6 +420,9 @@ declare k text := case when tg_table_name = 'living_apartments' then 'id' else '
 begin
   foreach v in array array[case when tg_op <> 'INSERT' then (to_jsonb(old)->>k)::uuid end, case when tg_op <> 'DELETE' then (to_jsonb(new)->>k)::uuid end] loop
     continue when v is null;
+    -- revision 4: the apartment's lock, held to the end of the transaction, BEFORE the lifecycle is read: a posting of this apartment (fnd_post_transaction and
+    -- every biz_ money function take the same lock) cannot interleave with an earlier record being written; it waits and then sees this record's mark
+    perform pg_advisory_xact_lock(hashtextextended('fnd:' || v::text, 0));
     s := public.biz_i_lifecycle(v);
     if s = 'legacy' or (s = 'migrating' and public.biz_i_has_earlier_records(v)) then continue; end if;   -- the package 6u freeze decides for a migrating apartment
     raise exception 'this apartment uses the new billing system (%): its earlier financial records cannot be written', s using errcode = '55000';
@@ -439,6 +445,10 @@ end $$;
 create trigger living_lifecycle_guard before update or delete on public.living_bill_documents for each row execute function public.biz_i_legacy_lifecycle_guard();
 create trigger living_lifecycle_guard before update on public.living_apartments for each row
   when (old.flat_split is distinct from new.flat_split or old.shared_cost_divisor is distinct from new.shared_cost_divisor or old.opening_cash_balance is distinct from new.opening_cash_balance) execute function public.biz_i_legacy_lifecycle_guard();
+-- revision 4: an apartment created with a non-zero earlier opening cash balance (clients may insert apartments directly) is marked in the same transaction. AFTER
+-- INSERT: the mark references the apartment row. A new apartment is always legacy at this point, so this trigger never refuses; it only writes the mark.
+create trigger living_lifecycle_mark after insert on public.living_apartments for each row
+  when (coalesce(new.opening_cash_balance, 0) <> 0) execute function public.biz_i_legacy_lifecycle_guard();
 
 -- an apartment already working in the new system cannot go back to migrating: opening balances come before any other transaction
 create function public.biz_i_opening_lifecycle_guard() returns trigger language plpgsql security definer set search_path = '' as $$

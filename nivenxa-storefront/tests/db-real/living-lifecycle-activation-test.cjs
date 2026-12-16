@@ -5,6 +5,8 @@
 // activation); B keeps its earlier records and no settings; C is new (settings, nothing to migrate); D has settings but has not migrated its earlier records.
 // Revision 3: E has earlier records only in a table other than months/payments/expenses (water readings) and no bills; G's registration stopped before its
 // settings and is resumed. No apartment can pass itself off as new; a new apartment cannot publish before its configuration is complete; the R50 age limit is gone.
+// Revision 4: H is created by a client with earlier opening cash (marked at creation), and three races between an earlier record being written and settings,
+// accounts or a money posting end with the apartment legacy and no new-system entry.
 const fs = require('fs'), crypto = require('crypto')
 const { Client } = require('pg')
 const { MIGRATIONS, createDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
@@ -126,6 +128,70 @@ const legacyPay = (ap, month, flat, note) => own(`insert into public.living_paym
   rec('RESUMED, settings only: G is a new apartment (active, no activation step), but no money is recorded before its accounts are set up', await state(G) === 'active' && gNoAcc !== null && (await S('select count(*)::int n from public.biz_resident_payments where apartment_id = $1', [G]))[0].n === 0, gNoAcc)
   await W(U.g1, 'public.fnd_init_apartment($1)', [G])
   rec('RESUMED, accounts set up: G records money; as a new apartment it can never write earlier records (so it can never become "existing" afterwards)', await payV2(U.g1, G, 'g-pay-003', today, FLX[701], 100) === null && await own(`insert into public.living_water_readings (apartment_id, flat_id, month, previous_reading, current_reading, flagged) values ('${G}','${FLX[701]}','2026-11-01',1,2,false)`) === '55000' && !(await marked()).includes(G))
+  // ══ 3c. Revision 4: an apartment CREATED with earlier opening cash; earlier records racing configuration and postings ══
+  {
+    const UH = '0a000000-0000-4000-8000-0000000000a9', H = '0a000000-0000-4000-8000-0000000000a8', HF = '0a000000-0000-4000-8000-0000000001a8', H0 = '0a000000-0000-4000-8000-0000000000b8'
+    await c.query(`insert into auth.users (id, email) values ($1,'h1@example.invalid')`, [UH])
+    MEMBER[H] = UH   // state() also reads the lifecycle view as the apartment's own member
+    const kh = await caller()
+    const hSteps = {}
+    const hTry = async (n, sql, p) => { try { await as(kh, UH, sql, p); hSteps[n] = 'ok' } catch (e) { hSteps[n] = e.code } }
+    await hTry('create', `insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by, opening_cash_balance) values ($1,'H','x','x','JH',$2,5000)`, [H, UH])
+    await c.query(`insert into public.living_flats (id, apartment_id, flat_no, sq_ft) values ($1,$2,'801',1000)`, [HF, H])
+    const hMark = await S('select source from public.biz_earlier_record_marks where apartment_id = $1', [H])
+    await hTry('self_admin', `insert into public.living_memberships (user_id, apartment_id, role) values ($1,$2,'admin')`, [UH, H])
+    await hTry('backfill', 'select public.fnd_backfill_from_legacy($1)', [H])
+    await hTry('settings', `select public.fnd_apply_initial_settings($1,'IN',$2::date,(date_trunc('month', $2::date) + interval '1 month')::date,'an apartment created with earlier opening cash')`, [H, today])
+    await hTry('accounts', 'select public.fnd_init_apartment($1)', [H])
+    let hPay = null; try { await as(kh, UH, `select public.biz_record_resident_payment_v2($1,'h-pay-001',$2::date,$3,100,'BANK','bank_transfer','manager_confirmed_bank_statement','UTR-H',null)`, [H, today, HF]) } catch (e) { hPay = e.code }
+    rec('REVISION 4, CREATED WITH EARLIER CASH: a client creates an apartment with 5,000 of earlier opening cash, becomes its administrator and takes settings "from today": marked at creation, it stays legacy and the new system refuses its money (revision 3 let it become a new apartment)',
+      hSteps.create === 'ok' && hMark.length === 1 && hMark[0].source === 'earlier_record' && hSteps.self_admin === 'ok' && hSteps.backfill === 'ok' && await state(H) === 'legacy' && hPay === '55000'
+      && (await S('select count(*)::int n from public.fnd_ledger_transactions where apartment_id = $1', [H]))[0].n === 0, J({ hSteps, hMark, hPay }))
+    await hTry('create0', `insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by, opening_cash_balance) values ($1,'H0','x','x','JH0',$2,0)`, [H0, UH])
+    rec('REVISION 4: an apartment created with no earlier cash (0) gets no mark: a genuinely new apartment stays new', hSteps.create0 === 'ok' && (await S('select count(*)::int n from public.biz_earlier_record_marks where apartment_id = $1', [H0]))[0].n === 0, J(hSteps))
+    await kh.end()
+
+    // three races, each on a fresh apartment with a legacy administrator who is also its new-system administrator
+    const race = async (tag, n) => {
+      const u = `0a000000-0000-4000-8000-0000000000${n}1`, ap = `0a000000-0000-4000-8000-0000000000${n}2`, fl = `0a000000-0000-4000-8000-0000000001${n}2`
+      await c.query(`insert into auth.users (id, email) values ($1,$2)`, [u, tag + '@example.invalid'])
+      await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,$2,'x','x',$3,$4)`, [ap, tag, 'J' + tag, u])
+      await c.query(`insert into public.living_flats (id, apartment_id, flat_no, sq_ft) values ($1,$2,'101',1000)`, [fl, ap])
+      await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id) values ($1,$2,'admin',null)`, [u, ap])
+      await run(c, u, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [ap]) }, true)
+      return { u, ap, fl }
+    }
+    const fin = async (ap) => (await S(`select public.biz_i_lifecycle($1) s, exists (select 1 from public.biz_earlier_record_marks where apartment_id = $1) marked, (select count(*)::int from public.fnd_ledger_transactions where apartment_id = $1) ledger`, [ap]))[0]
+    const begin = async (k, u) => { await k.query('begin'); await k.query('set local role authenticated'); await k.query(`select set_config('request.jwt.claim.sub', $1, true)`, [u]) }
+    const reading = (x) => [`insert into public.living_water_readings (apartment_id, flat_id, month, previous_reading, current_reading, flagged) values ($1,$2,'2026-11-01',1,2,false)`, [x.ap, x.fl]]
+    const settle = async (p, ms) => Promise.race([p.then(() => 'ok', (e) => e.code), new Promise((r) => setTimeout(() => r('waiting'), ms))])
+    const r1 = await race('race1', 'c'), r2 = await race('race2', 'd'), r3 = await race('race3', 'e')
+    const q1 = await caller(), q2 = await caller()
+    // R1: an earlier record is being written while the settings are applied
+    await begin(q1, r1.u); await q1.query(...reading(r1))
+    const r1s = await settle(as(q2, r1.u, `select public.fnd_apply_regional_template($1,'IN',$2)`, [r1.ap, today]), 3000)
+    await q1.query('commit')
+    const f1 = await fin(r1.ap)
+    rec('REVISION 4 RACE 1: settings applied while an earlier record is being written: the apartment ends legacy with its mark, never new', r1s === 'ok' && f1.s === 'legacy' && f1.marked === true && f1.ledger === 0, J({ r1s, f1 }))
+    // R2: the settings are being applied while an earlier record is written
+    await begin(q1, r2.u); await q1.query(`select public.fnd_apply_regional_template($1,'IN',$2)`, [r2.ap, today])
+    const r2s = await settle(as(q2, r2.u, ...reading(r2)), 3000)
+    await q1.query('commit')
+    const f2 = await fin(r2.ap)
+    rec('REVISION 4 RACE 2: an earlier record written while settings are being applied: legacy with its mark, never new', r2s === 'ok' && f2.s === 'legacy' && f2.marked === true && f2.ledger === 0, J({ r2s, f2 }))
+    // R3: an earlier record is being written; meanwhile settings, accounts and a money posting are attempted
+    await begin(q1, r3.u); await q1.query(...reading(r3))
+    const r3a = await settle(as(q2, r3.u, `select public.fnd_apply_regional_template($1,'IN',$2)`, [r3.ap, today]), 3000)
+    const r3b = await settle(as(q2, r3.u, 'select public.fnd_init_apartment($1)', [r3.ap]), 3000)
+    const payP = as(q2, r3.u, `select public.biz_record_resident_payment_v2($1,'race3-pay',$2::date,$3,100,'BANK','bank_transfer','manager_confirmed_bank_statement','UTR-R3',null)`, [r3.ap, today, r3.fl]).then(() => 'ok', (e) => e.code)
+    const r3wait = await Promise.race([payP, new Promise((r) => setTimeout(() => r('waiting'), 1500))])
+    await q1.query('commit')
+    const r3pay = await payP
+    const f3 = await fin(r3.ap)
+    rec('REVISION 4 RACE 3: a money posting attempted while an earlier record is being written waits for it, then is refused: no new-system entry next to earlier records (revision 3 let it through)',
+      r3a === 'ok' && r3wait === 'waiting' && r3pay === '55000' && f3.s === 'legacy' && f3.marked === true && f3.ledger === 0, J({ r3a, r3b, r3wait, r3pay, f3 }))
+    await q1.end(); await q2.end()
+  }
   const MONTH = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7), 1)).toISOString().slice(0, 10)   // C's settings start today: its first whole month is next month
   const ws0 = await W(U.c1, 'public.biz_billing_workspace($1,$2)', [C, MONTH])
   const pub0 = await code(U.c1, `public.biz_publish_month($1,$2,'c-publish-0001')`, [C, MONTH])

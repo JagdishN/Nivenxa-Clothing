@@ -15,11 +15,12 @@ checks(seq, name, status, detail) as (
   select 40, 'the eight internal functions are closed to every client and have an empty search_path', case when (select count(*) from inn join pg_proc p on p.proname = inn.n and p.pronamespace = 'public'::regnamespace where p.proconfig @> array['search_path=""'] and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
                  and not exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')) = 8 then 'PASS' else 'FAIL' end, ''
   union all
-  select 50, 'every guard is in place and enabled: ledger (1), new-system money tables (28), earlier records (16 incl. bill documents and apartment money settings), opening batches (1), immutability (3)',
+  select 50, 'every guard is in place and enabled: ledger (1), new-system money tables (28), earlier records (16 incl. bill documents and apartment money settings), opening batches (1), immutability (3); and the mark written when an apartment is created with earlier opening cash (revision 4)',
     case when (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname = 'biz_activation_guard' and t.tgrelid = 'public.fnd_ledger_transactions'::regclass) = 1
       and (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname = 'biz_lifecycle_guard') = 28
       and (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname = 'living_lifecycle_guard') = 16
       and (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname = 'biz_opening_lifecycle_guard') = 1
+      and (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname = 'living_lifecycle_mark' and t.tgrelid = 'public.living_apartments'::regclass and (t.tgtype & 4) = 4 and (t.tgtype & 2) = 0) = 1
       and (select count(*) from pg_trigger t where not t.tgisinternal and t.tgenabled = 'O' and t.tgname in ('biz_apartment_activations_immutable', 'biz_recon_definitions_immutable', 'biz_earlier_record_marks_immutable')) = 3 then 'PASS' else 'FAIL' end, ''
   union all
   select 60, 'the stored reconciliation is exactly the committed R49 script', case when (select count(*) from public.biz_recon_definitions) = 1 and (select count(*) from public.biz_recon_definitions where sha256 = 'a9bda2a7989a3b921cf3e12826636f9dc4e45aaff053bd3f42790e9205d7f6d1' and encode(sha256(convert_to(body, 'UTF8')), 'hex') = sha256) = 1 then 'PASS' else 'FAIL' end, ''
