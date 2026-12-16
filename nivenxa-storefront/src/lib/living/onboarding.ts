@@ -45,10 +45,19 @@ const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00
  *  - 'today' (the default, and the only one a new apartment ever sees): the settings apply from the apartment's local today. No dates to understand.
  *  - 'moving': the apartment is moving from its earlier records on a CUTOVER date (the first day of a month). The balances brought forward are dated the
  *    day before, so the settings must already apply then: the effective date is chosen between the first day of the month before the cutover and the day
- *    before the cutover, and never after today. The cutover may be at most 12 months back and at most the first day of next month. A reason is required.
+ *    before the cutover, and never after today. The cutover may be at most the first day of next month; there is NO limit on how far back (owner
+ *    decision 16 Dec 2026: legitimate migrations of any age). A first month more than 12 months back is only unusual: the administrator sees a warning
+ *    and must confirm it explicitly (it catches a mistyped year). A reason is required. Choosing an old month creates no past bills or transactions.
  * The same rules are enforced again by the database function (proposed R50 database package); this check gives clear messages first.
  */
-export type InitialSettingsField = 'mode' | 'cutover' | 'effective' | 'reason'
+export type InitialSettingsField = 'mode' | 'cutover' | 'effective' | 'reason' | 'confirmOld'
+/** A first month this many months (or more) before the current month is unusual: shown with a warning and confirmed explicitly. Not a limit. */
+export const UNUSUALLY_OLD_MONTHS = 12
+/** Whole months between a first month (YYYY-MM-01) and the month of today. */
+export function monthsBack(cutover: string, today: string): number {
+  return (Number(today.slice(0, 4)) - Number(cutover.slice(0, 4))) * 12 + (Number(today.slice(5, 7)) - Number(cutover.slice(5, 7)))
+}
+export function isUnusuallyOld(cutover: string, today: string): boolean { return monthsBack(cutover, today) > UNUSUALLY_OLD_MONTHS }
 export interface InitialSettings { mode: 'today' | 'moving'; effectiveFrom: string; cutover: string | null; reason: string }
 export function initialSettingsWindow(cutover: string): { earliest: string; latest: string } {
   return { earliest: addMonths(cutover, -1), latest: addDays(cutover, -1) }
@@ -62,8 +71,9 @@ export function validateInitialSettings(raw: Record<string, unknown>, ctx: { tod
   const cutover = /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m + '-01' : ''
   const effectiveFrom = str('effective_from'), reason = str('reason')
   if (!cutover) errors.cutover = 'errCutover'
-  else if (cutover < addMonths(ctx.today, -12) || cutover > addMonths(ctx.today, 1)) errors.cutover = 'errCutoverRange'
+  else if (cutover > addMonths(ctx.today, 1)) errors.cutover = 'errCutoverRange'
   else if (ctx.openingCutover && cutover !== ctx.openingCutover) errors.cutover = 'errCutoverOpening'
+  else if (isUnusuallyOld(cutover, ctx.today) && str('confirm_old') !== 'yes') errors.confirmOld = 'errConfirmOld'
   if (!cutover || errors.cutover) { if (!isDate(effectiveFrom)) errors.effective = 'errEffective' }
   else {
     const w = initialSettingsWindow(cutover)

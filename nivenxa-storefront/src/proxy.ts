@@ -1,0 +1,52 @@
+import { createServerClient } from '@supabase/ssr'
+import { NextResponse, type NextRequest } from 'next/server'
+import { assertNotProductionInDevelopment } from '@/lib/devTargetGuard'
+import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
+
+// Next.js 16 "proxy" (formerly middleware). It must sit at the same level as the `app` folder, so with `src/app` it lives here, in `src/proxy.ts`.
+// R54 (16 Dec 2026): it used to be `middleware.ts` at the project root, which this layout never runs, so Living sessions were never refreshed here and the
+// one-time flash cookie was never cleared. Behaviour is unchanged otherwise. The proxy runs on the Node.js runtime (Next 16; not configurable).
+//
+// Scoped to /living only (see `matcher` below): every other route in this project (shop, chess, studio, admin) is untouched. Chess keeps its own session
+// cookie and refreshes it in its own route handlers; this proxy only ever reads and writes Living's session cookie (the library's default name).
+// Supabase's access token is short-lived; without this, a Living session would silently expire mid-visit instead of refreshing transparently.
+// No redirects here: who may see a page is decided by the Living layouts on the server, as before. Nothing about the session is logged.
+export async function proxy(request: NextRequest) {
+  let response = NextResponse.next({ request })
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  // synthetic UI test mode (development only, local database): Living never uses Supabase there, exactly as lib/living/supabaseServer.ts, so there is no
+  // Supabase session to refresh and the proxy must not contact any Supabase project (a local .env file may still name another one)
+  if (url && key && !syntheticUiEnabled()) {
+    assertNotProductionInDevelopment([url])   // the same guard as every other Living server client
+    const supabase = createServerClient(url, key, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll()
+        },
+        setAll(cookiesToSet) {
+          for (const { name, value } of cookiesToSet) request.cookies.set(name, value)
+          response = NextResponse.next({ request })
+          for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options)
+        },
+      },
+    })
+
+    // Touching getUser() (not getSession()) is what actually triggers a refresh against Supabase when the access token is stale. A session that cannot be
+    // refreshed (expired or revoked) simply yields no user; the layouts then send the visitor to sign in.
+    await supabase.auth.getUser()
+  }
+
+  // One-time flash message (lib/living/flash.ts): this request's own Server Component render still sees it via cookies() (that reads the INCOMING request),
+  // but stripping it here means the browser drops it right after, so it can never resurface on a later navigation or a refresh.
+  if (request.cookies.get('living_flash')) {
+    response.cookies.delete({ name: 'living_flash', path: '/living' })
+  }
+
+  return response
+}
+
+export const config = {
+  matcher: ['/living/:path*'],
+}

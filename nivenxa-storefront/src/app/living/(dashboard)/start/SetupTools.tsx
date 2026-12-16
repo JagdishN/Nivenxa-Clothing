@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useEffect, useState } from 'react'
 import type { Lang } from '@/lib/living/i18n-shared'
-import { flatNumbers, initialSettingsWindow, numberFlats } from '@/lib/living/onboarding'
+import { flatNumbers, initialSettingsWindow, isUnusuallyOld, monthsBack, numberFlats } from '@/lib/living/onboarding'
 import { useToast } from '../../_ui/Toast'
 import { Notice } from '../../_ui/ui'
 import { START } from '../../_ui/text/start'
@@ -18,7 +18,8 @@ function useOutcome(state: StepState) {
 
 /**
  * Opens the money records (R50). "From today" is preselected and needs nothing more. "Moving from earlier records" asks for the first month and the date the
- * settings apply from (suggested: the day before the first month) with a reason. The server checks everything again; this only guides.
+ * settings apply from (suggested: the day before the first month) with a reason. A first month more than a year back shows a warning and needs an explicit
+ * confirmation (no age limit). The server checks everything again; this only guides.
  */
 export function FinishRecords({ lang, today, openingCutover }: { lang: Lang; today: string; openingCutover: string | null }) {
   const t = translator(START, lang)
@@ -32,6 +33,8 @@ export function FinishRecords({ lang, today, openingCutover }: { lang: Lang; tod
   const chooseMonth = (m: string) => { setMonth(m); setEff(latestFor(m)) }   // suggest the latest allowed date for the chosen month
   const err = (k: string) => state.errors?.[k as keyof NonNullable<RecordsState['errors']>]
   const fe = (k: string) => err(k) ? <span className={s.fieldError} id={`rec-${k}-err`}>{t(err(k) as keyof typeof START)}</span> : null
+  const old = win !== null && isUnusuallyOld(month + '-01', today)
+  const monthName = (m: string) => new Date(m + '-01T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const day = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   return (
     <form action={action} className={s.panel} aria-label={t('sRecordsFix')}>
@@ -48,6 +51,12 @@ export function FinishRecords({ lang, today, openingCutover }: { lang: Lang; tod
         <>
           <div className={s.field}><label htmlFor="rec-month">{t('cutoverMonth')}</label>
             <input id="rec-month" type="month" name="cutover_month" className={s.input} style={{ maxWidth: '14rem' }} value={month} readOnly={!!openingCutover} onChange={(e) => chooseMonth(e.target.value)} aria-invalid={!!err('cutover')} aria-describedby={err('cutover') ? 'rec-cutover-err' : undefined} required />{fe('cutover')}</div>
+          {old ? (
+            <div className={s.field}>
+              <Notice tone="warn">{t('oldWarn', { month: monthName(month), months: String(monthsBack(month + '-01', today)) })}</Notice>
+              <label className={s.check}><input type="checkbox" name="confirm_old" value="yes" aria-invalid={!!err('confirmOld')} aria-describedby={err('confirmOld') ? 'rec-confirmOld-err' : undefined} /> {t('confirmOldLabel', { month: monthName(month) })}</label>{fe('confirmOld')}
+            </div>
+          ) : null}
           <div className={s.field}><label htmlFor="rec-eff">{t('effectiveFrom')}</label>
             <input id="rec-eff" type="date" name="effective_from" className={s.input} style={{ maxWidth: '14rem' }} value={eff} min={win?.earliest} max={win ? (win.latest < today ? win.latest : today) : undefined} onChange={(e) => setEff(e.target.value)} aria-invalid={!!err('effective')} aria-describedby={['rec-eff-help', err('effective') ? 'rec-effective-err' : ''].filter(Boolean).join(' ')} required />
             {win ? <span id="rec-eff-help" className={s.sub}>{t('effectiveExplain', { date: day(win.latest) })}</span> : null}{fe('effective')}</div>
