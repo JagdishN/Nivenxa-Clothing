@@ -2,19 +2,34 @@
 import { revalidatePath } from 'next/cache'
 import { requireMembership } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
-import { ensureFoundation, flatNumbers } from '@/lib/living/onboarding'
+import { ensureFoundation, flatNumbers, localToday, validateInitialSettings, type InitialSettingsField } from '@/lib/living/onboarding'
 import { START } from '../../_ui/text/start'
 import { translator } from '../../_ui/i18n'
 
 export interface StepState { ok?: boolean; message?: string; skipped?: string[] }
 
 // Set-up actions for the administrator. Each calls an existing security-definer function, which checks the caller is this apartment's administrator.
-export async function finishRecordsAction(): Promise<StepState> {
+export interface RecordsState extends StepState { errors?: Partial<Record<InitialSettingsField, string>> }
+/**
+ * Opens the money records. By default the regional settings apply from the apartment's local today. An apartment moving from its earlier records chooses
+ * its cutover month and the date the settings apply from (R50): validated here on the server against the apartment's local date, and again by the database.
+ */
+export async function finishRecordsAction(_p: RecordsState, fd: FormData): Promise<RecordsState> {
   const { supabase, apartment } = await requireMembership(['admin'])
   const t = translator(START, await getLang())
-  const r = await ensureFoundation(supabase, apartment.id)
+  const [{ data: tpl }, { data: opening }] = await Promise.all([
+    supabase.from('fnd_regional_templates').select('timezone').eq('code', 'IN').maybeSingle(),
+    supabase.from('biz_v_opening_batches').select('cutover_date, status').eq('apartment_id', apartment.id).neq('status', 'cancelled').maybeSingle(),
+  ])
+  const today = localToday((tpl as { timezone?: string } | null)?.timezone ?? 'Asia/Kolkata')
+  const { value, errors } = validateInitialSettings(Object.fromEntries(fd.entries()), { today, openingCutover: (opening as { cutover_date?: string } | null)?.cutover_date?.slice(0, 10) ?? null })
+  if (Object.keys(errors).length) return { ok: false, message: t('errCheckFields'), errors }
+  const r = await ensureFoundation(supabase, apartment.id, value)
   revalidatePath('/living/start')
-  return r.ok ? { ok: true, message: t('recordsOpened') } : { ok: false, message: t('errGeneric') }
+  if (r.ok) return { ok: true, message: value.mode === 'moving' ? t('recordsOpenedFrom', { date: value.effectiveFrom }) : t('recordsOpened') }
+  // the database refuses what the form could not know: settings already exist (55000), a rule it enforces itself (22023), or the R50 function is not installed yet
+  const msg = r.code === '55000' ? t('errSettingsExist') : r.code === '22023' ? t('errDateRefused') : r.code === 'PGRST202' || r.code === '42883' ? t('errMovingUnavailable') : t('errGeneric')
+  return { ok: false, message: msg }
 }
 
 export async function addBlockAction(_p: StepState, fd: FormData): Promise<StepState> {

@@ -1,12 +1,12 @@
 'use client'
-import { useActionState, useEffect, useState, useTransition } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import type { Lang } from '@/lib/living/i18n-shared'
-import { flatNumbers, numberFlats } from '@/lib/living/onboarding'
+import { flatNumbers, initialSettingsWindow, numberFlats } from '@/lib/living/onboarding'
 import { useToast } from '../../_ui/Toast'
 import { Notice } from '../../_ui/ui'
 import { START } from '../../_ui/text/start'
-import { translator } from '../../_ui/i18n'
-import { addBlockAction, addFlatsAction, finishRecordsAction, type StepState } from './actions'
+import { LOCALE, translator } from '../../_ui/i18n'
+import { addBlockAction, addFlatsAction, finishRecordsAction, type RecordsState, type StepState } from './actions'
 import s from '../../_ui/ui.module.scss'
 
 /** Reports a finished action once: a short success toast (top right), or an in-page notice that stays for a failure. */
@@ -16,12 +16,48 @@ function useOutcome(state: StepState) {
   return state.ok === false && state.message ? <Notice tone="bad">{state.message}</Notice> : null
 }
 
-export function FinishRecords({ lang }: { lang: Lang }) {
+/**
+ * Opens the money records (R50). "From today" is preselected and needs nothing more. "Moving from earlier records" asks for the first month and the date the
+ * settings apply from (suggested: the day before the first month) with a reason. The server checks everything again; this only guides.
+ */
+export function FinishRecords({ lang, today, openingCutover }: { lang: Lang; today: string; openingCutover: string | null }) {
   const t = translator(START, lang)
-  const [state, setState] = useState<StepState>({})
-  const [pending, start] = useTransition()
+  const [state, action, pending] = useActionState<RecordsState, FormData>(finishRecordsAction, {})
   const outcome = useOutcome(state)
-  return <>{outcome}<button type="button" className={s.btn} disabled={pending} aria-busy={pending} onClick={() => start(async () => setState(await finishRecordsAction()))}>{t('sRecordsFix')}</button></>
+  const [mode, setMode] = useState<'today' | 'moving'>(openingCutover ? 'moving' : 'today')
+  const [month, setMonth] = useState(openingCutover ? openingCutover.slice(0, 7) : '')
+  const win = /^\d{4}-\d{2}$/.test(month) ? initialSettingsWindow(month + '-01') : null
+  const latestFor = (m: string) => { if (!/^\d{4}-\d{2}$/.test(m)) return ''; const l = initialSettingsWindow(m + '-01').latest; return l < today ? l : today }
+  const [eff, setEff] = useState(latestFor(month))
+  const chooseMonth = (m: string) => { setMonth(m); setEff(latestFor(m)) }   // suggest the latest allowed date for the chosen month
+  const err = (k: string) => state.errors?.[k as keyof NonNullable<RecordsState['errors']>]
+  const fe = (k: string) => err(k) ? <span className={s.fieldError} id={`rec-${k}-err`}>{t(err(k) as keyof typeof START)}</span> : null
+  const day = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return (
+    <form action={action} className={s.panel} aria-label={t('sRecordsFix')}>
+      {outcome}
+      <fieldset className={s.radioGroup}>
+        <legend>{t('startWhen')}</legend>
+        <div className={s.radioRow}>
+          <label className={s.check}><input type="radio" name="mode" value="today" checked={mode === 'today'} disabled={!!openingCutover} onChange={() => setMode('today')} /> {t('startToday')}</label>
+          <label className={s.check}><input type="radio" name="mode" value="moving" checked={mode === 'moving'} onChange={() => setMode('moving')} /> {t('startMoving')}</label>
+        </div>
+        <p className={s.sub}>{mode === 'today' ? t('startTodayHint') : t('startMovingHint')}</p>
+      </fieldset>
+      {mode === 'moving' ? (
+        <>
+          <div className={s.field}><label htmlFor="rec-month">{t('cutoverMonth')}</label>
+            <input id="rec-month" type="month" name="cutover_month" className={s.input} style={{ maxWidth: '14rem' }} value={month} readOnly={!!openingCutover} onChange={(e) => chooseMonth(e.target.value)} aria-invalid={!!err('cutover')} aria-describedby={err('cutover') ? 'rec-cutover-err' : undefined} required />{fe('cutover')}</div>
+          <div className={s.field}><label htmlFor="rec-eff">{t('effectiveFrom')}</label>
+            <input id="rec-eff" type="date" name="effective_from" className={s.input} style={{ maxWidth: '14rem' }} value={eff} min={win?.earliest} max={win ? (win.latest < today ? win.latest : today) : undefined} onChange={(e) => setEff(e.target.value)} aria-invalid={!!err('effective')} aria-describedby={['rec-eff-help', err('effective') ? 'rec-effective-err' : ''].filter(Boolean).join(' ')} required />
+            {win ? <span id="rec-eff-help" className={s.sub}>{t('effectiveExplain', { date: day(win.latest) })}</span> : null}{fe('effective')}</div>
+          <div className={s.field}><label htmlFor="rec-reason">{t('reasonLabel')}</label>
+            <textarea id="rec-reason" name="reason" className={s.textarea} minLength={10} maxLength={300} placeholder={t('reasonPlaceholder')} aria-invalid={!!err('reason')} aria-describedby={err('reason') ? 'rec-reason-err' : undefined} required />{fe('reason')}</div>
+        </>
+      ) : null}
+      <div className={s.actions}><button type="submit" className={s.btn} disabled={pending} aria-busy={pending}>{t('sRecordsFix')}</button></div>
+    </form>
+  )
 }
 
 export function AddBlock({ lang }: { lang: Lang }) {
