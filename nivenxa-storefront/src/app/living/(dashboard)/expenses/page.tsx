@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { maintenanceGrandTotal, majeeraCostTotal, round2, tankerCostTotal } from '@/lib/living/billing'
@@ -431,7 +431,7 @@ function expensesFilterHref(q: string, status: ExpenseStatusFilter): string {
 }
 
 export default async function LivingExpensesPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
-  if (financeModuleEnabled()) redirect('/living/finance/expenses')
+  if ((await currentFinanceMode()) === 'new') redirect('/living/finance/expenses')
   const { q: qParam, status: statusParam } = await searchParams
   const q = (qParam ?? '').trim()
   const status: ExpenseStatusFilter = statusParam === 'recorded' || statusParam === 'reversed' ? statusParam : 'all'

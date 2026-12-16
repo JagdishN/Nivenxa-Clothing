@@ -1,4 +1,4 @@
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
@@ -58,7 +58,7 @@ async function raiseDisputeAction(formData: FormData) {
 
 export default async function LivingBillPage() {
   // the new financial module bills this flat; the old figures here would disagree with the published bills
-  if (financeModuleEnabled()) redirect('/living/finance/my-bills')
+  if ((await currentFinanceMode()) === 'new') redirect('/living/finance/my-bills')
   const { supabase, membership, apartment } = await requireMembership(['owner'])
   const month = monthKeyFor(new Date())
 

@@ -7,7 +7,9 @@ import { setLivingFlash, setLivingNotice } from '@/lib/living/flash'
 import { getLang } from '@/lib/living/i18n'
 import AppFooter from '@/components/global/AppFooter/AppFooter'
 import SessionTimeout from './SessionTimeout'
-import { financeModuleEnabled, syntheticUiEnabled } from '@/lib/living/syntheticUi'
+import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode, currentLifecycle } from '@/lib/living/lifecycle'
+import LifecycleNotice from './LifecycleNotice'
 import AppShell, { NAV_COOKIE } from '../_ui/AppShell'
 import { ToastProvider } from '../_ui/Toast'
 import { LangProvider } from '../_ui/LangContext'
@@ -33,15 +35,15 @@ async function signOutAction() {
 
 export default async function LivingAppLayout({ children }: { children: React.ReactNode }) {
   const { userId, email, membership, apartment } = await requireMembership()
-  const [lang, jar] = await Promise.all([getLang(), cookies()])
+  const [lang, jar, mode, lifecycle] = await Promise.all([getLang(), cookies(), currentFinanceMode(), currentLifecycle()])
   return (
     <>
       {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: '#1f1f1f', color: '#fff', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
       <LangProvider lang={lang}>
       <ToastProvider>
-        <AppShell role={membership.role} financeModule={financeModuleEnabled()} apartmentName={apartment.name} lang={lang} initialMini={jar.get(NAV_COOKIE)?.value === 'mini'}
+        <AppShell role={membership.role} financeModule={mode === 'new'} apartmentName={apartment.name} lang={lang} initialMini={jar.get(NAV_COOKIE)?.value === 'mini'}
           userId={userId} email={email} onSignOut={signOutAction} footer={<AppFooter app="living" wide />}>
-          <div className={theme.pageShell}>{children}</div>
+          <div className={theme.pageShell}>{mode === 'migrating' ? <LifecycleNotice mode={mode} lifecycle={lifecycle} manager={membership.role === 'admin' || membership.role === 'treasurer'} lang={lang} /> : null}{children}</div>
         </AppShell>
       </ToastProvider>
       </LangProvider>

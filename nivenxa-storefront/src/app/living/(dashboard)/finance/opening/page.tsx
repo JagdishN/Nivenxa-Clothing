@@ -4,6 +4,7 @@ import { translator, type T } from '@/app/living/_ui/i18n'
 import { GOV } from '@/app/living/_ui/text/govern'
 import OpForm from '../OpForm'
 import InviteReviewer from './InviteReviewer'
+import ActivationPanel from './ActivationPanel'
 import { moneyCtx, statusTone, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -36,6 +37,7 @@ export default async function OpeningPage() {
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={t('oTitle')} sub={t('oLead')} />
+      <ActivationPanel apiBase={A} lang={lang} />
       {!live ? <Section title={t('oTitle')} actions={<Drawer label={t('startBatch')}>
         <OpForm compact path={`${A}/opening/start`} submit={t('startBatch')} needsKey effect={t('startEffect', { cutoverDate: '{cutoverDate}' })} fields={[{ name: 'cutoverDate', label: t('cutover'), type: 'date', required: true, initial: String((cut ?? [])[0]?.cutover_date ?? '') }]} />
       </Drawer>}><EmptyState title={t('noBatch')} /></Section> : <>

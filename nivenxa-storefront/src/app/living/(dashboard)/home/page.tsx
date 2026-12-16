@@ -18,7 +18,7 @@ import {
   sumExpenses,
   type ActivityEntry,
 } from '@/lib/living/queries'
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import InviteResidentButton from '../InviteResidentButton'
 import ResidentHome from './ResidentHome'
 import ManagerHome from './ManagerHome'
@@ -43,7 +43,7 @@ export default async function LivingAppHomePage() {
     const flatId = membership.flat_id
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     // With the new financial module on, every figure comes from the authoritative records; the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
-    if (financeModuleEnabled()) {
+    if ((await currentFinanceMode()) === 'new') {
       const lang = await getLang()
       return flat ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flat.id} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
     }
@@ -68,7 +68,7 @@ export default async function LivingAppHomePage() {
     )
   }
 
-  if (financeModuleEnabled()) return <ManagerHome supabase={supabase} apartment={apartment} lang={await getLang()} />
+  if ((await currentFinanceMode()) === 'new') return <ManagerHome supabase={supabase} apartment={apartment} lang={await getLang()} />
 
   const [flats, pendingClaims, openDisputes, meetings, publishedStatements] = await Promise.all([
     getFlats(supabase, apartment.id),

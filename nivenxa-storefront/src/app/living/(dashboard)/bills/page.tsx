@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { getLang } from '@/lib/living/i18n'
 import { monthParam } from '../finance/shared'
 import BillsList from './BillsList'
@@ -48,7 +48,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
   const sp = await searchParams
   const { q: qParam, filter: filterParam } = sp
   // With the finance module the list shows the published bills only (the older version below recalculates from the legacy tables).
-  if (financeModuleEnabled()) {
+  if ((await currentFinanceMode()) === 'new') {
     const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
     const show = String(sp.show ?? sp.tab ?? 'all') as Filter
     return <BillsList supabase={supabase} apartmentId={apartment.id} month={monthParam(sp.month)} filter={FILTERS.includes(show) ? show : 'all'} q={String(sp.q ?? '').trim().slice(0, 20)} lang={await getLang()} />

@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -199,7 +199,7 @@ async function adjustWaterChargeAction(formData: FormData) {
 }
 
 export default async function LivingWaterPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
-  if (financeModuleEnabled()) redirect('/living/finance/water')
+  if ((await currentFinanceMode()) === 'new') redirect('/living/finance/water')
   const { supabase, apartment } = await requireMembership(['admin'])
   const month = await getBillingWaterMonth(supabase, apartment.id)
   const resolvedSearchParams = await searchParams

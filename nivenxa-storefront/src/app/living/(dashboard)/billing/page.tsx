@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
-import { financeModuleEnabled } from '@/lib/living/syntheticUi'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { getLang } from '@/lib/living/i18n'
 import { monthParam } from '../finance/shared'
 import BillingSummary from './Summary'
@@ -20,7 +20,7 @@ import styles from './BillingOverview.module.scss'
 export default async function LivingBillingOverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   // With the finance module the summary reads the published bills only (the older version below recalculates from the legacy tables).
-  if (financeModuleEnabled()) return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month)} lang={await getLang()} />
+  if ((await currentFinanceMode()) === 'new') return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month)} lang={await getLang()} />
   const [currentPeriod, flats] = await Promise.all([getCurrentMaintenancePeriod(supabase, apartment.id), getFlats(supabase, apartment.id)])
   const month = getRelevantWaterMonth(currentPeriod, monthKeyFor(new Date()))
   const waterSupplyCost = await getWaterSupplyCost(supabase, apartment.id, month)
