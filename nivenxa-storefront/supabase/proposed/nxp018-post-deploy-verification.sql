@@ -29,9 +29,15 @@ checks(seq, name, status, detail) as (
          'body hash ' || coalesce((select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = f.fn), 'missing') || ' (expected ' || f.want || ')'
   from f
   union all
-  select 43, 'living_owner_flat_id(): body is exactly the known production body (unchanged)',
-         case when h is not null and (select md5(replace(prosrc, chr(13), '')) = 'bdaf737c9052f45f9baa16ae2c2f18a0' from pg_proc where oid = h) then 'PASS' else 'FAIL' end,
-         coalesce((select md5(replace(prosrc, chr(13), '')) from pg_proc where oid = h), 'missing') from o
+  -- Check 43 is LIFECYCLE-AWARE since 17 Dec 2026 (R51A). NXP-018 itself never changes this helper; R51A later replaces its body with the reviewed
+  -- schema-qualified one (empty search path, anon no longer executes it). Exactly two states pass: the known production body (as before), or R51A's
+  -- reviewed body with the empty search path and anon refused. Anything else is a FAIL. The detail names the state.
+  select 43, 'living_owner_flat_id(): body is exactly the known production body (before R51A), or exactly R51A''s reviewed body with an empty search path and no anon execute (after R51A)',
+         case when h is not null and (select md5(replace(prosrc, chr(13), '')) = 'bdaf737c9052f45f9baa16ae2c2f18a0'
+                                         or (md5(replace(prosrc, chr(13), '')) = '13b5e72a6474e0328b73a5284d543473' and proconfig = array['search_path=""'] and not has_function_privilege('anon', h, 'EXECUTE'))
+                                       from pg_proc where oid = h) then 'PASS' else 'FAIL' end,
+         coalesce((select case md5(replace(prosrc, chr(13), '')) when 'bdaf737c9052f45f9baa16ae2c2f18a0' then 'before R51A: ' when '13b5e72a6474e0328b73a5284d543473' then 'R51A: ' else 'unknown body: ' end
+                          || md5(replace(prosrc, chr(13), '')) from pg_proc where oid = h), 'missing') from o
   union all
   select 50, 'readings table: RLS on, FORCE off; memberships table FORCE off',
          case when t is not null and m is not null and (select relrowsecurity and not relforcerowsecurity from pg_class where oid = t) and (select not relforcerowsecurity from pg_class where oid = m) then 'PASS' else 'FAIL' end, '' from o

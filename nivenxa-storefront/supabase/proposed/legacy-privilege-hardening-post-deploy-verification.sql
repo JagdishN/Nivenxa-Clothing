@@ -10,6 +10,21 @@ tbl as (select t, to_regclass('public.' || t) as rel from legacy),
 fns as (select p.oid as fn, p.oid::regprocedure::text as sig from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('living_create_apartment','living_join_apartment',
     'living_auto_claim_by_contact','living_apartment_has_members','living_generate_join_code','living_enforce_admin_cap')),
 shared(t) as (select unnest(array['living_event_categories','living_inventory_categories','living_inventory_units','living_service_types'])),
+r51a(state) as (select case
+    when (select bool_and(has_function_privilege('anon', f, 'EXECUTE')) from unnest(array[to_regprocedure('public.living_my_apartment_id()'), to_regprocedure('public.living_my_role()'), to_regprocedure('public.living_owner_flat_id()')]) f)
+     and exists (select 1 from pg_policy p join pg_class cl on cl.oid = p.polrelid where cl.relnamespace in ('public'::regnamespace, 'storage'::regnamespace) and 0 = any (p.polroles)
+       and coalesce(pg_get_expr(p.polqual, p.polrelid), '') || ' ' || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ~ 'living_(my_apartment_id|my_role|owner_flat_id)\s*\(')
+      then 'before R51A'
+    when not exists (select 1 from unnest(array[to_regprocedure('public.living_my_apartment_id()'), to_regprocedure('public.living_my_role()'), to_regprocedure('public.living_owner_flat_id()')]) f
+                     where f is null or has_function_privilege('anon', f, 'EXECUTE') or not has_function_privilege('authenticated', f, 'EXECUTE'))
+     and not exists (select 1 from pg_policy p join pg_class cl on cl.oid = p.polrelid where cl.relnamespace in ('public'::regnamespace, 'storage'::regnamespace)
+       and (0 = any (p.polroles) or (select oid from pg_roles where rolname = 'anon') = any (p.polroles))
+       and coalesce(pg_get_expr(p.polqual, p.polrelid), '') || ' ' || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') ~ 'living_(my_apartment_id|my_role|owner_flat_id)\s*\(')
+     and (select string_agg(md5(replace(prosrc, chr(13), '')) || coalesce(array_to_string(proconfig, ','), ''), ',' order by proname) from pg_proc
+          where pronamespace = 'public'::regnamespace and proname in ('living_my_apartment_id', 'living_my_role', 'living_owner_flat_id') and pronargs = 0)
+         = '04df85beeaa9e6e4315b7438824007c3search_path="",17d4097fc1e60fada603fb5d99200101search_path="",13b5e72a6474e0328b73a5284d543473search_path=""'
+      then 'R51A installed'
+    else 'neither: helper privileges and policies do not match a reviewed state' end),
 checks(seq, name, status, detail) as (
   select 10, 'all 31 legacy tables exist with row-level security on',
     case when (select count(*) from tbl join pg_class c on c.oid = tbl.rel where c.relrowsecurity) = 31 then 'PASS' else 'FAIL' end,
@@ -31,9 +46,12 @@ checks(seq, name, status, detail) as (
     case when (select count(*) from fns) >= 6 and (select count(*) from fns where has_function_privilege('anon', fn, 'EXECUTE') or not has_function_privilege('authenticated', fn, 'EXECUTE')) = 0 then 'PASS' else 'FAIL' end,
     (select count(*) from fns)::text || ' overloads; open to anon: ' || coalesce((select string_agg(sig, ' ') from fns where has_function_privilege('anon', fn, 'EXECUTE')), 'none')
   union all
-  select 60, 'the three policy helpers stay executable by anon (storage policies call them for every caller)',
-    case when has_function_privilege('anon', to_regprocedure('public.living_my_apartment_id()'), 'EXECUTE') and has_function_privilege('anon', to_regprocedure('public.living_my_role()'), 'EXECUTE')
-      and has_function_privilege('anon', to_regprocedure('public.living_owner_flat_id()'), 'EXECUTE') then 'PASS' else 'FAIL' end, ''
+  -- Check 60 is LIFECYCLE-AWARE since 17 Dec 2026 (revised for R51A; the earlier text asserted the first state only, see the git history and document 32).
+  -- Before R51A: the Storage policies that call the helpers are granted to PUBLIC, so anon MUST keep EXECUTE (otherwise every anonymous Storage request fails).
+  -- After R51A: no policy that calls a helper is granted to PUBLIC or anon, the helpers have R51A's reviewed bodies with an empty search path, and anon MUST NOT
+  -- execute them. Any other combination (for example anon refused while a PUBLIC policy still calls a helper) is a FAIL. The detail names the state found.
+  select 60, 'the three policy helpers match the installed lifecycle: executable by anon before R51A (PUBLIC storage policies call them); after R51A not executable by anon, and no policy that calls them is granted to PUBLIC or anon',
+    case when r51a.state in ('before R51A', 'R51A installed') then 'PASS' else 'FAIL' end, r51a.state from r51a
   union all
   select 70, 'the four shared lists have the hardened add/change/remove policies, keep their read policy, and have no legacy write policy',
     case when (select count(*) from shared s where (select count(*) from pg_policy p where p.polrelid = to_regclass('public.' || s.t) and p.polname in (s.t || '_add', s.t || '_change', s.t || '_remove')) = 3
