@@ -11,6 +11,7 @@ import ActionButton from '../ActionButton'
 import { MonthPicker, Readiness, Tabs, explainInputs, monthParam, type ReadinessResult } from '../shared'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { systemLabel } from '@/lib/living/systemText'
 
 // Maintenance in detail for one month: what is ready, the charges, each flat's bill and why, collection and history. Every amount is the database's; this page formats and explains.
 // Monthly billing (/living/finance/billing) is the usual place to calculate and publish maintenance and water together; this page is the maintenance-only view.
@@ -58,7 +59,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
         <div>
           {pid === null ? <EmptyState title={t('openFirst')} hint={t('openFirstHint')} /> : <Section title={t('charges')}>
             <DataTable caption={t('charges')} rows={charges} rowKey={(c) => String(c.id)} empty={<EmptyState title={t('noCharges')} hint={t('noChargesHint')} />} columns={[
-              { key: 'd', label: t('colDescription'), render: (c) => String(c.description ?? '') },
+              { key: 'd', label: t('colDescription'), render: (c) => systemLabel(String(c.description ?? ''), lang) },
               { key: 'm', label: t('colShared'), render: (c) => method(c.method) },
               { key: 'a', label: t('colAmount'), numeric: true, render: (c) => (c.total_amount !== null ? <Money value={c.total_amount} /> : '—') },
               { key: 'x', label: '', render: (c) => (editable ? <ActionButton quiet path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: c.id }} label={t('remove')} confirm={t('removeConfirm', { name: String(c.description ?? '') })} /> : null) },
@@ -80,7 +81,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
             <details key={flat} className={s.panel} style={{ marginBottom: '0.5rem' }}>
               <summary style={{ cursor: 'pointer' }}><strong>{t('flatBill', { flat })}</strong> · <Money value={rows[0]?.bill_total} /></summary>
               <DataTable caption={t('whyCharged', { flat })} rows={rows} rowKey={(x) => `${flat}-${String(x.description)}-${String(x.amount)}`} columns={[
-                { key: 'i', label: t('colItem'), render: (x) => String(x.description ?? '') },
+                { key: 'i', label: t('colItem'), render: (x) => systemLabel(String(x.description ?? ''), lang) },
                 { key: 'k', label: t('colType'), render: (x) => (x.item_kind === 'recovery' ? t('kindRecovery') : t('kindRegular')) },
                 { key: 'a', label: t('colAmount'), numeric: true, render: (x) => <Money value={x.amount} /> },
                 { key: 'h', label: t('colHow'), render: (x) => <span className={s.sub}>{how(x.inputs)}</span> },

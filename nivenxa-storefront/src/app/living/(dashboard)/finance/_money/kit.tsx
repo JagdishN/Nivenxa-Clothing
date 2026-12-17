@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
+import { getFlatNumbers } from '@/lib/living/queries'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
 import { formatCurrency } from '@/lib/living/format'
@@ -22,8 +23,7 @@ export async function moneyCtx() {
     const r = await readView(ctx.supabase, v, ctx.apartment.id, filters, order ? { all: true, order } : {})
     return r.ok ? (r.value as Row[]) : null
   }
-  const { data: flats } = await ctx.supabase.from('living_flats').select('id, flat_no').eq('apartment_id', ctx.apartment.id).order('flat_no', { ascending: true }).limit(2000)
-  const flatList = (flats ?? []) as unknown as { id: string; flat_no: string }[]
+  const flatList = await getFlatNumbers(ctx.supabase, ctx.apartment.id, ctx.switched)
   return { ...ctx, lang, isManager, get, flats: flatList, t: translator(MONEY, lang), c: translator(COMMON, lang), A: `apartments/${ctx.apartment.id}/ops`, money: (n: unknown) => formatCurrency(Number(n ?? 0)) }
 }
 

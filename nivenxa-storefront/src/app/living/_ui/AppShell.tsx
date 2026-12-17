@@ -74,13 +74,15 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
       <div className={s.column}>
         <header className={s.top}>
           <Link href="/living/home" className={s.topBrand} aria-label="Nivenxa Living"><Mark /></Link>
-          <span className={s.topApartment}>{apartmentName}</span>
+          {/* PG-D2: the current apartment opens the apartment switcher (switch, join another, requests). */}
+          <Link href="/living/apartments" className={s.topApartment} data-apartment-switcher aria-label={t('apartmentSwitchAria', { name: apartmentName, role: t(ROLE_KEY[role]) })}><Icon name="building" size={18} /><span className={s.topApartmentName}>{apartmentName}</span></Link>
           <div className={s.topActions}>
             <LanguageSelect lang={lang} label={t('language')} />
             <details className={s.account} ref={account}>
               <summary className={s.accountButton} aria-label={t('account')}><Icon name="user" /><span className={s.accountRole}>{t(ROLE_KEY[role])}</span></summary>
               <div className={s.menu}>
                 <p className={s.menuNote}>{t('signedInAs', { role: t(ROLE_KEY[role]) })}{email ? <><br /><span className={s.menuEmail}>{email}</span></> : null}</p>
+                <Link href="/living/apartments" className={s.menuItem}>{t('yourApartments')}</Link>
                 <button type="button" className={s.menuItem} onClick={() => { if (account.current) account.current.open = false; setFeedbackOpen(true) }}>{t('feedback')}</button>
                 <Link href="/living/terms" className={s.menuItem}>{t('terms')}</Link>
                 <Link href="/living/privacy" className={s.menuItem}>{t('privacy')}</Link>

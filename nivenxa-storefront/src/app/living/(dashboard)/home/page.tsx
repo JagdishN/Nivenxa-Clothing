@@ -41,12 +41,13 @@ export default async function LivingAppHomePage() {
 
   if (membership.role === 'owner') {
     const flatId = membership.flat_id
-    const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     // With the new financial module on, every figure comes from the authoritative records; the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
+    // The resident views read by flat id and filter by the reader's own membership (PG-D2: also in an apartment they switched to, whose earlier flat list they cannot read).
     if ((await currentFinanceMode()) === 'new') {
       const lang = await getLang()
-      return flat ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flat.id} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
+      return flatId ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flatId} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
     }
+    const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     const ownerCurrentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
     const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, month)
 

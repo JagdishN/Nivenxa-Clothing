@@ -14,3 +14,14 @@ export async function recordLivingConsent(): Promise<void> {
   const { error } = await supabase.rpc('living_record_consent', { p_policy_version: LIVING_CONSENT_POLICY_VERSION })
   if (error) throw new Error(`recordLivingConsent: rpc failed — ${error.message}`)
 }
+
+/**
+ * PG-D3: the same call, but the caller decides what to tell the person. Sign-up and the consent screen use this, so a consent that could not be recorded
+ * is reported and offered again, never passed over (an unrecorded consent holds the person at the consent screen on their next page).
+ */
+export async function tryRecordLivingConsent(): Promise<{ ok: true } | { ok: false; code: string | null }> {
+  const supabase = await createLivingServerClient()
+  const { error } = await supabase.rpc('living_record_consent', { p_policy_version: LIVING_CONSENT_POLICY_VERSION })
+  if (error) { console.error('[living] consent not recorded', error.code); return { ok: false, code: error.code ?? null } }
+  return { ok: true }
+}

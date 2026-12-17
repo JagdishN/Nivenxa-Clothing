@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
+import { getFlatNumbers } from '@/lib/living/queries'
 import { readView } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
 import { adjustmentLines, type AdjustmentLine, type Row } from '@/lib/living/dashboard'
@@ -17,13 +18,13 @@ import s from '@/app/living/_ui/ui.module.scss'
 export const dynamic = 'force-dynamic'
 
 export default async function AdjustmentsPage() {
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(BILLING, lang)
   const monthName = (m: unknown) => new Date(`${String(m).slice(0, 7)}-01T00:00:00`).toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' })
-  const [sv, hv, { data: flatRows }] = await Promise.all([
+  const [sv, hv, flatRows] = await Promise.all([
     readView(supabase, 'adjustmentSettings', apartment.id, {}, { all: true, order: 'proposed_at' }),
     readView(supabase, 'billAdjustments', apartment.id, {}, { all: true, order: 'created_at' }),
-    supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).is('merged_into_flat_id', null).order('flat_no'),
+    getFlatNumbers(supabase, apartment.id, switched, { unmergedOnly: true }),
   ])
   if (!sv.ok || !hv.ok) return <div className={s.root}><PageHeader title={t('adjTitle')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const settings = sv.value as Row[]

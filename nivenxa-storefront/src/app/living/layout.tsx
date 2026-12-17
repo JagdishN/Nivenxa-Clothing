@@ -1,5 +1,7 @@
 import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from 'next/font/google'
 import { readLivingFlash } from '@/lib/living/flash'
+import { getLang } from '@/lib/living/i18n'
+import DocumentLang from './_ui/DocumentLang'
 import { seoMetadata } from '@/lib/seo'
 import Toast from './Toast'
 import theme from './LivingTheme.module.scss'
@@ -28,8 +30,11 @@ export const metadata = seoMetadata({
 
 export default async function LivingLayout({ children }: { children: React.ReactNode }) {
   const flash = await readLivingFlash()
+  const lang = await getLang()
   return (
-    <div className={`${theme.theme} ${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable}`} style={LIVING_VARS}>
+    // lang= declares the reader's language for everything Living renders, from the first byte; DocumentLang also sets <html lang> (PG-D5).
+    <div lang={lang} className={`${theme.theme} ${sourceSerif.variable} ${plexSans.variable} ${plexMono.variable}`} style={LIVING_VARS}>
+      <DocumentLang lang={lang} />
       {/* Google Material Icons ligature font — see MaterialIcon.tsx. React/Next.js hoist a <link> rendered anywhere in the tree into <head>. */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
       <Toast initial={flash} />

@@ -11,6 +11,7 @@ import { LATE } from '@/app/living/_ui/text/late'
 import OpForm from '../OpForm'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { systemLabel } from '@/lib/living/systemText'
 
 // A resident's bills, month by month, from the published bills only: what each month charged (maintenance share, water, expense instalments, adjustments),
 // what has been paid or credited against it, what is still owed and by when, and the meter readings behind the water charge. Nothing is worked out here;
@@ -69,7 +70,7 @@ export default async function MyBillsPage() {
                 <caption className={s.sr}>{t('monthBill', { month: monthName(m) })}</caption>
                 <thead><tr><th>{t('charge')}</th><th className={s.num}>{t('amount')}</th></tr></thead>
                 <tbody>
-                  {ml.map((l) => <tr key={String(l.item_id)}><td>{String(l.description)}{KIND[String(l.item_kind)] ? <div className={s.sub}>{t(KIND[String(l.item_kind)])}</div> : null}</td><td className={s.num}><Money value={l.amount} /></td></tr>)}
+                  {ml.map((l) => <tr key={String(l.item_id)}><td>{systemLabel(String(l.description), lang)}{KIND[String(l.item_kind)] ? <div className={s.sub}>{t(KIND[String(l.item_kind)])}</div> : null}</td><td className={s.num}><Money value={l.amount} /></td></tr>)}
                   <tr><td><strong>{t('total')}</strong></td><td className={s.num}><strong><Money value={total} /></strong></td></tr>
                   {paid > 0 ? <tr><td>{t('paidOrCredited')}</td><td className={s.num}>−<Money value={paid} /></td></tr> : null}
                   <tr><td>{t('stillOwed')}</td><td className={s.num}><Money value={out} /></td></tr>

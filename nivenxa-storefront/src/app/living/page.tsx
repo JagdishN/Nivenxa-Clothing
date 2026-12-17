@@ -4,7 +4,7 @@ import { seoMetadata } from '@/lib/seo'
 import { getLivingSession } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
 import { safeLivingRedirectPath } from '@/lib/auth/safeRedirect'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
+import LivingFooter from './_ui/LivingFooter'
 import AuthDrawerProvider from './AuthDrawerProvider'
 import AuthTrigger from './AuthTrigger'
 import PublicHeader from './_ui/PublicHeader'
@@ -59,7 +59,7 @@ export default async function LivingLandingPage({ searchParams }: { searchParams
             </section>
           </div>
         </main>
-        <AppFooter app="living" />
+        <LivingFooter lang={lang} />
       </div>
     </AuthDrawerProvider>
   )

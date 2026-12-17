@@ -3,7 +3,7 @@ import { httpStatusFor, type ApiError, type ApiResponse } from '@nivenxa/contrac
 import { authenticateRequest, type AuthResult, type VerifiedIdentity } from '@/platform/server/auth'
 import { createLivingServerClient } from '../supabaseServer'
 import { authorizeFlatRead, type Decision, type FlatRow, type MembershipRow } from './access'
-import { getCurrentMaintenancePeriod, getAllPaymentsForFlat, computeBillForFlat, getFlatLedgerHistory, getRelevantWaterMonth } from '../queries'
+import { flatContacts, getFlatWithContact, withContact, getCurrentMaintenancePeriod, getAllPaymentsForFlat, computeBillForFlat, getFlatLedgerHistory, getRelevantWaterMonth } from '../queries'
 import { monthKeyFor } from '../format'
 import type { Apartment, Flat } from '../types'
 import { toDashboard, toLedgerResponse, toMe, toPaymentHistory } from './mappers'
@@ -32,15 +32,18 @@ export async function getMe(identity: VerifiedIdentity): Promise<MeResponse> {
   const flatIds = memberships.map((m) => m.flat_id).filter((x): x is string => !!x)
   const [apts, flats] = await Promise.all([
     aptIds.length ? supabase.from('living_apartments').select('id, name').in('id', aptIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-    flatIds.length ? supabase.from('living_flats').select('id, flat_no, owner_name').in('id', flatIds) : Promise.resolve({ data: [] as { id: string; flat_no: string; owner_name: string | null }[] }),
+    flatIds.length ? supabase.from('living_flats').select('id, apartment_id, flat_no').in('id', flatIds) : Promise.resolve({ data: [] as { id: string; apartment_id: string; flat_no: string }[] }),
   ])
-  return toMe(userId, memberships, (apts.data ?? []) as { id: string; name: string }[], (flats.data ?? []) as { id: string; flat_no: string; owner_name: string | null }[])
+  // R51B: owner names come from living_v_flat_contacts (own flat, or the apartment's managers), never from the table's contact columns.
+  const flatRows = (flats.data ?? []) as { id: string; apartment_id: string; flat_no: string }[]
+  const named = await Promise.all(flatRows.map(async (f) => withContact(f, await flatContacts(supabase, f.apartment_id))))
+  return toMe(userId, memberships, (apts.data ?? []) as { id: string; name: string }[], named.map((f) => ({ id: f.id, flat_no: f.flat_no, owner_name: f.owner_name })))
 }
 
 export interface FlatAccess { identity: VerifiedIdentity; flat: Flat; apartment: Apartment }
 export async function loadFlatAccess(identity: VerifiedIdentity, flatId: string): Promise<Decision<FlatAccess>> {
   const { supabase, userId } = identity
-  const { data: flat } = await supabase.from('living_flats').select('*').eq('id', flatId).maybeSingle<Flat>()
+  const flat = await getFlatWithContact(supabase, null, flatId)
   const memberships = await loadMemberships(supabase, userId)
   const decision = authorizeFlatRead(userId, memberships, flatId, (flat as FlatRow | null) ?? null)
   if (!decision.ok) return decision

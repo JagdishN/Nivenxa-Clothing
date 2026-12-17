@@ -54,9 +54,60 @@ export const getWaterSupplyCost = cache(async (supabase: SupabaseClient, apartme
 
 /** Same cache() reasoning as getEffectiveSlabConfig above — called once per flat by every per-flat bill/water computation, always for the exact same apartment. */
 export const getFlats = cache(async (supabase: SupabaseClient, apartmentId: string): Promise<Flat[]> => {
-  const { data } = await supabase.from('living_flats').select('*').eq('apartment_id', apartmentId).order('flat_no')
-  return data ?? []
+  const [{ data }, contacts] = await Promise.all([supabase.from('living_flats').select(FLAT_COLUMNS).eq('apartment_id', apartmentId).order('flat_no'), flatContacts(supabase, apartmentId)])
+  return ((data ?? []) as unknown as FlatRow[]).map((f) => withContact(f, contacts))
 })
+
+/**
+ * Flat numbers of an apartment for a manager's pickers and labels. In the home apartment they come from living_flats as before; in an apartment the
+ * manager switched to (PG-D2), living_flats shows only the home apartment, so they come from biz_v_flat_directory, which lists the flats of every
+ * apartment the person manages (merged flats are not listed there).
+ */
+export async function getFlatNumbers(supabase: SupabaseClient, apartmentId: string, switched: boolean, opts: { unmergedOnly?: boolean } = {}): Promise<{ id: string; flat_no: string }[]> {
+  if (switched) {
+    const { data } = await supabase.from('biz_v_flat_directory').select('flat_id, flat_no').eq('apartment_id', apartmentId).order('flat_no').limit(2000)
+    return ((data ?? []) as { flat_id: string; flat_no: string }[]).map((f) => ({ id: f.flat_id, flat_no: f.flat_no }))
+  }
+  let q = supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartmentId)
+  if (opts.unmergedOnly) q = q.is('merged_into_flat_id', null)
+  const { data } = await q.order('flat_no').limit(2000)
+  return (data ?? []) as { id: string; flat_no: string }[]
+}
+
+// ─── R51B: owner names and contacts ───────────────────────────────────────
+// Every member may read a flat's number, size and billing settings (a resident's own bill is split by them), but an owner's name and contact only
+// through living_v_flat_contacts: the apartment's administrators and treasurers, and each flat's own owner. Queries therefore name the columns they read
+// (a "*" would need the contact columns) and add the contacts the reader may see. Where R51B is not installed yet (no view), the contacts come from the
+// table as before, so these screens work the same on both.
+export const FLAT_COLUMNS = 'id, apartment_id, flat_no, sq_ft, share_override, created_at, excluded_from_billing, merged_into_flat_id'
+export const FLAT_EMBED = `flat:living_flats(${FLAT_COLUMNS})`
+type FlatRow = Omit<Flat, 'owner_name' | 'owner_contact'>
+type Contact = { owner_name: string | null; owner_contact: string | null }
+export const flatContacts = cache(async (supabase: SupabaseClient, apartmentId: string): Promise<Map<string, Contact>> => {
+  const v = await supabase.from('living_v_flat_contacts').select('flat_id, owner_name, owner_contact').eq('apartment_id', apartmentId)
+  const rows = !v.error ? (v.data ?? []).map((r) => ({ id: String(r.flat_id), owner_name: r.owner_name as string | null, owner_contact: r.owner_contact as string | null }))
+    : (((await supabase.from('living_flats').select('id, owner_name, owner_contact').eq('apartment_id', apartmentId)).data ?? []) as { id: string; owner_name: string | null; owner_contact: string | null }[])
+  return new Map(rows.map((r) => [r.id, { owner_name: r.owner_name, owner_contact: r.owner_contact }]))
+})
+export function withContact<F extends { id: string }>(flat: F, contacts: Map<string, Contact>): F & Contact {
+  const c = contacts.get(flat.id)
+  return { ...flat, owner_name: c?.owner_name ?? null, owner_contact: c?.owner_contact ?? null }
+}
+/** Adds the readable contacts to rows that embed their flat (`flat: {...}`). */
+async function embedContacts<R extends { flat: { id: string } | null }>(supabase: SupabaseClient, apartmentId: string, rows: R[]): Promise<R[]> {
+  if (!rows.length) return rows
+  const contacts = await flatContacts(supabase, apartmentId)
+  return rows.map((r) => (r.flat ? { ...r, flat: withContact(r.flat, contacts) } : r))
+}
+/** One flat of the apartment with the contacts the reader may see (null when it is not there for them). */
+export async function getFlatWithContact(supabase: SupabaseClient, apartmentId: string | null, flatId: string): Promise<Flat | null> {
+  let q = supabase.from('living_flats').select(FLAT_COLUMNS).eq('id', flatId)
+  if (apartmentId) q = q.eq('apartment_id', apartmentId)
+  const { data } = await q.maybeSingle()
+  if (!data) return null
+  const f = data as unknown as FlatRow
+  return withContact(f, await flatContacts(supabase, f.apartment_id))
+}
 
 /**
  * Flats that get their own personal bill and count toward the equal-split
@@ -1121,11 +1172,12 @@ export interface PaymentWithFlat extends Payment {
 export async function getPaymentById(supabase: SupabaseClient, apartmentId: string, paymentId: string): Promise<PaymentWithFlat | null> {
   const { data } = await supabase
     .from('living_payments')
-    .select('*, flat:living_flats(*)')
+    .select(`*, ${FLAT_EMBED}`)
     .eq('id', paymentId)
     .eq('apartment_id', apartmentId)
     .maybeSingle()
-  return (data as unknown as PaymentWithFlat) ?? null
+  if (!data) return null
+  return (await embedContacts(supabase, apartmentId, [data as unknown as PaymentWithFlat]))[0]
 }
 
 /** Every payment recorded across all flats for a period, newest first — the Payments page's log and the Excel export's Payments sheet. */
@@ -1415,12 +1467,12 @@ export interface OpenDispute {
 export async function getOpenDisputes(supabase: SupabaseClient, apartmentId: string): Promise<OpenDispute[]> {
   const { data } = await supabase
     .from('living_water_readings')
-    .select('*, flat:living_flats(*)')
+    .select(`*, ${FLAT_EMBED}`)
     .eq('apartment_id', apartmentId)
     .not('dispute', 'is', null)
     .order('month', { ascending: false })
   if (!data) return []
-  return (data as unknown as (WaterReading & { flat: Flat })[])
+  return (await embedContacts(supabase, apartmentId, data as unknown as (WaterReading & { flat: Flat })[]))
     .filter((row) => row.dispute && row.dispute.status !== 'resolved')
     .map((row) => ({ reading: row, flat: row.flat }))
 }
@@ -1434,11 +1486,11 @@ export interface FlaggedReading {
 export async function getFlaggedReadings(supabase: SupabaseClient, apartmentId: string): Promise<FlaggedReading[]> {
   const { data } = await supabase
     .from('living_water_readings')
-    .select('*, flat:living_flats(*)')
+    .select(`*, ${FLAT_EMBED}`)
     .eq('apartment_id', apartmentId)
     .eq('flagged', true)
     .order('month', { ascending: false })
-  return ((data as unknown as (WaterReading & { flat: Flat })[]) ?? []).map((row) => ({ reading: row, flat: row.flat }))
+  return (await embedContacts(supabase, apartmentId, (data as unknown as (WaterReading & { flat: Flat })[]) ?? [])).map((row) => ({ reading: row, flat: row.flat }))
 }
 
 export interface PendingClaimWithFlat extends FlatClaim {
@@ -1466,11 +1518,11 @@ export async function getServiceTypes(supabase: SupabaseClient): Promise<Service
 export async function getPendingClaims(supabase: SupabaseClient, apartmentId: string): Promise<PendingClaimWithFlat[]> {
   const { data } = await supabase
     .from('living_flat_claims')
-    .select('*, flat:living_flats(*)')
+    .select(`*, ${FLAT_EMBED}`)
     .eq('apartment_id', apartmentId)
     .eq('status', 'pending')
     .order('requested_at')
-  return (data as unknown as PendingClaimWithFlat[]) ?? []
+  return embedContacts(supabase, apartmentId, (data as unknown as PendingClaimWithFlat[]) ?? [])
 }
 
 // ─── Community: Notices, Meetings, Requests, Financial Statements ────────
@@ -1504,10 +1556,10 @@ export interface RequestWithFlat extends ResidentRequest {
 export async function getAllRequests(supabase: SupabaseClient, apartmentId: string): Promise<RequestWithFlat[]> {
   const { data } = await supabase
     .from('living_requests')
-    .select('*, flat:living_flats(*)')
+    .select(`*, ${FLAT_EMBED}`)
     .eq('apartment_id', apartmentId)
     .order('raised_at', { ascending: false })
-  return (data as unknown as RequestWithFlat[]) ?? []
+  return embedContacts(supabase, apartmentId, (data as unknown as RequestWithFlat[]) ?? [])
 }
 
 export interface PublishedStatementWithPeriod extends PublishedStatement {
@@ -1674,7 +1726,7 @@ export type ActivityEntry =
  */
 export async function getRecentActivity(supabase: SupabaseClient, apartmentId: string, limit = 8): Promise<ActivityEntry[]> {
   const [{ data: payments }, { data: expenses }] = await Promise.all([
-    supabase.from('living_payments').select('*, flat:living_flats(*)').eq('apartment_id', apartmentId).order('created_at', { ascending: false }).limit(limit),
+    supabase.from('living_payments').select(`*, ${FLAT_EMBED}`).eq('apartment_id', apartmentId).order('created_at', { ascending: false }).limit(limit),
     supabase.from('living_expenses').select('*').eq('apartment_id', apartmentId).order('created_at', { ascending: false }).limit(limit),
   ])
 

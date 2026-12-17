@@ -4,6 +4,9 @@
 .logo { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--nx-deep-jamun); text-decoration: none; font-size: 1.125rem; min-height: 44px; b { color: var(--nx-primary); font-weight: 700; } }
 .mark { width: 30px; height: 30px; }
 .headerActions { display: flex; align-items: center; gap: 0.5rem; }
+.who { max-width: min(28ch, 40vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nx-text-secondary); font-size: 0.9375rem; }
+@media (max-width: 30rem) { .who { display: none; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .btn, .btnQuiet {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0 1.125rem; border-radius: 8px;
   font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid var(--nx-primary);

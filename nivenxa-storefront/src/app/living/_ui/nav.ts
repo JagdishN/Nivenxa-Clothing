@@ -127,6 +127,8 @@ export const SHELL_TEXT = {
   account: { en: 'Account', te: 'ఖాతా', hi: 'खाता' },
   signedInAs: { en: 'Signed in as {role}', te: '{role} గా లాగిన్ అయ్యారు', hi: '{role} के रूप में साइन इन' },
   feedback: { en: 'Send feedback', te: 'అభిప్రాయం పంపండి', hi: 'सुझाव भेजें' },
+  yourApartments: { en: 'Your apartments', te: 'మీ అపార్ట్‌మెంట్‌లు', hi: 'आपके अपार्टमेंट' },
+  apartmentSwitchAria: { en: 'Current apartment: {name}, as {role}. Switch apartment or join another', te: 'ప్రస్తుత అపార్ట్‌మెంట్: {name}, {role} గా. అపార్ట్‌మెంట్ మార్చండి లేదా మరొకదానిలో చేరండి', hi: 'वर्तमान अपार्टमेंट: {name}, {role} के रूप में। अपार्टमेंट बदलें या किसी दूसरे से जुड़ें' },
   terms: { en: 'Terms', te: 'నిబంధనలు', hi: 'शर्तें' },
   privacy: { en: 'Privacy', te: 'గోప్యత', hi: 'गोपनीयता' },
   signOut: { en: 'Sign out', te: 'లాగ్ అవుట్', hi: 'साइन आउट' },

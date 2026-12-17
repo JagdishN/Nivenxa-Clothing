@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
 import { getLang } from '@/lib/living/i18n'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
+import LivingFooter from '../_ui/LivingFooter'
 import OtpForm from '../_auth/OtpForm'
 import PublicHeader from '../_ui/PublicHeader'
 import Icon from '../_ui/Icon'
@@ -23,7 +23,7 @@ export default async function LivingSignupPage({ searchParams }: { searchParams:
   const supabase = await createLivingServerClient()
   const { data: { user } } = await supabase.auth.getUser()
   const frame = (body: React.ReactNode) => (
-    <div className={s.page}><PublicHeader lang={lang} drawer={false} /><main id="main" className={s.narrow}>{body}</main><AppFooter app="living" /></div>
+    <div className={s.page}><PublicHeader lang={lang} drawer={false} signedInAs={user ? (user.email ?? user.phone ?? null) : undefined} /><main id="main" className={s.narrow}>{body}</main><LivingFooter lang={lang} /></div>
   )
 
   if (!user) return frame(<><h1 className={s.title}>{t('register')}</h1><p className={s.sub}>{t('registerLead')}</p><div className={s.otpBox}><OtpForm mode="signup" lang={lang} /></div></>)

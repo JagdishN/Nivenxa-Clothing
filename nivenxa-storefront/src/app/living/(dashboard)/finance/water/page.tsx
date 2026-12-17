@@ -1,4 +1,5 @@
 import { requireMembership } from '@/lib/living/auth'
+import { getFlatNumbers } from '@/lib/living/queries'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { readiness } from '@/lib/living/api/operations'
 import { getLang } from '@/lib/living/i18n'
@@ -31,7 +32,7 @@ const KINDS = ['municipal', 'public_tanker', 'private_tanker', 'borewell', 'othe
 
 export default async function WaterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(); const t = translator(WATER, lang)
   const month = monthParam(sp.month)
   const tab = ([...ROUTINE, ...SETTINGS] as readonly string[]).includes(String(sp.tab)) ? String(sp.tab) : 'billing'
@@ -42,7 +43,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const [rPhotos, rItems, rDrafts] = tab === 'readings' ? await Promise.all([get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), get('readingDrafts', { month })]) : [null, null, null]
   const [fFaults, fNotices, fCharges, fReps, fEvidence, fPolicy, fHealth, fExpenses] = tab === 'faults' ? await Promise.all([get('meterFaults', {}, { order: 'reported_on' }), get('meterFaultNotices', {}, { order: 'due_on' }), get('meterFaultCharges', {}, { order: 'month' }), get('meterReplacements'), get('meterEvidence'), get('meterFaultPolicy', {}, { order: 'effective_from' }), get('meterHealth'), get('expenseManagement')]) : [null, null, null, null, null, null, null, null]
   const uFaults = tab === 'faults' ? await get('utilityMeterFaults', {}, { order: 'reported_on' }) : null
-  const flatRows = tab === 'meters' || tab === 'readings' ? ((await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no')).data ?? []) as { id: string; flat_no: string }[] : []
+  const flatRows = tab === 'meters' || tab === 'readings' ? await getFlatNumbers(supabase, apartment.id, switched) : []
   const flats = flatRows.map((x) => ({ value: x.id, label: t('flatN', { n: x.flat_no }) }))
   const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
   const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)

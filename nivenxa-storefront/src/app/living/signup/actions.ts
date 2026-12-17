@@ -1,8 +1,8 @@
 'use server'
 import { redirect } from 'next/navigation'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
-import { recordLivingConsent } from '@/lib/living/consentActions'
-import { setLivingNotice } from '@/lib/living/flash'
+import { tryRecordLivingConsent } from '@/lib/living/consentActions'
+import { setLivingFlash, setLivingNotice } from '@/lib/living/flash'
 import { getLang } from '@/lib/living/i18n'
 import { ensureFoundation, validateCreate } from '@/lib/living/onboarding'
 import { START } from '../_ui/text/start'
@@ -28,7 +28,8 @@ export async function createApartmentAction(_prev: FormState, fd: FormData): Pro
   const args = { p_name: value.name, p_address: value.address, p_admin_contact: value.contact, p_flat_split: value.split, p_flat_count: value.flatCount }
   const atomic = await supabase.rpc('living_register_apartment', { ...args, p_blocks: value.blocks })
   if (!atomic.error) {
-    await recordLivingConsent()
+    // PG-D3: the apartment exists now. If consent could not be recorded, say so and take the administrator to the consent screen to agree again.
+    if (!(await tryRecordLivingConsent()).ok) { await setLivingFlash('error', t('consentNotRecorded', { name: value.name })); redirect('/living/consent') }
     await setLivingNotice(t('welcomeCreated', { name: value.name }))
     redirect('/living/start')
   }
@@ -44,7 +45,7 @@ export async function createApartmentAction(_prev: FormState, fd: FormData): Pro
     return { message: t('errGeneric'), values: keep(fd) }
   }
   const apartmentId = (data as { id: string }).id
-  await recordLivingConsent()
+  const consent = await tryRecordLivingConsent()
   const f = await ensureFoundation(supabase, apartmentId)
   if (!f.ok) {
     // The apartment and membership exist; only the records step failed. Say so and let Getting started finish it.
@@ -53,6 +54,7 @@ export async function createApartmentAction(_prev: FormState, fd: FormData): Pro
     redirect('/living/start')
   }
   for (const b of value.blocks) await supabase.rpc('biz_add_block', { p_apartment: apartmentId, p_code: b, p_name: b })
+  if (!consent.ok) { await setLivingFlash('error', t('consentNotRecorded', { name: value.name })); redirect('/living/consent') }
   await setLivingNotice(t('welcomeCreated', { name: value.name }))
   redirect('/living/start')
 }

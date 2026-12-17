@@ -71,7 +71,9 @@ $side: 240px;
   border-block-end: 1px solid var(--nx-border); background: var(--nx-surface);
 }
 .topBrand { display: none; }
-.topApartment { font-weight: 600; color: var(--nx-deep-jamun); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.topApartment { font-weight: 600; color: var(--nx-deep-jamun); min-width: 0; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 44px; padding-inline: 0.25rem; border-radius: 6px; text-decoration: none;
+  &:hover { background: var(--nx-accent-soft); } }
+.topApartmentName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .topActions { margin-inline-start: auto; display: flex; align-items: center; gap: 0.5rem; }
 .lang { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--nx-text-secondary); }
 .langSelect {

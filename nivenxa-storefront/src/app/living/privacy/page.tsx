@@ -24,6 +24,8 @@ const STATS: PolicyStat[] = [
 
 export default function LivingPrivacyPage() {
   return (
+    // The legal texts exist in English only: declared as English so a screen reader set to Telugu or Hindi reads them correctly (PG-D5).
+    <div lang="en">
     <PageShell footer={<AppFooter app="living" />}>
       <div className={styles.page}>
         <div className={styles.hero}>
@@ -51,5 +53,6 @@ export default function LivingPrivacyPage() {
         />
       </div>
     </PageShell>
+    </div>
   )
 }

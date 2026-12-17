@@ -143,3 +143,11 @@
     cursor: default;
   }
 }
+
+// PG-D3: consent could not be recorded (announced by role="alert").
+.error {
+  color: var(--nx-error);
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+}

@@ -4,6 +4,9 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createLivingServerClient } from './supabaseServer'
 import { LIVING_CONSENT_POLICY_VERSION } from './consentVersion'
 import type { Apartment, LivingRole, Membership } from './types'
+import { APARTMENT_COOKIE, describeContexts, selectApartment, type ContextRow, type SwitchableContext } from './apartmentContextRules'
+import { cookies } from 'next/headers'
+import { financeModuleEnabled } from './syntheticUi'
 
 export interface LivingSession {
   userId: string
@@ -25,8 +28,15 @@ export interface LivingContext {
   supabase: SupabaseClient
   userId: string
   email: string | null
+  /** The membership the screens work with: the home membership, or (PG-D2) the person's membership of the apartment they switched to. */
   membership: Membership
   apartment: Apartment
+  /** PG-D2: every apartment the person belongs to, marked home / switchable, for the apartment switcher. */
+  apartments: SwitchableContext[]
+  /** PG-D2: true when working in an apartment other than the home one. */
+  switched: boolean
+  /** PG-D2: the raw cookie value the server saw, so a tab can tell when another tab switched apartment. */
+  chosenApartment: string | null
 }
 
 interface RawMembershipContext {
@@ -34,6 +44,9 @@ interface RawMembershipContext {
   user: User | null
   membership: Membership | null
   apartment: Apartment | null
+  apartments: SwitchableContext[]
+  switched: boolean
+  chosenApartment: string | null
 }
 
 /**
@@ -54,18 +67,40 @@ const loadMembershipContext = cache(async (): Promise<RawMembershipContext> => {
   const {
     data: { user },
   } = await supabase.auth.getUser()
-  if (!user) return { supabase, user: null, membership: null, apartment: null }
+  const none = { apartments: [] as SwitchableContext[], switched: false, chosenApartment: null }
+  if (!user) return { supabase, user: null, membership: null, apartment: null, ...none }
 
   const { data: membership } = await supabase.from('living_memberships').select('*').eq('user_id', user.id).maybeSingle<Membership>()
-  if (!membership) return { supabase, user, membership: null, apartment: null }
+  if (!membership) return { supabase, user, membership: null, apartment: null, ...none }
 
-  const { data: apartment } = await supabase
-    .from('living_apartments')
-    .select('*')
-    .eq('id', membership.apartment_id)
-    .single<Apartment>()
+  // PG-D2: the person's other apartments (new membership records, read through their own session) and which of them use the new screens.
+  const [{ data: apartment }, { data: ctxRows }, jar] = await Promise.all([
+    supabase.from('living_apartments').select('*').eq('id', membership.apartment_id).single<Apartment>(),
+    supabase.from('biz_v_my_contexts').select('apartment_id, apartment_name, membership_id, management_roles, flats'),
+    cookies(),
+  ])
+  const rows = (ctxRows ?? []) as ContextRow[]
+  // Without the new financial screens nothing but the home apartment can open (the earlier screens are tied to the home membership).
+  const others = financeModuleEnabled() ? rows.map((r) => r.apartment_id).filter((id) => id !== membership.apartment_id) : []
+  const { data: life } = others.length ? await supabase.from('biz_v_apartment_lifecycle').select('apartment_id, state').in('apartment_id', others) : { data: [] }
+  const active = new Set(((life ?? []) as { apartment_id: string; state: string }[]).filter((l) => l.state === 'active').map((l) => l.apartment_id))
+  const apartments = describeContexts(rows, membership.apartment_id, apartment?.name ?? null, active, membership.role)
+  const chosenApartment = jar.get(APARTMENT_COOKIE)?.value ?? null
+  const chosen = selectApartment(chosenApartment, apartments)
+  if (!chosen) return { supabase, user, membership, apartment: apartment ?? null, apartments, switched: false, chosenApartment }
 
-  return { supabase, user, membership, apartment: apartment ?? null }
+  // Working in another apartment: the screens' membership and apartment come from that membership. Consent is the person's agreement to the terms, recorded
+  // on their home membership; the database decides every read and action from their membership and roles in THIS apartment.
+  const switchedMembership: Membership = {
+    id: chosen.membership_id, user_id: user.id, apartment_id: chosen.apartment_id, role: chosen.role, flat_id: chosen.flatId,
+    created_at: membership.created_at, consent_at: membership.consent_at, consent_policy_version: membership.consent_policy_version,
+  }
+  // The earlier apartment record is readable only for the home apartment; the other fields belong to the earlier screens, which do not open here.
+  const switchedApartment: Apartment = {
+    id: chosen.apartment_id, name: chosen.apartment_name, address: '', admin_contact: '', join_code: '', flat_split: 'equal', flat_count: 0,
+    shared_cost_divisor: null, opening_cash_balance: null, payment_instructions: null, created_by: '', created_at: '',
+  }
+  return { supabase, user, membership: switchedMembership, apartment: switchedApartment, apartments, switched: true, chosenApartment }
 })
 
 /**
@@ -77,7 +112,7 @@ const loadMembershipContext = cache(async (): Promise<RawMembershipContext> => {
  * (app) page calls it instead of re-deriving the check.
  */
 export async function requireMembership(allowedRoles?: LivingRole[]): Promise<LivingContext> {
-  const { supabase, user, membership, apartment } = await loadMembershipContext()
+  const { supabase, user, membership, apartment, apartments, switched, chosenApartment } = await loadMembershipContext()
   if (!user) redirect('/living/login')
   if (!membership) redirect('/living/signup')
   // One-time Terms/Privacy consent — every (dashboard) page calls this
@@ -94,7 +129,7 @@ export async function requireMembership(allowedRoles?: LivingRole[]): Promise<Li
   if (allowedRoles && !allowedRoles.includes(membership.role)) redirect('/living/home')
   if (!apartment) redirect('/living/login')
 
-  return { supabase, userId: user.id, email: user.email ?? null, membership, apartment }
+  return { supabase, userId: user.id, email: user.email ?? null, membership, apartment, apartments, switched, chosenApartment }
 }
 
 /**
@@ -105,11 +140,11 @@ export async function requireMembership(allowedRoles?: LivingRole[]): Promise<Li
  * aren't rendering a page.
  */
 export async function getLivingMembership(allowedRoles?: LivingRole[]): Promise<LivingContext | null> {
-  const { supabase, user, membership, apartment } = await loadMembershipContext()
+  const { supabase, user, membership, apartment, apartments, switched, chosenApartment } = await loadMembershipContext()
   if (!user) return null
   if (!membership) return null
   if (allowedRoles && !allowedRoles.includes(membership.role)) return null
   if (!apartment) return null
 
-  return { supabase, userId: user.id, email: user.email ?? null, membership, apartment }
+  return { supabase, userId: user.id, email: user.email ?? null, membership, apartment, apartments, switched, chosenApartment }
 }

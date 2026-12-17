@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
+import { getFlatNumbers } from '@/lib/living/queries'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { runOperation } from '@/lib/living/api/operations'
 import { DataTable, EmptyState, ErrorState, Money, Notice, PageHeader, StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
@@ -16,6 +17,7 @@ import { COMMON } from '@/app/living/_ui/text/common'
 import { LOCALE, translator } from '@/app/living/_ui/i18n'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { systemLabel } from '@/lib/living/systemText'
 
 // Unified Monthly Billing workspace: five steps, any order for the first three, real dependencies for the last two. Every figure and every readiness item comes from the database (biz_billing_workspace and the
 // consolidated preview view); this page shows them and offers the action that resolves each item in place. Maintenance and water remain separate financial modules underneath.
@@ -42,7 +44,7 @@ function stepState(st: Step, t: TB): { tone: Tone; text: string } {
 
 export default async function MonthlyBillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const month = monthParam(sp.month)
   const lang = await getLang(), t = translator(BILLING, lang), c = translator(COMMON, lang)
   const monthLabel = (m: string) => new Date(m + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -85,7 +87,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
       {st.needs_period ? <div className={s.actions}><ActionButton path={`${A}/maintenance/open-period`} body={{ month }} label={t('openPeriod')} /></div> : null}
       {pid ? (charges.length === 0 ? <EmptyState title={t('noCharges')} hint={t('noChargesHint')} /> : (
         <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t('charges')}</caption><thead><tr><th scope="col">{t('colDescription')}</th><th scope="col">{t('colShared')}</th><th scope="col" className={s.num}>{t('colAmount')}</th><th scope="col"><span className={s.sr}>{t('removeCharge')}</span></th></tr></thead>
-          <tbody>{charges.map((c) => <tr key={String(c.id)}><td>{c.description}</td><td>{t(`m_${c.method}` as keyof typeof BILLING) ?? String(c.method)}</td><td className={s.num}>{c.total_amount !== null ? <Money value={c.total_amount} /> : '—'}</td><td>{editable ? <ActionButton quiet path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: c.id }} label={t('removeCharge')} confirm={t('removeConfirm', { what: String(c.description) })} /> : null}</td></tr>)}</tbody></table></div>)) : null}
+          <tbody>{charges.map((c) => <tr key={String(c.id)}><td>{systemLabel(String(c.description), lang)}</td><td>{t(`m_${c.method}` as keyof typeof BILLING) ?? String(c.method)}</td><td className={s.num}>{c.total_amount !== null ? <Money value={c.total_amount} /> : '—'}</td><td>{editable ? <ActionButton quiet path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: c.id }} label={t('removeCharge')} confirm={t('removeConfirm', { what: String(c.description) })} /> : null}</td></tr>)}</tbody></table></div>)) : null}
       <h3>{t('itemsTitle')}</h3>{issues(st.items)}
       <StepMark apartmentId={apartment.id} month={month} step="common_maintenance" marked={st.marked} stale={st.stale} blockers={st.blockers} />
     </div>
@@ -96,7 +98,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   } else if (wanted === 'meter_readings') {
     const st = stepOf('meter_readings') as Step
     const [meters, readings, rPhotos, rItems, rDrafts] = await Promise.all([get('waterMeters', {}, { all: true, order: 'serial' }), get('waterReadings', { month }, { all: true, order: 'reading_id' }), get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), get('readingDrafts', { month })])
-    const flatRows = ((await supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartment.id).order('flat_no')).data ?? []) as { id: string; flat_no: string }[]
+    const flatRows = await getFlatNumbers(supabase, apartment.id, switched)
     const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
     const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
     const bulkLines = meters.filter((m) => String(m.installed_on).slice(0, 10) <= monthEnd && (!m.removed_on || String(m.removed_on).slice(0, 10) >= month)).map((m) => ({ serial: String(m.serial), flat_no: m.flat_id ? (flatNo.get(String(m.flat_id)) ?? '') : '', scope: String(m.scope), closing: String(readings.find((x) => String(x.serial) === String(m.serial))?.closing ?? '') }))
@@ -163,7 +165,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
         <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('oneBillPerFlat')}</caption>
           <thead><tr><th scope="col">{t('flat')}</th><th scope="col" className={s.num}>{t('maintenance')}</th><th scope="col" className={s.num}>{t('recovery')}</th><th scope="col" className={s.num}>{t('water')}</th><th scope="col" className={s.num}>{t('newCharges')}</th><th scope="col" className={s.num}>{t('earlierDues')}</th><th scope="col" className={s.num}>{t('netPayable')}</th></tr></thead>
           <tbody>{cons.map((x) => <tr key={String(x.flat_id)}><td data-label={t('flat')}><details><summary>{x.flat_no}</summary>
-            <ul style={{ margin: '0.5rem 0', paddingLeft: '1rem', textAlign: 'start' }}>{(x.items as unknown as { kind: string; description: string; amount: number; inputs: unknown }[]).map((i, n) => <li key={n}>{i.description}: <Money value={i.amount} /> <span className={s.sub}>({kind(String(i.kind))}{explainInputs(i.inputs, lang) ? `; ${explainInputs(i.inputs, lang)}` : ''})</span></li>)}
+            <ul style={{ margin: '0.5rem 0', paddingLeft: '1rem', textAlign: 'start' }}>{(x.items as unknown as { kind: string; description: string; amount: number; inputs: unknown }[]).map((i, n) => <li key={n}>{systemLabel(i.description, lang)}: <Money value={i.amount} /> <span className={s.sub}>({kind(String(i.kind))}{explainInputs(i.inputs, lang) ? `; ${explainInputs(i.inputs, lang)}` : ''})</span></li>)}
               {num(x.fault_adjustments) !== 0 ? <li>{t('faultCharges')}: <Money value={x.fault_adjustments} /></li> : null}
               {pv && !pv.enabled && num(x.advance_available) > 0 ? <li>{t('advNotApplied')}: <Money value={x.advance_available} /></li> : null}
               {pv && !pv.enabled && num(x.reimbursement_pending) > 0 ? <li>{t('reimbNotApplied')}: <Money value={x.reimbursement_pending} /></li> : null}</ul></details></td>

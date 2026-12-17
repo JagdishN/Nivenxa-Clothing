@@ -53,7 +53,7 @@ async function recordPaymentAction(formData: FormData) {
     redirect('/living/payments')
   }
 
-  const { data: flat } = await supabase.from('living_flats').select('*').eq('id', flatId).eq('apartment_id', apartment.id).maybeSingle()
+  const { data: flat } = await supabase.from('living_flats').select('id, flat_no').eq('id', flatId).eq('apartment_id', apartment.id).maybeSingle()
   if (!flat) {
     await setLivingError('Flat not found.')
     redirect('/living/payments')

@@ -5,11 +5,12 @@ import { requireMembership } from '@/lib/living/auth'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
 import { setLivingFlash, setLivingNotice } from '@/lib/living/flash'
 import { getLang } from '@/lib/living/i18n'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
+import LivingFooter from '../_ui/LivingFooter'
 import SessionTimeout from './SessionTimeout'
 import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
 import { currentFinanceMode, currentLifecycle } from '@/lib/living/lifecycle'
 import LifecycleNotice from './LifecycleNotice'
+import ApartmentGuard from './ApartmentGuard'
 import AppShell, { NAV_COOKIE } from '../_ui/AppShell'
 import { ToastProvider } from '../_ui/Toast'
 import { LangProvider } from '../_ui/LangContext'
@@ -34,17 +35,21 @@ async function signOutAction() {
 }
 
 export default async function LivingAppLayout({ children }: { children: React.ReactNode }) {
-  const { userId, email, membership, apartment } = await requireMembership()
+  const { userId, email, membership, apartment, chosenApartment } = await requireMembership()
   const [lang, jar, mode, lifecycle] = await Promise.all([getLang(), cookies(), currentFinanceMode(), currentLifecycle()])
   return (
     <>
       {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: '#1f1f1f', color: '#fff', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
       <LangProvider lang={lang}>
       <ToastProvider>
+        {/* PG-D2: a tab rendered for one apartment is stopped (made inert, with a Reload dialog) once the person switches apartment in another tab. */}
+        <ApartmentGuard renderedChoice={chosenApartment} apartmentName={apartment.name} />
+        <div id="nx-living-app">
         <AppShell role={membership.role} financeModule={mode === 'new'} apartmentName={apartment.name} lang={lang} initialMini={jar.get(NAV_COOKIE)?.value === 'mini'}
-          userId={userId} email={email} onSignOut={signOutAction} footer={<AppFooter app="living" wide />}>
+          userId={userId} email={email} onSignOut={signOutAction} footer={<LivingFooter lang={lang} wide />}>
           <div className={theme.pageShell}>{mode === 'migrating' ? <LifecycleNotice mode={mode} lifecycle={lifecycle} manager={membership.role === 'admin' || membership.role === 'treasurer'} lang={lang} /> : null}{children}</div>
         </AppShell>
+        </div>
       </ToastProvider>
       </LangProvider>
       <SessionTimeout onSignOut={signOutAction} />
