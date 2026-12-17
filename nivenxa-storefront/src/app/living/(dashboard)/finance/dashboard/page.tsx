@@ -34,7 +34,7 @@ export default async function DashboardPage() {
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={t('dashTitle')} sub={t('asOf', { date: new Date(`${String(d.today).slice(0, 10)}T00:00:00`).toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric' }) })}>
-        <div className={s.actions}><Link className={s.btnQuiet} href={`${exportBase}/dashboard?format=xlsx`}>Excel</Link><Link className={s.btnQuiet} href={`${exportBase}/dashboard?format=pdf`}>PDF</Link></div>
+        <div className={s.actions}><a className={s.btnQuiet} href={`${exportBase}/dashboard?format=xlsx`} download>Excel</a><a className={s.btnQuiet} href={`${exportBase}/dashboard?format=pdf`} download>PDF</a></div>
       </PageHeader>
 
       <section aria-labelledby="h-attn"><h2 id="h-attn">{t('attention')}</h2>

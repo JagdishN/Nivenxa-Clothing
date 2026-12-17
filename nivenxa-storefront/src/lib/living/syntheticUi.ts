@@ -42,6 +42,8 @@ export function syntheticUiEnabled(env: Record<string, string | undefined> = pro
 }
 
 /** The new financial module (the biz_* functions and the /living/finance screens) is on in synthetic test mode, or when NIVENXA_FINANCE_MODULE is exactly '1' (set only after its migrations are applied to that database). When on, the legacy Expenses, Maintenance, Water and Payments pages (which depend on a legacy billing period and cannot record an expense without one) send the user to the finance screens. */
+// In synthetic mode NIVENXA_FINANCE_MODULE=0 turns the module off, so the earlier screens (what production runs today) can be checked against a local copy.
 export function financeModuleEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  if (syntheticUiEnabled(env) && env.NIVENXA_FINANCE_MODULE === '0') return false
   return syntheticUiEnabled(env) || env.NIVENXA_FINANCE_MODULE === '1'
 }

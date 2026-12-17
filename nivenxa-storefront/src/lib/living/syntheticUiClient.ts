@@ -20,7 +20,10 @@ type Q = (sql: string, p?: unknown[]) => Promise<{ rows: Record<string, unknown>
 
 async function currentUser(): Promise<string> {
   const c = (await cookies()).get(SYNTHETIC_COOKIE)?.value
-  return c && Object.values(SYNTHETIC_USERS).includes(c) ? c : SYNTHETIC_USERS.admin
+  // NIVENXA_SYNTHETIC_EXTRA_USERS: extra user ids (comma-separated UUIDs) of people in a LOCAL restored copy, e.g. a staging recovery point, so the
+  // screens can be checked as those people against the copy's real row-level security. Synthetic mode only (localhost database, development or test).
+  const extra = (process.env.NIVENXA_SYNTHETIC_EXTRA_USERS ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s))
+  return c && (Object.values(SYNTHETIC_USERS).includes(c) || extra.includes(c)) ? c : SYNTHETIC_USERS.admin
 }
 async function withUser<T>(user: string, commit: boolean, fn: (q: Q) => Promise<T>): Promise<T> {
   if (!syntheticUiEnabled()) throw new Error('synthetic UI mode is not enabled')
@@ -44,6 +47,41 @@ async function withUser<T>(user: string, commit: boolean, fn: (q: Q) => Promise<
 const wrap = (e: unknown) => {
   const x = e as { code?: string; message?: string }
   return { code: x.code, message: x.message ?? 'error' }
+}
+
+/** Splits a PostgREST select list at top-level commas ("*, flat:living_flats(id, flat_no)" -> ["*", "flat:living_flats(id, flat_no)"]). */
+export function splitSelect(s: string): string[] {
+  const out: string[] = []
+  let depth = 0, cur = ''
+  for (const ch of s) {
+    if (ch === '(') depth++
+    if (ch === ')') depth--
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = '' } else cur += ch
+  }
+  if (cur.trim()) out.push(cur.trim())
+  return out
+}
+/**
+ * The select list as SQL. Plain columns as before; a many-to-one embed "alias:table(cols)" becomes a correlated subquery that returns the
+ * embedded row as JSON (null when there is none or the reader may not see it), the way PostgREST returns it. The join column is the single
+ * foreign key from the base table to the embedded table, read from the catalogue; the subquery runs as the same reader, so the real
+ * row-level security and column privileges apply.
+ */
+async function selectList(q: Q, table: string, list: string): Promise<string> {
+  if (list.replace(/\s/g, '') === '*') return 't.*'
+  const parts: string[] = []
+  for (const item of splitSelect(list)) {
+    const m = /^([a-z_][a-z0-9_]*)\s*:\s*([a-z_][a-z0-9_]*)\s*\(([\s\S]*)\)$/i.exec(item)
+    if (!m) { parts.push(item === '*' ? 't.*' : 't.' + ident(item)); continue }
+    const [, alias, target, inner] = m
+    const fk = (await q(`select a.attname col, fa.attname ref from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+        join pg_attribute fa on fa.attrelid = c.confrelid and fa.attnum = c.confkey[1]
+       where c.contype = 'f' and c.conrelid = ('public.' || $1)::regclass and c.confrelid = ('public.' || $2)::regclass and cardinality(c.conkey) = 1`, [table, target])).rows
+    if (fk.length !== 1) throw new Error(`synthetic client: embed ${alias}:${target} needs exactly one foreign key from ${table}`)
+    const innerCols = inner.replace(/\s/g, '') === '*' ? 'e.*' : splitSelect(inner).map((c) => 'e.' + ident(c)).join(', ')
+    parts.push(`(select to_jsonb(x) from (select ${innerCols} from public.${ident(target)} e where e.${ident(String(fk[0].ref))} = t.${ident(String(fk[0].col))}) x) as ${ident(alias)}`)
+  }
+  return parts.join(', ')
 }
 
 class Query {
@@ -155,9 +193,11 @@ class Query {
         })
         where.push(`(${parts.join(' or ')})`)
       }
-      const cols = this.cols.replace(/\s/g, '') === '*' ? '*' : this.cols.split(',').map((x) => ident(x.trim())).join(', ')
-      const sql = `select ${cols} from public.${ident(this.table)}${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}${this.off ? ' offset ' + Number(this.off) : ''}`
-      const rows = (await withUser(this.user, false, (q) => q(sql, params))).rows
+      const rows = (await withUser(this.user, false, async (q) => {
+        const cols = await selectList(q, this.table, this.cols)
+        const sql = `select ${cols} from public.${ident(this.table)} t${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}${this.off ? ' offset ' + Number(this.off) : ''}`
+        return q(sql, params)
+      })).rows
       if (this.wantOne) {
         if (rows.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' } }
         return { data: rows[0] ?? null, error: null }

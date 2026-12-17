@@ -38,9 +38,9 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={`Flat ${pos.flat_no} ledger`} sub="Everything that has been charged to, paid by, or owed to this flat, in date order.">
-        <div className={s.actions}><Link className={s.btnQuiet} href={`${exportBase}&format=xlsx`}>Excel</Link><Link className={s.btnQuiet} href={`${exportBase}&format=pdf`}>PDF</Link></div>
+        <div className={s.actions}><a className={s.btnQuiet} href={`${exportBase}&format=xlsx`} download>Excel</a><a className={s.btnQuiet} href={`${exportBase}&format=pdf`} download>PDF</a></div>
       </PageHeader>
-      {manager && positions.length > 1 ? <nav aria-label="Flats" className={s.toolbar}>{positions.map((p) => <Link key={String(p.flat_id)} href={`/living/finance/ledger?flat=${p.flat_id}`} aria-current={p.flat_id === pos.flat_id ? 'page' : undefined} className={p.flat_id === pos.flat_id ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{p.flat_no}</Link>)}</nav> : null}
+      {manager && positions.length > 1 ? <nav aria-label="Flats" className={s.toolbar}>{positions.map((p) => <Link key={String(p.flat_id)} prefetch={false} href={`/living/finance/ledger?flat=${p.flat_id}`} aria-current={p.flat_id === pos.flat_id ? 'page' : undefined} className={p.flat_id === pos.flat_id ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{p.flat_no}</Link>)}</nav> : null}
       <div className={s.cards}>
         <StatCard label="Still owed" value={<Money value={pos.outstanding} />} />
         <StatCard label="Advance held" value={<Money value={pos.advance_balance} />} />

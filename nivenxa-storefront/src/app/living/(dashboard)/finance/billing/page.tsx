@@ -209,7 +209,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
             </>}
         </section>
 
-        <div className={s.actions}><Link className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=xlsx`}>Excel</Link><Link className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=pdf`}>PDF</Link></div>
+        <div className={s.actions}><a className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=xlsx`} download>Excel</a><a className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=pdf`} download>PDF</a></div>
         {published ? <p><StatusBadge tone="ok">{t('stPublished')}</StatusBadge> {t('publishedNote')}</p>
           : <PublishMonth apartmentId={apartment.id} month={month} summary={summary} adjustments={adjustments} enabled={w.can_publish && mOk && wOk} why={w.publish_blockers[0] ? readinessText(w.publish_blockers[0] as never, lang, formatCurrency) : (!mOk || !wOk ? t('notReconciled') : null)} />}
       </>}
