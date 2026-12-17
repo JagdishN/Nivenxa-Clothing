@@ -6,6 +6,7 @@ import { EXPENSE } from '@/app/living/_ui/text/expenses'
 import { Pager, moneyCtx, pageParam, str, todayIST } from '../_money/kit'
 import type { PlanRow } from './RecoveryPlanPanel'
 import type { DocumentRow } from './ExpenseDocuments'
+import type { ClaimReviewRow } from './ClaimReview'
 import ExpenseWorkspace, { type ApprovalRow, type CategoryRow, type ExpenseRow, type InstalmentRow, type PaymentRow, type PolicyRow, type ScheduleRow, type CorrectionRow } from './ExpenseWorkspace'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -16,7 +17,7 @@ import theme from '../../../LivingTheme.module.scss'
 export const dynamic = 'force-dynamic'
 const BASE = '/living/finance/expenses'
 const SIZE = 25
-const STATUSES = ['draft', 'submitted', 'approved', 'recognised', 'rejected', 'voided'] as const
+const STATUSES = ['draft', 'submitted', 'returned', 'approved', 'recognised', 'rejected', 'voided'] as const
 
 export default async function LedgerExpensesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
@@ -40,6 +41,8 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
 
   const loadM = async (v: 'approvalPolicy' | 'expenseApprovals' | 'expensePayments' | 'recoverySchedules' | 'recoveryInstalments' | 'recoveryPlans' | 'expenseCorrections' | 'expenseDocuments') => { if (!isManager && v !== 'expenseDocuments') return []; const r = await readView(supabase, v, apartment.id); return r.ok ? (r.value as Record<string, unknown>[]) : [] }
   const [policies, approvals, payments, schedules, instalments, plans, corrections, documents] = await Promise.all([loadM('approvalPolicy'), loadM('expenseApprovals'), loadM('expensePayments'), loadM('recoverySchedules'), loadM('recoveryInstalments'), loadM('recoveryPlans'), loadM('expenseCorrections'), loadM('expenseDocuments')])
+  // package 7l: the review of resident claims (who may decide, similar claims, the earlier claim); absent before 7l, so the page works without it
+  const claimReviews = isManager ? await readView(supabase, 'expenseClaimReview', apartment.id).then((r) => (r.ok ? r.value : [])) : []
   const { data: cats } = await supabase.from('biz_expense_categories').select('code, name, default_treatment').order('name', { ascending: true }).limit(200)
   const { data: vendors } = isManager ? await supabase.from('fnd_parties').select('id, name').eq('apartment_id', apartment.id).order('name', { ascending: true }).limit(500) : { data: [] }
   const filtered = !!(status || q)
@@ -60,9 +63,9 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
         </form>
         <ExpenseWorkspace today={todayIST()} apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={list.value.rows as ExpenseRow[]} filtered={filtered}
           policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]}
-          lookups={{ plans: plans as unknown as PlanRow[], documents: documents as unknown as DocumentRow[], corrections: corrections as unknown as CorrectionRow[], categories: (cats ?? []) as unknown as CategoryRow[], vendors: (vendors ?? []) as unknown as { id: string; name: string }[], flats, payments: payments as unknown as PaymentRow[], schedules: schedules as unknown as ScheduleRow[], instalments: instalments as unknown as InstalmentRow[] }} />
+          lookups={{ claimReviews: claimReviews as unknown as ClaimReviewRow[], plans: plans as unknown as PlanRow[], documents: documents as unknown as DocumentRow[], corrections: corrections as unknown as CorrectionRow[], categories: (cats ?? []) as unknown as CategoryRow[], vendors: (vendors ?? []) as unknown as { id: string; name: string }[], flats, payments: payments as unknown as PaymentRow[], schedules: schedules as unknown as ScheduleRow[], instalments: instalments as unknown as InstalmentRow[] }} />
         <Pager base={BASE} params={{ status, q }} page={page} more={list.value.more} t={tm} />
-        {isManager ? <p className={s.sub}><Link href="/living/finance/credits?tab=owed">{t('owedLink')}</Link></p> : null}
+        {isManager ? <p className={s.sub}><Link href="/living/finance/credits?tab=owed">{t('owedLink')}</Link> · <Link href="/living/finance/claims">{t('myClaimsLink')}</Link></p> : null}
       </>}
     </div>
   )

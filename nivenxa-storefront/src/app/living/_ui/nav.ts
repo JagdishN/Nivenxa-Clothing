@@ -9,7 +9,7 @@ export type NavKey =
   | 'accountHistory' | 'bank' | 'reports' | 'dashboard' | 'statements' | 'financialReports' | 'operations' | 'pendingWorks' | 'providers' | 'inventory' | 'community'
   | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
   | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments' | 'credits' | 'charges' | 'income' | 'deposits' | 'receipts' | 'moneyHistory' | 'approvals'
-  | 'people' | 'opening' | 'audit' | 'lateCharges' | 'config'
+  | 'people' | 'opening' | 'audit' | 'lateCharges' | 'config' | 'myClaims'
 export interface NavItem { key: NavKey; href: string }
 export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }
 
@@ -31,6 +31,8 @@ const ownerAreas: NavArea[] = [
   { key: 'myBills', icon: 'receipt', href: '/living/bill', items: [] },
   { key: 'myPayments', icon: 'card', href: '/living/my-payments', items: [] },
   { key: 'accountHistory', icon: 'history', href: '/living/my-account', items: [] },
+  // R55 (package 7l): the resident's own expense claims; only with the financial module
+  { key: 'myClaims', icon: 'wallet', href: '/living/finance/claims', items: [] },
   { key: 'community', icon: 'users', href: '/living/notices', items: [i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('people', '/living/finance/governance')] },
   { key: 'reports', icon: 'chart', href: '/living/statements', items: [i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
   { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
@@ -39,14 +41,14 @@ const ownerAreas: NavArea[] = [
 ]
 // Where the financial module is on, the legacy billing pages are replaced by the finance screens.
 export const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/living/finance/expenses', '/living/maintenance': '/living/finance/maintenance', '/living/water': '/living/finance/water', '/living/payments': '/living/finance/payments', '/living/billing/ledgers': '/living/finance/ledger', '/living/my-account': '/living/finance/ledger', '/living/my-payments': '/living/finance/payments', '/living/bill': '/living/finance/my-bills' }
-const FINANCE_ONLY = new Set(['/living/finance/adjustments', '/living/finance/approvals', '/living/finance/credits', '/living/finance/charges', '/living/finance/income', '/living/finance/deposits', '/living/finance/receipts', '/living/finance/history', '/living/finance/governance', '/living/finance/opening', '/living/finance/audit', '/living/finance/late-charges', '/living/finance/config'])
+const FINANCE_ONLY = new Set(['/living/finance/claims', '/living/finance/adjustments', '/living/finance/approvals', '/living/finance/credits', '/living/finance/charges', '/living/finance/income', '/living/finance/deposits', '/living/finance/receipts', '/living/finance/history', '/living/finance/governance', '/living/finance/opening', '/living/finance/audit', '/living/finance/late-charges', '/living/finance/config'])
 const fin = (h: string, on: boolean) => (on ? FINANCE_HREF[h] ?? h : h)
 
 export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
   const areas = role === 'owner' ? ownerAreas : managerAreas(role === 'admin')
   // Pages that exist only in the new financial module are left out of the menu when it is off.
   const only = (x: NavItem) => financeModule || !FINANCE_ONLY.has(x.href)
-  return areas.map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.filter(only).map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
+  return areas.filter((a) => financeModule || !FINANCE_ONLY.has(a.href)).map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.filter(only).map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
 }
 /** Every page a role's menu offers. */
 export const navHrefs = (role: LivingRole, financeModule: boolean): string[] => [...new Set(navFor(role, financeModule).flatMap((a) => [a.href, ...a.items.map((x) => x.href)]))].sort()
@@ -114,6 +116,7 @@ export const SHELL_TEXT = {
   waterRates: { en: 'Water rates', te: 'నీటి ధరలు', hi: 'पानी की दरें' },
   tankers: { en: 'Tanker rates', te: 'ట్యాంకర్ ధరలు', hi: 'टैंकर दरें' },
   myBills: { en: 'My bills', te: 'నా బిల్లులు', hi: 'मेरे बिल' },
+  myClaims: { en: 'My expense claims', te: 'నా ఖర్చు క్లెయిమ్‌లు', hi: 'मेरे ख़र्च के दावे' },
   historyShort: { en: 'History', te: 'చరిత్ర', hi: 'इतिहास' },
   more: { en: 'More', te: 'మరిన్ని', hi: 'और' },
   notifications: { en: 'Notifications', te: 'నోటిఫికేషన్లు', hi: 'सूचनाएँ (अलर्ट)' },

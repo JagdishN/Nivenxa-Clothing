@@ -92,3 +92,15 @@ test('expenseAction schedule-recovery: one database call, returns the schedule i
   const r = await expenseAction(client, EXP, 'schedule-recovery', { months: 4, firstCycle: '2027-03-01' }); assert.ok(r.ok && r.value.scheduleId === '66666666-6666-4666-8666-666666666666')
   assert.deepEqual(calls.map((c) => c.fn), ['biz_create_recovery_schedule']); assert.ok(!('p_total' in calls[0].args) && !('p_instalments' in calls[0].args)); assert.equal(calls[0].args.p_months, 4)
 })
+test('expenseAction (package 7l, resident claims): return, review-duplicate and update call exactly their database function; invalid requests never reach the database', async () => {
+  const PREV = '33333333-3333-4333-8333-333333333333'
+  const cases: [string, unknown, string, Record<string, unknown>][] = [
+    ['return', { reason: 'the receipt is unreadable' }, 'biz_return_expense', { p_expense: EXP, p_reason: 'the receipt is unreadable' }],
+    ['review-duplicate', { duplicateDecision: 'duplicate', reason: 'already paid to the vendor' }, 'biz_review_duplicate', { p_expense: EXP, p_decision: 'duplicate', p_reason: 'already paid to the vendor' }],
+    ['update', { amount: 1750, description: '  Lift door  ', previousClaimId: PREV }, 'biz_update_expense_claim', { p_expense: EXP, p_amount: 1750, p_expense_date: null, p_category: null, p_vendor_name: null, p_description: 'Lift door', p_previous_claim: PREV }]]
+  for (const [a, body, fn, args] of cases) { const f = fake({ data: null }); const r = await expenseAction(f.client, EXP, a, body); assert.ok(r.ok, a); assert.deepEqual(f.calls, [{ fn, args }], a) }
+  for (const [a, body] of [['return', { reason: 'too short' }], ['review-duplicate', { reason: 'already paid to the vendor' }], ['review-duplicate', { duplicateDecision: 'maybe', reason: 'already paid to the vendor' }],
+    ['update', {}], ['update', { amount: -5 }], ['update', { previousClaimId: 'nope' }], ['update', { expenseDate: '2026-02-31x' }]] as [string, unknown][]) {
+    const f = fake({}); const r = await expenseAction(f.client, EXP, a, body); assert.ok(!r.ok && r.error.code === 'validation_failed', `${a} ${JSON.stringify(body)}`); assert.equal(f.calls.length, 0)
+  }
+})

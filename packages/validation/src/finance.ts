@@ -45,7 +45,18 @@ export function validateExpenseAction(action: string, body: unknown): Validation
     if (b.allocation !== undefined && b.allocation !== 'equal' && b.allocation !== 'area' && b.allocation !== 'fixed') return fail('allocation', 'Allocation must be equal, area or fixed.')
     if (b.exemptFlatIds !== undefined && (!Array.isArray(b.exemptFlatIds) || b.exemptFlatIds.length > 500 || !b.exemptFlatIds.every(isUuid))) return fail('exemptFlatIds', 'Exempt flats must be a list of valid flat ids.')
   }
-  return { ok: true, value: { reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined, amount: amount as number | undefined, from: b.from as string | undefined, months: b.months as number | undefined, firstCycle: b.firstCycle as string | undefined, confirmShift: b.confirmShift as boolean | undefined, allocation: b.allocation as ExpenseActionRequest['allocation'], exemptFlatIds: b.exemptFlatIds as string[] | undefined } }
+  if ((action === 'return' || action === 'review-duplicate') && (reason === undefined || reason.length < 10 || reason.length > 300)) return fail('reason', 'A reason of 10 to 300 characters is required.')
+  if (action === 'review-duplicate' && b.duplicateDecision !== 'not_duplicate' && b.duplicateDecision !== 'duplicate') return fail('duplicateDecision', 'The decision must be not_duplicate or duplicate.')
+  if (action === 'update') {
+    if (amount !== undefined && (!isMoneyAmount(amount) || amount <= 0)) return fail('amount', 'An amount greater than zero is required.')
+    if (b.expenseDate !== undefined && !isIsoDate(b.expenseDate)) return fail('expenseDate', 'A date (YYYY-MM-DD) is required.')
+    if (b.category !== undefined && (typeof b.category !== 'string' || !CODE.test(b.category))) return fail('category', 'A category code is required.')
+    if (b.vendorName !== undefined && (typeof b.vendorName !== 'string' || b.vendorName.length > 200)) return fail('vendorName', 'The vendor name is too long.')
+    if (b.description !== undefined && (typeof b.description !== 'string' || b.description.trim().length < 1 || b.description.length > 500)) return fail('description', 'A description of 1 to 500 characters is required.')
+    if (b.previousClaimId !== undefined && !isUuid(b.previousClaimId)) return fail('previousClaimId', 'A valid earlier claim is required.')
+    if ([amount, b.expenseDate, b.category, b.vendorName, b.description, b.previousClaimId].every((x) => x === undefined)) return fail('body', 'Nothing to change.')
+  }
+  return { ok: true, value: { duplicateDecision: b.duplicateDecision as ExpenseActionRequest['duplicateDecision'], expenseDate: b.expenseDate as string | undefined, category: b.category as string | undefined, vendorName: b.vendorName as string | undefined, description: typeof b.description === 'string' ? b.description.trim() : undefined, previousClaimId: b.previousClaimId as string | undefined, reason, decision: decision as ExpenseActionRequest['decision'], date: date as string | undefined, amount: amount as number | undefined, from: b.from as string | undefined, months: b.months as number | undefined, firstCycle: b.firstCycle as string | undefined, confirmShift: b.confirmShift as boolean | undefined, allocation: b.allocation as ExpenseActionRequest['allocation'], exemptFlatIds: b.exemptFlatIds as string[] | undefined } }
 }
 
 /** An idempotency key: 8 to 120 characters of letters, digits, dash, underscore, colon or dot. */

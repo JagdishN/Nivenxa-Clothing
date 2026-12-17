@@ -53,7 +53,7 @@ export async function createExpense(supabase: SupabaseClient, apartmentId: strin
   return res.ok ? { ok: true, value: { id: res.value } } : res
 }
 
-const ACTIONS: ExpenseAction[] = ['submit', 'approve', 'reject', 'recognise', 'void', 'decide-recovery', 'pay', 'schedule-recovery']
+const ACTIONS: ExpenseAction[] = ['submit', 'approve', 'reject', 'recognise', 'void', 'decide-recovery', 'pay', 'schedule-recovery', 'return', 'review-duplicate', 'update']
 export const isExpenseAction = (a: string): a is ExpenseAction => (ACTIONS as string[]).includes(a)
 
 export async function expenseAction(supabase: SupabaseClient, expenseId: string, action: string, body: unknown, idempotencyKey: string | null = null): Promise<HandlerResult<ActionResponse>> {
@@ -74,6 +74,10 @@ export async function expenseAction(supabase: SupabaseClient, expenseId: string,
     case 'schedule-recovery': { if (r.months === undefined && r.firstCycle === undefined) { const p = await rpc<string>(supabase, 'biz_create_planned_recovery_schedule', { p_expense: expenseId, p_confirm_shift: r.confirmShift ?? false }); if (!p.ok) return p; return { ok: true, value: { ok: true, scheduleId: p.value } } }
       const s = await rpc<string>(supabase, 'biz_create_recovery_schedule', { p_expense: expenseId, p_months: r.months ?? null, p_first_cycle: r.firstCycle ?? null, p_allocation: r.allocation ?? 'equal', p_exempt_flats: r.exemptFlatIds ?? [] }); if (!s.ok) return s; return { ok: true, value: { ok: true, scheduleId: s.value } } }
     case 'decide-recovery': res = await rpc(supabase, 'biz_decide_recovery', { p_expense: expenseId, p_decision: r.decision }); break
+    // package 7l (resident claims): return for correction, possible-duplicate review, and the claimant's change of a draft or returned claim
+    case 'return': res = await rpc(supabase, 'biz_return_expense', { p_expense: expenseId, p_reason: r.reason }); break
+    case 'review-duplicate': res = await rpc(supabase, 'biz_review_duplicate', { p_expense: expenseId, p_decision: r.duplicateDecision, p_reason: r.reason }); break
+    case 'update': res = await rpc(supabase, 'biz_update_expense_claim', { p_expense: expenseId, p_amount: r.amount ?? null, p_expense_date: r.expenseDate ?? null, p_category: r.category ?? null, p_vendor_name: r.vendorName ?? null, p_description: r.description ?? null, p_previous_claim: r.previousClaimId ?? null }); break
   }
   if (!res.ok) return res
   const d = (res.value ?? {}) as { txn_id?: string; replayed?: boolean }
@@ -121,6 +125,11 @@ export const FINANCE_VIEWS = {
   // package 6b
   expenseCycle: 'biz_v_expense_cycle',
   expenseDocuments: 'biz_v_expense_documents',
+  // package 7l (resident claims): the caller's own flat's claims, settlements and history; the managers' review of resident claims
+  myExpenseClaims: 'biz_v_my_expense_claims',
+  myClaimSettlements: 'biz_v_my_claim_settlements',
+  myClaimEvents: 'biz_v_my_claim_events',
+  expenseClaimReview: 'biz_v_expense_claim_review',
   expenseCorrections: 'biz_v_expense_corrections',
   recoveryPlans: 'biz_expense_recovery_plans',
   // package 6 (water extensions) and 6d (maintenance policies): read-only views for managers

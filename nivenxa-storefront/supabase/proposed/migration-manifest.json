@@ -391,6 +391,15 @@
         "7j"
       ],
       "released": false
+    },
+    {
+      "key": "7l",
+      "file": "20261231999700_living_resident_expense_claims.sql",
+      "sha256": "43865949d3149635f00f0286d28cb06d8e8457fa4b93d1eb1838c52dfaddfcff",
+      "requires": [
+        "7k"
+      ],
+      "released": false
     }
   ]
 }

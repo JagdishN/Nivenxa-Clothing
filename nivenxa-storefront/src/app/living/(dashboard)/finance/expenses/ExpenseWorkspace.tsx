@@ -15,6 +15,7 @@ import ExpenseEntry from './ExpenseEntry'
 import ExpenseDocuments, { type DocumentRow } from './ExpenseDocuments'
 import RecoveryPlanPanel, { type PlanRow } from './RecoveryPlanPanel'
 import ExpenseCorrection from './ExpenseCorrection'
+import ClaimReview, { type ClaimReviewRow } from './ClaimReview'
 import s from '@/app/living/_ui/ui.module.scss'
 
 // The expenses list shows ONE page read in the database (the page decides the page, status and search; see page.tsx). Opening an expense or starting a new one
@@ -31,13 +32,13 @@ export interface PaymentRow { id: string; expense_id: string; kind: string; amou
 export interface ScheduleRow { id: string; expense_id: string; total_amount: string | number; allocation_method: string; status: string }
 export interface InstalmentRow { id: string; schedule_id: string; seq: number; cycle_month: string; amount: string | number; kind: string; status: string }
 export interface CorrectionRow { original_expense_id: string; replacement_expense_id: string; reason: string; corrected_at: string }
-export interface Lookups { plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[] }
+export interface Lookups { claimReviews?: ClaimReviewRow[]; plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[] }
 type TE = ReturnType<typeof useT<typeof EXPENSE>>
-const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
+const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', returned: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
 const PAY_TONE: Record<string, Tone> = { paid: 'ok', partially_paid: 'warn', unpaid: 'bad', not_applicable: 'neutral' }
 const num = (v: unknown) => Number(v ?? 0)
 const key = <K extends string>(p: string, v: string | undefined, known: readonly K[]) => (known.includes(v as K) ? (`${p}${v}` as `${string}`) : null)
-const statusText = (t: TE, st: string) => { const k = key('s_', st, ['draft', 'submitted', 'approved', 'recognised', 'rejected', 'voided'] as const); return k ? t(k as keyof typeof EXPENSE) : st }
+const statusText = (t: TE, st: string) => { const k = key('s_', st, ['draft', 'submitted', 'returned', 'approved', 'recognised', 'rejected', 'voided'] as const); return k ? t(k as keyof typeof EXPENSE) : st }
 const payText = (t: TE, p: string | undefined) => { const k = key('p_', p, ['paid', 'partially_paid', 'unpaid'] as const); return k ? t(k as keyof typeof EXPENSE) : '' }
 // the view's outstanding is amount minus recorded payments; an expense paid at the time (bank, cash, reserve) is already settled, so nothing is owed on it
 const owed = (r: ExpenseRow) => (r.payment_status === 'paid' ? 0 : num(r.outstanding))
@@ -47,7 +48,8 @@ type Pending = { action: 'reject' | 'void'; expenseId: string } | null
 function SideDrawer({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const d = useRef<HTMLDialogElement>(null); const c = useT(COMMON)
   useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) el.showModal(); if (!open && el.open) el.close() }, [open])
-  return <dialog ref={d} className={s.drawer} aria-label={title} onClose={onClose}>
+  // React passes a nested dialog's close event up to this one: only the drawer's own close may close it (not the Return, Review or document dialogs inside)
+  return <dialog ref={d} className={s.drawer} aria-label={title} onClose={(e) => { if (e.target === e.currentTarget) onClose() }}>
     <div className={s.drawerHead}><h2>{title}</h2><button type="button" className={s.btnQuiet} onClick={onClose}>{c('close')}</button></div>
     <div className={s.drawerBody}>{open ? children : null}</div></dialog>
 }
@@ -92,7 +94,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
         <ExpenseEntry today={today} apartmentId={apartmentId} lookups={lookups} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} />
       </SideDrawer>
       <SideDrawer open={!!current} title={current?.description ?? t('details')} onClose={() => setSel(null)}>
-        {current ? <DetailPanel today={today} r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} /> : null}
+        {current ? <DetailPanel review={(lookups.claimReviews ?? []).find((x) => x.expense_id === current.expense_id) ?? null} flatNo={(id) => lookups.flats.find((f) => f.id === id)?.flat_no ?? ''} today={today} r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} /> : null}
       </SideDrawer>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? t('voidTitle') : t('rejectTitle')}</h2>
@@ -107,7 +109,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   )
 }
 
-function DetailPanel({ today, r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, docs, corrections }: { today: string; plan: PlanRow | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, action: string, body?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void }) {
+function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, docs, corrections }: { review: ClaimReviewRow | null; flatNo: (id: string | null) => string; today: string; plan: PlanRow | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, action: string, body?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void }) {
   const t = useT(EXPENSE), c = useT(COMMON)
   const [amount, setAmount] = useState(''), [confirmPay, setConfirmPay] = useState(false), [confirmRec, setConfirmRec] = useState(false)
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
@@ -131,7 +133,8 @@ function DetailPanel({ today, r, busy, act, ask, approvals, payments, instalment
         {rec === 'undecided' && r.status !== 'rejected' && r.status !== 'voided' ? <>
           <button type="button" className={s.btnQuiet} disabled={busy} onClick={() => act(r.expense_id, 'decide-recovery', { decision: 'none' })}>{t('bearIt')}</button>
           <button type="button" className={s.btnQuiet} disabled={busy} onClick={() => act(r.expense_id, 'decide-recovery', { decision: 'recover' })}>{t('recoverIt')}</button></> : null}
-        {r.status === 'submitted' ? <><button type="button" className={s.btn} disabled={busy || rec === 'undecided'} onClick={() => act(r.expense_id, 'approve')}>{t('approve')}</button><button type="button" className={s.btnDanger} disabled={busy} onClick={() => ask('reject', r.expense_id)}>{t('reject')}</button></> : null}
+        {review ? <ClaimReview row={review} flatNo={flatNo} busy={busy} act={act} /> : null}
+        {r.status === 'submitted' ? <><button type="button" className={s.btn} disabled={busy || rec === 'undecided' || (review !== null && (review.review_needed || !(review.decision?.may_decide ?? false)))} onClick={() => act(r.expense_id, 'approve')}>{t('approve')}</button><button type="button" className={s.btnDanger} disabled={busy} onClick={() => ask('reject', r.expense_id)}>{t('reject')}</button></> : null}
         {r.status === 'approved' && !confirmRec ? <button type="button" className={s.btn} disabled={busy} onClick={() => setConfirmRec(true)}>{t('recognise')}</button> : null}
         {r.status === 'recognised' ? <button type="button" className={s.btnDanger} disabled={busy} onClick={() => ask('void', r.expense_id)}>{t('void')}</button> : null}
       </div>
