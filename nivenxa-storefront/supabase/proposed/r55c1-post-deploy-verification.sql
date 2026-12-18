@@ -1,0 +1,10 @@
+-- R55-C1 POST-DEPLOY VERIFICATION (read only). Row 0 is the overall verdict read by the migration runner: PASS only when every check below is PASS.
+with c(seq, check_name, status) as (
+select 1 seq, 'biz_i_claim_detect() empties its temporary table with a WHERE clause (accepted by pg-safeupdate)' check_name, case when (select prosrc ~ 'delete from pg_temp\.claim_match where true;' and prosrc !~ 'delete from pg_temp\.claim_match;' from pg_proc where oid = to_regprocedure('public.biz_i_claim_detect(uuid)')) then 'PASS' else 'FAIL' end status
+union all select 2, 'the rest of the body is the 7l body unchanged', case when md5(replace(replace((select prosrc from pg_proc where oid = to_regprocedure('public.biz_i_claim_detect(uuid)')), chr(13), ''), 'delete from pg_temp.claim_match where true; -- R55-C1: hosted Supabase (pg-safeupdate) refuses a DELETE without WHERE from API sessions', 'delete from pg_temp.claim_match;')) = 'e2b035615dafe6c239f034a011314417' then 'PASS' else 'FAIL' end
+union all select 3, 'SECURITY DEFINER, empty search path, volatile, owner postgres, closed to every client (no EXECUTE for PUBLIC, anon or authenticated)', case when (select prosecdef and proconfig = array['search_path=""'] and provolatile = 'v' and pg_get_userbyid(proowner) = 'postgres' and not exists (select 1 from aclexplode(coalesce(proacl, acldefault('f', proowner))) a where a.privilege_type = 'EXECUTE' and (a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated'))) from pg_proc where oid = to_regprocedure('public.biz_i_claim_detect(uuid)')) then 'PASS' else 'FAIL' end
+union all select 4, 'no function in the public schema contains a plain "delete from <table>;" without WHERE (refused by pg-safeupdate on hosted Supabase)', case when not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosrc ~* 'delete\s+from\s+[a-z_."0-9]+\s*;') then 'PASS' else 'FAIL' end
+)
+select 0 as seq, 'OVERALL: R55-C1 post-deploy verification' as check_name, case when bool_and(status = 'PASS') then 'PASS' else 'FAIL' end as status from c
+union all select seq, check_name, status from c
+order by 1;

@@ -87,6 +87,13 @@ const ready = async (u, e) => { await W(u, 'public.biz_submit_expense($1)', [e])
     && (await S('select round from public.biz_expense_approvals where expense_id = $1', [old])).every((x) => x.round === 1) && await txns() === t0)
   const cv = await S(fs.readFileSync(dir + 'cumulative-verification.sql', 'utf8'))
   rec('INSTALL: the cumulative verification passes with 7l counted (check 480)', cv[0].status === 'PASS' && cv.find((x) => num(x.seq) === 480).status === 'PASS', J(cv.filter((x) => x.status === 'FAIL')))
+  // R55-C1 (18 Dec 2026): correction to 7l, installed right after it everywhere (hosted Supabase refuses its DELETE without WHERE; see r55c1-*.sql)
+  const C1 = fs.readFileSync(dir + 'r55c1-claim-detect-safeupdate.sql', 'utf8')
+  const c1pre = await S(fs.readFileSync(dir + 'r55c1-pre-check.sql', 'utf8'))
+  rec('R55-C1: the pre-check passes on the 7l body', c1pre[0].status === 'PASS', J(c1pre.concat(await S(`select pg_get_userbyid(proowner) o, proacl::text acl from pg_proc where oid = 'public.biz_i_claim_detect(uuid)'::regprocedure`))))
+  await c.query('begin'); await c.query(C1); const c1post = await S(fs.readFileSync(dir + 'r55c1-post-deploy-verification.sql', 'utf8')); await c.query('commit')
+  rec('R55-C1: installed; its post-deployment verification passes (no DELETE without WHERE in any public function), and 7l\'s still passes', c1post[0].status === 'PASS' && (await S(fs.readFileSync(dir + 'resident-claims-post-deploy-verification.sql', 'utf8')))[0].status === 'PASS', J(c1post.filter((x) => x.status === 'FAIL')))
+  rec('R55-C1: a second run is refused', (await err(() => c.query(C1))) !== null)
   for (const p of pk.slice(at + 1)) await c.query(readMigration(p.file))
 
   // ══ 2. Submission and documents ══
