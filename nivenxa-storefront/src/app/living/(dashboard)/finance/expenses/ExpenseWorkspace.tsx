@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { EmptyState, Money, StatusBadge, type Tone } from '@/app/living/_ui/ui'
@@ -54,20 +54,32 @@ function SideDrawer({ open, title, onClose, children }: { open: boolean; title: 
     <div className={s.drawerBody}>{open ? children : null}</div></dialog>
 }
 
-export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, filtered, policies, approvals, lookups, today }: { today: string; apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; filtered: boolean; policies: PolicyRow[]; approvals: ApprovalRow[]; lookups: Lookups }) {
-  const router = useRouter(); const { notify } = useToast(); const t = useT(EXPENSE), lang = useLang(), errText = useErrorText()
-  const [sel, setSel] = useState<string | null>(null), [creating, setCreating] = useState(false)
+export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows, pinned = null, filtered, policies, approvals, lookups, today }: { today: string; apartmentId: string; isManager: boolean; isAdmin: boolean; rows: ExpenseRow[]; pinned?: ExpenseRow | null; filtered: boolean; policies: PolicyRow[]; approvals: ApprovalRow[]; lookups: Lookups }) {
+  const router = useRouter(); const { notify } = useToast(); const t = useT(EXPENSE), c = useT(COMMON), lang = useLang(), errText = useErrorText()
+  const [sel, setSel] = useState<string | null>(pinned?.expense_id ?? null), [creating, setCreating] = useState(false)
+  // the outcome of the last action on the open expense, shown INSIDE the drawer (a modal drawer hides the page's toasts and makes them inert for screen readers)
+  const [note, setNote] = useState<{ id: string; tone: Tone; text: string } | null>(null)
+  const [refreshing, startRefresh] = useTransition()
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null)
   const [pending, setPending] = useState<Pending>(null), [reason, setReason] = useState('')
   const dlg = useRef<HTMLDialogElement>(null)
-  const current = rows.find((r) => r.expense_id === sel) ?? null
+  // The drawer shows the expense from the current page, or, once an action has moved it out of the filtered page, the fresh row the server read for ?open=<id>.
+  // Never a remembered copy: if this person may no longer read it, neither source has it and the drawer closes.
+  const current = rows.find((r) => r.expense_id === sel) ?? (pinned && pinned.expense_id === sel ? pinned : null)
+  const offList = !!current && !rows.some((r) => r.expense_id === current.expense_id)
+  function openExpense(id: string | null) {
+    setSel(id); setNote(null)
+    const u = new URL(window.location.href); if (id) u.searchParams.set('open', id); else u.searchParams.delete('open')
+    window.history.replaceState(null, '', u.pathname + u.search) // the server render after an action reads the open expense from here
+  }
 
   async function act(expenseId: string, action: string, body: Record<string, unknown> = {}) {
     setBusy(true); setMsg(null)
     const r = await callFinance(`expenses/${expenseId}/${action}`, body, action === 'pay' ? newIdempotencyKey() : undefined)
     setBusy(false)
     const done = action === 'decide-recovery' ? 'done_decide' : `done_${action}`
-    if (r.ok) { setMsg(null); notify('ok', done in EXPENSE ? t(done as keyof typeof EXPENSE) : t('done_decide')); router.refresh() } else { const m = errText(r); setMsg({ tone: 'bad', text: m }); notify('bad', m) }
+    if (r.ok) { const text = done in EXPENSE ? t(done as keyof typeof EXPENSE) : t('done_decide'); setMsg(null); notify('ok', text); if (expenseId === sel) setNote({ id: expenseId, tone: 'ok', text }); startRefresh(() => router.refresh()) }
+    else { const m = errText(r); setMsg({ tone: 'bad', text: m }); notify('bad', m); if (expenseId === sel) setNote({ id: expenseId, tone: 'bad', text: m }) }
     return r.ok
   }
   function ask(action: 'reject' | 'void', expenseId: string) { setPending({ action, expenseId }); setReason(''); dlg.current?.showModal() }
@@ -75,7 +87,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
   return (
     <>
       {isManager ? <PolicyPanel apartmentId={apartmentId} isAdmin={isAdmin} policies={policies} /> : null}
-      {isManager ? <div className={s.toolbar}><button type="button" className={s.btn} aria-haspopup="dialog" onClick={() => { setCreating(true); setSel(null) }}>{t('newExpense')}</button></div> : null}
+      {isManager ? <div className={s.toolbar}><button type="button" className={s.btn} aria-haspopup="dialog" onClick={() => { setCreating(true); openExpense(null) }}>{t('newExpense')}</button></div> : null}
       {msg ? <div className={s.notice} role="status"><StatusBadge tone={msg.tone}>{msg.text}</StatusBadge></div> : null}
       {rows.length === 0 ? <EmptyState title={filtered ? t('noMatch') : t('none')} hint={filtered ? t('noMatchHint') : isManager ? t('noneHint') : undefined} /> : (
         <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}>
@@ -84,7 +96,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
           <tbody>{rows.map((r) => (
             <tr key={r.expense_id}>
               <td data-label={t('date')}>{r.expense_date}</td>
-              <td data-label={t('description')}>{isManager ? <button type="button" className={s.linkBtn} aria-haspopup="dialog" onClick={() => { setSel(r.expense_id); setCreating(false) }} aria-label={t('open', { what: r.description })}>{r.description}</button> : r.description}<div className={s.sub}>{expenseCategoryName(r.category_code, r.category_code, lang)}{r.vendor_name ? ` · ${r.vendor_name}` : ''}</div></td>
+              <td data-label={t('description')}>{isManager ? <button type="button" className={s.linkBtn} aria-haspopup="dialog" onClick={() => { openExpense(r.expense_id); setCreating(false) }} aria-label={t('open', { what: r.description })}>{r.description}</button> : r.description}<div className={s.sub}>{expenseCategoryName(r.category_code, r.category_code, lang)}{r.vendor_name ? ` · ${r.vendor_name}` : ''}</div></td>
               <td data-label={t('status')}><StatusBadge tone={STATUS_TONE[r.status] ?? 'neutral'}>{statusText(t, r.status)}</StatusBadge></td>
               <td data-label={t('amount')} className={s.num}><Money value={r.amount} /></td>
               {isManager ? <td data-label={t('outstanding')} className={s.num}><Money value={owed(r)} /></td> : <td data-label={t('payment')}>{payText(t, r.payment_status) ? <StatusBadge tone={PAY_TONE[r.payment_status ?? ''] ?? 'neutral'}>{payText(t, r.payment_status)}</StatusBadge> : null}</td>}
@@ -93,8 +105,11 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
       <SideDrawer open={creating} title={t('newExpense')} onClose={() => setCreating(false)}>
         <ExpenseEntry today={today} apartmentId={apartmentId} lookups={lookups} onDone={() => { setCreating(false); router.refresh() }} onCancel={() => setCreating(false)} />
       </SideDrawer>
-      <SideDrawer open={!!current} title={current?.description ?? t('details')} onClose={() => setSel(null)}>
-        {current ? <DetailPanel review={(lookups.claimReviews ?? []).find((x) => x.expense_id === current.expense_id) ?? null} flatNo={(id) => lookups.flats.find((f) => f.id === id)?.flat_no ?? ''} today={today} r={current} busy={busy} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} /> : null}
+      <SideDrawer open={!!current} title={current?.description ?? t('details')} onClose={() => openExpense(null)}>
+        {current && note?.id === current.expense_id ? <div className={s.notice} role={note.tone === 'bad' ? 'alert' : 'status'}><StatusBadge tone={note.tone}>{note.text}</StatusBadge></div> : null}
+        {current && refreshing ? <p className={s.sub} role="status">{c('working')}</p> : null}
+        {current && offList && !refreshing ? <p className={s.sub}>{t('notInList')}</p> : null}
+        {current ? <DetailPanel key={current.expense_id + ':' + current.status} review={(lookups.claimReviews ?? []).find((x) => x.expense_id === current.expense_id) ?? null} flatNo={(id) => lookups.flats.find((f) => f.id === id)?.flat_no ?? ''} today={today} r={current} busy={busy || refreshing} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} /> : null}
       </SideDrawer>
       <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? t('voidTitle') : t('rejectTitle')}</h2>

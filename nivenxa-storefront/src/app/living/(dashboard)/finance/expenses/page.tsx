@@ -46,6 +46,10 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
   const { data: cats } = await supabase.from('biz_expense_categories').select('code, name, default_treatment').order('name', { ascending: true }).limit(200)
   const { data: vendors } = isManager ? await supabase.from('fnd_parties').select('id, name').eq('apartment_id', apartment.id).order('name', { ascending: true }).limit(500) : { data: [] }
   const filtered = !!(status || q)
+  // The expense open in the side drawer (?open=<id>, set by the workspace). It is taken from the rows this person may already read (the same view, their own session),
+  // so an action that moves it out of the filtered page keeps the drawer on its fresh, authoritative state, and a lost permission closes the drawer.
+  const openId = isManager ? str(sp.open) : ''
+  const pinned = openId ? allRows.find((r) => r.expense_id === openId) ?? null : null
   const clearHref = BASE
 
   return (
@@ -61,7 +65,7 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
           {isManager ? <div className={s.field}><label htmlFor="e-st">{t('statusFilter')}</label><select id="e-st" name="status" className={s.select} defaultValue={status}><option value="">{t('allStatuses')}</option>{STATUSES.map((k) => <option key={k} value={k}>{t(`s_${k}`)}</option>)}</select></div> : null}
           <button type="submit" className={s.btnQuiet}>{t('show')}</button>{filtered ? <Link className={s.btnQuiet} href={clearHref}>{t('clear')}</Link> : null}
         </form>
-        <ExpenseWorkspace today={todayIST()} apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={list.value.rows as ExpenseRow[]} filtered={filtered}
+        <ExpenseWorkspace today={todayIST()} apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={list.value.rows as ExpenseRow[]} pinned={pinned} filtered={filtered}
           policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]}
           lookups={{ claimReviews: claimReviews as unknown as ClaimReviewRow[], plans: plans as unknown as PlanRow[], documents: documents as unknown as DocumentRow[], corrections: corrections as unknown as CorrectionRow[], categories: (cats ?? []) as unknown as CategoryRow[], vendors: (vendors ?? []) as unknown as { id: string; name: string }[], flats, payments: payments as unknown as PaymentRow[], schedules: schedules as unknown as ScheduleRow[], instalments: instalments as unknown as InstalmentRow[] }} />
         <Pager base={BASE} params={{ status, q }} page={page} more={list.value.more} t={tm} />

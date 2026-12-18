@@ -48,6 +48,7 @@ export const EXPENSE = {
   older: { en: 'Older', te: 'పాతవి', hi: 'पुराने' },
   // details
   details: { en: 'Expense details', te: 'ఖర్చు వివరాలు', hi: 'ख़र्च का विवरण' },
+  notInList: { en: 'This expense no longer matches the list you are viewing. It stays open here until you close it.', te: 'ఈ ఖర్చు మీరు చూస్తున్న జాబితాకు ఇక సరిపోదు. మీరు మూసే వరకు ఇది ఇక్కడ తెరిచే ఉంటుంది.', hi: 'यह ख़र्च अब आपकी देखी जा रही सूची से मेल नहीं खाता। आप बंद करें तब तक यह यहाँ खुला रहेगा।' },
   close: { en: 'Close', te: 'మూసివేయండి', hi: 'बंद करें' },
   paidSoFar: { en: 'Paid so far', te: 'ఇప్పటి వరకు చెల్లించింది', hi: 'अब तक चुकाया' },
   recovered: { en: 'Recovered from flats', te: 'ఫ్లాట్ల నుండి వసూలైంది', hi: 'फ़्लैटों से वसूला' },
