@@ -6,6 +6,25 @@ inn(s) as (select unnest(array['public.biz_i_claim_block(uuid,uuid)', 'public.bi
 rep(s, marker) as (values ('public.biz_submit_expense(uuid)', 'biz_i_claim_detect'), ('public.biz_approve_expense(uuid)', 'biz_i_claim_block'), ('public.biz_reject_expense(uuid,text)', 'biz_i_claim_block'),
   ('public.biz_add_expense_document(uuid,text,text,text,bigint)', 'only the person who made that claim'), ('public.biz_expense_doc_access(text,boolean)', '''returned'''), ('public.biz_remove_expense_document(uuid,text)', '''returned''')),
 vw(v) as (select unnest(array['biz_v_my_expense_claims', 'biz_v_my_claim_settlements', 'biz_v_my_claim_events', 'biz_v_expense_claim_review'])),
+rc90(bad) as (select concat_ws(' ',
+    case when exists (select 1 from public.biz_expenses e
+                      where (case when to_regclass('nivenxa_ops.migration_history') is not null
+                                       and (select max(finished_at) from nivenxa_ops.migration_history where file_name = '20261231999700_living_resident_expense_claims.sql' and status = 'committed') is not null
+                                  then e.created_at < (select max(finished_at) from nivenxa_ops.migration_history where file_name = '20261231999700_living_resident_expense_claims.sql' and status = 'committed')
+                                  else not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id) end)
+                        and (e.claim_round <> 1 or e.suspected_duplicate or e.status = 'returned'
+                             or (e.previous_claim_id is not null and to_regclass('nivenxa_ops.migration_history') is not null)
+                             or exists (select 1 from public.biz_expense_approvals a where a.expense_id = e.id and a.round <> 1))) then 'a:pre-7l-record-changed' end,
+    case when exists (select 1 from public.biz_expenses e where e.claim_round > 1 and (
+                        not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id and v.round = e.claim_round - 1 and v.action = 'returned')
+                        or not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id and v.round = e.claim_round and v.action = 'resubmitted'))) then 'b:round-without-return-and-resubmission' end,
+    case when exists (select 1 from public.biz_expenses e where e.status = 'returned'
+                        and not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id and v.round = e.claim_round and v.action = 'returned')) then 'c:returned-without-event' end,
+    case when exists (select 1 from public.biz_expense_approvals a join public.biz_expenses e on e.id = a.expense_id where a.round > e.claim_round) then 'd:approval-in-later-round' end,
+    case when exists (select 1 from public.biz_expenses e where e.suspected_duplicate
+                        and not exists (select 1 from public.biz_expense_duplicate_matches m where m.expense_id = e.id and m.round = e.claim_round)
+                        and not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id and v.round = e.claim_round and v.action = 'duplicate_flagged')) then 'e:flag-without-evidence' end,
+    case when exists (select 1 from public.biz_expenses e join public.biz_expenses o on o.id = e.previous_claim_id where o.status not in ('rejected', 'voided')) then 'f:linked-to-live-claim' end)),
 checks(seq, name, status, detail) as (
   select 10, 'the four new tables exist with row-level security, and no client (anon, signed-in) holds any privilege on them', case when (select count(*) from tb join pg_class c on c.oid = to_regclass('public.' || tb.t) where c.relrowsecurity
       and not has_table_privilege('anon', c.oid, 'SELECT') and not has_table_privilege('authenticated', c.oid, 'SELECT') and not has_table_privilege('authenticated', c.oid, 'INSERT') and not has_table_privilege('authenticated', c.oid, 'UPDATE') and not has_table_privilege('authenticated', c.oid, 'DELETE')) = 4 then 'PASS' else 'FAIL' end, ''
@@ -33,8 +52,20 @@ checks(seq, name, status, detail) as (
   select 80, 'the four views are security barriers, readable by signed-in users only', case when (select count(*) from vw join pg_class c on c.oid = to_regclass('public.' || vw.v) where c.reloptions @> array['security_barrier=true'] and has_table_privilege('authenticated', c.oid, 'SELECT') and not has_table_privilege('anon', c.oid, 'SELECT')
       and not has_table_privilege('authenticated', c.oid, 'INSERT')) = 4 then 'PASS' else 'FAIL' end, ''
   union all
-  select 90, 'existing records are unchanged in meaning: every expense is in round 1, none is flagged, returned or linked, and every approval is in round 1', case when not exists (select 1 from public.biz_expenses where claim_round <> 1 or suspected_duplicate or status = 'returned' or previous_claim_id is not null)
-      and not exists (select 1 from public.biz_expense_approvals where round <> 1) and not exists (select 1 from public.biz_expense_events) then 'PASS' else 'FAIL' end, ''
+  -- Check 90 is LIFECYCLE-AWARE since 18 Dec 2026 (the text as installed is in verification-history/resident-claims-post-deploy-verification.as-installed.sql).
+  -- Installation time (no claim event exists yet): the original assertion, unchanged: every expense in round 1, none flagged, returned or linked, every approval in round 1.
+  -- Once claims are in use the same meaning is asserted PERMANENTLY for the records that existed before 7l, and the claim records must be internally consistent:
+  --   a. expenses created before 7l's installation (its migration-history entry; without a history table: expenses with no claim event) are still round 1,
+  --      unflagged and not returned (and, with the history entry, unlinked), and their approvals are all round 1;
+  --   b. a claim in round n > 1 was returned in round n-1 and resubmitted in round n;  c. a returned claim has its 'returned' event in its current round;
+  --   d. no approval is in a later round than its expense;  e. a flagged claim has a match row or a 'duplicate_flagged' event in its current round;
+  --   f. a claim linked to an earlier claim is linked to a rejected or voided one.  Any breach is a FAIL; the detail names the rules broken and the state.
+  select 90, 'existing records keep their meaning: at installation every expense is in round 1, none flagged, returned or linked; once claims are in use, the records that existed before 7l still are, and every claim''s rounds, returns, approvals, flags and links agree with its recorded history',
+    case when not exists (select 1 from public.biz_expense_events) then
+           case when not exists (select 1 from public.biz_expenses where claim_round <> 1 or suspected_duplicate or status = 'returned' or previous_claim_id is not null)
+                 and not exists (select 1 from public.biz_expense_approvals where round <> 1) then 'PASS' else 'FAIL' end
+         when (select bad from rc90) = '' then 'PASS' else 'FAIL' end,
+    case when not exists (select 1 from public.biz_expense_events) then 'installation time (no claim event yet)' else 'claims in use; ' || coalesce(nullif((select bad from rc90), ''), 'all rules hold') end
   union all
   select 100, 'no internal financial function is callable by a client', case when not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'fnd\_post\_%' or p.proname like 'biz\_i\_%') and has_function_privilege('authenticated', p.oid, 'EXECUTE')) then 'PASS' else 'FAIL' end, ''
   union all

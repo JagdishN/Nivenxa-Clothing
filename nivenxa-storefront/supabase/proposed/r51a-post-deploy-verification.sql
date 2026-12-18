@@ -21,7 +21,20 @@ union all select 5, 'only signed-in users (authenticated) and service_role may e
 union all select 6, 'the 3 SECURITY DEFINER functions that call the helpers are unchanged in ownership and can still execute them',
   case when (select coalesce(string_agg(n.nspname || '.' || p.proname, ',' order by n.nspname || '.' || p.proname collate "C"), '') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where p.prosrc ~ 'living_(my_apartment_id|my_role|owner_flat_id)\s*\(' and not (n.nspname = 'public' and p.proname in ('living_my_apartment_id', 'living_my_role', 'living_owner_flat_id'))) = 'public.living_raise_dispute,public.living_set_reading_note,public.living_shared_list_guard' and not exists (select 1 from pg_proc p where p.prosrc ~ 'living_(my_apartment_id|my_role|owner_flat_id)\s*\(' and p.proname not in ('living_my_apartment_id', 'living_my_role', 'living_owner_flat_id')
     and (not p.prosecdef or not has_function_privilege(p.proowner, 'public.living_my_role()'::regprocedure, 'execute'))) then 'PASS' else 'FAIL' end, ''
-union all select 7, 'no view calls a legacy helper', case when not exists (select 1 from pg_views where definition ~ 'living_(my_apartment_id|my_role|owner_flat_id)') then 'PASS' else 'FAIL' end, ''
+-- Check 7 is LIFECYCLE-AWARE since 18 Dec 2026 (revised for R51B; the text as installed is in verification-history/r51a-post-deploy-verification.as-installed.sql).
+-- Before R51B: no view calls a legacy helper (unchanged). After R51B: the ONLY view that calls one is living_v_flat_contacts, with R51B's reviewed definition (md5 as in
+-- R51B check 9), security barrier, readable by authenticated and service_role and not by anon or PUBLIC. Any other view calling a helper, or a changed contacts view, is a FAIL.
+union all select 7, 'views calling a legacy helper match the installed lifecycle: none before R51B; after R51B only R51B''s reviewed living_v_flat_contacts (security barrier, not readable by anon or PUBLIC)',
+  case when to_regclass('public.living_v_flat_contacts') is null
+         and not exists (select 1 from pg_views where definition ~ 'living_(my_apartment_id|my_role|owner_flat_id)') then 'PASS'
+       when to_regclass('public.living_v_flat_contacts') is not null
+         and (select coalesce(string_agg(schemaname || '.' || viewname, ',' order by viewname), '') from pg_views where definition ~ 'living_(my_apartment_id|my_role|owner_flat_id)') = 'public.living_v_flat_contacts'
+         and md5(pg_get_viewdef(to_regclass('public.living_v_flat_contacts'), true)) = '4e6588c90e4befb529e3fab1567ff0f0'
+         and (select coalesce(array_to_string(reloptions, ','), '') ~ 'security_barrier=true' from pg_class where oid = to_regclass('public.living_v_flat_contacts'))
+         and not has_table_privilege('anon', 'public.living_v_flat_contacts', 'SELECT')
+         and not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name = 'living_v_flat_contacts' and grantee = 'PUBLIC') then 'PASS'
+       else 'FAIL' end,
+  coalesce((select string_agg(schemaname || '.' || viewname, ',' order by viewname) from pg_views where definition ~ 'living_(my_apartment_id|my_role|owner_flat_id)'), 'no view calls a helper')
 )
 select 0 as seq, 'OVERALL: R51A post-deploy verification' as check_name, case when bool_and(status = 'PASS') then 'PASS' else 'FAIL' end as status, (count(*) filter (where status <> 'PASS'))::text || ' failing of ' || count(*)::text as detail from c
 union all select seq, check_name, status, detail from c

@@ -25,6 +25,17 @@ r51a(state) as (select case
          = '04df85beeaa9e6e4315b7438824007c3search_path="",17d4097fc1e60fada603fb5d99200101search_path="",13b5e72a6474e0328b73a5284d543473search_path=""'
       then 'R51A installed'
     else 'neither: helper privileges and policies do not match a reviewed state' end),
+-- R51B lifecycle (row 40): before R51B every legacy table has table-level SELECT for signed-in users; after R51B, living_flats has column-level SELECT on exactly
+-- its 8 non-contact columns (owner_name and owner_contact are readable only through living_v_flat_contacts). Any other combination is reported as neither.
+r51b(state) as (select case
+    when to_regclass('public.living_v_flat_contacts') is null and has_table_privilege('authenticated', 'public.living_flats', 'SELECT') then 'before R51B'
+    when to_regclass('public.living_v_flat_contacts') is not null and not has_table_privilege('authenticated', 'public.living_flats', 'SELECT')
+     and not has_column_privilege('authenticated', 'public.living_flats', 'owner_name', 'SELECT') and not has_column_privilege('authenticated', 'public.living_flats', 'owner_contact', 'SELECT')
+     and (select count(*) from unnest(array['id','apartment_id','flat_no','sq_ft','share_override','created_at','excluded_from_billing','merged_into_flat_id']) col
+          where has_column_privilege('authenticated', 'public.living_flats', col, 'SELECT')) = 8
+     and has_table_privilege('authenticated', 'public.living_flats', 'INSERT') and has_table_privilege('authenticated', 'public.living_flats', 'UPDATE') and has_table_privilege('authenticated', 'public.living_flats', 'DELETE')
+      then 'R51B installed'
+    else 'neither: living_flats privileges do not match a reviewed state' end),
 checks(seq, name, status, detail) as (
   select 10, 'all 31 legacy tables exist with row-level security on',
     case when (select count(*) from tbl join pg_class c on c.oid = tbl.rel where c.relrowsecurity) = 31 then 'PASS' else 'FAIL' end,
@@ -38,9 +49,17 @@ checks(seq, name, status, detail) as (
     case when (select count(*) from tbl where rel is not null and has_table_privilege('authenticated', rel, 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')) = 0 then 'PASS' else 'FAIL' end,
     coalesce((select string_agg(t, ' ') from tbl where rel is not null and has_table_privilege('authenticated', rel, 'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')), 'none')
   union all
-  select 40, 'signed-in users keep SELECT, INSERT, UPDATE and DELETE on every legacy table (the legacy app needs them)',
-    case when (select count(*) from tbl where rel is not null and has_table_privilege('authenticated', rel, 'SELECT') and has_table_privilege('authenticated', rel, 'INSERT')
-      and has_table_privilege('authenticated', rel, 'UPDATE') and has_table_privilege('authenticated', rel, 'DELETE')) = 31 then 'PASS' else 'FAIL' end, ''
+  -- Check 40 is LIFECYCLE-AWARE since 18 Dec 2026 (revised for R51B; the text as installed is kept in verification-history/legacy-privilege-hardening-post-deploy-verification.as-installed.sql).
+  -- Before R51B: all 31 legacy tables keep table-level SELECT, INSERT, UPDATE and DELETE (unchanged assertion). After R51B: the other 30 keep all four, and living_flats keeps
+  -- INSERT, UPDATE and DELETE with SELECT on exactly its 8 non-contact columns. A mixed or unknown state is a FAIL; the detail names the state found.
+  select 40, 'signed-in users keep the legacy app''s privileges on every legacy table, in the installed lifecycle: all four on all 31 before R51B; after R51B all four on the other 30 and, on living_flats, write privileges with SELECT on its 8 non-contact columns only',
+    case when (select r51b.state from r51b) = 'before R51B'
+           and (select count(*) from tbl where rel is not null and has_table_privilege('authenticated', rel, 'SELECT') and has_table_privilege('authenticated', rel, 'INSERT')
+             and has_table_privilege('authenticated', rel, 'UPDATE') and has_table_privilege('authenticated', rel, 'DELETE')) = 31 then 'PASS'
+         when (select r51b.state from r51b) = 'R51B installed'
+           and (select count(*) from tbl where rel is not null and t <> 'living_flats' and has_table_privilege('authenticated', rel, 'SELECT') and has_table_privilege('authenticated', rel, 'INSERT')
+             and has_table_privilege('authenticated', rel, 'UPDATE') and has_table_privilege('authenticated', rel, 'DELETE')) = 30 then 'PASS'
+         else 'FAIL' end, (select r51b.state from r51b)
   union all
   select 50, 'the six closed functions (every overload) are not executable by anon, and are by signed-in users',
     case when (select count(*) from fns) >= 6 and (select count(*) from fns where has_function_privilege('anon', fn, 'EXECUTE') or not has_function_privilege('authenticated', fn, 'EXECUTE')) = 0 then 'PASS' else 'FAIL' end,

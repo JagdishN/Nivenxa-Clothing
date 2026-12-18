@@ -42,11 +42,27 @@ checks(seq, name, status, detail) as (
   select 50, 'readings table: RLS on, FORCE off; memberships table FORCE off',
          case when t is not null and m is not null and (select relrowsecurity and not relforcerowsecurity from pg_class where oid = t) and (select not relforcerowsecurity from pg_class where oid = m) then 'PASS' else 'FAIL' end, '' from o
   union all
-  select 51, 'readings table policies are EXACTLY the two captured production definitions (name, command, roles, USING, WITH CHECK)',
-         case when (select count(*) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings') = 2
-                   and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'living_water_readings' and md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))) = '4880e55f96eff3cc19fc62a6089519ca')
-                   and exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'living_water_readings' and md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))) = '2963bf2b3591ca66c046db678d3f764d') then 'PASS' else 'FAIL' end,
-         coalesce((select string_agg(policyname || ':' || md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))), ' ') from pg_policies where schemaname = 'public' and tablename = 'living_water_readings'), 'no policy')
+  -- Check 51 is LIFECYCLE-AWARE since 18 Dec 2026 (the text as installed is in verification-history/nxp018-post-deploy-verification.as-installed.sql).
+  -- The two readings policies must be EXACTLY one reviewed pair (name, command, permissive, roles, USING, WITH CHECK), consistent with the legacy helpers' state:
+  --   NXP-018 (the captured production definitions): roles public, helpers called directly       -> helpers still executable by anon (before R51A)
+  --   R46 installed (policy rewrite, helpers read once per statement): roles public, (SELECT ...) -> helpers still executable by anon (before R51A)
+  --   R51A installed (least privilege): the R46 expressions, granted to authenticated only           -> helpers not executable by anon
+  -- Any other definition, a third policy, a mix of two states, or a pair that disagrees with the helpers' state is a FAIL. The detail names the pair found.
+  select 51, 'readings table policies are EXACTLY one reviewed pair for the installed lifecycle: the captured NXP-018 production definitions, R46''s rewrite, or R51A''s (R46 expressions, authenticated only)',
+         case when (select count(*) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings') <> 2 then 'FAIL'
+              when (select string_agg(md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))), ',' order by policyname) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings')
+                   in ('4880e55f96eff3cc19fc62a6089519ca,2963bf2b3591ca66c046db678d3f764d', 'b5656af4230dafc3aa82f51dc9d1b3d5,970a1103d5398ee3d03f359382eb3e02')
+                   and has_function_privilege('anon', h, 'EXECUTE') then 'PASS'
+              when (select string_agg(md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))), ',' order by policyname) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings')
+                   = '064b8074f1a9cac0811062b8d1e1e1b4,34fe8a79c9187e56fb44b4e6ca016b36'
+                   and not has_function_privilege('anon', h, 'EXECUTE') then 'PASS'
+              else 'FAIL' end,
+         case (select string_agg(md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))), ',' order by policyname) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings')
+              when '4880e55f96eff3cc19fc62a6089519ca,2963bf2b3591ca66c046db678d3f764d' then 'NXP-018 pair'
+              when 'b5656af4230dafc3aa82f51dc9d1b3d5,970a1103d5398ee3d03f359382eb3e02' then 'R46 pair'
+              when '064b8074f1a9cac0811062b8d1e1e1b4,34fe8a79c9187e56fb44b4e6ca016b36' then 'R51A pair'
+              else 'unreviewed: ' || coalesce((select string_agg(policyname || ':' || md5(concat_ws('|', policyname, cmd, permissive, roles::text, coalesce(qual, ''), coalesce(with_check, ''))), ' ' order by policyname) from pg_policies where schemaname = 'public' and tablename = 'living_water_readings'), 'no policy') end
+         || '; helper executable by anon: ' || has_function_privilege('anon', h, 'EXECUTE') from o
   union all
   select 60, 'INFO: SQL session time zone', case when current_setting('TimeZone') = 'UTC' then 'INFO' else 'FAIL' end, current_setting('TimeZone')
   union all
