@@ -63,6 +63,7 @@ export const CHANGE = {
   b_estimated: { en: 'Estimated impact', te: 'అంచనా ప్రభావం', hi: 'अनुमानित असर' },
   b_partial: { en: 'Partly estimated impact', te: 'కొంత అంచనా ప్రభావం', hi: 'आंशिक अनुमानित असर' },
   b_undetermined: { en: 'Impact cannot be known in advance', te: 'ప్రభావం ముందుగా తెలియదు', hi: 'असर पहले से पता नहीं' },
+  techDetail: { en: 'Technical detail (English)', te: 'సాంకేతిక వివరాలు (ఆంగ్లంలో)', hi: 'तकनीकी विवरण (अंग्रेज़ी में)' },
   exactNote: { en: 'worked out exactly from the proposed settings', te: 'ప్రతిపాదిత సెట్టింగ్‌ల నుండి ఖచ్చితంగా లెక్కించబడింది', hi: 'प्रस्तावित सेटिंग से सटीक गणना' },
   unknownNote: { en: 'the financial impact cannot be worked out in advance, so the stricter extra approval applies under an amount-based rule', te: 'ఆర్థిక ప్రభావం ముందుగా లెక్కించలేము, కాబట్టి మొత్తం ఆధారిత నియమం కింద కఠినమైన అదనపు ఆమోదం వర్తిస్తుంది', hi: 'वित्तीय असर पहले से नहीं निकाला जा सकता, इसलिए राशि-आधारित नियम में सख़्त अतिरिक्त स्वीकृति लागू होती है' },
   extra: { en: 'Extra approval required', te: 'అదనపు ఆమోదం అవసరం', hi: 'अतिरिक्त स्वीकृति ज़रूरी' },

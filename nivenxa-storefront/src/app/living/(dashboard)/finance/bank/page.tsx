@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
+import type { Lang } from '@/lib/living/i18n-shared'
 import { formatCurrency } from '@/lib/living/format'
+import { systemLabel } from '@/lib/living/systemText'
 import { translator } from '@/app/living/_ui/i18n'
 import { BANK } from '@/app/living/_ui/text/bank'
 import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
@@ -95,7 +97,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
               <tbody>{rows.slice(0, 300).map((r) => <tr key={String(r.row_no)}><td data-label={t('row')}>{String(r.row_no)}</td><td data-label={t('status')}><StatusBadge tone={r.status === 'error' ? 'bad' : r.status === 'duplicate' ? 'warn' : 'ok'}>{rowStatus(r.status)}</StatusBadge></td><td data-label={t('line')}>{Object.values((r.normalized ?? r.raw ?? {}) as Record<string, unknown>).join(' · ')}</td><td data-label={t('messages')}>{Array.isArray(r.messages) ? (r.messages as unknown[]).join('; ') : String(r.messages ?? '')}</td></tr>)}</tbody></table></div>
             <div className={s.actions}>{num(x.error_count) === 0 ? <ActionButton path={`apartments/${apartment.id}/ops/bank/import-confirm`} label={t('confirmImport')} body={{ statementId: x.statement_id }} needsKey /> : null}<ActionButton path={`apartments/${apartment.id}/ops/bank/import-discard`} label={t('discard')} quiet body={{ statementId: x.statement_id }} /></div>
           </div>))}
-        {partlySeen.length ? <BookTable rows={partlySeen} t={t} /> : null}
+        {partlySeen.length ? <BookTable rows={partlySeen} t={t} lang={lang} /> : null}
       </section> : <section aria-label={t('linesTitle')}>
         <h2>{t('linesTitle')} · {t(`s_${state}` as 's_all')}</h2>
         {shown.length === 0 ? <EmptyState title={state === 'unmatched' && lines.length > 0 ? t('allMatched') : t('noLines')} /> : (
@@ -108,13 +110,13 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
               <td data-label={t('stillToMatch')} className={s.num}><Money value={l.unmatched} /></td>
               <td data-label={t('state')}><StatusBadge tone={TONE[String(l.match_status)] ?? 'neutral'}>{stText(l.match_status)}</StatusBadge></td>
               <td data-label={t('action')}>
-                {ms.length ? <div><span className={s.sub}>{t('matchedTo')}:</span><ul className={s.plainList}>{ms.map((m) => <li key={String(m.match_id)}>{String(m.txn_date ?? '').slice(0, 10)} {String(m.txn_description ?? '')}{m.flat_no ? ` (${t('flatN', { n: String(m.flat_no) })})` : ''} · <Money value={m.amount} />{' '}
+                {ms.length ? <div><span className={s.sub}>{t('matchedTo')}:</span><ul className={s.plainList}>{ms.map((m) => <li key={String(m.match_id)}>{String(m.txn_date ?? '').slice(0, 10)} {systemLabel(String(m.txn_description ?? ''), lang)}{m.flat_no ? ` (${t('flatN', { n: String(m.flat_no) })})` : ''} · <Money value={m.amount} />{' '}
                   {m.undone_at ? <><StatusBadge tone="neutral">{t('undone')}</StatusBadge> <span className={s.sub}>{t('undoneWhy', { d: String(m.undone_at).slice(0, 10), r: String(m.undo_reason ?? '') })}</span></> : <Drawer quiet label={t('undo')}><OpForm path={`apartments/${apartment.id}/ops/bank/unmatch`} submit={t('undo')} fixed={{ matchId: String(m.match_id) }} effect={t('undoEffect')} fields={[{ name: 'reason', label: t('undoWhy'), required: true }]} /></Drawer>}</li>)}</ul></div> : null}
                 {num(l.unmatched) > 0 ? <BankLineActions apartmentId={apartment.id} lineId={String(l.line_id)} remaining={num(l.unmatched)} direction={String(l.direction)} flats={flats} /> : null}
               </td></tr> })}</tbody></table></div>)}
       </section>}
 
-      <BookTable rows={book} t={t} title />
+      <BookTable rows={book} t={t} lang={lang} title />
 
       <section aria-label={t('signed')}><h2>{t('signed')}</h2>
         {recs.length ? <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('signed')}</caption><thead><tr><th scope="col">{t('asOf')}</th><th className={s.num} scope="col">{t('bankClosing')}</th><th className={s.num} scope="col">{t('books')}</th><th className={s.num} scope="col">{t('unexplained')}</th><th scope="col">{t('note')}</th></tr></thead>
@@ -124,12 +126,12 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   )
 }
 
-function BookTable({ rows, t, title = false }: { rows: Row[]; t: ReturnType<typeof translator<typeof BANK>>; title?: boolean }) {
+function BookTable({ rows, t, lang, title = false }: { rows: Row[]; t: ReturnType<typeof translator<typeof BANK>>; lang: Lang; title?: boolean }) {
   return (
     <section aria-label={t('bookTitle')}>{title ? <><h2>{t('bookTitle')}</h2><p className={s.sub}>{t('bookLead')}</p></> : <h3>{t('bookTitle')}</h3>}
       {rows.length === 0 ? <EmptyState title={t('nothingWaiting')} /> : (
         <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('bookTitle')}</caption><thead><tr><th scope="col">{t('date')}</th><th scope="col">{t('what')}</th><th scope="col">{t('flat')}</th><th scope="col">{t('inOut')}</th><th scope="col">{t('state')}</th><th className={s.num} scope="col">{t('notSeen')}</th></tr></thead>
-          <tbody>{rows.map((b) => <tr key={String(b.txn_id)}><td data-label={t('date')}>{String(b.txn_date).slice(0, 10)}</td><td data-label={t('what')}>{String(b.description ?? b.kind)}</td><td data-label={t('flat')}>{String(b.flat_no ?? '')}</td><td data-label={t('inOut')}>{b.direction === 'in' ? t('in') : t('out')}</td><td data-label={t('state')}><StatusBadge tone={b.statement_status === 'partly_seen' ? 'warn' : 'bad'}>{b.statement_status === 'partly_seen' ? t('bs_partly_seen') : t('bs_not_seen')}</StatusBadge></td><td data-label={t('notSeen')} className={s.num}><Money value={b.not_seen_on_statement} /></td></tr>)}</tbody></table></div>)}
+          <tbody>{rows.map((b) => <tr key={String(b.txn_id)}><td data-label={t('date')}>{String(b.txn_date).slice(0, 10)}</td><td data-label={t('what')}>{systemLabel(String(b.description ?? b.kind), lang)}</td><td data-label={t('flat')}>{String(b.flat_no ?? '')}</td><td data-label={t('inOut')}>{b.direction === 'in' ? t('in') : t('out')}</td><td data-label={t('state')}><StatusBadge tone={b.statement_status === 'partly_seen' ? 'warn' : 'bad'}>{b.statement_status === 'partly_seen' ? t('bs_partly_seen') : t('bs_not_seen')}</StatusBadge></td><td data-label={t('notSeen')} className={s.num}><Money value={b.not_seen_on_statement} /></td></tr>)}</tbody></table></div>)}
     </section>
   )
 }

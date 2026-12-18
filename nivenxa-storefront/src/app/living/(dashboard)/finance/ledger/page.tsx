@@ -4,6 +4,7 @@ import { getLang } from '@/lib/living/i18n'
 import { translator } from '@/app/living/_ui/i18n'
 import { LEDGER } from '@/app/living/_ui/text/ledger'
 import { readView } from '@/lib/living/api/finance'
+import { systemLabel } from '@/lib/living/systemText'
 import { EmptyState, ErrorState, Money, PageHeader, StatCard } from '@/app/living/_ui/ui'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -54,7 +55,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
         <section key={sec.head} aria-label={t(sec.title)}><h2>{t(sec.title)}</h2>
           {rows.length === 0 ? <EmptyState title={t('nothingRecorded')} /> : (
             <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t(sec.title)}</caption><thead><tr><th>{t('date')}</th><th>{t('what')}</th><th className={s.num}>{t(sec.up)}</th><th className={s.num}>{t(sec.down)}</th><th className={s.num}>{t(sec.bal)}</th></tr></thead>
-              <tbody>{rows.map((l) => { const up = sec.head === 'receivable' ? l.side === 'debit' : l.side === 'credit'; return <tr key={String(l.entry_id)}><td>{String(l.txn_date).slice(0, 10)}</td><td>{typeText(String(l.line_type))}{l.description ? <div className={s.sub}>{String(l.description)}</div> : null}</td><td className={s.num}>{up ? <Money value={l.amount} /> : ''}</td><td className={s.num}>{up ? '' : <Money value={l.amount} />}</td><td className={s.num}><Money value={l.running_balance} /></td></tr> })}</tbody></table></div>)}
+              <tbody>{rows.map((l) => { const up = sec.head === 'receivable' ? l.side === 'debit' : l.side === 'credit'; return <tr key={String(l.entry_id)}><td>{String(l.txn_date).slice(0, 10)}</td><td>{typeText(String(l.line_type))}{l.description ? <div className={s.sub}>{systemLabel(String(l.description), lang)}</div> : null}</td><td className={s.num}>{up ? <Money value={l.amount} /> : ''}</td><td className={s.num}>{up ? '' : <Money value={l.amount} />}</td><td className={s.num}><Money value={l.running_balance} /></td></tr> })}</tbody></table></div>)}
         </section>) })}
       <p className={s.sub}>{t('ledgerFootnote')}</p>
     </div>

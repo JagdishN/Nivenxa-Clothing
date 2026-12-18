@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { systemLabel } from '../../src/lib/living/systemText'
+import { impactNoteText, systemLabel } from '../../src/lib/living/systemText'
 
 // PG-L1: database-written names are shown in the reader's language; anything a person typed is never changed.
 test('water headings written by the database are translated, with the month in the reader’s language', () => {
@@ -17,4 +17,27 @@ test('only the system prefix of a deposit entry is translated; the person’s wo
   assert.equal(systemLabel('Deposit: Phase G synthetic refundable deposit', 'hi'), 'जमा राशि: Phase G synthetic refundable deposit')
   assert.equal(systemLabel('Deposit refund: balance refunded', 'te'), 'డిపాజిట్ వాపసు: balance refunded')
   assert.equal(systemLabel(null, 'te'), '')
+})
+
+// CR-05: ledger descriptions and setting-change impact notes written by the database (display only; the stored text is unchanged).
+test('ledger descriptions the database writes are translated; the person’s words after a system prefix stay', () => {
+  assert.match(systemLabel('Maintenance bills 2026-06', 'te'), /^నిర్వహణ బిల్లులు .*2026$/)
+  assert.match(systemLabel('Maintenance bills 2026-11', 'hi'), /^रखरखाव बिल .*2026$/)
+  assert.equal(systemLabel('Maintenance bills 2026-13', 'hi'), 'Maintenance bills 2026-13')
+  assert.equal(systemLabel('Resident payment', 'te'), 'నివాసి చెల్లింపు')
+  assert.equal(systemLabel('Resident payment', 'en'), 'Resident payment')
+  assert.equal(systemLabel('Late charge waived: paid on time, bank delay', 'hi'), 'देर शुल्क माफ़: paid on time, bank delay')
+  assert.equal(systemLabel('Reversal of Resident payment', 'hi'), 'उलटी प्रविष्टि: निवासी भुगतान')
+  assert.equal(systemLabel('Reversal of Plumbing repair', 'te'), 'రద్దు: Plumbing repair')
+  for (const typed of ['Resident payment for June', 'UPI from an unknown payer', 'Opening balance: ', 'Reversal of ']) assert.equal(systemLabel(typed, 'te'), typed)
+})
+test('impact notes: known forms are translated, anything else returns null so the page shows its own summary', () => {
+  assert.equal(impactNoteText('the effect could not be calculated', 'en'), 'the effect could not be calculated')
+  assert.equal(impactNoteText('the effect could not be calculated', 'hi'), 'असर की गणना नहीं हो सकी')
+  const te = impactNoteText('in Dec 2026 flats would pay 1200.5 more and 300 less in all; NOT included although it applies: metered water, charges entered by hand', 'te')
+  assert.ok(te && !/[A-Za-z]{3,}/.test(te.replace(/INR/g, '')), String(te))
+  assert.match(String(te), /1,200\.50/)
+  assert.ok(impactNoteText('in Dec 2026 flats would pay 0 more and 0 less in all', 'hi'))
+  assert.equal(impactNoteText('in Dec 2026 flats would pay 1 more and 0 less in all; NOT included although it applies: something new', 'hi'), null)
+  assert.equal(impactNoteText('the maintenance charge of this month is not set by a policy that can be calculated in advance: no maintenance policy was in force for this service month', 'te'), null)
 })

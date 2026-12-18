@@ -10,6 +10,7 @@ import { moneyCtx, num, pageParam, str, todayIST, Pager, type Row } from '../_mo
 import { BarList, ColumnChart, LineChart } from './Charts'
 import { buildDuesAgeing, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 import s from '@/app/living/_ui/ui.module.scss'
+import { systemLabel } from '@/lib/living/systemText'
 import c from './reports.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -286,7 +287,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <DataTable<Row> caption={t(`m_${metric}` as keyof typeof REPORT)} rows={rows} rowKey={(x) => `${x.txn_id}-${x.account}-${x.side}-${x.amount}`} empty={<EmptyState title={t('nothing')} />} columns={[
         { key: 'd', label: t('colDate'), render: (x) => day(String(x.date).slice(0, 10)) },
         { key: 'k', label: t('colWhat'), render: (x) => <>{kindText(x.kind)}{x.is_reversal ? <span className={c.tag}>{t('tagCancellation')}</span> : x.reversed ? <span className={c.tag}>{t('tagCancelled')}</span> : null}</> },
-        { key: 'e', label: t('colDescription'), render: (x) => <span style={{ overflowWrap: 'anywhere' }}>{String(x.description ?? '')}</span> },
+        { key: 'e', label: t('colDescription'), render: (x) => <span style={{ overflowWrap: 'anywhere' }}>{systemLabel(String(x.description ?? ''), lang)}</span> },
         { key: 'f', label: t('colFlat'), render: (x) => String(x.flat_no ?? '—') },
         ...(filtered && catKind ? [{ key: 'h', label: t('colHeading'), render: (x: Row) => catName(x.category) }] : []),
         { key: 'a', label: t('colAmount'), numeric: true, render: (x) => <Money value={num(x.amount)} /> },
@@ -326,7 +327,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {back}
       <div className={s.panel}>
         <p><strong>{kindText(tx.kind)}</strong> · {day(String(tx.date).slice(0, 10))}</p>
-        {tx.description ? <p style={{ overflowWrap: 'anywhere' }}>{String(tx.description)}</p> : null}
+        {tx.description ? <p style={{ overflowWrap: 'anywhere' }}>{systemLabel(String(tx.description), lang)}</p> : null}
         <p className={s.sub}>{t('srcPosted', { date: day(String(tx.posted_at ?? tx.date).slice(0, 10)), who: tx.posted_by ? t('srcBy', { name: String(tx.posted_by) }) : '' })}</p>
         {d.reverses ? <p>{t('srcReverses')}: {link((d.reverses as J).txn_id, `${kindText((d.reverses as J).kind)} · ${day(String((d.reverses as J).date).slice(0, 10))}`)}{tx.reversal_reason ? ` — ${String(tx.reversal_reason)}` : ''}</p> : null}
         {((d.reversed_by ?? []) as J[]).map((z) => <p key={String(z.txn_id)}>{t('srcReversedBy')}: {link(z.txn_id, day(String(z.date).slice(0, 10)))}{z.reason ? ` — ${String(z.reason)}` : ''}</p>)}
@@ -349,7 +350,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         {related.length ? <><h4 className={c.srcSub}>{t('srcRelated')}</h4><ul>{related.map((x, i) => <li key={i}>{link(x.txn_id, `${plain(x.label)}${x.date ? ` · ${day(String(x.date).slice(0, 10))}` : ''}`)}{x.amount != null ? <> · <Money value={num(x.amount)} /></> : null}</li>)}</ul></> : null}
       </>}
       <h3 className={c.srcHead}>{t('srcBank')}</h3>
-      {bank.length === 0 ? <p className={s.sub}>{t('srcNoBank')}</p> : <ul>{bank.map((x, i) => <li key={i}>{day(String(x.date).slice(0, 10))} · {plain(x.direction)} · <Money value={num(x.amount)} />{x.reference ? ` · ${String(x.reference)}` : ''}{x.description ? ` · ${String(x.description)}` : ''}</li>)}</ul>}
+      {bank.length === 0 ? <p className={s.sub}>{t('srcNoBank')}</p> : <ul>{bank.map((x, i) => <li key={i}>{day(String(x.date).slice(0, 10))} · {plain(x.direction)} · <Money value={num(x.amount)} />{x.reference ? ` · ${String(x.reference)}` : ''}{x.description ? ` · ${systemLabel(String(x.description), lang)}` : ''}</li>)}</ul>}
     </Section>
   }
 
