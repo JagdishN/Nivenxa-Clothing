@@ -99,6 +99,14 @@ async function ddl(c) {
       if (priv) add(`grant ${priv} on table public.${qi(t)} to ${role}`)
     }
   }
+  // Column-level privileges (for example R51B: signed-in users read 8 of living_flats' 10 columns). has_table_privilege() above does not see them, so without
+  // this a restored copy silently loses them (found 18 Dec 2026 on b17's restore). Written after the table grants; only PUBLIC and the API roles, as above.
+  const colGrants = (await c.query(`select c.relname t, case when ag.grantee = 0 then 'public' else pg_get_userbyid(ag.grantee) end g, ag.privilege_type p,
+      string_agg(quote_ident(a.attname), ', ' order by a.attnum) cols
+      from pg_attribute a join pg_class c on c.oid = a.attrelid cross join lateral aclexplode(a.attacl) ag
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm') and a.attnum > 0 and not a.attisdropped and a.attacl is not null
+     group by 1, 2, 3 order by 1, 2, 3`)).rows
+  for (const g of colGrants) if (g.g === 'public' || ROLES.includes(g.g)) add(`grant ${g.p} (${g.cols}) on table public.${qi(g.t)} to ${g.g}`)
   const allSeqs = (await c.query(`select c.relname from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='S' order by 1`)).rows.map((r) => r.relname)
   for (const s of allSeqs) for (const role of ROLES) {
     const priv = (await c.query(`select string_agg(p, ', ' order by p) s from unnest(array['USAGE','SELECT','UPDATE']) p where has_sequence_privilege($1, $2::regclass, p)`, [role, `public.${qi(s)}`])).rows[0].s

@@ -63,7 +63,13 @@ const Q = {
     union all
     select 'relation ' || rel.relname || ' PUBLIC ' || coalesce((select string_agg(a.privilege_type, ',' order by a.privilege_type) from aclexplode(coalesce(rel.relacl, acldefault(case when rel.relkind = 'S' then 's' else 'r' end::"char", rel.relowner))) a where a.grantee = 0), '-') from rel
     union all
-    select 'function ' || fn.sig || ' PUBLIC ' || coalesce((select string_agg(a.privilege_type, ',' order by a.privilege_type) from aclexplode(coalesce(fn.proacl, acldefault('f', fn.proowner))) a where a.grantee = 0), '-') from fn`,
+    select 'function ' || fn.sig || ' PUBLIC ' || coalesce((select string_agg(a.privilege_type, ',' order by a.privilege_type) from aclexplode(coalesce(fn.proacl, acldefault('f', fn.proowner))) a where a.grantee = 0), '-') from fn
+    union all
+    -- column-level grants (18 Dec 2026): a restore that loses them must not compare as identical
+    select 'column ' || rel.relname || '.' || a.attname || ' ' || case when ag.grantee = 0 then 'PUBLIC' else pg_get_userbyid(ag.grantee) end || ' ' || string_agg(ag.privilege_type, ',' order by ag.privilege_type)
+      from pg_attribute a join rel on rel.oid = a.attrelid cross join lateral aclexplode(a.attacl) ag
+     where rel.relkind <> 'S' and a.attnum > 0 and not a.attisdropped and a.attacl is not null and (ag.grantee = 0 or pg_get_userbyid(ag.grantee) in ('anon', 'authenticated', 'service_role'))
+     group by rel.relname, a.attname, ag.grantee`,
   // the migration runner's schema nivenxa_ops: every object with its owner and its EXACT access list (owner's own entry excluded)
   ops: `
     with s as (select oid, nspowner, nspacl from pg_namespace where nspname = 'nivenxa_ops')
