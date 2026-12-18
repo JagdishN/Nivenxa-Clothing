@@ -43,7 +43,8 @@ export default function SessionTimeout({ onSignOut }: { onSignOut: () => Promise
 
   return (
     <form ref={formRef} action={onSignOut} hidden>
-      <button type="submit">Sign out</button>
+      {/* Hidden and never shown; submitted by the idle timer only, so it carries no visible text to translate. */}
+      <button type="submit" aria-hidden="true" tabIndex={-1} />
     </form>
   )
 }

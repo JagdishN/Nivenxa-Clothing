@@ -3,6 +3,9 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import styles from './ConfirmDialog.module.scss'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 
 /**
  * A button that runs a server action after our own confirm dialog — not
@@ -28,6 +31,7 @@ export default function ConfirmSubmitButton({
   title?: string
   children: ReactNode
 }) {
+  const t = translator(COMM, useLang())
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
 
@@ -49,10 +53,10 @@ export default function ConfirmSubmitButton({
             <p className={styles.message}>{confirmMessage}</p>
             <div className={styles.actions}>
               <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
+                {t('cancel')}
               </button>
               <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? 'Deleting…' : 'Delete'}
+                {pending ? t('deleting') : t('delete')}
               </button>
             </div>
           </div>

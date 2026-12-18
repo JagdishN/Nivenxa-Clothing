@@ -4,12 +4,18 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPeriodLabel } from '@/lib/living/format'
 import { computeFinancialStatements, getPublishedStatements } from '@/lib/living/queries'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator, type T } from '@/app/living/_ui/i18n'
+import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 
 async function publishStatementAction(periodId: string) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LM, lang)
 
   // One-way door: once a statement exists for this period, it's permanently
   // closed — line items, water readings, and ledger entries for it stop
@@ -23,14 +29,14 @@ async function publishStatementAction(periodId: string) {
     .eq('maintenance_month_id', periodId)
     .maybeSingle()
   if (existing) {
-    await setLivingError('This period has already been published and is permanently locked — start a new billing cycle for any further changes.')
+    await setLivingError(t('periodLocked'))
     redirect('/living/statements')
   }
 
   const statements = await computeFinancialStatements(supabase, apartment)
   const match = statements.find((s) => s.period.id === periodId)
   if (!match) {
-    await setLivingError('That billing period could not be found.')
+    await setLivingError(t('periodNotFound'))
     redirect('/living/statements')
   }
 
@@ -46,15 +52,16 @@ async function publishStatementAction(periodId: string) {
     published_at: new Date().toISOString(),
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/statements')
   }
-  await setLivingNotice('Published — residents can now view this statement. This period is now permanently locked.')
+  await setLivingNotice(t('statementPublished'))
   redirect('/living/statements')
 }
 
 export default async function LivingStatementsPage() {
-  const { supabase, membership, apartment } = await requireMembership()
+  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
+  const t = translator(LM, lang)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
 
   if (!canManage) {
@@ -62,29 +69,29 @@ export default async function LivingStatementsPage() {
     return (
       <>
         <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-          Financial Statements
+          {t('statements')}
         </h1>
         <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-          What the association collected and spent, and what&rsquo;s still owed — published by the Admin/Treasurer at the end of each
-          billing period.
+          {t('statementsResidentIntro')}
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {statements.map((s) => (
             <StatementCard
               key={s.id}
-              periodLabel={formatPeriodLabel(s.period.month, s.period.period_end)}
+              periodLabel={formatPeriodLabel(s.period.month, s.period.period_end, lang)}
+              t={t}
               openingBalance={s.opening_balance}
               collections={s.collections}
               expenses={s.expenses}
               closingBalance={s.closing_balance}
               outstandingDues={s.outstanding_dues}
-              footer={`Published ${new Date(s.published_at).toLocaleDateString('en-IN')}`}
+              footer={t('publishedOn', { date: new Date(s.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}
             />
           ))}
           {statements.length === 0 && (
             <div className={theme.card}>
-              <p className={theme.muted}>Nothing published yet.</p>
+              <p className={theme.muted}>{t('nothingPublished')}</p>
             </div>
           )}
         </div>
@@ -98,12 +105,10 @@ export default async function LivingStatementsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Financial Statements
+        {t('statements')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Computed live from Payments/Expenses/Bills for every published billing period. Publishing makes it visible to residents under
-        Community — and permanently locks that period&rsquo;s line items, water readings, and ledger entries for everyone, admin included.
-        This can&rsquo;t be undone or republished; start a new billing cycle for any further changes.
+        {t('statementsManagerIntro')}
       </p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -112,7 +117,8 @@ export default async function LivingStatementsPage() {
           return (
             <StatementCard
               key={s.period.id}
-              periodLabel={formatPeriodLabel(s.period.month, s.period.period_end)}
+              periodLabel={formatPeriodLabel(s.period.month, s.period.period_end, lang)}
+              t={t}
               openingBalance={s.openingBalance}
               collections={s.collections}
               expenses={s.expenses}
@@ -120,16 +126,16 @@ export default async function LivingStatementsPage() {
               outstandingDues={s.outstandingDues}
               footer={
                 existing ? (
-                  <span className={theme.pillOk}>Published {new Date(existing.published_at).toLocaleDateString('en-IN')} — locked</span>
+                  <span className={theme.pillOk}>{t('publishedLocked', { date: new Date(existing.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}</span>
                 ) : (
-                  <span className={theme.pillBrass}>Not published</span>
+                  <span className={theme.pillBrass}>{t('notPublished')}</span>
                 )
               }
               action={
                 existing ? undefined : (
                   <form action={publishStatementAction.bind(null, s.period.id)}>
                     <button type="submit" className={theme.buttonGhost}>
-                      Publish
+                      {t('publish')}
                     </button>
                   </form>
                 )
@@ -139,7 +145,7 @@ export default async function LivingStatementsPage() {
         })}
         {computed.length === 0 && (
           <div className={theme.card}>
-            <p className={theme.muted}>No published billing periods yet — Financial Statements start once the first one is published on Maintenance.</p>
+            <p className={theme.muted}>{t('noPublishedPeriods')}</p>
           </div>
         )}
       </div>
@@ -149,6 +155,7 @@ export default async function LivingStatementsPage() {
 
 function StatementCard({
   periodLabel,
+  t,
   openingBalance,
   collections,
   expenses,
@@ -158,6 +165,7 @@ function StatementCard({
   action,
 }: {
   periodLabel: string
+  t: T<typeof LM>
   openingBalance: number
   collections: number
   expenses: number
@@ -174,23 +182,23 @@ function StatementCard({
       </div>
       <div className={homeStyles.billSummary}>
         <div className={homeStyles.billLine}>
-          <span>Opening balance</span>
+          <span>{t('openingBalance')}</span>
           <span className={theme.num}>{formatCurrency(openingBalance)}</span>
         </div>
         <div className={homeStyles.billLine}>
-          <span>Collections</span>
+          <span>{t('collections')}</span>
           <span className={`${theme.num} ${theme.creditText}`}>{formatCurrency(collections)}</span>
         </div>
         <div className={homeStyles.billLine}>
-          <span>Expenses</span>
+          <span>{t('expenses')}</span>
           <span className={`${theme.num} ${theme.warnText}`}>{formatCurrency(expenses)}</span>
         </div>
         <div className={homeStyles.billTotal}>
-          <span>Closing balance</span>
+          <span>{t('closingBalance')}</span>
           <span className={theme.num}>{formatCurrency(closingBalance)}</span>
         </div>
         <div className={homeStyles.billLine}>
-          <span>Outstanding apartment dues</span>
+          <span>{t('outstandingDues')}</span>
           <span className={theme.num}>{formatCurrency(outstandingDues)}</span>
         </div>
       </div>

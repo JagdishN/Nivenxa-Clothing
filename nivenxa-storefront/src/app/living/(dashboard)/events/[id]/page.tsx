@@ -4,6 +4,10 @@ import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPaymentMethod } from '@/lib/living/format'
 import { getBillableFlats, getEvent, getEventCollections, getEventExpenses, getFlats, sumEventCollections, sumEventExpenses } from '@/lib/living/queries'
 import type { PaymentMethod } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../../ConfirmSubmitButton'
 import RecordCollectionsForm from './RecordCollectionsForm'
 import MaterialIcon from '../../../MaterialIcon'
@@ -23,10 +27,11 @@ async function recordCollectionsForFlatsAction(eventId: string, formData: FormDa
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const flats = getBillableFlats(await getFlats(supabase, apartment.id))
+  const lang = await getLang(), t = translator(COMM, lang)
 
   const collectedDate = String(formData.get('collected_date') ?? '').trim()
   if (!collectedDate) {
-    await setLivingError('Pick a date.')
+    await setLivingError(t('pickDate'))
     return
   }
   const referenceNote = String(formData.get('reference_note') ?? '').trim()
@@ -40,7 +45,7 @@ async function recordCollectionsForFlatsAction(eventId: string, formData: FormDa
     .filter((row) => row.amount > 0)
 
   if (rows.length === 0) {
-    await setLivingError('Enter an amount for at least one flat.')
+    await setLivingError(t('needOneAmount'))
     return
   }
 
@@ -57,15 +62,16 @@ async function recordCollectionsForFlatsAction(eventId: string, formData: FormDa
     }))
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice(`Recorded collections for ${rows.length} flat${rows.length === 1 ? '' : 's'}.`)
+  await setLivingNotice(t('collectionsRecorded', { n: rows.length }))
 }
 
 async function recordCollectionAction(eventId: string, formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
 
   const amount = Number(formData.get('amount') ?? 0)
   const collectedDate = String(formData.get('collected_date') ?? '').trim()
@@ -75,15 +81,15 @@ async function recordCollectionAction(eventId: string, formData: FormData) {
   const referenceNote = String(formData.get('reference_note') ?? '').trim()
 
   if (!amount || amount <= 0) {
-    await setLivingError('Enter an amount greater than zero.')
+    await setLivingError(t('needPositive'))
     return
   }
   if (!collectedDate) {
-    await setLivingError('Pick a date.')
+    await setLivingError(t('pickDate'))
     return
   }
   if (!PAYMENT_METHODS.includes(method as PaymentMethod)) {
-    await setLivingError('Invalid payment method.')
+    await setLivingError(t('invalidMethod'))
     return
   }
 
@@ -99,26 +105,28 @@ async function recordCollectionAction(eventId: string, formData: FormData) {
     recorded_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Collection recorded.')
+  await setLivingNotice(t('collectionRecorded'))
 }
 
 async function deleteCollectionAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const { error } = await supabase.from('living_event_collections').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Collection removed.')
+  await setLivingNotice(t('collectionRemoved'))
 }
 
 async function recordExpenseAction(eventId: string, formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
 
   const description = String(formData.get('description') ?? '').trim()
   const amount = Number(formData.get('amount') ?? 0)
@@ -128,19 +136,19 @@ async function recordExpenseAction(eventId: string, formData: FormData) {
   const referenceNote = String(formData.get('reference_note') ?? '').trim()
 
   if (!description) {
-    await setLivingError('Describe what this expense was for.')
+    await setLivingError(t('needExpenseDescription'))
     return
   }
   if (!amount || amount <= 0) {
-    await setLivingError('Enter an amount greater than zero.')
+    await setLivingError(t('needPositive'))
     return
   }
   if (!expenseDate) {
-    await setLivingError('Pick a date.')
+    await setLivingError(t('pickDate'))
     return
   }
   if (!PAYMENT_METHODS.includes(method as PaymentMethod)) {
-    await setLivingError('Invalid payment method.')
+    await setLivingError(t('invalidMethod'))
     return
   }
 
@@ -156,26 +164,28 @@ async function recordExpenseAction(eventId: string, formData: FormData) {
     recorded_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Expense recorded.')
+  await setLivingNotice(t('expenseRecorded'))
 }
 
 async function deleteExpenseAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const { error } = await supabase.from('living_event_expenses').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Expense removed.')
+  await setLivingNotice(t('expenseRemoved'))
 }
 
 export default async function LivingEventDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(COMM, lang)
   const event = await getEvent(supabase, apartment.id, id)
   if (!event) notFound()
 
@@ -199,7 +209,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
         {event.name}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {event.category ?? 'Uncategorized'}
+        {event.category ?? t('uncategorized')}
         {event.event_date ? ` · ${new Date(event.event_date).toLocaleDateString('en-IN')}` : ''}
         {event.notes ? ` · ${event.notes}` : ''}
       </p>
@@ -208,12 +218,12 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
         tabs={[
           {
             id: 'overview',
-            label: 'Overview',
+            label: t('overview'),
             content: (
               <div className={homeStyles.grid}>
                 <div className={theme.card}>
                   <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    Collected
+                    {t('collected')}
                   </p>
                   <p className={theme.num} style={{ fontSize: '1.4rem' }}>
                     {formatCurrency(collected)}
@@ -221,7 +231,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                 </div>
                 <div className={theme.card}>
                   <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    Spent
+                    {t('spent')}
                   </p>
                   <p className={theme.num} style={{ fontSize: '1.4rem' }}>
                     {formatCurrency(spent)}
@@ -229,7 +239,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                 </div>
                 <div className={theme.card}>
                   <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    Net
+                    {t('net')}
                   </p>
                   <p className={collected - spent >= 0 ? theme.creditText : theme.warnText} style={{ fontSize: '1.4rem' }}>
                     {formatCurrency(collected - spent)}
@@ -240,36 +250,36 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
           },
           {
             id: 'collections',
-            label: 'Collections',
+            label: t('collections'),
             badge: collections.length,
             content: (
               <>
                 <RecordCollectionsForm flats={billableFlats.map((f) => ({ id: f.id, flat_no: f.flat_no }))} action={boundRecordCollectionsForFlats} defaultDate={todayIso} />
 
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>Add a single contribution</h2>
+                  <h2 className={homeStyles.sectionTitle}>{t('singleContribution')}</h2>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    For a one-off contribution — from a specific flat, or from someone outside the apartment (a shop, a well-wisher).
+                    {t('singleContributionHint')}
                   </p>
                   <form action={boundRecordCollection} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="amount">
-                        Amount
+                        {t('amount')}
                       </label>
                       <input id="amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="collected_date">
-                        Date
+                        {t('date')}
                       </label>
                       <input id="collected_date" name="collected_date" type="date" className={theme.input} defaultValue={todayIso} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
                       <label className={theme.label} htmlFor="flat_id">
-                        Flat (optional)
+                        {t('flatOptional')}
                       </label>
                       <select id="flat_id" name="flat_id" className={theme.select} defaultValue="">
-                        <option value="">— none —</option>
+                        <option value="">{t('none')}</option>
                         {flats.map((f) => (
                           <option key={f.id} value={f.id}>
                             {f.flat_no}
@@ -279,30 +289,30 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                       <label className={theme.label} htmlFor="contributor_name">
-                        Contributor (optional)
+                        {t('contributorOptional')}
                       </label>
-                      <input id="contributor_name" name="contributor_name" className={theme.input} placeholder="Name, if not a flat" />
+                      <input id="contributor_name" name="contributor_name" className={theme.input} placeholder={t('contributorExample')} />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="method">
-                        Method
+                        {t('method')}
                       </label>
                       <select id="method" name="method" className={theme.select} defaultValue="cash">
                         {PAYMENT_METHODS.map((m) => (
                           <option key={m} value={m}>
-                            {formatPaymentMethod(m)}
+                            {formatPaymentMethod(m, lang)}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                       <label className={theme.label} htmlFor="reference_note">
-                        Reference (optional)
+                        {t('referenceOptional')}
                       </label>
-                      <input id="reference_note" name="reference_note" className={theme.input} placeholder="Receipt no." />
+                      <input id="reference_note" name="reference_note" className={theme.input} placeholder={t('receiptNoExample')} />
                     </div>
                     <button type="submit" className={theme.button}>
-                      Record collection
+                      {t('recordCollection')}
                     </button>
                   </form>
                 </div>
@@ -312,11 +322,11 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Date</th>
-                          <th>From</th>
-                          <th className={theme.num}>Amount</th>
-                          <th>Method</th>
-                          <th>Reference</th>
+                          <th>{t('date')}</th>
+                          <th>{t('from')}</th>
+                          <th className={theme.num}>{t('amount')}</th>
+                          <th>{t('method')}</th>
+                          <th>{t('reference')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -324,17 +334,17 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                         {collections.map((c) => (
                           <tr key={c.id}>
                             <td>{new Date(c.collected_date).toLocaleDateString('en-IN')}</td>
-                            <td>{c.flat_id ? `Flat ${flatById.get(c.flat_id)?.flat_no ?? '—'}` : c.contributor_name ?? '—'}</td>
+                            <td>{c.flat_id ? t('flatNo', { flat: flatById.get(c.flat_id)?.flat_no ?? '—' }) : c.contributor_name ?? '—'}</td>
                             <td className={theme.num}>{formatCurrency(c.amount)}</td>
-                            <td>{formatPaymentMethod(c.method)}</td>
+                            <td>{formatPaymentMethod(c.method, lang)}</td>
                             <td>{c.reference_note ?? '—'}</td>
                             <td>
                               <form>
                                 <ConfirmSubmitButton
                                   formAction={deleteCollectionAction.bind(null, c.id)}
-                                  confirmMessage={`Delete this collection (${formatCurrency(c.amount)})?`}
+                                  confirmMessage={t('deleteCollectionConfirm', { amount: formatCurrency(c.amount) })}
                                   className={theme.iconButtonDanger}
-                                  title="Delete this collection"
+                                  title={t('deleteCollection')}
                                 >
                                   <MaterialIcon name="delete" size={20} />
                                 </ConfirmSubmitButton>
@@ -345,7 +355,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                         {collections.length === 0 && (
                           <tr>
                             <td colSpan={6} className={theme.muted}>
-                              Nothing collected yet.
+                              {t('nothingCollected')}
                             </td>
                           </tr>
                         )}
@@ -358,57 +368,57 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
           },
           {
             id: 'expenses',
-            label: 'Expenses',
+            label: t('expenses'),
             badge: expenses.length,
             content: (
               <>
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>Record an expense</h2>
+                  <h2 className={homeStyles.sectionTitle}>{t('recordExpenseTitle')}</h2>
                   <form action={boundRecordExpense} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
                       <label className={theme.label} htmlFor="description">
-                        Description
+                        {t('description')}
                       </label>
-                      <input id="description" name="description" className={theme.input} placeholder="e.g. Decoration, Priest fees" required />
+                      <input id="description" name="description" className={theme.input} placeholder={t('expenseExample')} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="expense_amount">
-                        Amount
+                        {t('amount')}
                       </label>
                       <input id="expense_amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="expense_date">
-                        Date
+                        {t('date')}
                       </label>
                       <input id="expense_date" name="expense_date" type="date" className={theme.input} defaultValue={todayIso} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
                       <label className={theme.label} htmlFor="paid_to">
-                        Paid to
+                        {t('paidTo')}
                       </label>
-                      <input id="paid_to" name="paid_to" className={theme.input} placeholder="Vendor / person" />
+                      <input id="paid_to" name="paid_to" className={theme.input} placeholder={t('paidToExample')} />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="expense_method">
-                        Method
+                        {t('method')}
                       </label>
                       <select id="expense_method" name="method" className={theme.select} defaultValue="cash">
                         {PAYMENT_METHODS.map((m) => (
                           <option key={m} value={m}>
-                            {formatPaymentMethod(m)}
+                            {formatPaymentMethod(m, lang)}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                       <label className={theme.label} htmlFor="expense_reference_note">
-                        Reference (optional)
+                        {t('referenceOptional')}
                       </label>
-                      <input id="expense_reference_note" name="reference_note" className={theme.input} placeholder="Receipt / invoice no." />
+                      <input id="expense_reference_note" name="reference_note" className={theme.input} placeholder={t('invoiceExample')} />
                     </div>
                     <button type="submit" className={theme.button}>
-                      Record expense
+                      {t('recordExpense')}
                     </button>
                   </form>
                 </div>
@@ -418,12 +428,12 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Date</th>
-                          <th>Description</th>
-                          <th>Paid to</th>
-                          <th className={theme.num}>Amount</th>
-                          <th>Method</th>
-                          <th>Reference</th>
+                          <th>{t('date')}</th>
+                          <th>{t('description')}</th>
+                          <th>{t('paidTo')}</th>
+                          <th className={theme.num}>{t('amount')}</th>
+                          <th>{t('method')}</th>
+                          <th>{t('reference')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -434,15 +444,15 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                             <td>{e.description}</td>
                             <td>{e.paid_to ?? '—'}</td>
                             <td className={theme.num}>{formatCurrency(e.amount)}</td>
-                            <td>{formatPaymentMethod(e.method)}</td>
+                            <td>{formatPaymentMethod(e.method, lang)}</td>
                             <td>{e.reference_note ?? '—'}</td>
                             <td>
                               <form>
                                 <ConfirmSubmitButton
                                   formAction={deleteExpenseAction.bind(null, e.id)}
-                                  confirmMessage={`Delete this expense — "${e.description}" (${formatCurrency(e.amount)})?`}
+                                  confirmMessage={t('deleteExpenseConfirm', { name: e.description, amount: formatCurrency(e.amount) })}
                                   className={theme.iconButtonDanger}
-                                  title="Delete this expense"
+                                  title={t('deleteExpense')}
                                 >
                                   <MaterialIcon name="delete" size={20} />
                                 </ConfirmSubmitButton>
@@ -453,7 +463,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
                         {expenses.length === 0 && (
                           <tr>
                             <td colSpan={7} className={theme.muted}>
-                              Nothing spent yet.
+                              {t('nothingSpent')}
                             </td>
                           </tr>
                         )}

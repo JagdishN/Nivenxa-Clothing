@@ -1,5 +1,8 @@
 'use client'
 import { useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LSET } from '@/app/living/_ui/text/legacySettings'
 import theme from '../../../LivingTheme.module.scss'
 
 export interface TierRow {
@@ -23,6 +26,7 @@ export default function BillingMethodEditor({
   initialTiers: TierRow[]
   save: (formData: FormData) => void
 }) {
+  const t = translator(LSET, useLang())
   const [method, setMethod] = useState(initialMethod)
   const [slabMethod, setSlabMethod] = useState(initialSlabMethod)
   const [tiers, setTiers] = useState<TierRow[]>(initialTiers.length > 0 ? initialTiers : [EMPTY_TIER])
@@ -51,26 +55,26 @@ export default function BillingMethodEditor({
     <form action={save}>
       <input type="hidden" name="effective_from" value={effectiveFrom} />
       <div className={theme.card}>
-        <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
-          Billing method
+        <p id="billing-method-label" className={theme.label} style={{ marginBottom: '0.5rem' }}>
+          {t('billingMethod')}
         </p>
-        <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '1rem' }}>
+        <div role="radiogroup" aria-labelledby="billing-method-label" style={{ display: 'flex', gap: '1.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
             <input type="radio" name="water_billing_method" value="standard" checked={method === 'standard'} onChange={() => setMethod('standard')} />
-            Standard — same rate for all consumption
+            {t('standardOption')}
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
             <input type="radio" name="water_billing_method" value="slab" checked={method === 'slab'} onChange={() => setMethod('slab')} />
-            Slab-based — rate rises with consumption
+            {t('slabOption')}
           </label>
         </div>
 
         {method === 'slab' && (
           <>
-            <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
-              Slab calculation
+            <p id="slab-calc-label" className={theme.label} style={{ marginBottom: '0.5rem' }}>
+              {t('slabCalculation')}
             </p>
-            <div style={{ display: 'flex', gap: '1.5rem', marginBottom: '1.25rem' }}>
+            <div role="radiogroup" aria-labelledby="slab-calc-label" style={{ display: 'flex', gap: '1.5rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                 <input
                   type="radio"
@@ -79,7 +83,7 @@ export default function BillingMethodEditor({
                   checked={slabMethod === 'progressive'}
                   onChange={() => setSlabMethod('progressive')}
                 />
-                Progressive — each band&rsquo;s own litres billed at that band&rsquo;s rate
+                {t('progressiveOption')}
               </label>
               <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                 <input
@@ -89,22 +93,22 @@ export default function BillingMethodEditor({
                   checked={slabMethod === 'whole_consumption'}
                   onChange={() => setSlabMethod('whole_consumption')}
                 />
-                Whole-consumption — total usage picks one rate for everything
+                {t('wholeOption')}
               </label>
             </div>
 
             <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
-              Tiers — multiplier applies to this month&rsquo;s live base rate (see the Water page), never a fixed ₹ amount
+              {t('tiersNote')}
             </p>
             <input type="hidden" name="tier_count" value={tiers.length} />
             <div className={theme.tableScroll} style={{ marginBottom: '0.75rem' }}>
               <table className={theme.table}>
                 <thead>
                   <tr>
-                    <th>From (L)</th>
-                    <th>To (L)</th>
-                    <th>Multiplier</th>
-                    <th></th>
+                    <th>{t('fromLitres')}</th>
+                    <th>{t('toLitres')}</th>
+                    <th>{t('multiplier')}</th>
+                    <th aria-label={t('actions')}></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -113,6 +117,7 @@ export default function BillingMethodEditor({
                       <td>
                         <input
                           name={`tier_from_${i}`}
+                          aria-label={t('tierField', { field: t('fromLitres'), n: i + 1 })}
                           className={theme.input}
                           type="number"
                           value={tier.from_liters}
@@ -122,9 +127,10 @@ export default function BillingMethodEditor({
                       <td>
                         <input
                           name={`tier_to_${i}`}
+                          aria-label={t('tierField', { field: t('toLitres'), n: i + 1 })}
                           className={theme.input}
                           type="number"
-                          placeholder="Unbounded"
+                          placeholder={t('noUpperLimit')}
                           value={tier.to_liters ?? ''}
                           onChange={(e) => updateTier(i, 'to_liters', e.target.value)}
                         />
@@ -132,6 +138,7 @@ export default function BillingMethodEditor({
                       <td>
                         <input
                           name={`tier_multiplier_${i}`}
+                          aria-label={t('tierField', { field: t('multiplier'), n: i + 1 })}
                           className={theme.input}
                           type="number"
                           step="0.1"
@@ -142,7 +149,7 @@ export default function BillingMethodEditor({
                       <td>
                         {tiers.length > 1 && (
                           <button type="button" className={theme.buttonGhost} onClick={() => removeTier(i)}>
-                            Remove
+                            {t('remove')}
                           </button>
                         )}
                       </td>
@@ -152,14 +159,14 @@ export default function BillingMethodEditor({
               </table>
             </div>
             <button type="button" className={theme.buttonGhost} style={{ marginBottom: '1.25rem' }} onClick={addTier}>
-              Add tier
+              {t('addTier')}
             </button>
           </>
         )}
 
         <div>
           <button type="submit" className={theme.button}>
-            Save
+            {t('save')}
           </button>
         </div>
       </div>

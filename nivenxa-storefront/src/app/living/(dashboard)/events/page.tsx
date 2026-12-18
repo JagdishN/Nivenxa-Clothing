@@ -3,6 +3,10 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency } from '@/lib/living/format'
 import { getEventCategories, getEventCollections, getEventExpenses, getEvents, sumEventCollections, sumEventExpenses } from '@/lib/living/queries'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -12,6 +16,7 @@ import Tabs from '../Tabs'
 async function addEventAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
 
   const name = String(formData.get('name') ?? '').trim()
   const category = String(formData.get('category') ?? '').trim()
@@ -19,7 +24,7 @@ async function addEventAction(formData: FormData) {
   const notes = String(formData.get('notes') ?? '').trim()
 
   if (!name) {
-    await setLivingError('Name the event.')
+    await setLivingError(t('needEventName'))
     return
   }
 
@@ -32,30 +37,32 @@ async function addEventAction(formData: FormData) {
     created_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Event added.')
+  await setLivingNotice(t('eventAdded'))
 }
 
 async function deleteEventAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const { error } = await supabase.from('living_events').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Event removed — its collections and expenses went with it.')
+  await setLivingNotice(t('eventRemoved'))
 }
 
 async function addEventCategoriesAction(formData: FormData) {
   'use server'
   const { supabase, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const raw = String(formData.get('names') ?? '')
   const requested = Array.from(new Set(raw.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)))
   if (requested.length === 0) {
-    await setLivingError('Enter at least one category name.')
+    await setLivingError(t('needCategoryName'))
     return
   }
 
@@ -64,36 +71,36 @@ async function addEventCategoriesAction(formData: FormData) {
   const toAdd = requested.filter((n) => !existingLower.has(n.toLowerCase()))
 
   if (toAdd.length === 0) {
-    await setLivingError('Those categories already exist.')
+    await setLivingError(t('categoriesExist'))
     return
   }
 
   const { error } = await supabase.from('living_event_categories').insert(toAdd.map((name) => ({ name, created_by: userId })))
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
   const skipped = requested.length - toAdd.length
   await setLivingNotice(
-    skipped > 0
-      ? `Added ${toAdd.length} categor${toAdd.length === 1 ? 'y' : 'ies'} (${skipped} already existed).`
-      : `Added ${toAdd.length} categor${toAdd.length === 1 ? 'y' : 'ies'}.`
+    skipped > 0 ? t('categoriesAddedSkipped', { n: toAdd.length, skipped }) : t('categoriesAdded', { n: toAdd.length })
   )
 }
 
 async function deleteEventCategoryAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const { error } = await supabase.from('living_event_categories').delete().eq('id', id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(t('removed'))
 }
 
 export default async function LivingEventsPage() {
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(COMM, lang)
   const [events, categories] = await Promise.all([getEvents(supabase, apartment.id), getEventCategories(supabase)])
 
   const rows = await Promise.all(
@@ -108,18 +115,17 @@ export default async function LivingEventsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Events
+        {t('events')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Ganesh Puja, Durga Puja, and every other community event — what was collected, what was spent, and the net, kept separate
-        from the regular Maintenance billing cycle.
+        {t('eventsIntro')}
       </p>
 
       <Tabs
         tabs={[
           {
             id: 'events',
-            label: 'Events',
+            label: t('events'),
             badge: events.length,
             content: (
               <div className={theme.card}>
@@ -127,12 +133,12 @@ export default async function LivingEventsPage() {
                   <table className={theme.table}>
                     <thead>
                       <tr>
-                        <th>Event</th>
-                        <th>Category</th>
-                        <th>Date</th>
-                        <th className={theme.num}>Collected</th>
-                        <th className={theme.num}>Spent</th>
-                        <th className={theme.num}>Net</th>
+                        <th>{t('event')}</th>
+                        <th>{t('category')}</th>
+                        <th>{t('date')}</th>
+                        <th className={theme.num}>{t('collected')}</th>
+                        <th className={theme.num}>{t('spent')}</th>
+                        <th className={theme.num}>{t('net')}</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -151,14 +157,14 @@ export default async function LivingEventsPage() {
                           </td>
                           <td>
                             <div style={{ display: 'flex', gap: '0.3rem', justifyContent: 'flex-end' }}>
-                              <Link href={`/living/events/${event.id}`} className={theme.iconButton} title={`Open ${event.name}`}>
+                              <Link href={`/living/events/${event.id}`} className={theme.iconButton} title={t('openNamed', { name: event.name })} aria-label={t('openNamed', { name: event.name })}>
                                 <MaterialIcon name="arrow_forward" size={20} />
                               </Link>
                               <ConfirmSubmitButton
                                 formAction={deleteEventAction.bind(null, event.id)}
-                                confirmMessage={`Delete "${event.name}"? This removes its collections and expenses too — this can't be undone.`}
+                                confirmMessage={t('deleteEventConfirm', { name: event.name })}
                                 className={theme.iconButtonDanger}
-                                title="Delete this event"
+                                title={t('deleteEvent')}
                               >
                                 <MaterialIcon name="delete" size={20} />
                               </ConfirmSubmitButton>
@@ -169,7 +175,7 @@ export default async function LivingEventsPage() {
                       {rows.length === 0 && (
                         <tr>
                           <td colSpan={7} className={theme.muted}>
-                            No events yet — add one in the Add Event tab.
+                            {t('noEvents')}
                           </td>
                         </tr>
                       )}
@@ -181,23 +187,23 @@ export default async function LivingEventsPage() {
           },
           {
             id: 'add',
-            label: 'Add Event',
+            label: t('addEventTab'),
             content: (
               <div className={theme.card}>
                 <form action={addEventAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                   <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                     <label className={theme.label} htmlFor="name">
-                      Event name
+                      {t('eventName')}
                     </label>
-                    <input id="name" name="name" className={theme.input} placeholder="e.g. Ganesh Puja 2026" required />
+                    <input id="name" name="name" className={theme.input} placeholder={t('eventNameExample')} required />
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
                     <label className={theme.label} htmlFor="category">
-                      Category
+                      {t('category')}
                     </label>
                     {categories.length > 0 ? (
                       <select id="category" name="category" className={theme.select} defaultValue="">
-                        <option value="">— none —</option>
+                        <option value="">{t('none')}</option>
                         {categories.map((c) => (
                           <option key={c.id} value={c.name}>
                             {c.name}
@@ -205,28 +211,28 @@ export default async function LivingEventsPage() {
                         ))}
                       </select>
                     ) : (
-                      <input id="category" name="category" className={theme.input} placeholder="Ganesh Puja" />
+                      <input id="category" name="category" className={theme.input} placeholder={t('eventCategoryExample')} />
                     )}
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0 }}>
                     <label className={theme.label} htmlFor="event_date">
-                      Date
+                      {t('date')}
                     </label>
                     <input id="event_date" name="event_date" type="date" className={theme.input} />
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                     <label className={theme.label} htmlFor="notes">
-                      Notes (optional)
+                      {t('notesOptional')}
                     </label>
-                    <input id="notes" name="notes" className={theme.input} placeholder="Anything worth noting" />
+                    <input id="notes" name="notes" className={theme.input} placeholder={t('notesExample')} />
                   </div>
                   <button type="submit" className={theme.button}>
-                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add event
+                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('addEventTab')}
                   </button>
                 </form>
                 {categories.length === 0 && (
                   <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    No categories set up yet — add some in the Categories tab and they&rsquo;ll appear here as a dropdown.
+                    {t('noCategoriesHint')}
                   </p>
                 )}
               </div>
@@ -234,26 +240,24 @@ export default async function LivingEventsPage() {
           },
           {
             id: 'categories',
-            label: 'Categories',
+            label: t('categories'),
             badge: categories.length,
             content: (
               <>
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>Add categories</h2>
+                  <h2 className={homeStyles.sectionTitle}>{t('addCategories')}</h2>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    Master list used by the Category dropdown above — e.g. Ganesh Puja, Durga Puja, Diwali. Shared across every
-                    apartment on the platform, so anything added here shows up for everyone. Comma or newline separated, add as many
-                    as you like at once.
+                    {t('categoriesHint')}
                   </p>
                   <form action={addEventCategoriesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                       <label className={theme.label} htmlFor="names">
-                        Category names
+                        {t('categoryNames')}
                       </label>
-                      <input id="names" name="names" className={theme.input} placeholder="Ganesh Puja, Durga Puja, Diwali" required />
+                      <input id="names" name="names" className={theme.input} placeholder={t('categoryNamesExample')} required />
                     </div>
                     <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add
+                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('add')}
                     </button>
                   </form>
                 </div>
@@ -263,7 +267,7 @@ export default async function LivingEventsPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Category</th>
+                          <th>{t('category')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -275,9 +279,9 @@ export default async function LivingEventsPage() {
                               <form>
                                 <ConfirmSubmitButton
                                   formAction={deleteEventCategoryAction.bind(null, c.id)}
-                                  confirmMessage={`Delete category "${c.name}"?`}
+                                  confirmMessage={t('deleteCategoryConfirm', { name: c.name })}
                                   className={theme.iconButtonDanger}
-                                  title="Delete category"
+                                  title={t('deleteCategory')}
                                 >
                                   <MaterialIcon name="delete" size={20} />
                                 </ConfirmSubmitButton>
@@ -288,7 +292,7 @@ export default async function LivingEventsPage() {
                         {categories.length === 0 && (
                           <tr>
                             <td colSpan={2} className={theme.muted}>
-                              No categories yet.
+                              {t('noCategories')}
                             </td>
                           </tr>
                         )}

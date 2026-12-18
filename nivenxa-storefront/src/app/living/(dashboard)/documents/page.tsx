@@ -2,6 +2,10 @@ import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatMonthLabel, monthKeyFor } from '@/lib/living/format'
+import { getLang, type Lang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -13,18 +17,19 @@ const BUCKET = 'living-documents'
 async function uploadAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const file = formData.get('file') as File | null
   const label = String(formData.get('label') ?? '').trim()
   const month = String(formData.get('month') ?? monthKeyFor(new Date()))
   if (!file || file.size === 0 || !label) {
-    await setLivingError('Choose a file and give it a label.')
+    await setLivingError(t('needFileLabel'))
     redirect('/living/documents')
   }
 
   const path = `${apartment.id}/${Date.now()}-${file!.name}`
   const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file!)
   if (uploadError) {
-    await setLivingError(uploadError.message)
+    await setLivingError(dbErrorText(uploadError.message, lang))
     redirect('/living/documents')
   }
 
@@ -37,29 +42,31 @@ async function uploadAction(formData: FormData) {
     uploaded_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/documents')
   }
-  await setLivingNotice('Uploaded.')
+  await setLivingNotice(t('uploaded'))
   redirect('/living/documents')
 }
 
 async function deleteAction(id: string, path: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
 
   await supabase.storage.from(BUCKET).remove([path])
   const { error } = await supabase.from('living_bill_documents').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/documents')
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(t('removed'))
   redirect('/living/documents')
 }
 
 export default async function LivingDocumentsPage() {
-  const { supabase, membership, apartment } = await requireMembership()
+  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
+  const t = translator(COMM, lang)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
 
   const { data: docs } = await supabase
@@ -78,7 +85,7 @@ export default async function LivingDocumentsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        Bill &amp; payment documents
+        {t('documentsTitle')}
       </h1>
 
       {canManage ? (
@@ -86,39 +93,39 @@ export default async function LivingDocumentsPage() {
           tabs={[
             {
               id: 'documents',
-              label: 'Documents',
+              label: t('documents'),
               badge: withUrls.length,
-              content: <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} />,
+              content: <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} lang={lang} />,
             },
             {
               id: 'upload',
-              label: 'Upload',
+              label: t('upload'),
               content: (
                 <div className={theme.card}>
                   <form action={uploadAction}>
                     <div className={theme.field}>
                       <label className={theme.label} htmlFor="label">
-                        Label
+                        {t('label')}
                       </label>
-                      <input id="label" name="label" className={theme.input} placeholder="Electricity Bill — August" required />
+                      <input id="label" name="label" className={theme.input} placeholder={t('labelExample')} required />
                     </div>
                     <div className={theme.field}>
                       <label className={theme.label} htmlFor="category">
-                        Category (optional)
+                        {t('categoryOptional')}
                       </label>
-                      <input id="category" name="category" className={theme.input} placeholder="Utilities" />
+                      <input id="category" name="category" className={theme.input} placeholder={t('categoryExample')} />
                     </div>
                     <div className={theme.field}>
                       <label className={theme.label} htmlFor="month">
-                        Month
+                        {t('month')}
                       </label>
                       <input id="month" name="month" type="date" className={theme.input} defaultValue={monthKeyFor(new Date())} required />
                     </div>
                     <div className={theme.field}>
-                      <input type="file" name="file" required />
+                      <input type="file" name="file" aria-label={t('file')} required />
                     </div>
                     <button type="submit" className={theme.button}>
-                      Upload
+                      {t('upload')}
                     </button>
                   </form>
                 </div>
@@ -127,7 +134,7 @@ export default async function LivingDocumentsPage() {
           ]}
         />
       ) : (
-        <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} />
+        <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} lang={lang} />
       )}
     </>
   )
@@ -137,17 +144,20 @@ function DocumentList({
   docs,
   canManage,
   deleteAction,
+  lang,
 }: {
   docs: { id: string; label: string; month: string; category: string | null; url: string | null; file_path: string }[]
   canManage: boolean
   deleteAction: (id: string, path: string) => void
+  lang: Lang
 }) {
+  const t = translator(COMM, lang)
   return (
     <div className={homeStyles.rowList}>
       {docs.map((doc) => (
         <div key={doc.id} className={homeStyles.row}>
           <span>
-            {doc.label} <span className={theme.muted}>— {formatMonthLabel(doc.month)}</span>
+            {doc.label} <span className={theme.muted}>— {formatMonthLabel(doc.month, lang)}</span>
             {doc.category && (
               <span className={theme.pillBrass} style={{ marginLeft: '0.5rem' }}>
                 {doc.category}
@@ -157,15 +167,15 @@ function DocumentList({
           <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
             {doc.url && (
               <a href={doc.url} target="_blank" rel="noopener noreferrer">
-                View
+                {t('view')}
               </a>
             )}
             {canManage && (
               <ConfirmSubmitButton
                 formAction={deleteAction.bind(null, doc.id, doc.file_path)}
-                confirmMessage={`Delete "${doc.label}"?`}
+                confirmMessage={t('deleteNamed', { name: doc.label })}
                 className={theme.iconButtonDanger}
-                title="Delete document"
+                title={t('deleteDocument')}
               >
                 <MaterialIcon name="delete" size={18} />
               </ConfirmSubmitButton>
@@ -173,7 +183,7 @@ function DocumentList({
           </div>
         </div>
       ))}
-      {docs.length === 0 && <p className={theme.muted}>No documents yet.</p>}
+      {docs.length === 0 && <p className={theme.muted}>{t('noDocuments')}</p>}
     </div>
   )
 }

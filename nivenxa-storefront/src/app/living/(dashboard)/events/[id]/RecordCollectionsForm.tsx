@@ -3,6 +3,9 @@
 import { useRef } from 'react'
 import { formatPaymentMethod } from '@/lib/living/format'
 import type { PaymentMethod } from '@/lib/living/types'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
 
@@ -26,6 +29,7 @@ export default function RecordCollectionsForm({
   action: (formData: FormData) => void
   defaultDate: string
 }) {
+  const lang = useLang(), t = translator(COMM, lang)
   const tableRef = useRef<HTMLDivElement>(null)
 
   function applyDecidedAmount(value: string) {
@@ -38,12 +42,12 @@ export default function RecordCollectionsForm({
 
   return (
     <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-      <h2 className={homeStyles.sectionTitle}>Record collections — all flats</h2>
+      <h2 className={homeStyles.sectionTitle}>{t('recordAllFlats')}</h2>
       <form action={action}>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div className={theme.field} style={{ marginBottom: 0 }}>
             <label className={theme.label} htmlFor="decided_amount">
-              Decided amount
+              {t('decidedAmount')}
             </label>
             <input
               id="decided_amount"
@@ -51,34 +55,34 @@ export default function RecordCollectionsForm({
               step="0.01"
               min="0"
               className={theme.input}
-              placeholder="Same for every flat"
+              placeholder={t('sameForEvery')}
               onChange={(e) => applyDecidedAmount(e.target.value)}
             />
           </div>
           <div className={theme.field} style={{ marginBottom: 0 }}>
             <label className={theme.label} htmlFor="collected_date">
-              Date
+              {t('date')}
             </label>
             <input id="collected_date" name="collected_date" type="date" className={theme.input} defaultValue={defaultDate} required />
           </div>
           <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
             <label className={theme.label} htmlFor="reference_note">
-              Reference (optional)
+              {t('referenceOptional')}
             </label>
-            <input id="reference_note" name="reference_note" className={theme.input} placeholder="e.g. Collected at society meeting" />
+            <input id="reference_note" name="reference_note" className={theme.input} placeholder={t('collectedAtExample')} />
           </div>
         </div>
         <p className={theme.muted} style={{ marginTop: '0.4rem', marginBottom: '1rem', fontSize: '0.78rem' }}>
-          Decided amount fills every row below — edit any row afterward for a flat paying differently.
+          {t('decidedHint')}
         </p>
 
         <div className={theme.tableScroll} ref={tableRef}>
           <table className={theme.table}>
             <thead>
               <tr>
-                <th>Flat</th>
-                <th className={theme.num}>Amount</th>
-                <th>Method</th>
+                <th>{t('flat')}</th>
+                <th className={theme.num}>{t('amount')}</th>
+                <th>{t('method')}</th>
               </tr>
             </thead>
             <tbody>
@@ -89,6 +93,7 @@ export default function RecordCollectionsForm({
                     <input
                       name={`amount_${flat.id}`}
                       data-row-amount
+                      aria-label={t('amountForFlat', { flat: flat.flat_no })}
                       type="number"
                       step="0.01"
                       min="0"
@@ -97,10 +102,10 @@ export default function RecordCollectionsForm({
                     />
                   </td>
                   <td>
-                    <select name={`method_${flat.id}`} className={theme.select} style={{ width: '9rem' }} defaultValue="cash">
+                    <select name={`method_${flat.id}`} aria-label={t('methodForFlat', { flat: flat.flat_no })} className={theme.select} style={{ width: '9rem' }} defaultValue="cash">
                       {PAYMENT_METHODS.map((m) => (
                         <option key={m} value={m}>
-                          {formatPaymentMethod(m)}
+                          {formatPaymentMethod(m, lang)}
                         </option>
                       ))}
                     </select>
@@ -110,7 +115,7 @@ export default function RecordCollectionsForm({
               {flats.length === 0 && (
                 <tr>
                   <td colSpan={3} className={theme.muted}>
-                    No flats yet — add them in Setup first.
+                    {t('noFlatsSetup')}
                   </td>
                 </tr>
               )}
@@ -120,7 +125,7 @@ export default function RecordCollectionsForm({
 
         {flats.length > 0 && (
           <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-            Record collections
+            {t('recordCollections')}
           </button>
         )}
       </form>

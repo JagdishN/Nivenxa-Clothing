@@ -2,6 +2,9 @@
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { setLivingFlashClient } from '@/lib/living/flashClient'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LW } from '@/app/living/_ui/text/legacyWater'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import styles from './UploadReadingsForm.module.scss'
@@ -28,12 +31,11 @@ interface ReviewRow {
 
 const normalize = (flatNo: string) => flatNo.trim().toLowerCase()
 
-// One calm message for any extraction failure — a failed call, a timeout,
+// One calm message (LW.unreadable) for any extraction failure — a failed call, a timeout,
 // or output that didn't parse. Shown instead of the server's own error
 // text (logged to the console instead), so it stays exact regardless of
 // cause. The ReadingsTable on this same page always stays available, so
 // "please enter readings manually" is never a dead end.
-const UNREADABLE_MESSAGE = "Couldn't read this sheet — please enter readings manually."
 
 /**
  * Upload → Claude vision extracts flat_no/reading pairs → this builds a
@@ -50,6 +52,7 @@ export default function UploadReadingsForm({
   apply: (entries: { flatId: string; current: number }[]) => Promise<{ error?: string }>
 }) {
   const router = useRouter()
+  const t = translator(LW, useLang())
   const [step, setStep] = useState<'upload' | 'review'>('upload')
   const [file, setFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -81,10 +84,10 @@ export default function UploadReadingsForm({
       if (!res.ok) throw new Error(data.error ?? 'extract-readings failed')
     } catch (err) {
       // Logged for debugging; never shown — the admin always sees the one
-      // calm UNREADABLE_MESSAGE below instead, regardless of cause.
+      // calm unreadable message below instead, regardless of cause.
       console.error('extract-readings:', err instanceof Error ? err.message : err)
       setPending(false)
-      setError(UNREADABLE_MESSAGE)
+      setError(t('unreadable'))
       return
     }
     setPending(false)
@@ -121,27 +124,26 @@ export default function UploadReadingsForm({
       setError(result.error)
       return
     }
-    setLivingFlashClient('notice', `Applied ${entries.length} reading(s) from the photo.`)
+    setLivingFlashClient('notice', t('appliedFromPhoto', { n: entries.length }))
     router.push('/living/water')
   }
 
   if (step === 'upload') {
     return (
       <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-        <h2 className={homeStyles.sectionTitle}>Upload a reading sheet photo</h2>
+        <h2 className={homeStyles.sectionTitle}>{t('uploadTitle')}</h2>
         <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-          A clear photo of this month&rsquo;s meter readings — flat numbers and readings get matched and filled in below for you to
-          check before anything saves.
+          {t('uploadIntro')}
         </p>
         {error && <div className={theme.alert}>{error}</div>}
         <form onSubmit={extract}>
           <div className={theme.field}>
-            <input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+            <input type="file" aria-label={t('photoFile')} accept="image/jpeg,image/png,image/gif,image/webp" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the file just chosen (a blob: URL); next/image cannot optimise it and must not send it anywhere */}
-          {previewUrl && <img src={previewUrl} alt="Reading sheet preview" className={styles.preview} />}
+          {previewUrl && <img src={previewUrl} alt={t('sheetPreview')} className={styles.preview} />}
           <button type="submit" className={theme.button} disabled={!file || pending}>
-            {pending ? 'Reading photo…' : 'Extract readings'}
+            {pending ? t('readingPhoto') : t('extract')}
           </button>
         </form>
       </div>
@@ -150,29 +152,28 @@ export default function UploadReadingsForm({
 
   return (
     <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-      <h2 className={homeStyles.sectionTitle}>Review extracted readings</h2>
+      <h2 className={homeStyles.sectionTitle}>{t('reviewTitle')}</h2>
       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-        Check each value against the photo — <span className={theme.pillFlag}>low confidence</span> rows are the ones most likely to
-        have an error. Nothing saves until you confirm.
+        {t('reviewIntroBefore')} <span className={theme.pillFlag}>{t('lowConfidence')}</span> {t('reviewIntroAfter')}
       </p>
-      <p className={styles.aiLabel}>Readings extracted by AI · please check before saving</p>
+      <p className={styles.aiLabel}>{t('aiLabel')}</p>
       {error && <div className={theme.alert}>{error}</div>}
       <div className={styles.reviewLayout}>
         {previewUrl && (
           <div className={styles.photoPane}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the file just chosen (a blob: URL); next/image cannot optimise it and must not send it anywhere */}
-            <img src={previewUrl} alt="Reading sheet" className={styles.photo} />
+            <img src={previewUrl} alt={t('sheet')} className={styles.photo} />
           </div>
         )}
         <div className={theme.tableScroll}>
           <table className={theme.table}>
             <thead>
               <tr>
-                <th>Flat</th>
-                <th className={theme.num}>Previous</th>
-                <th className={theme.num}>Current</th>
-                <th className={theme.num}>Consumption</th>
-                <th>Status</th>
+                <th>{t('flat')}</th>
+                <th className={theme.num}>{t('previous')}</th>
+                <th className={theme.num}>{t('current')}</th>
+                <th className={theme.num}>{t('consumption')}</th>
+                <th>{t('status')}</th>
               </tr>
             </thead>
             <tbody>
@@ -184,6 +185,7 @@ export default function UploadReadingsForm({
                     <td className={theme.num}>{row.previous ?? '—'}</td>
                     <td>
                       <input
+                        aria-label={t('fieldForFlat', { field: t('current'), flat: row.flatNo })}
                         className={theme.input}
                         type="number"
                         step="0.01"
@@ -193,9 +195,9 @@ export default function UploadReadingsForm({
                     </td>
                     <td className={theme.num}>{consumption !== null ? consumption.toLocaleString('en-IN') : '—'}</td>
                     <td>
-                      {row.confidence === 'low' && <span className={theme.pillFlag}>Low confidence</span>}
-                      {row.confidence === 'not-found' && <span className={theme.pillBrass}>Not on sheet</span>}
-                      {row.confidence === 'high' && <span className={theme.pillOk}>Matched</span>}
+                      {row.confidence === 'low' && <span className={theme.pillFlag}>{t('lowConfidence')}</span>}
+                      {row.confidence === 'not-found' && <span className={theme.pillBrass}>{t('notOnSheet')}</span>}
+                      {row.confidence === 'high' && <span className={theme.pillOk}>{t('matched')}</span>}
                     </td>
                   </tr>
                 )
@@ -207,17 +209,16 @@ export default function UploadReadingsForm({
 
       {unmatched.length > 0 && (
         <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-          The sheet also listed {unmatched.map((u) => `"${u.flat_no}"`).join(', ')}, which don&rsquo;t match any flat number in this
-          Apartment — ignored.
+          {t('unmatchedNote', { list: unmatched.map((u) => `"${u.flat_no}"`).join(', ') })}
         </p>
       )}
 
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
         <button type="button" className={theme.button} onClick={confirm} disabled={pending}>
-          {pending ? 'Saving…' : 'Confirm & save'}
+          {pending ? t('saving') : t('confirmSave')}
         </button>
         <button type="button" className={theme.buttonGhost} onClick={() => setStep('upload')} disabled={pending}>
-          ← Start over
+          {t('startOver')}
         </button>
       </div>
     </div>

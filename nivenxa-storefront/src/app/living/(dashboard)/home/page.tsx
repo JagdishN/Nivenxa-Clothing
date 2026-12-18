@@ -25,26 +25,31 @@ import ManagerHome from './ManagerHome'
 import { getLang } from '@/lib/living/i18n'
 import { EmptyState } from '../../_ui/ui'
 import { HOME } from '../../_ui/text/home'
-import { translator } from '../../_ui/i18n'
+import { translator, type T } from '../../_ui/i18n'
+import { LH } from '../../_ui/text/legacyHome'
+import { LM } from '../../_ui/text/legacyMoney'
+import { LEDGER } from '../../_ui/text/ledger'
+import { DATE_LOCALE, waterFallbackText } from '@/lib/living/formatText'
+import type { Lang } from '@/lib/living/i18n'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
 import ownerStyles from './OwnerHome.module.scss'
 
-function activityTitle(entry: ActivityEntry): string {
-  if (entry.kind === 'payment') return `Payment received · Flat ${entry.flatNo}`
-  return `Expense added · ${entry.category ?? entry.description}`
+function activityTitle(entry: ActivityEntry, t: T<typeof LEDGER>): string {
+  if (entry.kind === 'payment') return t('paymentReceivedFlat', { flat: entry.flatNo })
+  return t('expenseAdded', { what: entry.category ?? entry.description })
 }
 
 export default async function LivingAppHomePage() {
-  const { supabase, membership, apartment } = await requireMembership()
+  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
   const month = monthKeyFor(new Date())
+  const t = translator(LH, lang), tm = translator(LM, lang)
 
   if (membership.role === 'owner') {
     const flatId = membership.flat_id
     // With the new financial module on, every figure comes from the authoritative records; the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
     // The resident views read by flat id and filter by the reader's own membership (PG-D2: also in an apartment they switched to, whose earlier flat list they cannot read).
     if ((await currentFinanceMode()) === 'new') {
-      const lang = await getLang()
       return flatId ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flatId} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
     }
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
@@ -54,22 +59,22 @@ export default async function LivingAppHomePage() {
     return (
       <>
         <div className={ownerStyles.topRow}>
-          {flat && <h1 className={ownerStyles.greeting}>Flat {flat.flat_no}</h1>}
+          {flat && <h1 className={ownerStyles.greeting}>{t('flatTitle', { flat: flat.flat_no })}</h1>}
         </div>
-        <p className={ownerStyles.monthLabel}>{formatMonthLabel(ownerBillMonth)}</p>
+        <p className={ownerStyles.monthLabel}>{formatMonthLabel(ownerBillMonth, lang)}</p>
 
         {flat ? (
-          <OwnerHero supabase={supabase} apartment={apartment} flat={flat} month={ownerBillMonth} maintenanceMonth={ownerCurrentPeriod} />
+          <OwnerHero supabase={supabase} apartment={apartment} flat={flat} month={ownerBillMonth} maintenanceMonth={ownerCurrentPeriod} lang={lang} />
         ) : (
           <div className={theme.card}>
-            <p className={theme.muted}>Your account isn&rsquo;t linked to a flat yet — check with your Admin.</p>
+            <p className={theme.muted}>{tm('notLinked')}</p>
           </div>
         )}
       </>
     )
   }
 
-  if ((await currentFinanceMode()) === 'new') return <ManagerHome supabase={supabase} apartment={apartment} lang={await getLang()} />
+  if ((await currentFinanceMode()) === 'new') return <ManagerHome supabase={supabase} apartment={apartment} lang={lang} />
 
   const [flats, pendingClaims, openDisputes, meetings, publishedStatements] = await Promise.all([
     getFlats(supabase, apartment.id),
@@ -125,68 +130,68 @@ export default async function LivingAppHomePage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Overview
+        {t('overview')}
       </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.25rem' }}>{formatMonthLabel(month)}</p>
+      <p className={theme.muted} style={{ marginBottom: '1.25rem' }}>{formatMonthLabel(month, lang)}</p>
 
-      <h2 className={styles.sectionTitle}>Financial Summary</h2>
+      <h2 className={styles.sectionTitle}>{t('financialSummary')}</h2>
       <div className={styles.grid}>
         <div className={theme.card}>
-          <div className={styles.statLabel}>Collected</div>
+          <div className={styles.statLabel}>{t('collected')}</div>
           <div className={`${styles.statValue} ${theme.creditText}`}>{formatCurrencyCompact(collected)}</div>
           <div className={styles.statSub}>
-            <Link href="/living/payments">View payments →</Link>
+            <Link href="/living/payments">{t('viewPayments')}</Link>
           </div>
         </div>
         <div className={theme.card}>
-          <div className={styles.statLabel}>Expenses</div>
+          <div className={styles.statLabel}>{tm('expenses')}</div>
           <div className={styles.statValue}>{formatCurrencyCompact(monthlyExpenses)}</div>
           <div className={styles.statSub}>
-            <Link href="/living/expenses">View expenses →</Link>
+            <Link href="/living/expenses">{t('viewExpenses')}</Link>
           </div>
         </div>
         <div className={theme.card}>
-          <div className={styles.statLabel}>Outstanding</div>
+          <div className={styles.statLabel}>{t('outstanding')}</div>
           <div className={`${styles.statValue} ${outstanding > 0 ? theme.warnText : ''}`}>{formatCurrencyCompact(outstanding)}</div>
           <div className={styles.statSub}>
-            <Link href="/living/billing/ledgers">View pending →</Link>
+            <Link href="/living/billing/ledgers">{t('viewPending')}</Link>
           </div>
         </div>
         <div className={theme.card}>
-          <div className={styles.statLabel}>Closing Balance</div>
+          <div className={styles.statLabel}>{tm('closingBalance')}</div>
           <div className={styles.statValue}>{formatCurrencyCompact(availableBalance)}</div>
           <div className={styles.statSub}>
-            <Link href="/living/statements">View statement →</Link>
+            <Link href="/living/statements">{t('viewStatement')}</Link>
           </div>
         </div>
       </div>
 
       {/* Compact status cards, not KPI cards — each holds one status line and one action
           link, so the row reads at a glance without competing with Financial Summary above it. */}
-      <h2 className={styles.sectionTitle}>This Month</h2>
+      <h2 className={styles.sectionTitle}>{t('thisMonth')}</h2>
       <div className={styles.statusGrid}>
         <Link href="/living/bills" className={styles.statusTile}>
-          <div className={styles.statLabel}>Collections</div>
+          <div className={styles.statLabel}>{t('collections')}</div>
           <div className={styles.statusTileValue}>
-            {flatsPaidCount} / {billableFlats.length} Paid
+            {t('paidOf', { paid: flatsPaidCount, total: billableFlats.length })}
           </div>
-          <div className={styles.statusTileAction}>{unpaidCount > 0 ? `${unpaidCount} pending ›` : 'All caught up ›'}</div>
+          <div className={styles.statusTileAction}>{unpaidCount > 0 ? t('pendingN', { n: unpaidCount }) : t('allCaughtUp')}</div>
         </Link>
         <Link href="/living/maintenance" className={styles.statusTile}>
-          <div className={styles.statLabel}>Billing</div>
+          <div className={styles.statLabel}>{t('billing')}</div>
           <div className={styles.statusTileValue} style={{ color: maintenanceReady ? 'var(--living-ok)' : 'var(--living-brass)' }}>
             <span className={styles.statusDot} />
-            {maintenanceReady ? 'Ready' : 'Not started'}
+            {maintenanceReady ? t('ready') : t('notStarted')}
           </div>
-          <div className={styles.statusTileAction}>View ›</div>
+          <div className={styles.statusTileAction}>{t('viewArrow')}</div>
         </Link>
         <Link href="/living/statements" className={styles.statusTile}>
-          <div className={styles.statLabel}>Statement</div>
+          <div className={styles.statLabel}>{t('statement')}</div>
           <div className={styles.statusTileValue} style={{ color: statementPublished ? 'var(--living-ok)' : 'var(--living-brass)' }}>
             <span className={styles.statusDot} />
-            {statementPublished ? 'Shared' : 'Not Shared'}
+            {statementPublished ? t('shared') : t('notShared')}
           </div>
-          <div className={styles.statusTileAction}>{statementPublished ? 'View ›' : 'Share ›'}</div>
+          <div className={styles.statusTileAction}>{statementPublished ? t('viewArrow') : t('shareArrow')}</div>
         </Link>
         {/* Hidden, not a "Not tracked yet" placeholder, until the reimbursement/ledger
             subsystem exists — a tile that always says "not tracked" reads as broken, not
@@ -204,49 +209,49 @@ export default async function LivingAppHomePage() {
       <div className={styles.twoCol}>
         <div className={styles.stackCol}>
           <div className={theme.card} style={{ padding: '1.1rem 1.3rem' }}>
-            <h2 className={styles.sectionTitle}>Community</h2>
-            <p style={{ margin: 0, fontSize: '0.92rem' }}>{flats.length} Flats · {billableFlats.length} Billable</p>
+            <h2 className={styles.sectionTitle}>{t('community')}</h2>
+            <p style={{ margin: 0, fontSize: '0.92rem' }}>{t('flatsBillable', { flats: flats.length, billable: billableFlats.length })}</p>
             <p style={{ margin: '0.15rem 0 0.6rem', fontSize: '0.92rem' }}>
               {membership.role === 'admin' && (
                 <>
                   <Link href="/living/setup">
-                    {pendingClaims.length} Pending Request{pendingClaims.length === 1 ? '' : 's'}
+                    {t('pendingRequests', { n: pendingClaims.length })}
                   </Link>
                   {' · '}
                 </>
               )}
               <Link href="/living/disputes">
-                {openDisputes.length} Dispute{openDisputes.length === 1 ? '' : 's'}
+                {t('disputes', { n: openDisputes.length })}
               </Link>
             </p>
             {membership.role === 'admin' && <InviteResidentButton apartmentName={apartment.name} joinCode={apartment.join_code} />}
           </div>
 
           <div className={theme.card} style={{ padding: '1.1rem 1.3rem' }}>
-            <h2 className={styles.sectionTitle}>Latest Meeting</h2>
+            <h2 className={styles.sectionTitle}>{t('latestMeeting')}</h2>
             {latestMeeting ? (
               <>
                 <p style={{ margin: 0, fontWeight: 600, fontSize: '0.92rem' }}>{latestMeeting.title}</p>
                 <p className={styles.statSub} style={{ marginBottom: '0.5rem' }}>
-                  {new Date(latestMeeting.meeting_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {new Date(latestMeeting.meeting_date).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
                 <p className={styles.statSub} style={{ margin: 0 }}>
-                  <Link href={`/living/meetings/${latestMeeting.id}`}>View MOM →</Link>
+                  <Link href={`/living/meetings/${latestMeeting.id}`}>{t('viewMinutes')}</Link>
                   {' · '}
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(`${latestMeeting.title} — ${apartment.name}: nivenxa.com/living/meetings/${latestMeeting.id}`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Share →
+                    {t('share')}
                   </a>
                 </p>
               </>
             ) : (
               <>
-                <p className={theme.muted} style={{ margin: '0 0 0.4rem' }}>No meeting minutes added yet.</p>
+                <p className={theme.muted} style={{ margin: '0 0 0.4rem' }}>{t('noMinutes')}</p>
                 <Link href="/living/meetings" className={styles.statSub}>
-                  Add Meeting Minutes →
+                  {t('addMinutes')}
                 </Link>
               </>
             )}
@@ -254,24 +259,24 @@ export default async function LivingAppHomePage() {
         </div>
 
         <div className={theme.card}>
-          <h2 className={styles.sectionTitle}>Recent Activity</h2>
+          <h2 className={styles.sectionTitle}>{t('recentActivity')}</h2>
           {recentActivity.length > 0 ? (
             <div>
               {recentActivity.map((entry, i) => (
                 <div key={i} className={styles.activityEntry}>
                   <div className={styles.activityTop}>
-                    <span>{activityTitle(entry)}</span>
+                    <span>{activityTitle(entry, translator(LEDGER, lang))}</span>
                     <span>{formatCurrency(entry.amount)}</span>
                   </div>
-                  <div className={styles.activityTime}>{formatActivityTimestamp(entry.createdAt)}</div>
+                  <div className={styles.activityTime}>{formatActivityTimestamp(entry.createdAt, lang)}</div>
                 </div>
               ))}
             </div>
           ) : (
-            <p className={theme.muted}>No activity recorded yet.</p>
+            <p className={theme.muted}>{t('noActivity')}</p>
           )}
           <p className={styles.statSub} style={{ marginTop: '0.6rem' }}>
-            <Link href="/living/activity">View all activity →</Link>
+            <Link href="/living/activity">{t('viewAllActivity')}</Link>
           </p>
         </div>
       </div>
@@ -291,13 +296,17 @@ async function OwnerHero({
   flat,
   month,
   maintenanceMonth,
+  lang,
 }: {
   supabase: Awaited<ReturnType<typeof requireMembership>>['supabase']
   apartment: Awaited<ReturnType<typeof requireMembership>>['apartment']
   flat: Awaited<ReturnType<typeof getFlats>>[number]
   month: string
   maintenanceMonth: Awaited<ReturnType<typeof getCurrentMaintenancePeriod>>
+  lang: Lang
 }) {
+  const t = translator(LH, lang), tm = translator(LM, lang)
+  const day = (d: string) => new Date(d).toLocaleDateString(DATE_LOCALE[lang])
   const [bill, recentPayments] = await Promise.all([
     computeBillForFlat(supabase, apartment, flat, month, { maintenanceMonth }),
     getAllPaymentsForFlat(supabase, apartment.id, flat.id),
@@ -308,42 +317,41 @@ async function OwnerHero({
     <>
       {bill.balance_remaining <= 0 ? (
         <div className={`${theme.card} ${ownerStyles.heroPaid}`} style={{ marginBottom: '1.5rem' }}>
-          <span className={ownerStyles.paidBadge}>✓ Paid</span>
+          <span className={ownerStyles.paidBadge}>{t('paidBadge')}</span>
           <span className={ownerStyles.paidAmount}>{formatCurrency(bill.total_due)}</span>
           {lastPayment && (
-            <span className={ownerStyles.paidMeta}>Paid on {new Date(lastPayment.payment_date).toLocaleDateString('en-IN')}</span>
+            <span className={ownerStyles.paidMeta}>{t('paidOn', { date: day(lastPayment.payment_date) })}</span>
           )}
           {lastPayment && (
             <Link href={`/living/payments/receipts/${lastPayment.id}`} className={theme.buttonGhost}>
-              View Receipt
+              {t('viewReceipt')}
             </Link>
           )}
         </div>
       ) : (
         <div className={`${theme.card} ${bill.amount_paid > 0 ? ownerStyles.heroPartial : ownerStyles.hero}`} style={{ marginBottom: '1.5rem' }}>
-          <div className={ownerStyles.heroLabel}>{bill.amount_paid > 0 ? 'Balance due' : 'Current bill'}</div>
+          <div className={ownerStyles.heroLabel}>{bill.amount_paid > 0 ? t('balanceDue') : t('currentBill')}</div>
           <div className={ownerStyles.heroAmount}>{formatCurrency(bill.balance_remaining)}</div>
           {bill.maintenance_period && (
-            <div className={ownerStyles.heroPeriod}>Billing period: {formatPeriodLabel(bill.maintenance_period.start, bill.maintenance_period.end)}</div>
+            <div className={ownerStyles.heroPeriod}>{t('billingPeriodIs', { period: formatPeriodLabel(bill.maintenance_period.start, bill.maintenance_period.end, lang) })}</div>
           )}
 
           <div className={ownerStyles.heroBreakdown}>
             <div className={ownerStyles.heroLine}>
-              <span>Maintenance</span>
+              <span>{tm('maintenance')}</span>
               <span className={theme.num}>{formatCurrency(bill.maintenance_share)}</span>
             </div>
             <div className={ownerStyles.heroLine}>
               <span>
-                Water{bill.water_is_fallback ? ' (estimated)' : ''}
+                {bill.water_is_fallback ? tm('waterEstimated') : tm('water')}
                 {!bill.water_is_fallback && bill.water_consumption_liters !== null && bill.water_rate_per_1000l !== null && (
                   <span className={ownerStyles.paidMeta} style={{ display: 'block', fontSize: '0.75rem' }}>
                     {bill.water_billing_method === 'slab' ? (
                       <>
-                        {bill.water_consumption_liters.toLocaleString('en-IN')}L — Slab (
-                        {bill.water_slab_calculation_method === 'whole_consumption' ? 'Whole-consumption' : 'Progressive'})
+                        {bill.water_consumption_liters.toLocaleString('en-IN')}L · {bill.water_slab_calculation_method === 'whole_consumption' ? tm('slabWhole') : tm('slabProgressive')}
                         {bill.water_tier_breakdown && bill.water_tier_breakdown.length > 0 && (
                           <details style={{ marginTop: '0.2rem' }}>
-                            <summary style={{ cursor: 'pointer' }}>View calculation</summary>
+                            <summary style={{ cursor: 'pointer' }}>{tm('viewCalculation')}</summary>
                             {bill.water_tier_breakdown.map((tier, i) => (
                               <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
                                 <span>
@@ -365,7 +373,7 @@ async function OwnerHero({
             </div>
             {bill.water_manual_adjustment !== 0 && (
               <div className={ownerStyles.heroLine}>
-                <span>Water adjustment</span>
+                <span>{tm('waterAdjustment')}</span>
                 <span className={theme.num}>
                   {bill.water_manual_adjustment > 0 ? '+' : ''}
                   {formatCurrency(bill.water_manual_adjustment)}
@@ -374,57 +382,57 @@ async function OwnerHero({
             )}
             {bill.previous_due !== 0 && (
               <div className={ownerStyles.heroLine}>
-                <span>Previous due</span>
+                <span>{tm('previousDue')}</span>
                 <span className={theme.num}>{formatCurrency(bill.previous_due)}</span>
               </div>
             )}
             {bill.late_fee !== 0 && (
               <div className={ownerStyles.heroLine}>
-                <span>Late fee</span>
+                <span>{tm('lateFee')}</span>
                 <span className={theme.num}>{formatCurrency(bill.late_fee)}</span>
               </div>
             )}
             <div className={ownerStyles.heroTotal}>
-              <span>Total</span>
+              <span>{tm('total')}</span>
               <span className={theme.num}>{formatCurrency(bill.total_due)}</span>
             </div>
             {bill.amount_paid > 0 && (
               <div className={ownerStyles.heroLine}>
-                <span>Paid so far</span>
+                <span>{tm('paidSoFar')}</span>
                 <span className={theme.num}>−{formatCurrency(bill.amount_paid)}</span>
               </div>
             )}
           </div>
-          {bill.water_fallback_reason && <p className={styles.statSub}>{bill.water_fallback_reason}</p>}
+          {bill.water_fallback_reason && <p className={styles.statSub}>{waterFallbackText(bill.water_fallback_reason, lang)}</p>}
 
           <div className={ownerStyles.heroActions}>
             <Link href="/living/bill" className={theme.button}>
-              View Bill
+              {t('viewBill')}
             </Link>
             <Link href="/living/my-payments" className={theme.buttonGhost}>
-              Payment History
+              {t('paymentHistory')}
             </Link>
           </div>
         </div>
       )}
 
       <div className={styles.section}>
-        <h2 className={styles.sectionTitle}>Recent activity</h2>
+        <h2 className={styles.sectionTitle}>{t('recentActivity')}</h2>
         {recentPayments.length > 0 ? (
           <div className={ownerStyles.activityList}>
             {recentPayments.slice(0, 3).map((p) => (
               <div key={p.id} className={ownerStyles.activityRow}>
                 <span className={ownerStyles.activityIcon}>✓</span>
                 <div className={ownerStyles.activityBody}>
-                  <span>Payment received — {new Date(p.payment_date).toLocaleDateString('en-IN')}</span>
+                  <span>{t('paymentReceivedOn', { date: day(p.payment_date) })}</span>
                   <span className={ownerStyles.activityAmount}>{formatCurrency(p.amount)}</span>
                 </div>
-                <Link href={`/living/payments/receipts/${p.id}`}>View receipt →</Link>
+                <Link href={`/living/payments/receipts/${p.id}`}>{t('viewReceiptArrow')}</Link>
               </div>
             ))}
           </div>
         ) : (
-          <p className={theme.muted}>No recent activity yet.</p>
+          <p className={theme.muted}>{t('noRecentActivity')}</p>
         )}
       </div>
     </>

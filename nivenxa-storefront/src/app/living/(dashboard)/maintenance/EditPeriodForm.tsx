@@ -1,9 +1,10 @@
 'use client'
 import { useRef, useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../ConfirmDialog.module.scss'
-
-const WARNING = 'This changes the dates on the current billing period — if it’s already published, Owners have seen the old range. Continue?'
 
 /**
  * Same server action either way — this just gates the submit behind a
@@ -25,6 +26,7 @@ export default function EditPeriodForm({
   defaultStart: string
   defaultEnd: string
 }) {
+  const t = translator(LMT, useLang())
   const formRef = useRef<HTMLFormElement>(null)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -50,31 +52,31 @@ export default function EditPeriodForm({
       >
         <div className={theme.field} style={{ marginBottom: 0 }}>
           <label className={theme.label} htmlFor="edit_period_start">
-            From
+            {t('fromDate')}
           </label>
           <input id="edit_period_start" name="period_start" type="date" className={theme.input} defaultValue={defaultStart} required />
         </div>
         <div className={theme.field} style={{ marginBottom: 0 }}>
           <label className={theme.label} htmlFor="edit_period_end">
-            To
+            {t('toDate')}
           </label>
           <input id="edit_period_end" name="period_end" type="date" className={theme.input} defaultValue={defaultEnd} required />
         </div>
         <button type="submit" className={theme.buttonGhost}>
-          Update dates
+          {t('updateDates')}
         </button>
       </form>
 
       {open && (
         <div className={styles.overlay} onClick={() => !pending && setOpen(false)}>
           <div className={styles.dialog} role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p className={styles.message}>{WARNING}</p>
+            <p className={styles.message}>{t('editWarning')}</p>
             <div className={styles.actions}>
               <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
+                {t('cancel')}
               </button>
               <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? 'Updating…' : 'Update dates'}
+                {pending ? t('updating') : t('updateDates')}
               </button>
             </div>
           </div>

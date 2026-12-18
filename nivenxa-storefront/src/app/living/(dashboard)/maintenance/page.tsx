@@ -11,6 +11,11 @@ import { getCarryForwardExpenses } from '@/lib/living/recovery/openExpenses'
 import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
 import { computeBillForFlat, seedCarryForwardForPeriod, getAdvanceTransfers, getBillableFlats,  getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '@/lib/living/queries'
 import type { Apartment, AdvanceTransfer, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator } from '@/app/living/_ui/i18n'
+import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -68,7 +73,7 @@ function syncCommonWaterAmount(lineItems: MaintenanceLineItem[], commonWaterChar
  */
 async function assertPeriodNotFinalized(supabase: SupabaseClient, apartment: Apartment, maintenanceMonthId: string) {
   if (await isPeriodFinancialStatementLocked(supabase, apartment.id, maintenanceMonthId)) {
-    await setLivingError("This period's Financial Statement has been published — it's permanently locked. Start a new billing cycle for further changes.")
+    await setLivingError(translator(LMT, await getLang())('periodLocked'))
     redirect('/living/maintenance')
   }
 }
@@ -104,14 +109,15 @@ async function assertPeriodNotFinalized(supabase: SupabaseClient, apartment: Apa
 async function startPeriodAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LMT, lang)
   const periodStart = String(formData.get('period_start') ?? '').trim()
   const periodEnd = String(formData.get('period_end') ?? '').trim()
   if (!periodStart || !periodEnd) {
-    await setLivingError('Pick both a start and end date.')
+    await setLivingError(t('pickBothDates'))
     redirect('/living/maintenance')
   }
   if (periodEnd < periodStart) {
-    await setLivingError('End date must be on or after the start date.')
+    await setLivingError(t('endBeforeStart'))
     redirect('/living/maintenance')
   }
 
@@ -127,7 +133,7 @@ async function startPeriodAction(formData: FormData) {
   const recovery = buildRecoveryLines(lineItems, carryForwardExpenses, round2)
   lineItems.splice(0, lineItems.length, ...recovery.lineItems)
   if (recovery.skipped.length > 0) {
-    await setLivingError(`${recovery.skipped.length} recovery instalment(s) were left out because their counters are inconsistent. Check the Expenses page before publishing.`)
+    await setLivingError(t('recoverySkipped', { n: recovery.skipped.length }))
   }
 
   const { data: inserted, error } = await supabase
@@ -143,16 +149,14 @@ async function startPeriodAction(formData: FormData) {
     .select()
     .single()
   if (error || !inserted) {
-    await setLivingError(error?.message ?? 'Could not start the period.')
+    await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotStart'))
     redirect('/living/maintenance')
   }
 
   if (priorPeriod) {
     const { failedFlats } = await seedCarryForwardForPeriod(supabase, apartment, inserted as MaintenanceMonth, priorPeriod, userId)
     if (failedFlats.length > 0) {
-      await setLivingError(
-        `The new period was started, but advance / previous-due could not be carried forward for flat${failedFlats.length > 1 ? 's' : ''} ${failedFlats.join(', ')}. Check the Ledger tab before publishing.`
-      )
+      await setLivingError(t('carryForwardFailed', { flats: failedFlats.join(', ') }))
     }
   }
   redirect('/living/maintenance')
@@ -170,15 +174,16 @@ async function updatePeriodDatesAction(formData: FormData) {
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
+  const lang = await getLang(), t = translator(LMT, lang)
 
   const periodStart = String(formData.get('period_start') ?? '').trim()
   const periodEnd = String(formData.get('period_end') ?? '').trim()
   if (!periodStart || !periodEnd) {
-    await setLivingError('Pick both a start and end date.')
+    await setLivingError(t('pickBothDates'))
     redirect('/living/maintenance')
   }
   if (periodEnd < periodStart) {
-    await setLivingError('End date must be on or after the start date.')
+    await setLivingError(t('endBeforeStart'))
     redirect('/living/maintenance')
   }
 
@@ -187,10 +192,10 @@ async function updatePeriodDatesAction(formData: FormData) {
     .update({ month: periodStart, period_end: periodEnd })
     .eq('id', current.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
-  await setLivingNotice('Billing cycle updated.')
+  await setLivingNotice(t('cycleUpdated'))
   redirect('/living/maintenance')
 }
 
@@ -200,6 +205,7 @@ async function saveAction(formData: FormData) {
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
+  const lang = await getLang(), t = translator(LMT, lang)
 
   const lineItems: MaintenanceLineItem[] = current.line_items.map((item, i) => ({
     description: item.description,
@@ -221,7 +227,7 @@ async function saveAction(formData: FormData) {
       const newAmount = lineItems[i].amount
       const oldAmount = current.line_items[i].amount
       if (newAmount !== oldAmount && !(lineItems[i].comment ?? '').trim()) {
-        await setLivingError(`Add a comment explaining the change to "${current.line_items[i].description}" (${formatCurrency(oldAmount)} → ${formatCurrency(newAmount)}).`)
+        await setLivingError(t('needComment', { item: current.line_items[i].description, from: formatCurrency(oldAmount), to: formatCurrency(newAmount) }))
         redirect('/living/maintenance')
       }
     }
@@ -230,10 +236,10 @@ async function saveAction(formData: FormData) {
   const syncedLineItems = syncCommonWaterAmount(lineItems, await getCommonWaterChargeForPeriod(supabase, apartment, current))
   const { error } = await supabase.from('living_maintenance_months').update({ line_items: syncedLineItems }).eq('id', current.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
-  await setLivingNotice('Saved.')
+  await setLivingNotice(t('saved'))
   redirect('/living/maintenance')
 }
 
@@ -243,10 +249,11 @@ async function addItemAction(formData: FormData) {
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
+  const lang = await getLang(), t = translator(LMT, lang)
 
   const description = String(formData.get('description') ?? '').trim()
   if (!description) {
-    await setLivingError('Give the item a description.')
+    await setLivingError(t('needItemDescription'))
     redirect('/living/maintenance')
   }
 
@@ -256,7 +263,7 @@ async function addItemAction(formData: FormData) {
   )
   const { error } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
   redirect('/living/maintenance')
@@ -268,6 +275,7 @@ async function removeItemAction(index: number) {
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
+  const lang = await getLang()
 
   const lineItems = syncCommonWaterAmount(
     current.line_items.filter((_, i) => i !== index),
@@ -275,7 +283,7 @@ async function removeItemAction(index: number) {
   )
   const { error } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
   redirect('/living/maintenance')
@@ -304,6 +312,7 @@ async function saveLedgerRowAction(flatId: string, formData: FormData) {
   if (!flat) redirect('/living/maintenance')
 
   const advancePayment = Number(formData.get('advance') ?? 0) || 0
+  const lang = await getLang(), t = translator(LMT, lang)
   const lateFee = Number(formData.get('late_fee') ?? 0) || 0
   const previousDue = Number(formData.get('previous_due') ?? 0) || 0
 
@@ -320,12 +329,12 @@ async function saveLedgerRowAction(flatId: string, formData: FormData) {
     { onConflict: 'maintenance_month_id,flat_id' }
   )
   if (error) {
-    await setLivingError(`Flat ${flat.flat_no}: ${error.message}`)
+    await setLivingError(t('flatError', { flat: flat.flat_no, reason: dbErrorText(error.message, lang) }))
     redirect('/living/maintenance')
   }
 
   await syncAdvanceApplicationPayment(supabase, apartment, flat, current, userId)
-  await setLivingNotice(`Flat ${flat.flat_no} updated.`)
+  await setLivingNotice(t('flatUpdated', { flat: flat.flat_no }))
   redirect('/living/maintenance')
 }
 
@@ -338,26 +347,27 @@ async function transferAdvanceAction(formData: FormData) {
   await assertPeriodNotFinalized(supabase, apartment, current.id)
 
   const fromFlatId = String(formData.get('from_flat_id'))
+  const lang = await getLang(), t = translator(LMT, lang)
   const toFlatId = String(formData.get('to_flat_id'))
   const amount = round2(Number(formData.get('transfer_amount') ?? 0) || 0)
 
   if (!fromFlatId || !toFlatId || fromFlatId === toFlatId) {
-    await setLivingError('Pick two different flats.')
+    await setLivingError(t('pickTwoFlats'))
     redirect('/living/maintenance')
   }
   if (amount <= 0) {
-    await setLivingError('Enter a transfer amount greater than 0.')
+    await setLivingError(t('transferAboveZero'))
     redirect('/living/maintenance')
   }
 
   const [fromLedger, toLedger] = await Promise.all([getFlatLedger(supabase, current.id, fromFlatId), getFlatLedger(supabase, current.id, toFlatId)])
   const fromAdvance = fromLedger?.advance_payment ?? 0
   if (fromAdvance <= 0) {
-    await setLivingError('That flat has no advance balance to transfer.')
+    await setLivingError(t('noAdvanceOnFlat'))
     redirect('/living/maintenance')
   }
   if (amount > fromAdvance) {
-    await setLivingError(`Only ${formatCurrency(fromAdvance)} advance available on that flat.`)
+    await setLivingError(t('onlyAvailable', { amount: formatCurrency(fromAdvance) }))
     redirect('/living/maintenance')
   }
 
@@ -374,7 +384,7 @@ async function transferAdvanceAction(formData: FormData) {
     { onConflict: 'maintenance_month_id,flat_id' }
   )
   if (fromError) {
-    await setLivingError(fromError.message)
+    await setLivingError(dbErrorText(fromError.message, lang))
     redirect('/living/maintenance')
   }
 
@@ -391,7 +401,7 @@ async function transferAdvanceAction(formData: FormData) {
     { onConflict: 'maintenance_month_id,flat_id' }
   )
   if (toError) {
-    await setLivingError(toError.message)
+    await setLivingError(dbErrorText(toError.message, lang))
     redirect('/living/maintenance')
   }
 
@@ -410,11 +420,11 @@ async function transferAdvanceAction(formData: FormData) {
     transferred_by: userId,
   })
   if (logError) {
-    await setLivingError(logError.message)
+    await setLivingError(dbErrorText(logError.message, lang))
     redirect('/living/maintenance')
   }
 
-  await setLivingNotice(`Transferred ${formatCurrency(amount)} advance.`)
+  await setLivingNotice(t('transferred', { amount: formatCurrency(amount) }))
   redirect('/living/maintenance')
 }
 
@@ -422,6 +432,7 @@ async function transferAdvanceAction(formData: FormData) {
 async function deleteAdvanceTransferAction(id: string) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LMT, lang)
 
   const { data: transfer } = await supabase.from('living_advance_transfers').select('*').eq('id', id).eq('apartment_id', apartment.id).maybeSingle<AdvanceTransfer>()
   if (!transfer) redirect('/living/maintenance')
@@ -445,7 +456,7 @@ async function deleteAdvanceTransferAction(id: string) {
     { onConflict: 'maintenance_month_id,flat_id' }
   )
   if (fromError) {
-    await setLivingError(fromError.message)
+    await setLivingError(dbErrorText(fromError.message, lang))
     redirect('/living/maintenance')
   }
 
@@ -462,7 +473,7 @@ async function deleteAdvanceTransferAction(id: string) {
     { onConflict: 'maintenance_month_id,flat_id' }
   )
   if (toError) {
-    await setLivingError(toError.message)
+    await setLivingError(dbErrorText(toError.message, lang))
     redirect('/living/maintenance')
   }
 
@@ -479,11 +490,11 @@ async function deleteAdvanceTransferAction(id: string) {
 
   const { error: deleteError } = await supabase.from('living_advance_transfers').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (deleteError) {
-    await setLivingError(deleteError.message)
+    await setLivingError(dbErrorText(deleteError.message, lang))
     redirect('/living/maintenance')
   }
 
-  await setLivingNotice('Transfer undone.')
+  await setLivingNotice(t('transferUndone'))
   redirect('/living/maintenance')
 }
 
@@ -492,19 +503,21 @@ async function publishAction() {
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   // A thin adapter: the rules live in the backend service (lib/living/maintenance/publishPeriod.ts), which the versioned API endpoint also calls.
   const result = await publishCurrentPeriod({ supabase, apartment, userId })
+  const lang = await getLang(), t = translator(LMT, lang)
   if (!result.ok) {
-    await setLivingError(result.error.message)
+    await setLivingError(dbErrorText(result.error.message, lang))
     redirect('/living/maintenance')
   }
   const skipped = result.value.skippedVoidedExpenses.length
-  if (skipped > 0) await setLivingError(`Published. ${skipped} voided recovery expense(s) were not consumed; remove their lines from this bill's line items if they should not be billed.`)
-  await setLivingNotice('Published — owners can now see their share.')
+  if (skipped > 0) await setLivingError(t('publishedSkipped', { n: skipped }))
+  await setLivingNotice(t('publishedNotice'))
   redirect('/living/maintenance')
 }
 
 export default async function LivingMaintenancePage() {
   if ((await currentFinanceMode()) === 'new') redirect('/living/finance/maintenance')
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LMT, lang)
   const thisMonth = monthKeyFor(new Date())
   const [maintenanceMonth, allFlats] = await Promise.all([getCurrentMaintenancePeriod(supabase, apartment.id), getFlats(supabase, apartment.id)])
   const flats = getBillableFlats(allFlats)
@@ -523,9 +536,9 @@ export default async function LivingMaintenancePage() {
   const previousPeriodWarning = !maintenanceMonth
     ? null
     : maintenanceMonth.status !== 'published'
-      ? `Your current billing period (${formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end)}) hasn't been published to residents yet. Starting a new cycle now will leave it unpublished. Continue anyway?`
+      ? t('warnUnpublished', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) })
       : !isFinalized
-        ? `Your current billing period (${formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end)}) hasn't had its Financial Statement published yet (Statements page). Starting a new cycle now will leave its books unclosed. Continue anyway?`
+        ? t('warnNoStatement', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) })
         : null
 
   const ledgerRows = maintenanceMonth
@@ -558,17 +571,16 @@ export default async function LivingMaintenancePage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Maintenance{maintenanceMonth ? ` — ${formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end)}` : ''}
+        {maintenanceMonth ? t('maintenanceFor', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) }) : t('maintenance')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Water and tanker costs live on the <Link href="/living/water">Water</Link> page now — they&rsquo;re part of the water bill,
-        not common maintenance.
+        {t('waterMovedBefore')} <Link href="/living/water">{t('water')}</Link> {t('waterMovedAfter')}
       </p>
 
       {!maintenanceMonth && (
         <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
           <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-            Nothing entered yet.
+            {t('nothingEntered')}
           </p>
         </div>
       )}
@@ -580,9 +592,9 @@ export default async function LivingMaintenancePage() {
         >
           <div>
             <p className={theme.label} style={{ marginBottom: '0.3rem' }}>
-              Ready to publish?
+              {t('readyToPublish')}
             </p>
-            <p className={theme.muted}>Still a draft — not visible to residents until you publish it.</p>
+            <p className={theme.muted}>{t('stillDraft')}</p>
           </div>
           <PublishButton action={publishAction} />
         </div>
@@ -590,9 +602,7 @@ export default async function LivingMaintenancePage() {
 
       {maintenanceMonth && isFinalized && (
         <div className={theme.alertInfo} style={{ marginBottom: '1.5rem' }}>
-          This period&rsquo;s Financial Statement has been published — it&rsquo;s permanently locked. Line items, water readings, and
-          ledger entries for this period can no longer be changed by anyone, Admin included. Start a new billing cycle for any further
-          changes; new Payments can still be recorded against this period.
+          {t('finalizedNotice')}
         </div>
       )}
 
@@ -601,12 +611,12 @@ export default async function LivingMaintenancePage() {
           tabs={[
             {
               id: 'items',
-              label: 'Line Items',
+              label: t('lineItems'),
               content: (
                 <>
                   {maintenanceMonth.status === 'published' && !isFinalized && (
                     <div className={theme.alertInfo}>
-                      Published — owners can see their share. Still editable, but any amount change now requires a comment explaining why.
+                      {t('publishedEditable')}
                     </div>
                   )}
 
@@ -616,9 +626,9 @@ export default async function LivingMaintenancePage() {
                         <table className={theme.table}>
                           <thead>
                             <tr>
-                              <th>Item</th>
-                              <th className={theme.num}>Amount</th>
-                              <th>Comment</th>
+                              <th>{t('item')}</th>
+                              <th className={theme.num}>{t('amount')}</th>
+                              <th>{t('comment')}</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -631,6 +641,7 @@ export default async function LivingMaintenancePage() {
                                   <td>
                                     <input
                                       name={`item_amount_${i}`}
+                                      aria-label={t('amountFor', { item: item.description })}
                                       className={theme.input}
                                       type="number"
                                       step="0.01"
@@ -640,17 +651,17 @@ export default async function LivingMaintenancePage() {
                                     />
                                     {isCommonWaterLive && (
                                       <p className={theme.muted} style={{ marginTop: '0.2rem' }}>
-                                        Auto-filled from the shared meter&rsquo;s reading.
+                                        {t('autoFilled')}
                                       </p>
                                     )}
                                     {isCommonWaterItem && commonWaterCharge === null && !isFinalized && (
                                       <p className={theme.muted} style={{ marginTop: '0.2rem' }}>
-                                        No reading found for this period yet — editable manually until one is entered on the Water page.
+                                        {t('noSharedReading')}
                                       </p>
                                     )}
                                   </td>
                                   <td>
-                                    <input name={`item_comment_${i}`} className={theme.input} defaultValue={item.comment ?? ''} disabled={isFinalized} />
+                                    <input name={`item_comment_${i}`} aria-label={t('commentFor', { item: item.description })} className={theme.input} defaultValue={item.comment ?? ''} disabled={isFinalized} />
                                   </td>
                                 </tr>
                               )
@@ -659,32 +670,32 @@ export default async function LivingMaintenancePage() {
                         </table>
                       </div>
                       <button type="submit" className={theme.button} style={{ marginTop: '1rem' }} disabled={isFinalized}>
-                        Save
+                        {t('save')}
                       </button>
                     </div>
                   </form>
 
                   <div className={theme.card} style={{ marginBottom: '1rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>Add an item</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('addItem')}</h2>
                     <form action={addItemAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                       <div className={theme.field} style={{ marginBottom: 0, flex: 2 }}>
-                        <label className={theme.label}>Description</label>
-                        <input name="description" className={theme.input} required disabled={isFinalized} />
+                        <label className={theme.label} htmlFor="new_item_description">{t('description')}</label>
+                        <input id="new_item_description" name="description" className={theme.input} required disabled={isFinalized} />
                       </div>
                       <div className={theme.field} style={{ marginBottom: 0 }}>
-                        <label className={theme.label}>Amount</label>
-                        <input name="amount" type="number" step="0.01" className={theme.input} disabled={isFinalized} />
+                        <label className={theme.label} htmlFor="new_item_amount">{t('amount')}</label>
+                        <input id="new_item_amount" name="amount" type="number" step="0.01" className={theme.input} disabled={isFinalized} />
                       </div>
                       <button type="submit" className={theme.buttonGhost} disabled={isFinalized}>
                         <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-                        Add
+                        {t('add')}
                       </button>
                     </form>
 
                     {!isFinalized && (
                       <>
                         <h2 className={homeStyles.sectionTitle} style={{ marginTop: '1.25rem' }}>
-                          Remove an item
+                          {t('removeItemTitle')}
                         </h2>
                         <div className={homeStyles.rowList}>
                           {maintenanceMonth.line_items.map((item, i) => (
@@ -692,9 +703,9 @@ export default async function LivingMaintenancePage() {
                               <span>{item.description}</span>
                               <ConfirmSubmitButton
                                 formAction={removeItemAction.bind(null, i)}
-                                confirmMessage={`Remove "${item.description}" from this period?`}
+                                confirmMessage={t('removeItemConfirm', { item: item.description })}
                                 className={theme.iconButtonDanger}
-                                title="Remove item"
+                                title={t('removeItem')}
                               >
                                 <MaterialIcon name="delete" size={18} />
                               </ConfirmSubmitButton>
@@ -707,20 +718,23 @@ export default async function LivingMaintenancePage() {
 
                   <div className={theme.card}>
                     <div className={homeStyles.billLine}>
-                      <span>Grand total (split across flats)</span>
+                      <span>{t('grandTotal')}</span>
                       <span className={theme.num}>{formatCurrency(maintenanceGrandTotal(maintenanceMonth.line_items))}</span>
                     </div>
                     {flats.length > 0 && (
                       <p className={theme.muted} style={{ marginTop: '0.5rem' }}>
-                        {apartment.flat_split === 'equal' ? 'Equal split' : 'Weighted split'} across{' '}
-                        {apartment.flat_split === 'equal' ? (apartment.shared_cost_divisor ?? flats.length) : flats.length} flats
-                        {apartment.flat_split === 'equal' && apartment.shared_cost_divisor ? ' (divisor override)' : ''} — e.g. flat{' '}
-                        {flats[0].flat_no}:{' '}
-                        {formatCurrency(
-                          splitMaintenance(maintenanceGrandTotal(maintenanceMonth.line_items), flats, apartment.flat_split, apartment.shared_cost_divisor).get(
-                            flats[0].id
-                          ) ?? 0
-                        )}
+                        {apartment.flat_split !== 'equal'
+                          ? t('weightedSplit', { n: flats.length })
+                          : apartment.shared_cost_divisor
+                            ? t('equalSplitOverride', { n: apartment.shared_cost_divisor })
+                            : t('equalSplit', { n: flats.length })}
+                        {' · '}
+                        {t('splitExample', {
+                          flat: flats[0].flat_no,
+                          amount: formatCurrency(
+                            splitMaintenance(maintenanceGrandTotal(maintenanceMonth.line_items), flats, apartment.flat_split, apartment.shared_cost_divisor).get(flats[0].id) ?? 0
+                          ),
+                        })}
                       </p>
                     )}
                   </div>
@@ -729,27 +743,22 @@ export default async function LivingMaintenancePage() {
             },
             {
               id: 'ledger',
-              label: 'Advance & Dues',
+              label: t('advanceDues'),
               content: (
                 <>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    Per flat, for this billing period. Total due = maintenance + water + late fee + previous due − advance payment.
-                    Starting a new period auto-suggests previous due from what&rsquo;s still unpaid, and advance payment from
-                    whatever advance went unused this period (see <Link href="/living/payments">Payments</Link>) — both freely
-                    editable here either way, and neither re-applied afterward. The Advance/Previous due columns are what was
-                    entered at the start of the period, unchanged by this period&rsquo;s bill — <strong>Remaining</strong> shows
-                    what&rsquo;s actually still owed or left over right now, live.
+                    {t('advanceDuesIntro')}
                   </p>
                   <div className={theme.card}>
                     <div className={theme.tableScroll}>
                       <table className={theme.table}>
                         <thead>
                           <tr>
-                            <th>Flat</th>
-                            <th className={theme.num}>Advance payment</th>
-                            <th className={theme.num}>Late fee</th>
-                            <th className={theme.num}>Previous due</th>
-                            <th className={theme.num}>Remaining</th>
+                            <th>{t('flat')}</th>
+                            <th className={theme.num}>{t('advancePayment')}</th>
+                            <th className={theme.num}>{t('lateFee')}</th>
+                            <th className={theme.num}>{t('previousDue')}</th>
+                            <th className={theme.num}>{t('remaining')}</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -763,6 +772,7 @@ export default async function LivingMaintenancePage() {
                                   <input
                                     form={formId}
                                     name="advance"
+                                    aria-label={t('fieldForFlat', { field: t('advancePayment'), flat: flat.flat_no })}
                                     className={theme.input}
                                     type="number"
                                     step="0.01"
@@ -774,6 +784,7 @@ export default async function LivingMaintenancePage() {
                                   <input
                                     form={formId}
                                     name="late_fee"
+                                    aria-label={t('fieldForFlat', { field: t('lateFee'), flat: flat.flat_no })}
                                     className={theme.input}
                                     type="number"
                                     step="0.01"
@@ -785,6 +796,7 @@ export default async function LivingMaintenancePage() {
                                   <input
                                     form={formId}
                                     name="previous_due"
+                                    aria-label={t('fieldForFlat', { field: t('previousDue'), flat: flat.flat_no })}
                                     className={theme.input}
                                     type="number"
                                     step="0.01"
@@ -794,23 +806,23 @@ export default async function LivingMaintenancePage() {
                                 </td>
                                 <td className={theme.num}>
                                   {bill.balance_remaining > 0 ? (
-                                    <span className={theme.pillFlag}>Due {formatCurrency(bill.balance_remaining)}</span>
+                                    <span className={theme.pillFlag}>{t('dueAmount', { amount: formatCurrency(bill.balance_remaining) })}</span>
                                   ) : bill.balance_remaining < 0 ? (
                                     bill.reimbursement_credit > 0.005 ? (
-                                      <span className={theme.pillOk}>Reimb. Credit {formatCurrency(-bill.balance_remaining)}</span>
+                                      <span className={theme.pillOk}>{t('reimbCredit', { amount: formatCurrency(-bill.balance_remaining) })}</span>
                                     ) : (
-                                      <span className={theme.pillOk}>Advance {formatCurrency(-bill.balance_remaining)}</span>
+                                      <span className={theme.pillOk}>{t('advanceAmount', { amount: formatCurrency(-bill.balance_remaining) })}</span>
                                     )
                                   ) : (
-                                    <span className={theme.pillOk}>Settled ₹0</span>
+                                    <span className={theme.pillOk}>{t('settledZero')}</span>
                                   )}
                                 </td>
                                 <td>
                                   {/* Scoped to this one flat_id — see saveLedgerRowAction's doc comment
                                       for why this replaced a single whole-table bulk-save form. */}
                                   <form id={formId} action={saveLedgerRowAction.bind(null, flat.id)}>
-                                    <button type="submit" className={theme.buttonGhost} disabled={isFinalized}>
-                                      Save
+                                    <button type="submit" className={theme.buttonGhost} disabled={isFinalized} aria-label={t('fieldForFlat', { field: t('save'), flat: flat.flat_no })}>
+                                      {t('save')}
                                     </button>
                                   </form>
                                 </td>
@@ -820,7 +832,7 @@ export default async function LivingMaintenancePage() {
                           {ledgerRows.length === 0 && (
                             <tr>
                               <td colSpan={6} className={theme.muted}>
-                                No billable flats yet.
+                                {t('noBillableFlats')}
                               </td>
                             </tr>
                           )}
@@ -830,32 +842,31 @@ export default async function LivingMaintenancePage() {
                   </div>
 
                   <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>Transfer advance between flats</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('transferTitle')}</h2>
                     {isFinalized ? null : flatsWithAdvance.length === 0 ? (
-                      <p className={theme.muted}>No flat currently has an advance balance to transfer.</p>
+                      <p className={theme.muted}>{t('noAdvanceToMove')}</p>
                     ) : (
                       <>
                         <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                          Moves part or all of one flat&rsquo;s advance to another, for this period — only flats with an advance
-                          balance above ₹0 can be a source.
+                          {t('transferIntro')}
                         </p>
                         <form action={transferAdvanceAction}>
                           <div className={homeStyles.grid}>
                             <div className={theme.field}>
                               <label className={theme.label} htmlFor="from_flat_id">
-                                From flat
+                                {t('fromFlat')}
                               </label>
                               <select id="from_flat_id" name="from_flat_id" className={theme.select} required>
                                 {flatsWithAdvance.map(({ flat, ledger }) => (
                                   <option key={flat.id} value={flat.id}>
-                                    {flat.flat_no} — {formatCurrency(ledger?.advance_payment ?? 0)} available
+                                    {t('available', { flat: flat.flat_no, amount: formatCurrency(ledger?.advance_payment ?? 0) })}
                                   </option>
                                 ))}
                               </select>
                             </div>
                             <div className={theme.field}>
                               <label className={theme.label} htmlFor="to_flat_id">
-                                To flat
+                                {t('toFlat')}
                               </label>
                               <select id="to_flat_id" name="to_flat_id" className={theme.select} required>
                                 {flats.map((flat) => (
@@ -867,13 +878,13 @@ export default async function LivingMaintenancePage() {
                             </div>
                             <div className={theme.field}>
                               <label className={theme.label} htmlFor="transfer_amount">
-                                Amount
+                                {t('amount')}
                               </label>
                               <input id="transfer_amount" name="transfer_amount" className={theme.input} type="number" step="0.01" min="0.01" required />
                             </div>
                           </div>
                           <button type="submit" className={theme.button}>
-                            Transfer
+                            {t('transfer')}
                           </button>
                         </form>
                       </>
@@ -881,33 +892,33 @@ export default async function LivingMaintenancePage() {
                   </div>
 
                   <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>Transfer history</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('transferHistory')}</h2>
                     {advanceTransfers.length > 0 ? (
                       <div className={theme.tableScroll}>
                         <table className={theme.table}>
                           <thead>
                             <tr>
-                              <th>When</th>
-                              <th>From</th>
-                              <th>To</th>
-                              <th className={theme.num}>Amount</th>
+                              <th>{t('when')}</th>
+                              <th>{t('fromFlat')}</th>
+                              <th>{t('toFlat')}</th>
+                              <th className={theme.num}>{t('amount')}</th>
                               <th></th>
                             </tr>
                           </thead>
                           <tbody>
-                            {advanceTransfers.map((t) => (
-                              <tr key={t.id}>
-                                <td>{new Date(t.created_at).toLocaleString('en-IN')}</td>
-                                <td>{flatNoById.get(t.from_flat_id) ?? '—'}</td>
-                                <td>{flatNoById.get(t.to_flat_id) ?? '—'}</td>
-                                <td className={theme.num}>{formatCurrency(t.amount)}</td>
+                            {advanceTransfers.map((tr) => (
+                              <tr key={tr.id}>
+                                <td>{new Date(tr.created_at).toLocaleString(DATE_LOCALE[lang])}</td>
+                                <td>{flatNoById.get(tr.from_flat_id) ?? '—'}</td>
+                                <td>{flatNoById.get(tr.to_flat_id) ?? '—'}</td>
+                                <td className={theme.num}>{formatCurrency(tr.amount)}</td>
                                 <td>
                                   {!isFinalized && (
                                     <ConfirmSubmitButton
-                                      formAction={deleteAdvanceTransferAction.bind(null, t.id)}
-                                      confirmMessage="Undo this transfer? The amount moves back to the source flat."
+                                      formAction={deleteAdvanceTransferAction.bind(null, tr.id)}
+                                      confirmMessage={t('undoTransferConfirm')}
                                       className={theme.iconButtonDanger}
-                                      title="Undo transfer"
+                                      title={t('undoTransfer')}
                                     >
                                       <MaterialIcon name="delete" size={20} />
                                     </ConfirmSubmitButton>
@@ -919,7 +930,7 @@ export default async function LivingMaintenancePage() {
                         </table>
                       </div>
                     ) : (
-                      <p className={theme.muted}>No transfers yet for this period.</p>
+                      <p className={theme.muted}>{t('noTransfers')}</p>
                     )}
                   </div>
                 </>
@@ -927,28 +938,23 @@ export default async function LivingMaintenancePage() {
             },
             {
               id: 'period',
-              label: 'Billing Period',
+              label: t('billingPeriod'),
               content: (
                 <>
                   {maintenanceMonth.status !== 'published' && (
                     <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                      <h2 className={homeStyles.sectionTitle}>Edit current billing period</h2>
+                      <h2 className={homeStyles.sectionTitle}>{t('editPeriod')}</h2>
                       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        Changes the dates on this same period, in place.
+                        {t('editPeriodIntro')}
                       </p>
                       <EditPeriodForm action={updatePeriodDatesAction} defaultStart={maintenanceMonth.month} defaultEnd={maintenanceMonth.period_end} />
                     </div>
                   )}
 
                   <div className={theme.card}>
-                    <h2 className={homeStyles.sectionTitle}>Start a new billing period</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('startNewPeriod')}</h2>
                     <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                      Not tied to a calendar month — pick whatever range this apartment actually bills for (a month, a quarter, half a
-                      year). Line item amounts carry forward from the current period so you&rsquo;re not retyping the same numbers, and
-                      any <Link href="/living/expenses">Expense</Link> marked &ldquo;Include in next bill cycle&rdquo; or &ldquo;Split
-                      across months&rdquo; gets folded in as a line item automatically — edit anything that changed on the Line Items
-                      tab afterward. Starting one makes it the current period shown here and to Owners; the old one stays in the
-                      record, just no longer the active one.
+                      {t('startIntroShort')} {t('startIntroLong')} (<Link href="/living/expenses">{t('expensesLink')}</Link>)
                     </p>
                     <StartPeriodForm
                       action={startPeriodAction}
@@ -966,25 +972,25 @@ export default async function LivingMaintenancePage() {
 
       {!maintenanceMonth && (
         <div className={theme.card}>
-          <h2 className={homeStyles.sectionTitle}>Start a new billing period</h2>
+          <h2 className={homeStyles.sectionTitle}>{t('startNewPeriod')}</h2>
           <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-            Not tied to a calendar month — pick whatever range this apartment actually bills for (a month, a quarter, half a year).
+            {t('startIntroShort')}
           </p>
           <form action={startPeriodAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div className={theme.field} style={{ marginBottom: 0 }}>
               <label className={theme.label} htmlFor="period_start">
-                From
+                {t('fromDate')}
               </label>
               <input id="period_start" name="period_start" type="date" className={theme.input} defaultValue={defaultStart} required />
             </div>
             <div className={theme.field} style={{ marginBottom: 0 }}>
               <label className={theme.label} htmlFor="period_end">
-                To
+                {t('toDate')}
               </label>
               <input id="period_end" name="period_end" type="date" className={theme.input} defaultValue={defaultEnd} required />
             </div>
             <button type="submit" className={theme.button}>
-              Start period
+              {t('startPeriod')}
             </button>
           </form>
         </div>

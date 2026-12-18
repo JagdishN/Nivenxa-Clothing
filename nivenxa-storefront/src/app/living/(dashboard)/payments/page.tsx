@@ -7,6 +7,11 @@ import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPaymentMethod, formatPaymentStatus, monthKeyFor } from '@/lib/living/format'
 import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getPaymentsForPeriod, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentMethod, PaymentStatus } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator } from '@/app/living/_ui/i18n'
+import { LM } from '@/app/living/_ui/text/legacyMoney'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -24,9 +29,10 @@ function statusPillClass(status: PaymentStatus): string {
 async function recordPaymentAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LM, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) {
-    await setLivingError('Start a billing period on the Maintenance page first.')
+    await setLivingError(t('startPeriodFirst'))
     redirect('/living/payments')
   }
 
@@ -37,25 +43,25 @@ async function recordPaymentAction(formData: FormData) {
   const referenceNote = String(formData.get('reference_note') ?? '').trim()
 
   if (!flatId) {
-    await setLivingError('Pick a flat.')
+    await setLivingError(t('pickFlat'))
     redirect('/living/payments')
   }
   if (!amount || amount <= 0) {
-    await setLivingError('Enter an amount greater than zero.')
+    await setLivingError(t('amountAboveZero'))
     redirect('/living/payments')
   }
   if (!paymentDate) {
-    await setLivingError('Pick a payment date.')
+    await setLivingError(t('pickPaymentDate'))
     redirect('/living/payments')
   }
   if (!PAYMENT_METHODS.includes(method as PaymentMethod)) {
-    await setLivingError('Invalid payment method.')
+    await setLivingError(t('invalidMethod'))
     redirect('/living/payments')
   }
 
   const { data: flat } = await supabase.from('living_flats').select('id, flat_no').eq('id', flatId).eq('apartment_id', apartment.id).maybeSingle()
   if (!flat) {
-    await setLivingError('Flat not found.')
+    await setLivingError(t('flatNotFound'))
     redirect('/living/payments')
   }
 
@@ -89,28 +95,30 @@ async function recordPaymentAction(formData: FormData) {
     .select('id')
     .single()
   if (error || !payment) {
-    await setLivingError(error?.message ?? 'Could not record the payment.')
+    await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordPayment'))
     redirect('/living/payments')
   }
-  await setLivingNotice('Payment recorded.')
+  await setLivingNotice(t('paymentRecordedNotice'))
   redirect(`/living/payments/receipts/${payment.id}`)
 }
 
 async function deletePaymentAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LM, lang)
   const { error } = await supabase.from('living_payments').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/payments')
   }
-  await setLivingNotice('Payment removed.')
+  await setLivingNotice(t('paymentRemoved'))
   redirect('/living/payments')
 }
 
 export default async function LivingPaymentsPage() {
   if ((await currentFinanceMode()) === 'new') redirect('/living/finance/payments')
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LM, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const month = getRelevantWaterMonth(current, monthKeyFor(new Date()))
   const allFlats = await getFlats(supabase, apartment.id)
@@ -132,34 +140,33 @@ export default async function LivingPaymentsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Payments
+        {t('payments')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        What&rsquo;s actually been collected for the current billing period — each entry here reduces a flat&rsquo;s balance and, when you
-        start the next period, seeds its Previous Due automatically.
+        {t('paymentsIntro')}
       </p>
 
       {!current ? (
         <div className={theme.card}>
-          <p className={theme.muted}>Start a billing period on the Maintenance page first.</p>
+          <p className={theme.muted}>{t('startPeriodFirst')}</p>
         </div>
       ) : (
         <Tabs
           tabs={[
             {
               id: 'overview',
-              label: 'Overview',
+              label: t('overview'),
               content: (
                 <div className={theme.card}>
                   <div className={theme.tableScroll}>
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Flat</th>
-                          <th className={theme.num}>Total due</th>
-                          <th className={theme.num}>Paid</th>
-                          <th className={theme.num}>Balance</th>
-                          <th>Status</th>
+                          <th>{t('flat')}</th>
+                          <th className={theme.num}>{t('totalDue')}</th>
+                          <th className={theme.num}>{t('paid')}</th>
+                          <th className={theme.num}>{t('balance')}</th>
+                          <th>{t('status')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -170,14 +177,14 @@ export default async function LivingPaymentsPage() {
                             <td className={theme.num}>{formatCurrency(bill.amount_paid)}</td>
                             <td className={theme.num}>{formatCurrency(bill.balance_remaining)}</td>
                             <td>
-                              <span className={statusPillClass(bill.payment_status)}>{formatPaymentStatus(bill.payment_status)}</span>
+                              <span className={statusPillClass(bill.payment_status)}>{formatPaymentStatus(bill.payment_status, lang)}</span>
                             </td>
                           </tr>
                         ))}
                         {rows.length === 0 && (
                           <tr>
                             <td colSpan={5} className={theme.muted}>
-                              No billable flats yet.
+                              {t('noBillableFlats')}
                             </td>
                           </tr>
                         )}
@@ -189,17 +196,17 @@ export default async function LivingPaymentsPage() {
             },
             {
               id: 'record',
-              label: 'Record Payment',
+              label: t('recordPayment'),
               content: (
                 <div className={theme.card}>
                   <form action={recordPaymentAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="flat_id">
-                        Flat
+                        {t('flat')}
                       </label>
                       <select id="flat_id" name="flat_id" className={theme.select} required defaultValue="">
                         <option value="" disabled>
-                          Select a flat
+                          {t('selectFlat')}
                         </option>
                         {flats.map((f) => (
                           <option key={f.id} value={f.id}>
@@ -210,36 +217,36 @@ export default async function LivingPaymentsPage() {
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="amount">
-                        Amount
+                        {t('amount')}
                       </label>
                       <input id="amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="payment_date">
-                        Date
+                        {t('date')}
                       </label>
                       <input id="payment_date" name="payment_date" type="date" className={theme.input} defaultValue={todayIso} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="method">
-                        Method
+                        {t('method')}
                       </label>
                       <select id="method" name="method" className={theme.select} defaultValue="upi">
                         {PAYMENT_METHODS.map((m) => (
                           <option key={m} value={m}>
-                            {formatPaymentMethod(m)}
+                            {formatPaymentMethod(m, lang)}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                       <label className={theme.label} htmlFor="reference_note">
-                        Reference (optional)
+                        {t('referenceOptional')}
                       </label>
-                      <input id="reference_note" name="reference_note" className={theme.input} placeholder="UTR / cheque no." />
+                      <input id="reference_note" name="reference_note" className={theme.input} placeholder={t('referenceExample')} />
                     </div>
                     <button type="submit" className={theme.button}>
-                      Record payment
+                      {t('recordPayment')}
                     </button>
                   </form>
                 </div>
@@ -247,7 +254,7 @@ export default async function LivingPaymentsPage() {
             },
             {
               id: 'log',
-              label: 'Log',
+              label: t('log'),
               badge: payments.length,
               content: (
                 <div className={theme.card}>
@@ -255,32 +262,32 @@ export default async function LivingPaymentsPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Date</th>
-                          <th>Flat</th>
-                          <th className={theme.num}>Amount</th>
-                          <th>Method</th>
-                          <th>Reference</th>
-                          <th>Receipt</th>
+                          <th>{t('date')}</th>
+                          <th>{t('flat')}</th>
+                          <th className={theme.num}>{t('amount')}</th>
+                          <th>{t('method')}</th>
+                          <th>{t('reference')}</th>
+                          <th>{t('receipt')}</th>
                           <th></th>
                         </tr>
                       </thead>
                       <tbody>
                         {payments.map((p) => (
                           <tr key={p.id}>
-                            <td>{new Date(p.payment_date).toLocaleDateString('en-IN')}</td>
+                            <td>{new Date(p.payment_date).toLocaleDateString(DATE_LOCALE[lang])}</td>
                             <td>{flatById.get(p.flat_id)?.flat_no ?? '—'}</td>
                             <td className={theme.num}>{formatCurrency(p.amount)}</td>
-                            <td>{formatPaymentMethod(p.method)}</td>
+                            <td>{formatPaymentMethod(p.method, lang)}</td>
                             <td>{p.reference_note ?? '—'}</td>
                             <td>
-                              <Link href={`/living/payments/receipts/${p.id}`}>{p.receipt_no ?? 'View'}</Link>
+                              <Link href={`/living/payments/receipts/${p.id}`}>{p.receipt_no ?? t('view')}</Link>
                             </td>
                             <td>
                               <ConfirmSubmitButton
                                 formAction={deletePaymentAction.bind(null, p.id)}
-                                confirmMessage="Delete this payment? This can't be undone."
+                                confirmMessage={t('deletePaymentConfirm')}
                                 className={theme.iconButtonDanger}
-                                title="Delete payment"
+                                title={t('deletePayment')}
                               >
                                 <MaterialIcon name="delete" size={20} />
                               </ConfirmSubmitButton>
@@ -290,7 +297,7 @@ export default async function LivingPaymentsPage() {
                         {payments.length === 0 && (
                           <tr>
                             <td colSpan={7} className={theme.muted}>
-                              No payments recorded for this period yet.
+                              {t('noPaymentsPeriod')}
                             </td>
                           </tr>
                         )}

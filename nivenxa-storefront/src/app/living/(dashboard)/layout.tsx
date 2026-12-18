@@ -14,6 +14,9 @@ import ApartmentGuard from './ApartmentGuard'
 import AppShell, { NAV_COOKIE } from '../_ui/AppShell'
 import { ToastProvider } from '../_ui/Toast'
 import { LangProvider } from '../_ui/LangContext'
+import { translator } from '../_ui/i18n'
+import { COMM } from '../_ui/text/community'
+import { START } from '../_ui/text/start'
 import theme from '../LivingTheme.module.scss'
 
 // One noindex for the whole member-only dashboard subtree rather than one per page — every one of them requires `requireMembership()`
@@ -27,10 +30,10 @@ async function signOutAction() {
   const { error } = await supabase.auth.signOut()
   if (error) {
     // Still signed in: say so (a confirmation here would be false) and stay inside the app.
-    await setLivingFlash('error', "We couldn't sign you out. Check your connection and try again.")
+    await setLivingFlash('error', translator(COMM, await getLang())('couldNotSignOut'))
     redirect('/living/home')
   }
-  await setLivingNotice("You've been signed out.")
+  await setLivingNotice(translator(START, await getLang())('signedOut'))
   redirect('/living')
 }
 

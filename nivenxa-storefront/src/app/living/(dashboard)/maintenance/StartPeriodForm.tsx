@@ -1,5 +1,8 @@
 'use client'
 import { useRef, useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../ConfirmDialog.module.scss'
 
@@ -29,6 +32,7 @@ export default function StartPeriodForm({
   defaultEnd: string
   warningMessage: string | null
 }) {
+  const t = translator(LMT, useLang())
   const formRef = useRef<HTMLFormElement>(null)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
@@ -55,18 +59,18 @@ export default function StartPeriodForm({
       >
         <div className={theme.field} style={{ marginBottom: 0 }}>
           <label className={theme.label} htmlFor="period_start">
-            From
+            {t('fromDate')}
           </label>
           <input id="period_start" name="period_start" type="date" className={theme.input} defaultValue={defaultStart} required />
         </div>
         <div className={theme.field} style={{ marginBottom: 0 }}>
           <label className={theme.label} htmlFor="period_end">
-            To
+            {t('toDate')}
           </label>
           <input id="period_end" name="period_end" type="date" className={theme.input} defaultValue={defaultEnd} required />
         </div>
         <button type="submit" className={theme.button}>
-          Start period
+          {t('startPeriod')}
         </button>
       </form>
 
@@ -76,10 +80,10 @@ export default function StartPeriodForm({
             <p className={styles.message}>{warningMessage}</p>
             <div className={styles.actions}>
               <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
+                {t('cancel')}
               </button>
               <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? 'Starting…' : 'Start anyway'}
+                {pending ? t('starting') : t('startAnyway')}
               </button>
             </div>
           </div>

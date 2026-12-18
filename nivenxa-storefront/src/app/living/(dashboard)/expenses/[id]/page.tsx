@@ -5,20 +5,26 @@ import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatActivityTimestamp, formatCurrency, formatPaymentMethod } from '@/lib/living/format'
 import { getExpenseById, getFlats, getReimbursementDetailForExpense } from '@/lib/living/queries'
 import type { ExpenseSource } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator } from '@/app/living/_ui/i18n'
+import { LX } from '@/app/living/_ui/text/legacyExpenses'
 import ConfirmSubmitButton from '../../ConfirmSubmitButton'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
 
 const RECEIPT_BUCKET = 'expense-receipts'
-const SOURCE_LABELS: Record<ExpenseSource, string> = { manual: 'Manual', maintenance_sync: 'Maintenance', water_sync: 'Water' }
+const SOURCE_KEYS: Record<ExpenseSource, 'srcManual' | 'srcMaintenance' | 'srcWater'> = { manual: 'srcManual', maintenance_sync: 'srcMaintenance', water_sync: 'srcWater' }
 
 /** Brand-new and unreferenced only — everything else must be Reversed. Mirrors the same gate in expenses/page.tsx's own deleteExpenseAction (each page in this app owns its server actions, no shared actions module). */
 async function deleteExpenseAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const { data: expense } = await supabase.from('living_expenses').select('*').eq('id', id).eq('apartment_id', apartment.id).maybeSingle()
   if (!expense) {
-    await setLivingError('Expense not found.')
+    await setLivingError(t('expenseNotFound'))
     return
   }
   const { count: settlementCount } = await supabase.from('living_reimbursement_settlements').select('id', { count: 'exact', head: true }).eq('expense_id', id)
@@ -27,24 +33,25 @@ async function deleteExpenseAction(id: string) {
     (settlementCount ?? 0) > 0 ||
     (expense.carry_forward_months !== null && (expense.carry_forward_remaining ?? 0) < expense.carry_forward_months)
   if (referenced) {
-    await setLivingError('This expense has already been referenced elsewhere — use Reverse instead of Delete.')
+    await setLivingError(t('referencedUseReverse'))
     return
   }
   const { error } = await supabase.from('living_expenses').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Expense removed.')
+  await setLivingNotice(t('expenseRemoved'))
   redirect('/living/expenses')
 }
 
 async function reverseExpenseAction(id: string, formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const reason = String(formData.get('void_reason') ?? '').trim()
   if (!reason) {
-    await setLivingError('Enter a reason for reversing this expense.')
+    await setLivingError(t('enterReverseReason'))
     return
   }
   const { error } = await supabase
@@ -53,15 +60,16 @@ async function reverseExpenseAction(id: string, formData: FormData) {
     .eq('id', id)
     .eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Expense reversed.')
+  await setLivingNotice(t('expenseReversed'))
 }
 
 export default async function LivingExpenseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LX, lang)
   const expense = await getExpenseById(supabase, apartment.id, id)
   if (!expense) notFound()
 
@@ -87,7 +95,7 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
     <>
       <p style={{ marginBottom: '0.5rem' }}>
         <Link href="/living/expenses" className={theme.muted}>
-          ← All expenses
+          {t('allExpenses')}
         </Link>
       </p>
       <div style={{ marginBottom: '1.5rem' }}>
@@ -95,64 +103,65 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
           {expense.description}
         </h1>
         <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-          {new Date(expense.expense_date).toLocaleDateString('en-IN')} · {formatCurrency(expense.amount)}
-          {expense.voided_at && <span className={theme.warnText}> · Reversed</span>}
+          {new Date(expense.expense_date).toLocaleDateString(DATE_LOCALE[lang])} · {formatCurrency(expense.amount)}
+          {expense.voided_at && <span className={theme.warnText}> · {t('reversedTag')}</span>}
         </p>
       </div>
 
       {expense.voided_at && (
         <div className={theme.alert} style={{ marginBottom: '1.5rem' }}>
-          Reversed {formatActivityTimestamp(expense.voided_at)}
-          {expense.void_reason && <> — {expense.void_reason}</>}. Excluded from every total; kept here for audit.
+          {t('reversedOn', { when: formatActivityTimestamp(expense.voided_at, lang) })}{' '}
+          {expense.void_reason && <>{t('reversedReason', { reason: expense.void_reason })} </>}
+          {t('excludedForAudit')}
         </div>
       )}
 
       <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
         <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', margin: 0 }}>
           <div>
-            <dt className={theme.label}>Category</dt>
+            <dt className={theme.label}>{t('category')}</dt>
             <dd style={{ margin: 0 }}>{expense.category ?? '—'}</dd>
           </div>
           <div>
-            <dt className={theme.label}>Paid By</dt>
+            <dt className={theme.label}>{t('paidBy')}</dt>
             <dd style={{ margin: 0 }}>
-              {expense.paid_by === 'resident' ? `Flat ${flat?.flat_no ?? '—'}${flat?.owner_name ? ` — ${flat.owner_name}` : ''}` : 'Association'}
+              {expense.paid_by === 'resident' ? `${t('flatNo', { flat: flat?.flat_no ?? '—' })}${flat?.owner_name ? ` — ${flat.owner_name}` : ''}` : t('association')}
             </dd>
           </div>
           <div>
-            <dt className={theme.label}>Paid To / Vendor</dt>
+            <dt className={theme.label}>{t('paidTo')}</dt>
             <dd style={{ margin: 0 }}>{expense.paid_to ?? '—'}</dd>
           </div>
           <div>
-            <dt className={theme.label}>Method</dt>
-            <dd style={{ margin: 0 }}>{formatPaymentMethod(expense.method)}</dd>
+            <dt className={theme.label}>{t('method')}</dt>
+            <dd style={{ margin: 0 }}>{formatPaymentMethod(expense.method, lang)}</dd>
           </div>
           <div>
-            <dt className={theme.label}>Reference</dt>
+            <dt className={theme.label}>{t('reference')}</dt>
             <dd style={{ margin: 0 }}>{expense.reference_note ?? '—'}</dd>
           </div>
           <div>
-            <dt className={theme.label}>Source</dt>
-            <dd style={{ margin: 0 }}>{SOURCE_LABELS[expense.source]}</dd>
+            <dt className={theme.label}>{t('source')}</dt>
+            <dd style={{ margin: 0 }}>{SOURCE_KEYS[expense.source] ? t(SOURCE_KEYS[expense.source]) : expense.source}</dd>
           </div>
           <div>
-            <dt className={theme.label}>Recovery period</dt>
+            <dt className={theme.label}>{t('recoveryPeriodLabel')}</dt>
             <dd style={{ margin: 0 }}>
               {!expense.carry_forward_months
-                ? 'One-off, not recovered from residents'
+                ? t('oneOff')
                 : expense.carry_forward_months === 1
                   ? expense.carry_forward_remaining
-                    ? 'Included in next bill cycle'
-                    : 'Applied'
-                  : `Spread over ${expense.carry_forward_months} months (${expense.carry_forward_remaining ?? 0} left)`}
+                    ? t('inNextCycle')
+                    : t('applied')
+                  : t('spreadOver', { months: expense.carry_forward_months, left: expense.carry_forward_remaining ?? 0 })}
             </dd>
           </div>
           <div>
-            <dt className={theme.label}>Receipt</dt>
+            <dt className={theme.label}>{t('receipt')}</dt>
             <dd style={{ margin: 0 }}>
               {receiptUrl ? (
                 <a href={receiptUrl} target="_blank" rel="noopener noreferrer">
-                  View receipt →
+                  {t('viewReceipt')}
                 </a>
               ) : (
                 '—'
@@ -165,28 +174,27 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
 
       {reimbursementDetail && (
         <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <h2 className={homeStyles.sectionTitle}>Reimbursement</h2>
+          <h2 className={homeStyles.sectionTitle}>{t('reimbursement')}</h2>
           <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
-            Settled {formatCurrency(reimbursementDetail.totalSettled)} of {formatCurrency(expense.amount)} —{' '}
-            {formatCurrency(reimbursementDetail.remaining)} remaining.
+            {t('settledOf', { settled: formatCurrency(reimbursementDetail.totalSettled), total: formatCurrency(expense.amount), remaining: formatCurrency(reimbursementDetail.remaining) })}
           </p>
           {reimbursementDetail.settlements.length > 0 ? (
             <div className={theme.tableScroll}>
               <table className={theme.table}>
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>Note</th>
-                    <th className={theme.num}>Amount</th>
-                    <th className={theme.num}>Remaining after</th>
+                    <th>{t('date')}</th>
+                    <th>{t('type')}</th>
+                    <th>{t('note')}</th>
+                    <th className={theme.num}>{t('amount')}</th>
+                    <th className={theme.num}>{t('remainingAfter')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {reimbursementDetail.settlements.map((s) => (
                     <tr key={s.id}>
-                      <td>{new Date(s.created_at).toLocaleDateString('en-IN')}</td>
-                      <td>{s.settlement_type === 'cash' ? 'Reimbursed (cash)' : 'Adjusted against bill'}</td>
+                      <td>{new Date(s.created_at).toLocaleDateString(DATE_LOCALE[lang])}</td>
+                      <td>{s.settlement_type === 'cash' ? t('reimbursedCash') : t('adjustedBill')}</td>
                       <td>{s.note ?? '—'}</td>
                       <td className={theme.num}>{formatCurrency(s.amount)}</td>
                       <td className={theme.num}>{formatCurrency(s.runningRemaining)}</td>
@@ -196,36 +204,36 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
               </table>
             </div>
           ) : (
-            <p className={theme.muted}>No settlements yet — see the Reimbursements tab on Expenses.</p>
+            <p className={theme.muted}>{t('noSettlements')}</p>
           )}
         </div>
       )}
 
       <div className={theme.card}>
-        <h2 className={homeStyles.sectionTitle}>Actions</h2>
+        <h2 className={homeStyles.sectionTitle}>{t('actions')}</h2>
         {expense.voided_at ? (
-          <p className={theme.muted}>This expense has been reversed — no further action available.</p>
+          <p className={theme.muted}>{t('alreadyReversed')}</p>
         ) : referenced ? (
           <form action={reverseExpenseAction.bind(null, expense.id)} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
               <label className={theme.label} htmlFor="void_reason">
-                Reason for reversing
+                {t('reasonForReversing')}
               </label>
-              <input id="void_reason" name="void_reason" className={theme.input} placeholder="e.g. recorded in error, duplicate of another entry" required />
+              <input id="void_reason" name="void_reason" className={theme.input} placeholder={t('reverseExample')} required />
             </div>
             <button type="submit" className={theme.buttonDanger}>
-              Reverse this expense
+              {t('reverseThis')}
             </button>
           </form>
         ) : (
           <form>
             <ConfirmSubmitButton
               formAction={deleteExpenseAction.bind(null, expense.id)}
-              confirmMessage={`Delete "${expense.description}" (${formatCurrency(expense.amount)})? This can't be undone.`}
+              confirmMessage={t('deleteExpenseConfirm', { name: expense.description, amount: formatCurrency(expense.amount) })}
               className={theme.buttonDanger}
-              title="Delete this expense"
+              title={t('deleteThisExpense')}
             >
-              Delete expense
+              {t('deleteExpense')}
             </ConfirmSubmitButton>
           </form>
         )}

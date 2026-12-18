@@ -4,6 +4,10 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { getServiceTypes } from '@/lib/living/queries'
 import type { ServiceProvider, ServiceType } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -12,6 +16,7 @@ import Tabs from '../Tabs'
 async function addProviderAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
 
   const name = String(formData.get('name') ?? '').trim()
   const phone = String(formData.get('phone') ?? '').trim()
@@ -19,15 +24,15 @@ async function addProviderAction(formData: FormData) {
   const notes = String(formData.get('notes') ?? '').trim()
 
   if (!name) {
-    await setLivingError('Name the provider.')
+    await setLivingError(tx('needProviderName'))
     return
   }
   if (!phone) {
-    await setLivingError('Add a phone number.')
+    await setLivingError(tx('needPhone'))
     return
   }
   if (!serviceType) {
-    await setLivingError('What service do they provide?')
+    await setLivingError(tx('needService'))
     return
   }
 
@@ -40,10 +45,10 @@ async function addProviderAction(formData: FormData) {
     created_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Added.')
+  await setLivingNotice(tx('added'))
 }
 
 /** Shared by the row-level Save icon and the bulk "Save changes" button. */
@@ -67,48 +72,52 @@ async function applyProviderUpdate(supabase: SupabaseClient, id: string, formDat
 async function updateProvidersAction(formData: FormData) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
   const { data } = await supabase.from('living_service_providers').select('id').eq('apartment_id', apartment.id)
   const ids = (data ?? []).map((row) => row.id as string)
 
   for (const id of ids) {
     const { error, name } = await applyProviderUpdate(supabase, id, formData)
     if (error) {
-      await setLivingError(`${name}: ${error.message}`)
+      await setLivingError(`${name}: ${dbErrorText(error.message, lang)}`)
       return
     }
   }
-  await setLivingNotice('Providers updated.')
+  await setLivingNotice(tx('providersUpdated'))
 }
 
 async function updateSingleProviderAction(id: string, formData: FormData) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
   const { error, name } = await applyProviderUpdate(supabase, id, formData)
   if (error) {
-    await setLivingError(`${name}: ${error.message}`)
+    await setLivingError(`${name}: ${dbErrorText(error.message, lang)}`)
     return
   }
-  await setLivingNotice('Saved.')
+  await setLivingNotice(tx('saved'))
 }
 
 async function deleteProviderAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
   const { error } = await supabase.from('living_service_providers').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(tx('removed'))
 }
 
 async function addServiceTypesAction(formData: FormData) {
   'use server'
   const { supabase, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
   const raw = String(formData.get('names') ?? '')
   const requested = Array.from(new Set(raw.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)))
   if (requested.length === 0) {
-    await setLivingError('Enter at least one service name.')
+    await setLivingError(tx('needServiceName'))
     return
   }
 
@@ -117,30 +126,31 @@ async function addServiceTypesAction(formData: FormData) {
   const toAdd = requested.filter((n) => !existingLower.has(n.toLowerCase()))
 
   if (toAdd.length === 0) {
-    await setLivingError('Those services already exist.')
+    await setLivingError(tx('servicesExist'))
     return
   }
 
   const { error } = await supabase.from('living_service_types').insert(toAdd.map((name) => ({ name, created_by: userId })))
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
   const skipped = requested.length - toAdd.length
   await setLivingNotice(
-    skipped > 0 ? `Added ${toAdd.length} service(s) (${skipped} already existed).` : `Added ${toAdd.length} service(s).`
+    skipped > 0 ? tx('servicesAddedSkipped', { n: toAdd.length, skipped }) : tx('servicesAdded', { n: toAdd.length })
   )
 }
 
 async function deleteServiceTypeAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), tx = translator(COMM, lang)
   const { error } = await supabase.from('living_service_types').delete().eq('id', id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     return
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(tx('removed'))
 }
 
 /** Same "keep the current value even if it's since fallen off the master list" guard as Inventory's category select. */
@@ -151,7 +161,8 @@ function serviceOptions(types: ServiceType[], currentValue: string) {
 }
 
 export default async function LivingServiceProvidersPage() {
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const tx = translator(COMM, lang)
   const [{ data }, serviceTypes] = await Promise.all([
     supabase.from('living_service_providers').select('*').eq('apartment_id', apartment.id).order('service_type'),
     getServiceTypes(supabase),
@@ -161,17 +172,17 @@ export default async function LivingServiceProvidersPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Service Providers
+        {tx('providersTitle')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Plumbers, electricians, lift AMC, pest control — whoever gets called, and their number, in one place.
+        {tx('providersIntro')}
       </p>
 
       <Tabs
         tabs={[
           {
             id: 'providers',
-            label: 'Providers',
+            label: tx('providers'),
             badge: providers.length,
             content: (
               <div className={theme.card}>
@@ -180,10 +191,10 @@ export default async function LivingServiceProvidersPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Name</th>
-                          <th>Service</th>
-                          <th>Phone</th>
-                          <th>Notes</th>
+                          <th>{tx('name')}</th>
+                          <th>{tx('service')}</th>
+                          <th>{tx('phone')}</th>
+                          <th>{tx('notes')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -191,10 +202,10 @@ export default async function LivingServiceProvidersPage() {
                         {providers.map((p) => (
                           <tr key={p.id}>
                             <td>
-                              <input name={`name_${p.id}`} className={theme.input} defaultValue={p.name} />
+                              <input name={`name_${p.id}`} aria-label={`${tx('name')}: ${p.name}`} className={theme.input} defaultValue={p.name} />
                             </td>
                             <td>
-                              <select name={`service_type_${p.id}`} className={theme.select} defaultValue={p.service_type}>
+                              <select name={`service_type_${p.id}`} aria-label={`${tx('service')}: ${p.name}`} className={theme.select} defaultValue={p.service_type}>
                                 {serviceOptions(serviceTypes, p.service_type).map((name) => (
                                   <option key={name} value={name}>
                                     {name}
@@ -203,10 +214,10 @@ export default async function LivingServiceProvidersPage() {
                               </select>
                             </td>
                             <td>
-                              <input name={`phone_${p.id}`} type="tel" className={theme.input} defaultValue={p.phone} />
+                              <input name={`phone_${p.id}`} aria-label={`${tx('phone')}: ${p.name}`} type="tel" className={theme.input} defaultValue={p.phone} />
                             </td>
                             <td>
-                              <input name={`notes_${p.id}`} className={theme.input} defaultValue={p.notes ?? ''} />
+                              <input name={`notes_${p.id}`} aria-label={`${tx('notes')}: ${p.name}`} className={theme.input} defaultValue={p.notes ?? ''} />
                             </td>
                             <td>
                               <div style={{ display: 'flex', gap: '0.3rem' }}>
@@ -214,15 +225,16 @@ export default async function LivingServiceProvidersPage() {
                                   type="submit"
                                   formAction={updateSingleProviderAction.bind(null, p.id)}
                                   className={theme.iconButton}
-                                  title="Save this row"
+                                  title={tx('saveRow')}
+                                  aria-label={tx('saveRow')}
                                 >
                                   <IconDeviceFloppy size={20} stroke={1.75} />
                                 </button>
                                 <ConfirmSubmitButton
                                   formAction={deleteProviderAction.bind(null, p.id)}
-                                  confirmMessage={`Delete "${p.name}"? This can't be undone.`}
+                                  confirmMessage={tx('deleteCannotUndo', { name: p.name })}
                                   className={theme.iconButtonDanger}
-                                  title="Delete this provider"
+                                  title={tx('deleteProvider')}
                                 >
                                   <MaterialIcon name="delete" size={20} />
                                 </ConfirmSubmitButton>
@@ -233,7 +245,7 @@ export default async function LivingServiceProvidersPage() {
                         {providers.length === 0 && (
                           <tr>
                             <td colSpan={5} className={theme.muted}>
-                              No providers saved yet.
+                              {tx('noProviders')}
                             </td>
                           </tr>
                         )}
@@ -242,7 +254,7 @@ export default async function LivingServiceProvidersPage() {
                   </div>
                   {providers.length > 0 && (
                     <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-                      Save all changes
+                      {tx('saveAll')}
                     </button>
                   )}
                 </form>
@@ -251,30 +263,30 @@ export default async function LivingServiceProvidersPage() {
           },
           {
             id: 'add',
-            label: 'Add Provider',
+            label: tx('addProvider'),
             content: (
               <div className={theme.card}>
                 <form action={addProviderAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                   <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                     <label className={theme.label} htmlFor="name">
-                      Name
+                      {tx('name')}
                     </label>
-                    <input id="name" name="name" className={theme.input} placeholder="e.g. Ramesh" required />
+                    <input id="name" name="name" className={theme.input} placeholder={tx('providerNameExample')} required />
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
                     <label className={theme.label} htmlFor="phone">
-                      Phone
+                      {tx('phone')}
                     </label>
                     <input id="phone" name="phone" type="tel" className={theme.input} placeholder="98765 43210" required />
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
                     <label className={theme.label} htmlFor="service_type">
-                      Service
+                      {tx('service')}
                     </label>
                     {serviceTypes.length > 0 ? (
                       <select id="service_type" name="service_type" className={theme.select} defaultValue="" required>
                         <option value="" disabled>
-                          Choose a service
+                          {tx('chooseService')}
                         </option>
                         {serviceTypes.map((t) => (
                           <option key={t.id} value={t.name}>
@@ -283,22 +295,22 @@ export default async function LivingServiceProvidersPage() {
                         ))}
                       </select>
                     ) : (
-                      <input id="service_type" name="service_type" className={theme.input} placeholder="Plumbing" required />
+                      <input id="service_type" name="service_type" className={theme.input} placeholder={tx('serviceExample')} required />
                     )}
                   </div>
                   <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                     <label className={theme.label} htmlFor="notes">
-                      Notes
+                      {tx('notes')}
                     </label>
-                    <input id="notes" name="notes" className={theme.input} placeholder="Available weekends, etc." />
+                    <input id="notes" name="notes" className={theme.input} placeholder={tx('providerNotesExample')} />
                   </div>
                   <button type="submit" className={theme.button}>
-                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add
+                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                   </button>
                 </form>
                 {serviceTypes.length === 0 && (
                   <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    No services set up yet — add some in the Service Types tab and they&rsquo;ll appear here as a dropdown.
+                    {tx('noServicesHint')}
                   </p>
                 )}
               </div>
@@ -306,28 +318,26 @@ export default async function LivingServiceProvidersPage() {
           },
           {
             id: 'service-types',
-            label: 'Service Types',
+            label: tx('serviceTypes'),
             badge: serviceTypes.length,
             content: (
               <>
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
                   <h2 className={theme.label} style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>
-                    Add services
+                    {tx('addServices')}
                   </h2>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    Master list used by the Service dropdown above — e.g. Plumbing, Electrical, Lift AMC. Shared across every
-                    apartment on the platform, so anything added here shows up for everyone. Comma or newline separated, add as many
-                    as you like at once.
+                    {tx('servicesHint')}
                   </p>
                   <form action={addServiceTypesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                       <label className={theme.label} htmlFor="names">
-                        Service names
+                        {tx('serviceNames')}
                       </label>
-                      <input id="names" name="names" className={theme.input} placeholder="Plumbing, Electrical, Lift AMC" required />
+                      <input id="names" name="names" className={theme.input} placeholder={tx('serviceNamesExample')} required />
                     </div>
                     <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add
+                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                     </button>
                   </form>
                 </div>
@@ -337,7 +347,7 @@ export default async function LivingServiceProvidersPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Service</th>
+                          <th>{tx('service')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -349,9 +359,9 @@ export default async function LivingServiceProvidersPage() {
                               <form>
                                 <ConfirmSubmitButton
                                   formAction={deleteServiceTypeAction.bind(null, t.id)}
-                                  confirmMessage={`Delete service "${t.name}"?`}
+                                  confirmMessage={tx('deleteServiceConfirm', { name: t.name })}
                                   className={theme.iconButtonDanger}
-                                  title="Delete service"
+                                  title={tx('deleteService')}
                                 >
                                   <MaterialIcon name="delete" size={20} />
                                 </ConfirmSubmitButton>
@@ -362,7 +372,7 @@ export default async function LivingServiceProvidersPage() {
                         {serviceTypes.length === 0 && (
                           <tr>
                             <td colSpan={2} className={theme.muted}>
-                              No services yet.
+                              {tx('noServices')}
                             </td>
                           </tr>
                         )}

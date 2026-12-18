@@ -1,5 +1,8 @@
 'use client'
 import { useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LW } from '@/app/living/_ui/text/legacyWater'
 import theme from '../../LivingTheme.module.scss'
 
 export interface ReadingRowData {
@@ -18,6 +21,7 @@ export interface ReadingRowData {
  * server action as a plain form submit, nothing about persistence changes.
  */
 export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; save: (formData: FormData) => void }) {
+  const t = translator(LW, useLang())
   const [values, setValues] = useState(() => new Map(rows.map((r) => [r.flatId, { previous: r.previous, current: r.current }])))
 
   function setField(flatId: string, field: 'previous' | 'current', raw: string) {
@@ -35,12 +39,12 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
           <table className={theme.table}>
             <thead>
               <tr>
-                <th>Flat</th>
-                <th className={theme.num}>Previous</th>
-                <th className={theme.num}>Current</th>
-                <th className={theme.num}>Consumption</th>
-                <th>Meter broken</th>
-                <th>Note</th>
+                <th>{t('flat')}</th>
+                <th className={theme.num}>{t('previous')}</th>
+                <th className={theme.num}>{t('current')}</th>
+                <th className={theme.num}>{t('consumption')}</th>
+                <th>{t('meterBroken')}</th>
+                <th>{t('note')}</th>
               </tr>
             </thead>
             <tbody>
@@ -53,6 +57,7 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
                     <td>
                       <input
                         name={`previous_${row.flatId}`}
+                        aria-label={t('fieldForFlat', { field: t('previous'), flat: row.flatNo })}
                         className={theme.input}
                         type="number"
                         step="0.01"
@@ -63,6 +68,7 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
                     <td>
                       <input
                         name={`current_${row.flatId}`}
+                        aria-label={t('fieldForFlat', { field: t('current'), flat: row.flatNo })}
                         className={theme.input}
                         type="number"
                         step="0.01"
@@ -72,10 +78,10 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
                     </td>
                     <td className={theme.num}>{consumption !== null ? consumption.toLocaleString('en-IN') : '—'}</td>
                     <td>
-                      <input type="checkbox" name={`flagged_${row.flatId}`} defaultChecked={row.flagged} />
+                      <input type="checkbox" name={`flagged_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('meterBroken'), flat: row.flatNo })} defaultChecked={row.flagged} />
                     </td>
                     <td>
-                      <input name={`flagged_note_${row.flatId}`} className={theme.input} defaultValue={row.flaggedNote ?? ''} />
+                      <input name={`flagged_note_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('note'), flat: row.flatNo })} className={theme.input} defaultValue={row.flaggedNote ?? ''} />
                     </td>
                   </tr>
                 )
@@ -84,7 +90,7 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
           </table>
         </div>
         <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-          Save
+          {t('save')}
         </button>
       </div>
     </form>

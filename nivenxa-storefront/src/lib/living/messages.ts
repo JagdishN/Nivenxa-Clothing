@@ -29,6 +29,11 @@ export function errorText(e: ErrorLike, lang: Lang): string {
   return reason
 }
 
+/** A legacy page's database error (a supabase-js error message) for a flash message: unchanged in English, translated reason plus the explanation otherwise. */
+export function dbErrorText(message: string, lang: Lang): string {
+  return lang === 'en' ? message : errorText({ message, reason: 'database_error', explanation: message }, lang)
+}
+
 export type ReadinessLike = { code: string; message: string; flat_no?: string; serial?: string; count?: number; amount?: number; water_period_status?: string }
 const WS: Record<string, keyof typeof READINESS> = { none: 'wsNone', draft: 'wsDraft', prepared: 'wsCalculated', calculated: 'wsCalculated', published: 'wsPublished', collection: 'wsCollection', closed: 'wsClosed' }
 /** A readiness item or publish blocker in the reader's language; unknown codes keep the database's sentence. */

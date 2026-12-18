@@ -9,6 +9,9 @@ import { FILTERS, type Filter } from '@/lib/living/billsView'
 import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { computeBillForFlat, getApartmentReimbursementsDue, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentStatus } from '@/lib/living/types'
+import { translator } from '@/app/living/_ui/i18n'
+import { LH } from '@/app/living/_ui/text/legacyHome'
+import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 
@@ -57,7 +60,8 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
   const validFilters: QuickFilter[] = ['unpaid', 'partial', 'paid', 'advance', 'reimbursement_due']
   const filter: QuickFilter = validFilters.includes(filterParam as QuickFilter) ? (filterParam as QuickFilter) : 'all'
 
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LH, lang), tm = translator(LM, lang)
   const [allFlats, maintenanceMonth] = await Promise.all([getFlats(supabase, apartment.id), getCurrentMaintenancePeriod(supabase, apartment.id)])
   const flats = getBillableFlats(allFlats)
   const month = getRelevantWaterMonth(maintenanceMonth, monthKeyFor(new Date()))
@@ -136,19 +140,21 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-            {formatMonthLabel(month)} Bills
+            {t('billsFor', { month: formatMonthLabel(month, lang) })}
           </h1>
           <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
             {maintenancePeriod ? (
-              <>Maintenance period: {formatPeriodLabel(maintenancePeriod.start, maintenancePeriod.end)}</>
+              <>{t('maintenancePeriodIs', { period: formatPeriodLabel(maintenancePeriod.start, maintenancePeriod.end, lang) })}</>
             ) : (
-              <>No maintenance period started yet</>
+              <>{t('noPeriodYet')}</>
             )}
-            {' · '}Water billing: {formatMonthLabel(month)}
+            {' · '}{t('waterBillingIs', { month: formatMonthLabel(month, lang) })}
             {apartment.shared_cost_divisor && (
               <span
                 className={theme.infoIcon}
-                title={`Common costs (maintenance + water supply) are split using a divisor of ${apartment.shared_cost_divisor}, set in Setup — not the raw flat count (${flats.length}).`}
+                title={t('divisorNote', { divisor: apartment.shared_cost_divisor, flats: flats.length })}
+                aria-label={t('divisorNote', { divisor: apartment.shared_cost_divisor, flats: flats.length })}
+                role="img"
               >
                 i
               </span>
@@ -157,35 +163,35 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
         </div>
         <div style={{ display: 'flex', gap: '0.6rem' }}>
           <Link href="/living/payments" className={theme.buttonGhost}>
-            Record payments
+            {t('recordPayments')}
           </Link>
           <Link href="/api/living/bills/export" className={theme.buttonGhost} prefetch={false}>
-            Download bills (.xlsx)
+            {t('downloadBills')}
           </Link>
         </div>
       </div>
 
       {flats.length === 0 ? (
         <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-          <p className={theme.muted}>Add flats in Setup first.</p>
+          <p className={theme.muted}>{tm('addFlatsFirst')}</p>
         </div>
       ) : (
         <>
           <div className={homeStyles.grid} style={{ marginTop: '1.5rem' }}>
             <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total maintenance</div>
+              <div className={homeStyles.statLabel}>{t('totalMaintenance')}</div>
               <div className={homeStyles.statValue}>{formatCurrency(totals.maintenance)}</div>
             </div>
             <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total water</div>
+              <div className={homeStyles.statLabel}>{t('totalWater')}</div>
               <div className={homeStyles.statValue}>{formatCurrency(totals.water)}</div>
             </div>
             <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Previous dues</div>
+              <div className={homeStyles.statLabel}>{t('previousDues')}</div>
               <div className={`${homeStyles.statValue} ${totals.previousDue > 0 ? theme.warnText : ''}`}>{formatCurrency(totals.previousDue)}</div>
             </div>
             <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total amount due</div>
+              <div className={homeStyles.statLabel}>{t('totalAmountDue')}</div>
               <div className={homeStyles.statValue}>{formatCurrency(totals.total)}</div>
             </div>
           </div>
@@ -193,29 +199,31 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
           <div className={theme.filterBar}>
             <form method="GET" className={theme.searchForm}>
               <input type="hidden" name="filter" value={filter} />
-              <input type="search" name="q" defaultValue={q} placeholder="Search flat / owner" className={theme.searchInput} />
+              <input type="search" name="q" defaultValue={q} placeholder={tm('searchFlatOwner')} aria-label={tm('searchFlatOwner')} className={theme.searchInput} />
               <button type="submit" className={theme.buttonGhost}>
-                Search
+                {tm('search')}
               </button>
             </form>
+            <nav aria-label={t('filtersLabel')} style={{ display: 'contents' }}>
             <Link href={filterHref('all', q)} className={filter === 'all' ? theme.filterChipActive : theme.filterChip}>
-              All
+              {t('filterAll')}
             </Link>
             <Link href={filterHref('unpaid', q)} className={filter === 'unpaid' ? theme.filterChipActive : theme.filterChip}>
-              Unpaid
+              {t('filterUnpaid')}
             </Link>
             <Link href={filterHref('partial', q)} className={filter === 'partial' ? theme.filterChipActive : theme.filterChip}>
-              Partially Paid
+              {t('filterPartial')}
             </Link>
             <Link href={filterHref('paid', q)} className={filter === 'paid' ? theme.filterChipActive : theme.filterChip}>
-              Paid
+              {t('filterPaid')}
             </Link>
             <Link href={filterHref('advance', q)} className={filter === 'advance' ? theme.filterChipActive : theme.filterChip}>
-              Advance
+              {t('filterAdvance')}
             </Link>
             <Link href={filterHref('reimbursement_due', q)} className={filter === 'reimbursement_due' ? theme.filterChipActive : theme.filterChip}>
-              Reimbursement Due
+              {t('filterReimbursement')}
             </Link>
+            </nav>
           </div>
 
           <div className={theme.card}>
@@ -223,14 +231,14 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
               <table className={theme.table}>
                 <thead>
                   <tr>
-                    <th>Flat</th>
-                    <th>Resident</th>
-                    <th className={theme.num}>Maintenance</th>
-                    <th className={theme.num}>Water</th>
-                    <th className={theme.num}>Adjustments</th>
-                    <th className={`${theme.num} ${theme.totalCol}`}>Amount Due</th>
-                    <th className={theme.num}>Balance</th>
-                    <th>Status</th>
+                    <th>{tm('flat')}</th>
+                    <th>{tm('resident')}</th>
+                    <th className={theme.num}>{tm('maintenance')}</th>
+                    <th className={theme.num}>{tm('water')}</th>
+                    <th className={theme.num}>{t('adjustments')}</th>
+                    <th className={`${theme.num} ${theme.totalCol}`}>{t('amountDue')}</th>
+                    <th className={theme.num}>{tm('balance')}</th>
+                    <th>{tm('status')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -245,7 +253,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
                         {formatCurrency(r.water)}
                         {r.fallback && (
                           <span className={theme.pillFlag} style={{ marginLeft: '0.4rem' }}>
-                            est.
+                            {t('estShort')}
                           </span>
                         )}
                       </td>
@@ -255,16 +263,16 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
                       <td className={`${theme.num} ${theme.totalCol}`} style={{ fontWeight: 700 }}>
                         {formatCurrency(r.total)}
                       </td>
-                      <td className={theme.num}>{formatBalanceMeaning(r.balance, r.reimbursementOwed, { subjectLabel: `Flat ${r.flatNo}` })}</td>
+                      <td className={theme.num}>{formatBalanceMeaning(r.balance, r.reimbursementOwed, { subjectLabel: tm('waFlat', { flat: r.flatNo }), lang })}</td>
                       <td>
-                        <span className={statusPillClass(r.status)}>{formatPaymentStatus(r.status)}</span>
+                        <span className={statusPillClass(r.status)}>{formatPaymentStatus(r.status, lang)}</span>
                       </td>
                     </tr>
                   ))}
                   {visibleRows.length === 0 && (
                     <tr>
                       <td colSpan={8} className={theme.muted}>
-                        No flats match this search/filter.
+                        {t('noFlatsMatchFilter')}
                       </td>
                     </tr>
                   )}
@@ -272,7 +280,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
                 <tfoot>
                   <tr>
                     <td colSpan={2} style={{ fontWeight: 700 }}>
-                      Apartment total
+                      {tm('apartmentTotal')}
                     </td>
                     <td className={theme.num} style={{ fontWeight: 700 }}>
                       {formatCurrency(totals.maintenance)}
@@ -299,7 +307,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
       )}
 
       <p className={homeStyles.statSub} style={{ marginTop: '1rem' }}>
-        <span className={theme.pillFlag}>est.</span> marks a flat currently billed via the broken-meter fallback, not a fresh reading.
+        <span className={theme.pillFlag}>{t('estShort')}</span> {t('estNote')}
       </p>
     </>
   )

@@ -6,6 +6,10 @@ import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import type { SlabTier } from '@/lib/living/types'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import BillingMethodEditor, { type TierRow } from './BillingMethodEditor'
 
@@ -26,10 +30,10 @@ async function saveSlabAction(formData: FormData) {
     { onConflict: 'apartment_id,effective_from' }
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/settings/slabs')
   }
-  await setLivingNotice('Saved — applies from ' + formData.get('effective_from') + ' onward.')
+  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: String(formData.get('effective_from')) }))
   redirect('/living/settings/slabs')
 }
 
@@ -67,15 +71,16 @@ async function saveBillingMethodAction(formData: FormData) {
     { onConflict: 'apartment_id,effective_from' }
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/settings/slabs')
   }
-  await setLivingNotice('Saved — applies from ' + formData.get('effective_from') + ' onward.')
+  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: String(formData.get('effective_from')) }))
   redirect('/living/settings/slabs')
 }
 
 export default async function LivingSlabSettingsPage() {
-  const { supabase, apartment } = await requireMembership(['admin'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin']), getLang()])
+  const t = translator(LSET, lang)
 
   const { data: configs } = await supabase
     .from('living_slab_configs')
@@ -88,19 +93,17 @@ export default async function LivingSlabSettingsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Water Billing Configuration
+        {t('slabTitle')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        How water is billed against each flat&rsquo;s own consumption, plus broken-meter fallback escalation and
-        sustained-usage-rise alerts. The base rate itself is always live, from actual monthly tanker/Majeera spend — see the{' '}
-        <Link href="/living/water">Water</Link> page.
+        {t('slabIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>.
       </p>
 
       <Tabs
         tabs={[
           {
             id: 'method',
-            label: 'Water Billing Configuration',
+            label: t('tabMethod'),
             content: (
               <BillingMethodEditor
                 effectiveFrom={latest?.effective_from ?? new Date().toISOString().slice(0, 10)}
@@ -113,13 +116,13 @@ export default async function LivingSlabSettingsPage() {
           },
           {
             id: 'rates',
-            label: 'Meter Exceptions',
+            label: t('tabMeter'),
             content: (
               <div className={theme.card}>
                 <form action={saveSlabAction}>
                   <div className={theme.field}>
                     <label className={theme.label} htmlFor="effective_from">
-                      Effective from
+                      {t('effectiveFrom')}
                     </label>
                     <input
                       id="effective_from"
@@ -134,7 +137,7 @@ export default async function LivingSlabSettingsPage() {
                   <div className={homeStyles.grid} style={{ marginBottom: '1rem' }}>
                     <div>
                       <label className={theme.label} htmlFor="grace_period_days">
-                        Broken-meter grace period (days)
+                        {t('graceDays')}
                       </label>
                       <input
                         id="grace_period_days"
@@ -146,7 +149,7 @@ export default async function LivingSlabSettingsPage() {
                     </div>
                     <div>
                       <label className={theme.label} htmlFor="escalation_cadence">
-                        Escalation cadence
+                        {t('cadence')}
                       </label>
                       <select
                         id="escalation_cadence"
@@ -154,13 +157,13 @@ export default async function LivingSlabSettingsPage() {
                         className={theme.select}
                         defaultValue={latest?.escalation_cadence ?? 'monthly'}
                       >
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly">Monthly</option>
+                        <option value="weekly">{t('weekly')}</option>
+                        <option value="monthly">{t('monthly')}</option>
                       </select>
                     </div>
                     <div>
                       <label className={theme.label} htmlFor="escalation_multiplier">
-                        Escalation multiplier
+                        {t('escalationMultiplier')}
                       </label>
                       <input
                         id="escalation_multiplier"
@@ -176,7 +179,7 @@ export default async function LivingSlabSettingsPage() {
                   <div className={homeStyles.grid} style={{ marginBottom: '1.25rem' }}>
                     <div>
                       <label className={theme.label} htmlFor="rise_threshold_percent">
-                        Rise threshold (%)
+                        {t('riseThreshold')}
                       </label>
                       <input
                         id="rise_threshold_percent"
@@ -188,7 +191,7 @@ export default async function LivingSlabSettingsPage() {
                     </div>
                     <div>
                       <label className={theme.label} htmlFor="notify_admin_at_streak">
-                        Notify admin after (consecutive months)
+                        {t('notifyAfter')}
                       </label>
                       <input
                         id="notify_admin_at_streak"
@@ -201,7 +204,7 @@ export default async function LivingSlabSettingsPage() {
                   </div>
 
                   <button type="submit" className={theme.button}>
-                    Save
+                    {t('save')}
                   </button>
                 </form>
               </div>
@@ -209,7 +212,7 @@ export default async function LivingSlabSettingsPage() {
           },
           {
             id: 'history',
-            label: 'History',
+            label: t('tabHistory'),
             badge: configs?.length ?? 0,
             content: (
               <div className={theme.card}>
@@ -218,28 +221,28 @@ export default async function LivingSlabSettingsPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Effective from</th>
-                          <th>Method</th>
-                          <th className={theme.num}>Tiers</th>
-                          <th className={theme.num}>Grace (days)</th>
-                          <th>Cadence</th>
-                          <th className={theme.num}>Multiplier</th>
-                          <th className={theme.num}>Rise threshold</th>
-                          <th className={theme.num}>Notify after</th>
+                          <th>{t('effectiveFrom')}</th>
+                          <th>{t('method')}</th>
+                          <th className={theme.num}>{t('tiers')}</th>
+                          <th className={theme.num}>{t('graceShort')}</th>
+                          <th>{t('cadenceShort')}</th>
+                          <th className={theme.num}>{t('multiplier')}</th>
+                          <th className={theme.num}>{t('riseShort')}</th>
+                          <th className={theme.num}>{t('notifyShort')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {configs.map((c) => (
                           <tr key={c.id}>
-                            <td>{formatMonthLabel(c.effective_from)}</td>
+                            <td>{formatMonthLabel(c.effective_from, lang)}</td>
                             <td>
                               {c.water_billing_method === 'slab'
-                                ? `Slab — ${c.slab_calculation_method === 'whole_consumption' ? 'Whole-consumption' : 'Progressive'}`
-                                : 'Standard'}
+                                ? t('methodSlab', { how: c.slab_calculation_method === 'whole_consumption' ? t('slabWhole') : t('slabProgressive') })
+                                : t('methodStandard')}
                             </td>
                             <td className={theme.num}>{c.water_billing_method === 'slab' ? (c.slabs?.length ?? 0) : '—'}</td>
                             <td className={theme.num}>{c.grace_period_days}</td>
-                            <td>{c.escalation_cadence}</td>
+                            <td>{c.escalation_cadence === 'weekly' ? t('weekly') : c.escalation_cadence === 'monthly' ? t('monthly') : c.escalation_cadence}</td>
                             <td className={theme.num}>{c.escalation_multiplier}×</td>
                             <td className={theme.num}>{c.rise_threshold_percent}%</td>
                             <td className={theme.num}>{c.notify_admin_at_streak}</td>
@@ -249,7 +252,7 @@ export default async function LivingSlabSettingsPage() {
                     </table>
                   </div>
                 ) : (
-                  <p className={theme.muted}>Nothing configured yet.</p>
+                  <p className={theme.muted}>{t('nothingYet')}</p>
                 )}
               </div>
             ),

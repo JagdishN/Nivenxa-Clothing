@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatCurrency } from '@/lib/living/format'
 import Icon from './Icon'
+import NothingYet from './NothingYet'
 import s from './ui.module.scss'
 
 // Shared Living finance interface primitives (server- and client-safe, no hooks). Status is always conveyed by TEXT and an icon glyph as well as colour.
@@ -41,7 +42,7 @@ export function DateText({ value, month, locale = 'en-IN' }: { value: string | D
 export interface Column<R> { key: string; label: string; numeric?: boolean; render: (row: R) => ReactNode }
 /** A table that reads as a table on wide screens and as a stack of labelled rows on a phone (each cell carries its column label). */
 export function DataTable<R>({ caption, columns, rows, rowKey, empty }: { caption: string; columns: Column<R>[]; rows: R[]; rowKey: (row: R) => string; empty?: ReactNode }) {
-  if (rows.length === 0) return <>{empty ?? <EmptyState title="Nothing to show yet." />}</>
+  if (rows.length === 0) return <>{empty ?? <NothingYet />}</>
   return (
     <div className={s.tableWrap} tabIndex={0} role="region" aria-label={caption}>
       <table className={`${s.table} ${s.stack}`}>
@@ -63,11 +64,11 @@ export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?
   )
 }
 /** Shown when the reader's role may not see or do something: says why and who can help, instead of an empty page. */
-export function PermissionState({ title = 'This page is for the apartment’s managers.', hint = 'If you need something from it, ask your administrator or treasurer.' }: { title?: string; hint?: string }) {
-  return <div className={s.state} role="status"><span className={s.stateGlyph}><Icon name="lock" size={28} /></span><strong>{title}</strong><p>{hint}</p></div>
+export function PermissionState({ title, hint }: { title: string; hint?: string }) {
+  return <div className={s.state} role="status"><span className={s.stateGlyph}><Icon name="lock" size={28} /></span><strong>{title}</strong>{hint ? <p>{hint}</p> : null}</div>
 }
 /** A loading placeholder in the shape of a page; screen readers hear "Loading". */
-export function LoadingState({ label = 'Loading…', rows = 3 }: { label?: string; rows?: number }) {
+export function LoadingState({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
     <div role="status" aria-live="polite">
       <span className={s.sr}>{label}</span>

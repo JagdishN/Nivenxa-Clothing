@@ -4,6 +4,10 @@ import { requireMembership } from '@/lib/living/auth'
 import { parseFlatTemplate } from '@/lib/living/apartments'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { getFlats, getPendingClaims } from '@/lib/living/queries'
+import { getLang, type Lang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { LSU } from '@/app/living/_ui/text/legacySetup'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
@@ -17,26 +21,37 @@ import styles from './Setup.module.scss'
 // configured building size, set at signup and editable below.
 const PLATFORM_MAX_FLATS = 75
 
+const tl = async () => { const lang = await getLang(); return { lang, t: translator(LSU, lang) } }
+
+/** The flat-sheet parser reports in English; show its known messages in the reader's language. */
+function flatParserText(message: string, lang: Lang): string {
+  if (lang === 'en') return message
+  const t = translator(LSU, lang)
+  if (message.startsWith('The uploaded file has no worksheet')) return t('noWorksheet')
+  if (message.startsWith('Could not find a "flat_no" column')) return t('noFlatNoColumn')
+  const m = /^Row (\d+): flat_no "(.*)" is duplicated/.exec(message)
+  if (m) return t('rowDuplicate', { n: m[1], flat: m[2] })
+  return dbErrorText(message, lang)
+}
+
 async function uploadFlatsAction(formData: FormData) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin'])
   const file = formData.get('file') as File | null
   if (!file || file.size === 0) {
-    await setLivingError('Choose a file first.')
+    await setLivingError((await tl()).t('chooseFile'))
     redirect('/living/setup')
   }
 
   const { rows, errors } = await parseFlatTemplate(await file.arrayBuffer())
   if (rows.length === 0) {
-    await setLivingError(errors[0] ?? 'No flats found in that file.')
+    { const { lang, t } = await tl(); await setLivingError(errors[0] ? flatParserText(errors[0], lang) : t('noFlatsInFile')) }
     redirect('/living/setup')
   }
 
   const existing = await getFlats(supabase, apartment.id)
   if (existing.length + rows.length > apartment.flat_count) {
-    await setLivingError(
-      `That would bring this Apartment to ${existing.length + rows.length} flats — it's configured for ${apartment.flat_count}. Update the flat count below if that's wrong.`
-    )
+    await setLivingError((await tl()).t('overCount', { total: existing.length + rows.length, count: apartment.flat_count }))
     redirect('/living/setup')
   }
 
@@ -49,11 +64,11 @@ async function uploadFlatsAction(formData: FormData) {
     }))
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
 
-  await setLivingNotice(errors.length > 0 ? `Added ${rows.length} flats. ${errors.length} row(s) skipped — see below.` : `Added ${rows.length} flats.`)
+  { const { t } = await tl(); await setLivingNotice(errors.length > 0 ? t('addedSkipped', { n: rows.length, skipped: errors.length }) : t('added', { n: rows.length })) }
   redirect('/living/setup')
 }
 
@@ -62,7 +77,7 @@ async function addFlatAction(formData: FormData) {
   const { supabase, apartment } = await requireMembership(['admin'])
   const existing = await getFlats(supabase, apartment.id)
   if (existing.length >= apartment.flat_count) {
-    await setLivingError(`This Apartment is already at its configured ${apartment.flat_count}-flat count — update it below if that's wrong.`)
+    await setLivingError((await tl()).t('atCount', { count: apartment.flat_count }))
     redirect('/living/setup')
   }
 
@@ -73,10 +88,10 @@ async function addFlatAction(formData: FormData) {
     owner_contact: String(formData.get('owner_contact') ?? '').trim() || null,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Flat added.')
+  await setLivingNotice((await tl()).t('flatAdded'))
   redirect('/living/setup')
 }
 
@@ -87,7 +102,7 @@ async function updateSingleFlatAction(flatId: string, formData: FormData) {
 
   const flatNo = String(formData.get('flat_no') ?? '').trim()
   if (!flatNo) {
-    await setLivingError('Flat number is required.')
+    await setLivingError((await tl()).t('flatNoRequired'))
     redirect('/living/setup')
   }
   const ownerName = String(formData.get('owner_name') ?? '').trim()
@@ -111,10 +126,10 @@ async function updateSingleFlatAction(flatId: string, formData: FormData) {
     .eq('id', flatId)
     .eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Flat updated.')
+  await setLivingNotice((await tl()).t('flatUpdated'))
   redirect('/living/setup')
 }
 
@@ -123,22 +138,22 @@ async function updateFlatCountAction(formData: FormData) {
   const { supabase, apartment } = await requireMembership(['admin'])
   const flatCount = Number(formData.get('flat_count') ?? 0)
   if (flatCount < 1 || flatCount > PLATFORM_MAX_FLATS) {
-    await setLivingError(`Flat count must be between 1 and ${PLATFORM_MAX_FLATS}.`)
+    await setLivingError((await tl()).t('countRange', { max: PLATFORM_MAX_FLATS }))
     redirect('/living/setup')
   }
 
   const existing = await getFlats(supabase, apartment.id)
   if (flatCount < existing.length) {
-    await setLivingError(`Can't set the flat count below ${existing.length} — that many flats already exist.`)
+    await setLivingError((await tl()).t('countBelowExisting', { n: existing.length }))
     redirect('/living/setup')
   }
 
   const { error } = await supabase.from('living_apartments').update({ flat_count: flatCount }).eq('id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Flat count updated.')
+  await setLivingNotice((await tl()).t('countUpdated'))
   redirect('/living/setup')
 }
 
@@ -148,16 +163,16 @@ async function updateSharedCostDivisorAction(formData: FormData) {
   const raw = String(formData.get('shared_cost_divisor') ?? '').trim()
   const divisor = raw === '' ? null : Number(raw)
   if (divisor !== null && (!Number.isFinite(divisor) || divisor <= 0)) {
-    await setLivingError('Divisor must be a positive number, or left blank to use the actual flat count.')
+    await setLivingError((await tl()).t('divisorInvalid'))
     redirect('/living/setup')
   }
 
   const { error } = await supabase.from('living_apartments').update({ shared_cost_divisor: divisor }).eq('id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Split divisor updated.')
+  await setLivingNotice((await tl()).t('divisorUpdated'))
   redirect('/living/setup')
 }
 
@@ -167,16 +182,16 @@ async function updateOpeningCashBalanceAction(formData: FormData) {
   const raw = String(formData.get('opening_cash_balance') ?? '').trim()
   const balance = raw === '' ? null : Number(raw)
   if (balance !== null && !Number.isFinite(balance)) {
-    await setLivingError('Opening balance must be a number, or left blank to treat it as zero.')
+    await setLivingError((await tl()).t('openingInvalid'))
     redirect('/living/setup')
   }
 
   const { error } = await supabase.from('living_apartments').update({ opening_cash_balance: balance }).eq('id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Opening balance updated.')
+  await setLivingNotice((await tl()).t('openingUpdated'))
   redirect('/living/setup')
 }
 
@@ -185,10 +200,10 @@ async function approveClaimAction(formData: FormData) {
   const { supabase } = await requireMembership(['admin'])
   const { error } = await supabase.rpc('living_approve_claim', { p_claim_id: String(formData.get('claim_id')) })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Request approved.')
+  await setLivingNotice((await tl()).t('requestApproved'))
   redirect('/living/setup')
 }
 
@@ -197,37 +212,38 @@ async function rejectClaimAction(formData: FormData) {
   const { supabase } = await requireMembership(['admin'])
   const { error } = await supabase.rpc('living_reject_claim', { p_claim_id: String(formData.get('claim_id')) })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
   }
-  await setLivingNotice('Request declined.')
+  await setLivingNotice((await tl()).t('requestDeclined'))
   redirect('/living/setup')
 }
 
 export default async function LivingSetupPage() {
-  const { supabase, apartment } = await requireMembership(['admin'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin']), getLang()])
+  const t = translator(LSU, lang)
   const [flats, claims] = await Promise.all([getFlats(supabase, apartment.id), getPendingClaims(supabase, apartment.id)])
 
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        Apartment setup
+        {t('title')}
       </h1>
 
       <Tabs
         tabs={[
           {
             id: 'flats',
-            label: 'Flats',
+            label: t('tabFlats'),
             content: (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
                   <h2 className={homeStyles.sectionTitle} style={{ margin: 0 }}>
-                    Flats ({flats.length} / {apartment.flat_count})
+                    {t('flatsCount', { n: flats.length, count: apartment.flat_count })}
                   </h2>
                   <form action={updateFlatCountAction} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <label htmlFor="flat_count" className={theme.muted} style={{ fontSize: '0.85rem' }}>
-                      Configured flat count
+                      {t('configuredCount')}
                     </label>
                     <input
                       id="flat_count"
@@ -240,7 +256,7 @@ export default async function LivingSetupPage() {
                       defaultValue={apartment.flat_count}
                     />
                     <button type="submit" className={theme.buttonGhost}>
-                      Update
+                      {t('update')}
                     </button>
                   </form>
                 </div>
@@ -249,47 +265,47 @@ export default async function LivingSetupPage() {
                 <details className={styles.addFlats}>
                   <summary className={`${theme.button} ${styles.addFlatsSummary}`}>
                     <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-                    Add Flats
+                    {t('addFlats')}
                   </summary>
                   <div className={styles.addFlatsPanel}>
                     <div className={theme.card}>
-                      <h2 className={homeStyles.sectionTitle}>Bulk upload</h2>
+                      <h2 className={homeStyles.sectionTitle}>{t('bulkUpload')}</h2>
                       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        Upload an .xlsx file with columns <code>flat_no</code>, <code>owner_name</code>, <code>owner_contact</code>.
+                        {t('bulkIntro')} <code>flat_no</code>, <code>owner_name</code>, <code>owner_contact</code>.
                       </p>
                       <form action={uploadFlatsAction}>
                         <div className={theme.field}>
-                          <input type="file" name="file" accept=".xlsx" required />
+                          <input type="file" name="file" accept=".xlsx" aria-label={t('spreadsheetFile')} required />
                         </div>
                         <button type="submit" className={theme.button}>
-                          Upload
+                          {t('upload')}
                         </button>
                       </form>
                     </div>
 
                     <div className={theme.card}>
-                      <h2 className={homeStyles.sectionTitle}>Add a flat manually</h2>
+                      <h2 className={homeStyles.sectionTitle}>{t('addManually')}</h2>
                       <form action={addFlatAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                         <div className={theme.field} style={{ marginBottom: 0 }}>
                           <label className={theme.label} htmlFor="flat_no">
-                            Flat number
+                            {t('flatNumber')}
                           </label>
                           <input id="flat_no" name="flat_no" className={theme.input} required />
                         </div>
                         <div className={theme.field} style={{ marginBottom: 0 }}>
                           <label className={theme.label} htmlFor="owner_name">
-                            Owner name
+                            {t('ownerName')}
                           </label>
                           <input id="owner_name" name="owner_name" className={theme.input} />
                         </div>
                         <div className={theme.field} style={{ marginBottom: 0 }}>
                           <label className={theme.label} htmlFor="owner_contact">
-                            Owner contact (email or phone)
+                            {t('ownerContact')}
                           </label>
                           <input id="owner_contact" name="owner_contact" className={theme.input} />
                         </div>
                         <button type="submit" className={theme.button}>
-                          <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add flat
+                          <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('addFlat')}
                         </button>
                       </form>
                     </div>
@@ -301,14 +317,14 @@ export default async function LivingSetupPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Flat</th>
-                          <th>Owner</th>
-                          <th>Contact</th>
-                          <th className={theme.num}>sq ft</th>
-                          <th className={theme.num}>Split override</th>
-                          <th>Water meter</th>
-                          <th>Merged into</th>
-                          <th></th>
+                          <th>{t('flat')}</th>
+                          <th>{t('owner')}</th>
+                          <th>{t('contact')}</th>
+                          <th className={theme.num}>{t('sqFt')}</th>
+                          <th className={theme.num}>{t('splitOverride')}</th>
+                          <th>{t('waterMeter')}</th>
+                          <th>{t('mergedInto')}</th>
+                          <th aria-label={t('actions')}></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -325,7 +341,7 @@ export default async function LivingSetupPage() {
                         {flats.length === 0 && (
                           <tr>
                             <td colSpan={8} className={theme.muted}>
-                              No flats yet — use Add Flats above.
+                              {t('noFlats')}
                             </td>
                           </tr>
                         )}
@@ -333,12 +349,7 @@ export default async function LivingSetupPage() {
                     </table>
                   </div>
                   <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    Click the pencil to edit a flat. Split override only matters when this Apartment&rsquo;s maintenance split is set
-                    to weighted, and only if you don&rsquo;t want to rely on sq ft for that flat. &ldquo;Water meter: Shared/common&rdquo;
-                    is for a row that isn&rsquo;t a real resident (e.g. a building-wide common meter) — it never gets a personal bill,
-                    and its own water charge auto-fills the Common Water Bill line item on Maintenance instead. &ldquo;Merged
-                    into&rdquo; is for a flat with a second meter, same owner as another unit — its water charge adds into the flat
-                    you pick, and it drops off the Bills page on its own.
+                    {t('flatsHelp')}
                   </p>
                 </div>
               </>
@@ -346,19 +357,17 @@ export default async function LivingSetupPage() {
           },
           {
             id: 'split',
-            label: 'Common Split',
+            label: t('tabSplit'),
             content: (
               <>
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    Equal-split common maintenance and the shared water-supply pool (tankers/Majeera) both divide by the actual number
-                    of flats by default. Override that here if it shouldn&rsquo;t be — e.g. a flat with two water meters is still one
-                    billable unit, or not every row above is really a separate one.
+                    {t('splitIntro')}
                   </p>
                   <form action={updateSharedCostDivisorAction} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="shared_cost_divisor">
-                        Divisor
+                        {t('divisor')}
                       </label>
                       <input
                         id="shared_cost_divisor"
@@ -372,27 +381,23 @@ export default async function LivingSetupPage() {
                       />
                     </div>
                     <button type="submit" className={theme.buttonGhost}>
-                      Update
+                      {t('update')}
                     </button>
                   </form>
                   <p className={theme.muted} style={{ marginTop: '0.5rem' }}>
-                    Currently dividing by {apartment.shared_cost_divisor ?? flats.length}
-                    {apartment.shared_cost_divisor ? ' (override)' : ` (actual flat count — leave blank to keep this automatic)`}. Leave
-                    blank to go back to automatic. When overridden, per-flat shares won&rsquo;t necessarily add back up to the grand
-                    total — that&rsquo;s expected.
+                    {t('dividingBy', { n: apartment.shared_cost_divisor ?? flats.length })}{' '}
+                    {apartment.shared_cost_divisor ? t('overrideNote') : t('autoNote')}
                   </p>
                 </div>
 
                 <div className={theme.card}>
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    The association&rsquo;s real cash balance before Living started tracking it — a one-time seed for{' '}
-                    <Link href="/living/statements">Financial Statements</Link>&rsquo; running Opening/Closing Balance. Leave blank to
-                    start from zero.
+                    {t('openingIntroBefore')} <Link href="/living/statements">{t('statementsLink')}</Link>. {t('openingIntroAfter')}
                   </p>
                   <form action={updateOpeningCashBalanceAction} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="opening_cash_balance">
-                        Opening cash balance
+                        {t('openingBalance')}
                       </label>
                       <input
                         id="opening_cash_balance"
@@ -406,7 +411,7 @@ export default async function LivingSetupPage() {
                       />
                     </div>
                     <button type="submit" className={theme.buttonGhost}>
-                      Update
+                      {t('update')}
                     </button>
                   </form>
                 </div>
@@ -415,33 +420,33 @@ export default async function LivingSetupPage() {
           },
           {
             id: 'requests',
-            label: 'Join Requests',
+            label: t('tabRequests'),
             badge: claims.length,
             content: (
               <div className={homeStyles.rowList}>
                 {claims.map((claim) => (
                   <div key={claim.id} className={homeStyles.row}>
                     <span>
-                      Flat {claim.flat.flat_no}
-                      <span className={theme.muted}> — {claim.requester_email ?? claim.requester_phone ?? 'no contact on file'}</span>
+                      {t('flatLabel', { flat: claim.flat.flat_no })}
+                      <span className={theme.muted}> — {claim.requester_email ?? claim.requester_phone ?? t('noContact')}</span>
                     </span>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                       <form action={approveClaimAction}>
                         <input type="hidden" name="claim_id" value={claim.id} />
                         <button type="submit" className={theme.buttonGhost}>
-                          Approve
+                          {t('approve')}
                         </button>
                       </form>
                       <form action={rejectClaimAction}>
                         <input type="hidden" name="claim_id" value={claim.id} />
                         <button type="submit" className={theme.buttonGhost}>
-                          Decline
+                          {t('decline')}
                         </button>
                       </form>
                     </div>
                   </div>
                 ))}
-                {claims.length === 0 && <p className={theme.muted}>No pending requests.</p>}
+                {claims.length === 0 && <p className={theme.muted}>{t('noRequests')}</p>}
               </div>
             ),
           },

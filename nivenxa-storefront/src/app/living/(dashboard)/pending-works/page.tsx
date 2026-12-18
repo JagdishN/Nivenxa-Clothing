@@ -3,6 +3,10 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency } from '@/lib/living/format'
 import type { PendingItem } from '@/lib/living/types'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
@@ -12,6 +16,7 @@ import Tabs from '../Tabs'
 async function addPendingItemAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
 
   const description = String(formData.get('description') ?? '').trim()
   const amount = Number(formData.get('amount') ?? 0) || 0
@@ -19,7 +24,7 @@ async function addPendingItemAction(formData: FormData) {
   const raisedAt = String(formData.get('raised_at') ?? '').trim()
 
   if (!description) {
-    await setLivingError('Describe the work or cost.')
+    await setLivingError(t('needWorkDescription'))
     redirect('/living/pending-works')
   }
 
@@ -32,16 +37,17 @@ async function addPendingItemAction(formData: FormData) {
     created_by: userId,
   })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
   }
-  await setLivingNotice('Added.')
+  await setLivingNotice(t('added'))
   redirect('/living/pending-works')
 }
 
 async function resolvePendingItemAction(formData: FormData) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const id = String(formData.get('id') ?? '')
   const { error } = await supabase
     .from('living_pending_items')
@@ -49,16 +55,17 @@ async function resolvePendingItemAction(formData: FormData) {
     .eq('id', id)
     .eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
   }
-  await setLivingNotice('Marked resolved.')
+  await setLivingNotice(t('markedResolved'))
   redirect('/living/pending-works')
 }
 
 async function reopenPendingItemAction(formData: FormData) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const id = String(formData.get('id') ?? '')
   const { error } = await supabase
     .from('living_pending_items')
@@ -66,27 +73,29 @@ async function reopenPendingItemAction(formData: FormData) {
     .eq('id', id)
     .eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
   }
-  await setLivingNotice('Reopened.')
+  await setLivingNotice(t('reopened'))
   redirect('/living/pending-works')
 }
 
 async function deletePendingItemAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const { error } = await supabase.from('living_pending_items').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(t('removed'))
   redirect('/living/pending-works')
 }
 
 export default async function LivingPendingWorksPage() {
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(COMM, lang)
   const { data } = await supabase
     .from('living_pending_items')
     .select('*')
@@ -101,21 +110,21 @@ export default async function LivingPendingWorksPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Pending Works
+        {t('pendingWorks')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Work or costs identified but not yet added to any published maintenance cycle — so they don&rsquo;t silently get forgotten.
+        {t('pendingIntro')}
       </p>
 
       <div className={homeStyles.grid} style={{ marginBottom: '1.5rem' }}>
         <div className={theme.card}>
-          <div className={homeStyles.statLabel}>Pending items</div>
+          <div className={homeStyles.statLabel}>{t('pendingItems')}</div>
           <div className={homeStyles.statValue}>{pending.length}</div>
         </div>
         <div className={theme.card}>
-          <div className={homeStyles.statLabel}>Pending amount</div>
+          <div className={homeStyles.statLabel}>{t('pendingAmount')}</div>
           <div className={`${homeStyles.statValue} ${totalPending > 0 ? theme.warnText : ''}`}>{formatCurrency(totalPending)}</div>
-          <div className={homeStyles.statSub}>Not included in this cycle&rsquo;s maintenance total</div>
+          <div className={homeStyles.statSub}>{t('notInCycle')}</div>
         </div>
       </div>
 
@@ -123,39 +132,39 @@ export default async function LivingPendingWorksPage() {
         tabs={[
           {
             id: 'pending',
-            label: 'Pending',
+            label: t('pending'),
             badge: pending.length,
             content: (
               <>
                 <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>Add a pending item</h2>
+                  <h2 className={homeStyles.sectionTitle}>{t('addPendingItem')}</h2>
                   <form action={addPendingItemAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
                       <label className={theme.label} htmlFor="description">
-                        Description
+                        {t('description')}
                       </label>
-                      <input id="description" name="description" className={theme.input} placeholder="e.g. Terrace waterproofing" required />
+                      <input id="description" name="description" className={theme.input} placeholder={t('pendingExample')} required />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="amount">
-                        Estimated amount
+                        {t('estimatedAmount')}
                       </label>
                       <input id="amount" name="amount" type="number" step="0.01" min="0" className={theme.input} />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="raised_at">
-                        Date
+                        {t('date')}
                       </label>
                       <input id="raised_at" name="raised_at" type="date" className={theme.input} defaultValue={new Date().toISOString().slice(0, 10)} />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '12rem' }}>
                       <label className={theme.label} htmlFor="reason">
-                        Why it&rsquo;s not in this cycle
+                        {t('whyNotInCycle')}
                       </label>
-                      <input id="reason" name="reason" className={theme.input} placeholder="e.g. Waiting on quotes" />
+                      <input id="reason" name="reason" className={theme.input} placeholder={t('whyExample')} />
                     </div>
                     <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />Add
+                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('add')}
                     </button>
                   </form>
                 </div>
@@ -165,10 +174,10 @@ export default async function LivingPendingWorksPage() {
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Description</th>
-                          <th className={theme.num}>Amount</th>
-                          <th>Reason</th>
-                          <th>Raised</th>
+                          <th>{t('description')}</th>
+                          <th className={theme.num}>{t('amount')}</th>
+                          <th>{t('reason')}</th>
+                          <th>{t('raised')}</th>
                           <th></th>
                         </tr>
                       </thead>
@@ -186,14 +195,14 @@ export default async function LivingPendingWorksPage() {
                                 <form action={resolvePendingItemAction}>
                                   <input type="hidden" name="id" value={item.id} />
                                   <button type="submit" className={theme.buttonGhost}>
-                                    Mark resolved
+                                    {t('markResolved')}
                                   </button>
                                 </form>
                                 <ConfirmSubmitButton
                                   formAction={deletePendingItemAction.bind(null, item.id)}
-                                  confirmMessage="Delete this pending item?"
+                                  confirmMessage={t('deletePendingConfirm')}
                                   className={theme.iconButtonDanger}
-                                  title="Delete"
+                                  title={t('delete')}
                                 >
                                   <MaterialIcon name="delete" size={18} />
                                 </ConfirmSubmitButton>
@@ -204,7 +213,7 @@ export default async function LivingPendingWorksPage() {
                         {pending.length === 0 && (
                           <tr>
                             <td colSpan={5} className={theme.muted}>
-                              Nothing pending.
+                              {t('nothingPending')}
                             </td>
                           </tr>
                         )}
@@ -217,7 +226,7 @@ export default async function LivingPendingWorksPage() {
           },
           {
             id: 'resolved',
-            label: 'Resolved',
+            label: t('resolvedTab'),
             badge: resolved.length,
             content: (
               <div className={theme.card}>
@@ -225,9 +234,9 @@ export default async function LivingPendingWorksPage() {
                   <table className={theme.table}>
                     <thead>
                       <tr>
-                        <th>Description</th>
-                        <th className={theme.num}>Amount</th>
-                        <th>Resolved</th>
+                        <th>{t('description')}</th>
+                        <th className={theme.num}>{t('amount')}</th>
+                        <th>{t('resolvedOn')}</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -242,14 +251,14 @@ export default async function LivingPendingWorksPage() {
                               <form action={reopenPendingItemAction}>
                                 <input type="hidden" name="id" value={item.id} />
                                 <button type="submit" className={theme.buttonGhost}>
-                                  Reopen
+                                  {t('reopen')}
                                 </button>
                               </form>
                               <ConfirmSubmitButton
                                 formAction={deletePendingItemAction.bind(null, item.id)}
-                                confirmMessage="Delete this pending item?"
+                                confirmMessage={t('deletePendingConfirm')}
                                 className={theme.iconButtonDanger}
-                                title="Delete"
+                                title={t('delete')}
                               >
                                 <MaterialIcon name="delete" size={18} />
                               </ConfirmSubmitButton>
@@ -260,7 +269,7 @@ export default async function LivingPendingWorksPage() {
                       {resolved.length === 0 && (
                         <tr>
                           <td colSpan={4} className={theme.muted}>
-                            Nothing resolved yet.
+                            {t('nothingResolved')}
                           </td>
                         </tr>
                       )}

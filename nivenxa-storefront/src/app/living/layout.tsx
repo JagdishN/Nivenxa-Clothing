@@ -4,6 +4,8 @@ import { getLang } from '@/lib/living/i18n'
 import DocumentLang from './_ui/DocumentLang'
 import { seoMetadata } from '@/lib/seo'
 import Toast from './Toast'
+import { translator } from './_ui/i18n'
+import { COMM } from './_ui/text/community'
 import theme from './LivingTheme.module.scss'
 import { LIVING_VARS } from './_ui/tokens'
 import './print.css'
@@ -37,7 +39,7 @@ export default async function LivingLayout({ children }: { children: React.React
       <DocumentLang lang={lang} />
       {/* Google Material Icons ligature font — see MaterialIcon.tsx. React/Next.js hoist a <link> rendered anywhere in the tree into <head>. */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
-      <Toast initial={flash} />
+      <Toast initial={flash} dismissLabel={translator(COMM, lang)('dismissNotification')} />
       {children}
     </div>
   )

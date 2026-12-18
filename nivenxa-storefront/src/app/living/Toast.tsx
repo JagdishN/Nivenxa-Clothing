@@ -11,7 +11,7 @@ import styles from './Toast.module.scss'
  * (living/layout.tsx is force-dynamic), so each new non-null value is
  * shown once and auto-dismissed.
  */
-export default function Toast({ initial }: { initial: LivingFlashMessage | null }) {
+export default function Toast({ initial, dismissLabel }: { initial: LivingFlashMessage | null; dismissLabel: string }) {
   const [message, setMessage] = useState(initial)
   const [lastInitial, setLastInitial] = useState(initial)
 
@@ -39,7 +39,7 @@ export default function Toast({ initial }: { initial: LivingFlashMessage | null 
     <div className={styles.wrap} role="status" aria-live="polite">
       <div className={toneClass}>
         <span>{message.message}</span>
-        <button type="button" className={styles.dismiss} onClick={() => setMessage(null)} aria-label="Dismiss">
+        <button type="button" className={styles.dismiss} onClick={() => setMessage(null)} aria-label={dismissLabel}>
           ×
         </button>
       </div>

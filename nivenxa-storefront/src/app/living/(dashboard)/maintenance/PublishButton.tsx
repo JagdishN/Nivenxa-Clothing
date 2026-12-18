@@ -1,10 +1,10 @@
 'use client'
 import { useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../ConfirmDialog.module.scss'
-
-const WARNING =
-  "Publishing makes this billing period visible to every flat mate — they'll see their own share immediately. Please recheck line items, water readings, and ledger entries before continuing. Once a Financial Statement is published for this period later, none of it can be edited anymore, by anyone."
 
 /**
  * Own modal, not window.confirm() — same reason as every other confirm in
@@ -13,6 +13,7 @@ const WARNING =
  * browser contexts, which would make the button look like it does nothing.
  */
 export default function PublishButton({ action }: { action: () => Promise<void> }) {
+  const t = translator(LMT, useLang())
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState(false)
 
@@ -26,18 +27,18 @@ export default function PublishButton({ action }: { action: () => Promise<void> 
   return (
     <>
       <button type="button" className={theme.button} onClick={() => setOpen(true)}>
-        Publish
+        {t('publish')}
       </button>
       {open && (
         <div className={styles.overlay} onClick={() => !pending && setOpen(false)}>
           <div className={styles.dialog} role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p className={styles.message}>{WARNING}</p>
+            <p className={styles.message}>{t('publishWarning')}</p>
             <div className={styles.actions}>
               <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
+                {t('cancel')}
               </button>
               <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? 'Publishing…' : 'Publish'}
+                {pending ? t('publishing') : t('publish')}
               </button>
             </div>
           </div>

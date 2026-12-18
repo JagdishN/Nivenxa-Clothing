@@ -4,6 +4,10 @@ import { notFound } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { formatBalanceMeaning, formatCurrency, formatPaymentMethod, formatPeriodLabel } from '@/lib/living/format'
 import { getFlatLedgerHistory, getFlats, getReimbursementBalanceForFlat } from '@/lib/living/queries'
+import { getLang } from '@/lib/living/i18n'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator } from '@/app/living/_ui/i18n'
+import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../../../LivingTheme.module.scss'
 import homeStyles from '../../../Home.module.scss'
 
@@ -14,7 +18,8 @@ function Amount({ value, variant }: { value: number; variant?: 'warn' | 'credit'
 
 export default async function LivingFlatLedgerPage({ params }: { params: Promise<{ flatId: string }> }) {
   const { flatId } = await params
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const tx = translator(LM, lang)
   const flats = await getFlats(supabase, apartment.id)
   const flat = flats.find((f) => f.id === flatId)
   if (!flat) notFound()
@@ -34,33 +39,33 @@ export default async function LivingFlatLedgerPage({ params }: { params: Promise
     <>
       <p style={{ marginBottom: '0.5rem' }}>
         <Link href="/living/billing/ledgers" className={theme.muted}>
-          ← All ledgers
+          {tx('allLedgers')}
         </Link>
       </p>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.5rem' }}>
         <div>
           <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-            Flat {flat.flat_no} {flat.owner_name && <span className={theme.muted}>— {flat.owner_name}</span>}
+            {tx('waFlat', { flat: flat.flat_no })} {flat.owner_name && <span className={theme.muted}>— {flat.owner_name}</span>}
           </h1>
           <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-            Every bill and payment recorded against this flat, oldest first, with a running balance.
+            {tx('flatLedgerIntro')}
           </p>
         </div>
         <Link href="/living/payments" className={theme.button}>
-          Record a payment
+          {tx('recordPayment')}
         </Link>
       </div>
 
       <div className={homeStyles.grid} style={{ marginBottom: '1.5rem' }}>
         <div className={theme.card}>
-          <div className={homeStyles.statLabel}>Bill Balance</div>
+          <div className={homeStyles.statLabel}>{tx('billBalance')}</div>
           <div className={homeStyles.statValue} style={{ fontSize: '1.25rem' }}>
-            {formatBalanceMeaning(history.closingBalance, reimbursementBalance, { subjectLabel: `Flat ${flat.flat_no}` })}
+            {formatBalanceMeaning(history.closingBalance, reimbursementBalance, { subjectLabel: tx('waFlat', { flat: flat.flat_no }), lang })}
           </div>
         </div>
         {reimbursementBalance > 0.005 && (
           <div className={theme.card}>
-            <div className={homeStyles.statLabel}>Association owes this resident</div>
+            <div className={homeStyles.statLabel}>{tx('associationOwesResident')}</div>
             <div className={homeStyles.statValue} style={{ fontSize: '1.25rem' }}>{formatCurrency(reimbursementBalance)}</div>
           </div>
         )}
@@ -71,23 +76,23 @@ export default async function LivingFlatLedgerPage({ params }: { params: Promise
           <table className={theme.table}>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Description</th>
-                <th className={theme.num}>Debit</th>
-                <th className={theme.num}>Credit</th>
-                <th className={`${theme.num} ${theme.totalCol}`}>Balance</th>
+                <th>{tx('date')}</th>
+                <th>{tx('description')}</th>
+                <th className={theme.num}>{tx('debit')}</th>
+                <th className={theme.num}>{tx('credit')}</th>
+                <th className={`${theme.num} ${theme.totalCol}`}>{tx('balance')}</th>
               </tr>
             </thead>
             <tbody>
               {mainTransactions.map((t, i) => (
                 <tr key={i}>
-                  <td>{new Date(t.date).toLocaleDateString('en-IN')}</td>
+                  <td>{new Date(t.date).toLocaleDateString(DATE_LOCALE[lang])}</td>
                   <td>
-                    {t.kind === 'opening' && 'Opening balance'}
-                    {t.kind === 'bill' && `Bill — ${formatPeriodLabel(t.periodStart, t.periodEnd)}`}
+                    {t.kind === 'opening' && tx('openingBalance')}
+                    {t.kind === 'bill' && tx('billFor', { period: formatPeriodLabel(t.periodStart, t.periodEnd, lang) })}
                     {t.kind === 'payment' && (
                       <>
-                        Payment — {formatPaymentMethod(t.method)}
+                        {tx('paymentBy', { method: formatPaymentMethod(t.method, lang) })}
                         {t.referenceNote && <span className={theme.muted}> ({t.referenceNote})</span>}
                       </>
                     )}
@@ -106,7 +111,7 @@ export default async function LivingFlatLedgerPage({ params }: { params: Promise
               {mainTransactions.length === 0 && (
                 <tr>
                   <td colSpan={5} className={theme.muted}>
-                    No published billing periods yet — the ledger starts once the first one is published on the Maintenance page.
+                    {tx('ledgerNoPeriods')}
                   </td>
                 </tr>
               )}
@@ -117,31 +122,30 @@ export default async function LivingFlatLedgerPage({ params }: { params: Promise
 
       {reimbursementTransactions.length > 0 && (
         <div className={theme.card}>
-          <h2 className={homeStyles.sectionTitle}>Resident-Funded Expenses &amp; Reimbursements</h2>
+          <h2 className={homeStyles.sectionTitle}>{tx('residentFunded')}</h2>
           <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
-            A separate account from the Bill Balance above — what the association owes this flat for expenses they funded
-            personally, never netted into the bill balance unless a settlement was specifically an Adjust Against Bill.
+            {tx('residentFundedIntro')}
           </p>
           <div className={theme.tableScroll}>
             <table className={theme.table}>
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th className={theme.num}>Owed</th>
-                  <th className={theme.num}>Settled</th>
-                  <th className={`${theme.num} ${theme.totalCol}`}>Remaining</th>
+                  <th>{tx('date')}</th>
+                  <th>{tx('description')}</th>
+                  <th className={theme.num}>{tx('owed')}</th>
+                  <th className={theme.num}>{tx('settled')}</th>
+                  <th className={`${theme.num} ${theme.totalCol}`}>{tx('remaining')}</th>
                 </tr>
               </thead>
               <tbody>
                 {reimbursementTransactions.map((t, i) => (
                   <tr key={i}>
-                    <td>{new Date(t.date).toLocaleDateString('en-IN')}</td>
+                    <td>{new Date(t.date).toLocaleDateString(DATE_LOCALE[lang])}</td>
                     <td>
                       {t.kind === 'resident_expense' && (
-                        <Link href={`/living/expenses/${t.expenseId}`}>Paid by resident — {t.description}</Link>
+                        <Link href={`/living/expenses/${t.expenseId}`}>{tx('paidByResident', { what: t.description })}</Link>
                       )}
-                      {t.kind === 'reimbursement_settlement' && (t.settlementType === 'cash' ? 'Reimbursed to resident' : "Adjusted against resident's bill")}
+                      {t.kind === 'reimbursement_settlement' && (t.settlementType === 'cash' ? tx('reimbursedToResident') : tx('adjustedAgainstBill'))}
                     </td>
                     <td className={theme.num}>
                       <Amount value={t.kind === 'resident_expense' ? t.amount : 0} variant="warn" />

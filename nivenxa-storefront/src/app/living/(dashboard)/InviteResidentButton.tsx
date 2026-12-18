@@ -1,5 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import theme from '../LivingTheme.module.scss'
 import styles from './InviteResidentButton.module.scss'
 
@@ -9,6 +12,7 @@ import styles from './InviteResidentButton.module.scss'
  * pattern as FeedbackModal (backdrop + centered card, Escape-to-close).
  */
 export default function InviteResidentButton({ apartmentName, joinCode }: { apartmentName: string; joinCode: string }) {
+  const t = translator(COMM, useLang())
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -35,33 +39,33 @@ export default function InviteResidentButton({ apartmentName, joinCode }: { apar
     }
   }
 
-  const shareText = `Join ${apartmentName} on Nivenxa Living — use join code ${joinCode} when you sign up.`
+  const shareText = t('inviteShareText', { apartment: apartmentName, code: joinCode })
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`
 
   return (
     <>
       <button type="button" className={theme.buttonGhost} onClick={() => setOpen(true)}>
-        + Invite Resident
+        {t('inviteButton')}
       </button>
 
       {open && (
         <div className={styles.backdrop} onClick={() => setOpen(false)} role="presentation">
-          <div className={styles.card} role="dialog" aria-modal="true" aria-label="Invite a resident" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label="Close">
+          <div className={styles.card} role="dialog" aria-modal="true" aria-label={t('inviteTitle')} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label={t('inviteClose')}>
               ×
             </button>
-            <h2 className={styles.title}>Invite a resident</h2>
-            <p className={styles.subtitle}>Share this code — a new owner enters it when they create their account.</p>
+            <h2 className={styles.title}>{t('inviteTitle')}</h2>
+            <p className={styles.subtitle}>{t('inviteSubtitle')}</p>
 
             <div className={styles.codeRow}>
               <span className={styles.code}>{joinCode}</span>
               <button type="button" className={theme.buttonGhost} onClick={handleCopy}>
-                {copied ? '✓ Copied' : 'Copy'}
+                {copied ? t('inviteCopied') : t('inviteCopy')}
               </button>
             </div>
 
             <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={theme.button} style={{ display: 'block', textAlign: 'center' }}>
-              Share on WhatsApp
+              {t('inviteWhatsApp')}
             </a>
           </div>
         </div>

@@ -6,6 +6,10 @@ import ConfirmSubmitButton from '../../ConfirmSubmitButton'
 import MaterialIcon from '../../../MaterialIcon'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { translator } from '@/app/living/_ui/i18n'
+import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import styles from './Tankers.module.scss'
 
@@ -39,10 +43,10 @@ async function savePrivateRatesAction(formData: FormData) {
     { onConflict: 'apartment_id,effective_from' }
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/settings/tankers')
   }
-  await setLivingNotice('Saved — applies from ' + effectiveFrom + ' onward.')
+  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: effectiveFrom }))
   redirect('/living/settings/tankers')
 }
 
@@ -65,10 +69,10 @@ async function saveGovtRatesAction(formData: FormData) {
     { onConflict: 'apartment_id,effective_from' }
   )
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/settings/tankers')
   }
-  await setLivingNotice('Saved — applies from ' + effectiveFrom + ' onward.')
+  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: effectiveFrom }))
   redirect('/living/settings/tankers')
 }
 
@@ -77,15 +81,16 @@ async function deleteRateAction(id: string) {
   const { supabase, apartment } = await requireMembership(['admin'])
   const { error } = await supabase.from('living_tanker_rates').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/settings/tankers')
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(translator(LSET, await getLang())('removed'))
   redirect('/living/settings/tankers')
 }
 
 export default async function LivingTankerSettingsPage() {
-  const { supabase, apartment } = await requireMembership(['admin'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin']), getLang()])
+  const t = translator(LSET, lang)
   const month = monthKeyFor(new Date())
 
   const { data: rates } = await supabase
@@ -99,36 +104,35 @@ export default async function LivingTankerSettingsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Tanker rates
+        {t('tankerTitle')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Configured once here — the Water page just asks how many of each, and multiplies automatically. Majeera has no rate; its
-        amount is entered directly each month on the Water page.
+        {t('tankerIntro')}
       </p>
 
       <Tabs
         tabs={[
           {
             id: 'private',
-            label: 'Private Tankers',
+            label: t('tabPrivate'),
             content: (
               <div className={theme.card}>
                 <form action={savePrivateRatesAction}>
                   <div className={styles.effectiveField}>
                     <label className={theme.label} htmlFor="effective_from">
-                      Effective from
+                      {t('effectiveFrom')}
                     </label>
                     <input id="effective_from" name="effective_from" type="date" className={theme.input} defaultValue={month} required />
                     <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-                      Past bills are never rewritten by this change.
+                      {t('pastUnchanged')}
                     </p>
                   </div>
 
-                  <h2 className={styles.subheading}>Private tanker rates</h2>
+                  <h2 className={styles.subheading}>{t('privateRates')}</h2>
                   <div className={styles.rateGrid}>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_small_5000l">
-                        <span className={styles.rateName}>Small</span>
+                        <span className={styles.rateName}>{t('small')}</span>
                         <span className={styles.rateCapacity}>5,000 L</span>
                       </label>
                       <div className={styles.amountWrap}>
@@ -146,7 +150,7 @@ export default async function LivingTankerSettingsPage() {
                     </div>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_large_10000l">
-                        <span className={styles.rateName}>Large</span>
+                        <span className={styles.rateName}>{t('large')}</span>
                         <span className={styles.rateCapacity}>10,000 L</span>
                       </label>
                       <div className={styles.amountWrap}>
@@ -164,7 +168,7 @@ export default async function LivingTankerSettingsPage() {
                     </div>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_xlarge_25000l">
-                        <span className={styles.rateName}>Extra Large</span>
+                        <span className={styles.rateName}>{t('xlarge')}</span>
                         <span className={styles.rateCapacity}>25,000 L</span>
                       </label>
                       <div className={styles.amountWrap}>
@@ -183,7 +187,7 @@ export default async function LivingTankerSettingsPage() {
                   </div>
 
                   <button type="submit" className={theme.button}>
-                    Save
+                    {t('save')}
                   </button>
                 </form>
               </div>
@@ -191,25 +195,25 @@ export default async function LivingTankerSettingsPage() {
           },
           {
             id: 'govt',
-            label: 'Government Tankers',
+            label: t('tabGovt'),
             content: (
               <div className={theme.card}>
                 <form action={saveGovtRatesAction}>
                   <div className={styles.effectiveField}>
                     <label className={theme.label} htmlFor="effective_from_govt">
-                      Effective from
+                      {t('effectiveFrom')}
                     </label>
                     <input id="effective_from_govt" name="effective_from" type="date" className={theme.input} defaultValue={month} required />
                     <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-                      Past bills are never rewritten by this change.
+                      {t('pastUnchanged')}
                     </p>
                   </div>
 
-                  <h2 className={styles.subheading}>Government tanker rates</h2>
+                  <h2 className={styles.subheading}>{t('govtRates')}</h2>
                   <div className={styles.rateGrid}>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_govt_small_5000l">
-                        <span className={styles.rateName}>Small</span>
+                        <span className={styles.rateName}>{t('small')}</span>
                         <span className={styles.rateCapacity}>5,000 L</span>
                       </label>
                       <div className={styles.amountWrap}>
@@ -227,7 +231,7 @@ export default async function LivingTankerSettingsPage() {
                     </div>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_govt_large_10000l">
-                        <span className={styles.rateName}>Large</span>
+                        <span className={styles.rateName}>{t('large')}</span>
                         <span className={styles.rateCapacity}>10,000 L</span>
                       </label>
                       <div className={styles.amountWrap}>
@@ -246,7 +250,7 @@ export default async function LivingTankerSettingsPage() {
                   </div>
 
                   <button type="submit" className={theme.button}>
-                    Save
+                    {t('save')}
                   </button>
                 </form>
               </div>
@@ -254,29 +258,29 @@ export default async function LivingTankerSettingsPage() {
           },
           {
             id: 'history',
-            label: 'Rate History',
+            label: t('tabRateHistory'),
             badge: rates?.length ?? 0,
             content: (
               <div className={theme.card}>
-                <h2 className={homeStyles.sectionTitle}>Rate History — private &amp; government</h2>
+                <h2 className={homeStyles.sectionTitle}>{t('historyHeading')}</h2>
                 {rates && rates.length > 0 ? (
                   <div className={theme.tableScroll}>
                     <table className={theme.table}>
                       <thead>
                         <tr>
-                          <th>Effective from</th>
-                          <th className={theme.num}>Private small</th>
-                          <th className={theme.num}>Private large</th>
-                          <th className={theme.num}>Private x-large</th>
-                          <th className={theme.num}>Govt small</th>
-                          <th className={theme.num}>Govt large</th>
-                          <th></th>
+                          <th>{t('effectiveFrom')}</th>
+                          <th className={theme.num}>{t('privateSmall')}</th>
+                          <th className={theme.num}>{t('privateLarge')}</th>
+                          <th className={theme.num}>{t('privateXlarge')}</th>
+                          <th className={theme.num}>{t('govtSmall')}</th>
+                          <th className={theme.num}>{t('govtLarge')}</th>
+                          <th aria-label={t('deleteRate')}></th>
                         </tr>
                       </thead>
                       <tbody>
                         {rates.map((r) => (
                           <tr key={r.id}>
-                            <td>{formatMonthLabel(r.effective_from)}</td>
+                            <td>{formatMonthLabel(r.effective_from, lang)}</td>
                             <td className={theme.num}>{formatCurrency(r.rate_small_5000l)}</td>
                             <td className={theme.num}>{formatCurrency(r.rate_large_10000l)}</td>
                             <td className={theme.num}>{formatCurrency(r.rate_xlarge_25000l)}</td>
@@ -285,9 +289,10 @@ export default async function LivingTankerSettingsPage() {
                             <td>
                               <ConfirmSubmitButton
                                 formAction={deleteRateAction.bind(null, r.id)}
-                                confirmMessage={`Delete the rate effective ${formatMonthLabel(r.effective_from)}? Past bills already using it are unaffected.`}
+                                confirmMessage={t('deleteRateConfirm', { month: formatMonthLabel(r.effective_from, lang) })}
                                 className={theme.iconButtonDanger}
-                                title="Delete rate"
+                                title={t('deleteRate')}
+                                aria-label={t('deleteRate')}
                               >
                                 <MaterialIcon name="delete" size={18} />
                               </ConfirmSubmitButton>
@@ -298,7 +303,7 @@ export default async function LivingTankerSettingsPage() {
                     </table>
                   </div>
                 ) : (
-                  <p className={theme.muted}>Nothing configured yet.</p>
+                  <p className={theme.muted}>{t('nothingYet')}</p>
                 )}
               </div>
             ),
