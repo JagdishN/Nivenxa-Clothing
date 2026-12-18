@@ -17,6 +17,7 @@ const PLATFORM_STUBS = `
  create schema if not exists auth; create schema if not exists storage;
  create table auth.users (id uuid primary key, aud varchar(255), role varchar(255), email varchar(255), phone text, created_at timestamptz, updated_at timestamptz, last_sign_in_at timestamptz,
    email_confirmed_at timestamptz, phone_confirmed_at timestamptz, raw_app_meta_data jsonb, raw_user_meta_data jsonb, is_anonymous boolean, deleted_at timestamptz, banned_until timestamptz);
+ create table auth.identities (id uuid primary key, user_id uuid not null, provider text not null, provider_id text, created_at timestamptz, updated_at timestamptz, last_sign_in_at timestamptz);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
  create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'anon') $$;
  create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
@@ -171,4 +172,58 @@ async function compareWithBackupInventory(c, dir) {
   return verifyReprints(c, compareInventories(source, restored))
 }
 
-module.exports = { PLATFORM_STUBS, FINGERPRINT_METHOD, fingerprintMethodOf, ddlStatements, applyStructure, loadTable, tableFingerprint, restoreSequences, checkForeignKeys, compareWithBackupInventory, verifyReprints, checkAuthStubTypes, qualified, qi }
+// Checks of what a local restore carries OUTSIDE the public schema (R64 audit, 18 Dec 2026), after the tables are loaded. Each result has a status:
+//   PASS / FAIL       - compared, and it matched or did not;
+//   NOT RECORDED      - this backup does not contain it (an older export): the restore cannot prove it, and says so;
+//   CLASSIFIED        - Supabase-managed: recorded in the backup, compared only against a full Supabase stack (R52), never against the local stand-ins.
+// No values are printed: counts and names of categories only.
+const readLines = (f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l))
+async function afterRestoreChecks(c, dir, manifest, inv) {
+  const out = []
+  const add = (status, name, detail = '') => out.push({ status, name, detail })
+  // 1. auth users: the same users, by id, as the export recorded
+  const auf = path.join(dir, 'data', 'auth_users.ndjson')
+  let users = []
+  if (fs.existsSync(auf)) {
+    users = readLines(auf)
+    const ids = new Set((await c.query('select id::text id from auth.users')).rows.map((r) => r.id))
+    const missing = users.filter((u) => !ids.has(u.id)).length, extra = ids.size - (users.length - missing)
+    add(missing || extra || users.length !== (manifest.auth_users || {}).rows ? 'FAIL' : 'PASS', `auth users: ${users.length - missing}/${(manifest.auth_users || {}).rows} restored with the same ids`, `${missing} missing, ${extra} extra`)
+  } else add('NOT RECORDED', 'auth users: this backup carries none (exported with --no-auth-users)')
+  // 2. sign-in identities and their link to users
+  const aif = path.join(dir, 'data', 'auth_identities.ndjson')
+  if (fs.existsSync(aif)) {
+    const idn = readLines(aif)
+    for (const i of idn) await c.query('insert into auth.identities (id, user_id, provider, provider_id, created_at, updated_at, last_sign_in_at) values ($1,$2,$3,$4,$5,$6,$7) on conflict (id) do nothing', [i.id, i.user_id, i.provider, i.provider_id ?? null, i.created_at ?? null, i.updated_at ?? null, i.last_sign_in_at ?? null])
+    const n = (await c.query('select count(*)::int n from auth.identities')).rows[0].n
+    const orphan = (await c.query('select count(*)::int n from auth.identities i where not exists (select 1 from auth.users u where u.id = i.user_id)')).rows[0].n
+    const srcWithout = users.filter((u) => !idn.some((i) => i.user_id === u.id)).length
+    const without = (await c.query('select count(*)::int n from auth.users u where not exists (select 1 from auth.identities i where i.user_id = u.id)')).rows[0].n
+    const providers = [...new Set(idn.map((i) => i.provider))].sort().join(',')
+    add(n === idn.length && n === (manifest.auth_identities || {}).rows && orphan === 0 && without === srcWithout ? 'PASS' : 'FAIL',
+      `sign-in identities: ${n}/${(manifest.auth_identities || {}).rows} restored (${providers || 'none'}), each linked to a restored user; users without an identity ${without} (source ${srcWithout})`, `orphaned identities ${orphan}`)
+  } else add('NOT RECORDED', 'sign-in identities: not in this backup (exports before 18 Dec 2026); user-to-identity links are NOT proven by this restore')
+  // 3. storage files: every downloaded file present with the recorded SHA-256, and every listed object has its file
+  const objs = fs.existsSync(path.join(dir, 'storage_objects.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'storage_objects.json'), 'utf8')) : null
+  const sfiles = Object.entries(manifest.files || {}).filter(([k]) => k.startsWith('storage/'))
+  if (objs && sfiles.length) {
+    let badHash = 0, noFile = 0, badSize = 0
+    for (const [k, h] of sfiles) { const f = path.join(dir, k); if (!fs.existsSync(f)) { badHash++; continue } if (require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex') !== h) badHash++ }
+    for (const o of objs) { const k = `storage/${o.bucket_id}/${o.name}`; if (!manifest.files[k]) { noFile++; continue } const f = path.join(dir, k); if (fs.existsSync(f) && Number(o.size) && fs.statSync(f).size !== Number(o.size)) badSize++ }
+    add(badHash || noFile || badSize || sfiles.length !== manifest.storage.files_downloaded ? 'FAIL' : 'PASS', `storage files: ${sfiles.length - badHash}/${manifest.storage.files_downloaded} with the recorded SHA-256; ${objs.length - noFile}/${objs.length} listed objects have their file`, `hash/missing ${badHash}, object without file ${noFile}, size differs ${badSize}`)
+  } else if (objs && objs.length) add('NOT RECORDED', `storage files: ${objs.length} objects listed but no file content in this backup (exported without --include-storage)`)
+  else add('PASS', 'storage files: the source had none')
+  if (fs.existsSync(path.join(dir, 'storage_config.json'))) { const sc = JSON.parse(fs.readFileSync(path.join(dir, 'storage_config.json'), 'utf8')); add('CLASSIFIED', `storage buckets (${sc.buckets.length}) and storage policies (${sc.policies.length}): Supabase-managed, recorded; compared only on a full Supabase stack (R52)`) }
+  else add('NOT RECORDED', 'storage buckets and policies: not in this backup')
+  // 4. Supabase-managed platform record and inventory categories an older backup lacks
+  const pf = path.join(dir, 'platform.json')
+  if (fs.existsSync(pf)) { const p = JSON.parse(fs.readFileSync(pf, 'utf8')); add('CLASSIFIED', `role memberships (${p.role_memberships.length}), schema owners (${p.schema_owners.length}), API role attributes (${p.api_role_attributes.length}): Supabase-managed, recorded; compared only on a full Supabase stack (R52)`) }
+  else add('NOT RECORDED', 'role memberships, schema owners and API role attributes: not in this backup (exports before 18 Dec 2026)')
+  for (const k of (inv && inv.notRecorded) || []) add('NOT RECORDED', `${k}: not in this backup's inventory (category added ${inv.categories[k].addedOn}); not proven by this restore`)
+  const invFile = path.join(dir, 'inventory.json')
+  const colLines = fs.existsSync(invFile) ? (JSON.parse(fs.readFileSync(invFile, 'utf8')).privileges || []).filter((x) => x.startsWith('column ')).length : 0
+  if (!(manifest.exportFeatures || []).includes('column-grants') && colLines === 0) add('NOT RECORDED', 'column-level grants: exports before the R64 fix (18 Dec 2026) dropped them, and their inventory did not list them; a restore of this backup cannot prove them (a source with none, as production on 18 Dec 2026, is unaffected; check it read-only)')
+  return out
+}
+
+module.exports = { afterRestoreChecks, PLATFORM_STUBS, FINGERPRINT_METHOD, fingerprintMethodOf, ddlStatements, applyStructure, loadTable, tableFingerprint, restoreSequences, checkForeignKeys, compareWithBackupInventory, verifyReprints, checkAuthStubTypes, qualified, qi }

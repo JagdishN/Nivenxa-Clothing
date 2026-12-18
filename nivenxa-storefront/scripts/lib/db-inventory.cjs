@@ -5,7 +5,19 @@
 // Determinism: every entry is a plain string, every category is sorted with a byte-wise (collation "C") comparison, and definitions are read with
 // search_path = public so that names print the same on any server. Long definitions are reduced to an md5 of their text.
 
-const CATEGORIES = ['extensions', 'tables', 'columns', 'sequences', 'constraints', 'indexes', 'views', 'functions', 'triggers', 'policies', 'privileges', 'default_privileges', 'ops']
+const CATEGORIES = ['extensions', 'tables', 'columns', 'sequences', 'constraints', 'indexes', 'views', 'functions', 'triggers', 'policies', 'privileges', 'default_privileges', 'ops', 'owners']
+// Categories added after the first v2 exports. A backup whose inventory.json lacks one is reported "not recorded" for it (never "identical"): the
+// backup cannot prove that category, and the restore tools print that limitation instead of passing it silently (R64 audit, 18 Dec 2026).
+const ADDED = { owners: '2026-12-18' }
+// Supabase-MANAGED objects (R64 audit). Recorded in every export (platform.json) and compared only against a full Supabase stack (R52), never against
+// the local stand-ins: role memberships among the API roles and the platform roles (authenticator, postgres, supabase_*), and the owners of the auth and
+// storage schemas. A local restore prints them as "classified: platform-managed", not as passed.
+const PLATFORM_Q = {
+  role_memberships: `select pg_get_userbyid(m.roleid) || ' member=' || pg_get_userbyid(m.member) || ' admin=' || m.admin_option as s from pg_auth_members m
+                      where pg_get_userbyid(m.roleid) in ('anon','authenticated','service_role','authenticator') or pg_get_userbyid(m.member) in ('anon','authenticated','service_role','authenticator')`,
+  schema_owners: `select nspname || ' owner=' || pg_get_userbyid(nspowner) as s from pg_namespace where nspname in ('public', 'auth', 'storage', 'nivenxa_ops', 'extensions')`,
+  api_role_attributes: `select rolname || ' login=' || rolcanlogin || ' bypassrls=' || rolbypassrls || ' inherit=' || rolinherit as s from pg_roles where rolname in ('anon','authenticated','service_role','authenticator')`,
+}
 // Roles whose privileges are compared. PUBLIC is written as "PUBLIC". Other platform roles are not recreated by a restore and are not compared.
 const ROLES = ['anon', 'authenticated', 'service_role']
 
@@ -92,6 +104,14 @@ const Q = {
     select 'trigger ' || c.relname || '.' || t.tgname || ' enabled=' || t.tgenabled::text || ' ' || pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid = t.tgrelid join s on c.relnamespace = s.oid where not t.tgisinternal
     union all
     select 'policy ' || tablename || '.' || policyname || ' ' || cmd || ' to ' || roles::text || ' using ' || coalesce(qual, '-') || ' check ' || coalesce(with_check, '-') from pg_policies where schemaname = 'nivenxa_ops'`,
+  // owner of every public table, view, sequence and function (a view without security_invoker reads with its OWNER's rights; a security-definer
+  // function runs as its owner), with the security mode written out even though the function md5 also covers it (R64 audit, 18 Dec 2026)
+  owners: `select case c.relkind when 'r' then 'table ' when 'v' then 'view ' when 'm' then 'matview ' else 'sequence ' end || c.relname || ' owner=' || pg_get_userbyid(c.relowner) as s
+             from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','v','m','S')
+           union all
+           select 'function ' || p.oid::regprocedure::text || ' owner=' || pg_get_userbyid(p.proowner) || ' security=' || case when p.prosecdef then 'definer' else 'invoker' end
+                  || ' config=' || coalesce(array_to_string(p.proconfig, ';'), '-') from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')`,
   // default privileges of the role that owns the application objects (postgres), for objects it creates later (e.g. the next migration)
   default_privileges: `select 'for ' || pg_get_userbyid(d.defaclrole) || ' in ' || coalesce(n.nspname, '(all schemas)') || ' on ' || d.defaclobjtype::text || ' to '
                          || case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end || ' ' || a.privilege_type as s
@@ -109,6 +129,13 @@ async function inventory(client) {
   return out
 }
 
+// The Supabase-managed record (platform.json). Not part of inventory(): see PLATFORM_Q.
+async function platformInventory(client) {
+  const out = {}
+  for (const k of Object.keys(PLATFORM_Q)) out[k] = byteSort((await client.query(PLATFORM_Q[k])).rows.map((r) => r.s))
+  return out
+}
+
 // PostgreSQL stores views, CHECK constraints and trigger conditions as parse trees and PRINTS them back. A tree created by a migration can print
 // differently from the same tree after one dump and restore (pg_dump has the same effect): redundant parentheses ((a AND b) AND c) -> (a AND b AND c),
 // or automatic names written out (NULL::text -> NULL::text AS text). compareInventories only PAIRS such entries by object name; the restore tool then
@@ -122,13 +149,18 @@ function compareInventories(source, restored, cap = 20) {
   const categories = {}
   let equal = true
   for (const k of CATEGORIES) {
+    if (!Object.prototype.hasOwnProperty.call(source, k)) { // an older backup: the category was not recorded, so it is NOT proven (and not hidden)
+      categories[k] = { notRecorded: true, addedOn: ADDED[k] || null, source: 0, restored: (restored[k] || []).length, missing: [], extra: [], missingCount: 0, extraCount: 0, pairs: [], reprinted: [] }
+      continue
+    }
     const a = new Set(source[k] || []), b = new Set(restored[k] || [])
     const missing = [...a].filter((x) => !b.has(x)), extra = [...b].filter((x) => !a.has(x))
     const pairs = REPRINTABLE.includes(k) ? missing.map((m) => ({ key: keyOf(m), source: m, restored: extra.find((e) => keyOf(e) === keyOf(m)) })).filter((p) => p.restored) : []
     if (missing.length || extra.length) equal = false
     categories[k] = { source: a.size, restored: b.size, missing: missing.slice(0, cap), extra: extra.slice(0, cap), missingCount: missing.length, extraCount: extra.length, pairs, reprinted: [] }
   }
-  return { equal, categories }
+  const notRecorded = Object.keys(categories).filter((k) => categories[k].notRecorded)
+  return { equal, complete: notRecorded.length === 0, notRecorded, categories }
 }
 
 // Table fingerprint. 'md5-jsonb-text-C' (export v2, 15 Dec 2026): rows ordered with byte-wise collation "C", so the same rows give the same hash on any
@@ -139,4 +171,4 @@ function fingerprintSql(method, qualifiedTable) {
   return `select md5(coalesce(string_agg(to_jsonb(t)::text, '|' order by to_jsonb(t)::text${coll}), '')) m from ${qualifiedTable} t`
 }
 
-module.exports = { keyOf, CATEGORIES, ROLES, REQUIRED_EXTENSIONS_SQL, inventory, compareInventories, FINGERPRINT_METHOD, fingerprintSql }
+module.exports = { keyOf, CATEGORIES, ADDED, PLATFORM_Q, platformInventory, ROLES, REQUIRED_EXTENSIONS_SQL, inventory, compareInventories, FINGERPRINT_METHOD, fingerprintSql }

@@ -18,6 +18,8 @@ if (target.kind !== 'local') { console.error('Restore verification only runs on 
   const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/restore_check'
   const db = new Client({ connectionString: u.toString() }); await db.connect()
   let bad = 0
+  const notProven = []
+  let inv = null
   try {
     // Fingerprints were computed on a UTC server: force UTC here so timestamps print identically on any machine.
     await db.query("set timezone = 'UTC'")
@@ -45,15 +47,23 @@ if (target.kind !== 'local') { console.error('Restore verification only runs on 
     const fk = await core.checkForeignKeys(db)
     console.log(`${fk.violations ? 'FAIL' : 'PASS'} foreign keys: ${fk.checked} checked, ${fk.violations} violating rows`)
     if (fk.violations) bad++
-    const inv = await core.compareWithBackupInventory(db, dir)
+    inv = await core.compareWithBackupInventory(db, dir)
     if (inv) {
       for (const [k, v] of Object.entries(inv.categories)) {
+        if (v.notRecorded) continue // reported once below, by afterRestoreChecks
         const ok = !v.missingCount && !v.extraCount
         console.log(`${ok ? 'PASS' : 'FAIL'} ${k}: ${v.restored}/${v.source}${ok ? '' : ` (${v.missingCount} missing, ${v.extraCount} extra)`}${v.reprinted.length ? ` (${v.reprinted.length} proven reprinted by PostgreSQL: ${v.reprinted.join(', ')})` : ''}`)
         if (!ok) { bad++; for (const x of [...v.missing.slice(0, 3).map((s) => '  missing ' + s), ...v.extra.slice(0, 3).map((s) => '  extra ' + s)]) console.log(x.slice(0, 200)) }
       }
     } else console.log('INFO no inventory.json (backup made before export v2): objects not compared')
+    // outside the public schema: auth users and identities, storage files, Supabase-managed records (R64 audit)
+    for (const x of await core.afterRestoreChecks(db, dir, manifest, inv)) {
+      if (x.status === 'FAIL') bad++
+      if (x.status !== 'PASS') notProven.push(x.name)
+      console.log(`${x.status} ${x.name}${x.status === 'FAIL' && x.detail ? ` (${x.detail})` : ''}`)
+    }
   } finally { await db.end() }
-  console.log(bad ? `\n${bad} check(s) did NOT pass: the backup did not restore identically` : `\nrestore verified: structure, every table (rows and fingerprints), foreign keys and every object identical`)
+  console.log(bad ? `\n${bad} check(s) did NOT pass: the backup did not restore identically` : `\nrestore verified: structure, every table (rows and fingerprints), foreign keys and every recorded object identical`)
+  if (notProven.length) console.log(`not proven by this local restore (see the NOT RECORDED / CLASSIFIED lines): ${notProven.length} item(s)`)
   process.exitCode = bad ? 1 : 0
 })().catch((e) => { console.error('ERR', require('../lib/conn-diagnostics.cjs').sanitise(e && e.message)); process.exit(2) })

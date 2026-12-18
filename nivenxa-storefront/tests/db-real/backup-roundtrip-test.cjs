@@ -78,7 +78,8 @@ const SOURCE_SQL = `
   insert into public.codes (label) values ('one'), ('two');
   select nextval('public.code_seq'), nextval('public.code_seq');   -- the sequence is now AHEAD of the data: a restore must keep that position
   insert into public.words (w) values ('a'), ('B'), ('_c'), ('Z'), ('é'), ('e');
-  insert into auth.users (id, email) values ('22222222-2222-4222-8222-222222222222', 'someone@example.invalid');`
+  insert into auth.users (id, email) values ('22222222-2222-4222-8222-222222222222', 'someone@example.invalid'), ('22222222-2222-4222-8222-222222222223', 'nobody@example.invalid');
+  insert into auth.identities (id, user_id, provider, provider_id) values ('44444444-4444-4444-8444-444444444444', '22222222-2222-4222-8222-222222222222', 'email', '22222222-2222-4222-8222-222222222222');`
 
 ;(async () => {
   console.log('== R43: backup export -> automated restore round trip (local) ==')
@@ -206,6 +207,31 @@ const SOURCE_SQL = `
   const t6 = rehearse(D5, path.join(TMP, 't6.json'), false)
   const t6r = fs.existsSync(path.join(TMP, 't6.json')) ? JSON.parse(fs.readFileSync(path.join(TMP, 't6.json'), 'utf8')) : {}
   rec('a widened privilege in the history schema is caught', t6.code === 1 && t6r.inventory && t6r.inventory.ops.missingCount === 2 && t6r.inventory.ops.extraCount === 2, JSON.stringify(t6r.inventory && t6r.inventory.ops))
+  // R64 audit (18 Dec 2026): owners, sign-in identities and the Supabase-managed record
+  rec('R64: the export records its features, the identities (link columns only) and the platform record', ['column-grants', 'owners', 'auth-identities', 'platform-record'].every((f) => (man.exportFeatures || []).includes(f))
+    && man.auth_identities && man.auth_identities.rows === 1 && !man.auth_identities.columns.includes('identity_data') && man.files['platform.json'] === sha(fs.readFileSync(path.join(B, 'platform.json'))), JSON.stringify(man.auth_identities))
+  const t0 = rehearse(B, path.join(TMP, 't0.json'), false)
+  const t0r = fs.existsSync(path.join(TMP, 't0.json')) ? JSON.parse(fs.readFileSync(path.join(TMP, 't0.json'), 'utf8')) : {}
+  rec('R64: identities restored and linked (one user without an identity, as in the source); owners compared; only the Supabase-managed items are listed as not proven', t0.code === 0 && /sign-in identities: 1\/1 restored \(email\), each linked to a restored user; users without an identity 1 \(source 1\)/.test(t0.out)
+    && t0r.inventory && t0r.inventory.owners && !t0r.inventory.owners.notRecorded && (t0r.notProven || []).every((x) => /^CLASSIFIED/.test(x)) && (t0r.notProven || []).length === 2, JSON.stringify(t0r.notProven))
+  const D6 = path.join(TMP, 'identity-missing'); copyDir(B, D6)
+  fs.writeFileSync(path.join(D6, 'data', 'auth_identities.ndjson'), '')
+  const t7 = rehearse(D6, path.join(TMP, 't7.json'), false)
+  rec('R64: a backup that lost its identity record FAILS (the manifest still says one)', t7.code === 1 && /FAIL sign-in identities: 0\/1/.test(t7.out), t7.out.slice(-300))
+  const D7 = path.join(TMP, 'owner-changed'); copyDir(B, D7)
+  fs.writeFileSync(path.join(D7, 'ddl-statements.json'), JSON.stringify([...stmts, 'do $$ begin if not exists (select 1 from pg_roles where rolname = \'brt_owner_plant\') then create role brt_owner_plant; end if; end $$', 'alter table public."words" owner to brt_owner_plant'], null, 1)); rewriteManifestHash(D7, 'ddl-statements.json')
+  const t8 = rehearse(D7, path.join(TMP, 't8.json'), false)
+  const t8r = fs.existsSync(path.join(TMP, 't8.json')) ? JSON.parse(fs.readFileSync(path.join(TMP, 't8.json'), 'utf8')) : {}
+  rec('R64: a table restored with a different owner is caught by the owners comparison', t8.code === 1 && t8r.inventory && t8r.inventory.owners.missingCount === 1 && t8r.inventory.owners.extraCount === 1, JSON.stringify(t8r.inventory && t8r.inventory.owners))
+  await admin.query('drop role if exists brt_owner_plant')
+  const D8 = path.join(TMP, 'older-backup'); copyDir(B, D8)
+  const invOld = JSON.parse(fs.readFileSync(path.join(D8, 'inventory.json'), 'utf8')); delete invOld.owners; fs.writeFileSync(path.join(D8, 'inventory.json'), JSON.stringify(invOld, null, 1)); rewriteManifestHash(D8, 'inventory.json')
+  fs.rmSync(path.join(D8, 'platform.json')); fs.rmSync(path.join(D8, 'data', 'auth_identities.ndjson'))
+  const t9 = rehearse(D8, path.join(TMP, 't9.json'), false)
+  const t9r = fs.existsSync(path.join(TMP, 't9.json')) ? JSON.parse(fs.readFileSync(path.join(TMP, 't9.json'), 'utf8')) : {}
+  const nr = (t9r.notProven || []).filter((x) => /^NOT RECORDED/.test(x)).join(' | ')
+  rec('R64: an older backup (no owners, identities or platform record) restores, but each gap is listed as NOT RECORDED, never as identical', /owners/.test(nr) && /sign-in identities/.test(nr) && /role memberships/.test(nr) && !/owners \d+\/\d+/.test(JSON.stringify((t9r.steps || []).map((x) => x.name))), nr)
+
   const t4 = node(['scripts/ops/restore-rehearsal.cjs', '--backup', B], { NIVENXA_TEST_DATABASE_URL: 'postgres://postgres@db.example.com:5432/postgres' })
   rec('the rehearsal refuses a database that is not local', t4.code === 3, t4.out.slice(-200))
 

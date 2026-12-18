@@ -98,7 +98,7 @@ const urlFor = (db) => { const u = new URL(BASE); u.pathname = '/' + db; return 
     if (inv) {
       res.inventory = inv.categories
       const diffs = Object.entries(inv.categories).filter(([, v]) => v.missingCount || v.extraCount).map(([k, v]) => `${k}: ${v.missingCount} missing, ${v.extraCount} extra`)
-      const counts = Object.entries(inv.categories).map(([k, v]) => `${k} ${v.restored}/${v.source}`).join(', ')
+      const counts = Object.entries(inv.categories).filter(([, v]) => !v.notRecorded).map(([k, v]) => `${k} ${v.restored}/${v.source}`).join(', ')
       const reprinted = Object.values(inv.categories).flatMap((v) => v.reprinted || [])
       res.reprinted = reprinted
       step(`objects, definitions and privileges identical to the backup inventory (${counts})${reprinted.length ? `; ${reprinted.length} definition(s) proven by PostgreSQL to differ only in reprinting: ${reprinted.join(', ')}` : ''}`, inv.equal, diffs.join('; '))
@@ -106,6 +106,10 @@ const urlFor = (db) => { const u = new URL(BASE); u.pathname = '/' + db; return 
       res.inventory = null
       step('object inventory: none in this backup (made before export v2), objects compared by count only', true)
     }
+    // outside the public schema: auth users and identities, storage files, Supabase-managed records (R64 audit). NOT RECORDED and CLASSIFIED are
+    // listed, not failed: they are limits of what this local restore can prove, recorded in res.notProven.
+    res.notProven = []
+    for (const x of await core.afterRestoreChecks(c, backup, manifest, inv)) { if (x.status !== 'PASS') res.notProven.push(`${x.status}: ${x.name}`); step(`${x.status === 'PASS' ? '' : x.status + ' '}${x.name}`, x.status !== 'FAIL', x.detail) }
     res.summary = { allStepsOk: res.steps.every((s) => s.ok), tables: Object.keys(res.tables).length, tablesMatching: Object.values(res.tables).filter((t) => t.ok).length, ddlStatements: st.total, ddlFailures: st.failures.length,
       inventoryEqual: inv ? inv.equal : null, reprinted: inv ? res.reprinted.length : null, authUsersInBackupRows: manifest.auth_users && manifest.auth_users.rows, authUsersCarryPasswordHashes: null, seconds: Math.round((Date.now() - t0) / 100) / 10 }
     // auth users: the export promises no passwords. Check KEY NAMES only of the first record (no values are read into the report).

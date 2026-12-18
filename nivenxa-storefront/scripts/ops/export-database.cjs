@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const { Client } = require('pg')
 const { assertSafeScriptTarget } = require('../lib/target-guard.cjs')
 const { extractCatalogue } = require('../staging/catalogue.cjs')
-const { REQUIRED_EXTENSIONS_SQL, ROLES, inventory, FINGERPRINT_METHOD, fingerprintSql } = require('../lib/db-inventory.cjs')
+const { REQUIRED_EXTENSIONS_SQL, ROLES, inventory, platformInventory, FINGERPRINT_METHOD, fingerprintSql } = require('../lib/db-inventory.cjs')
 
 const args = process.argv.slice(2)
 const arg = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
@@ -205,7 +205,8 @@ const EXPORT_SSL = exportSsl(process.env)   // decided before any folder is crea
   const { text, statements, tables, opsTables, skippedDefaultGrants } = await ddl(c)
   fs.writeFileSync(path.join(outDir, 'ddl.sql'), text)
   fs.writeFileSync(path.join(outDir, 'ddl-statements.json'), JSON.stringify(statements, null, 1))   // the same DDL, one statement per entry: restores never split SQL text
-  const manifest = { tool: 'export-database.cjs v2', startedAt, serverVersion: version, fingerprint: FINGERPRINT_METHOD, files: {}, tables: {}, sequences: {},
+  // exportFeatures: what this export records beyond v2's first version, so a restore can tell "none in the source" from "not recorded" (R64 audit)
+  const manifest = { tool: 'export-database.cjs v2', exportFeatures: ['column-grants', 'owners', 'auth-identities', 'platform-record'], startedAt, serverVersion: version, fingerprint: FINGERPRINT_METHOD, files: {}, tables: {}, sequences: {},
     notes: ['Contains personal and financial data: keep private.', 'No passwords, tokens or keys are included.',
       'Fingerprint md5-jsonb-text-C: md5 of every row as jsonb text, rows ordered byte-wise (collate "C"), so it does not depend on the server collation.',
       'inventory.json lists every public object, its definition (md5) and its privileges; restore tools compare a restored copy against it.'] }
@@ -245,6 +246,16 @@ const EXPORT_SSL = exportSsl(process.env)   // decided before any folder is crea
     const types = Object.fromEntries((await c.query(`select attname, format_type(atttypid, atttypmod) t from pg_attribute where attrelid = 'auth.users'::regclass and attname = any($1)`, [cols])).rows.map((r) => [r.attname, r.t]))
     manifest.auth_users = { rows: rows.length, columns: cols, types, note: 'credential columns deliberately not exported' }
     manifest.files['data/auth_users.ndjson'] = sha(body)
+    // sign-in identities (R64 audit, 18 Dec 2026): which provider each user signs in with, so a recovery can prove every user still has a way in.
+    // Link columns only: identity_data (email, profile) is NOT exported, and identities never carry passwords.
+    const icols = (await c.query(`select column_name from information_schema.columns where table_schema='auth' and table_name='identities' and column_name in ('id','user_id','provider','provider_id','created_at','updated_at','last_sign_in_at') order by ordinal_position`)).rows.map((r) => r.column_name)
+    if (icols.length) {
+      const irows = (await c.query(`select to_jsonb(i)::text r from (select ${icols.map(qi).join(',')} from auth.identities) i order by 1`)).rows
+      const ibody = irows.map((r) => r.r).join('\n') + (irows.length ? '\n' : '')
+      fs.writeFileSync(path.join(outDir, 'data', 'auth_identities.ndjson'), ibody)
+      manifest.auth_identities = { rows: irows.length, columns: icols, note: 'link columns only; identity_data not exported' }
+      manifest.files['data/auth_identities.ndjson'] = sha(ibody)
+    }
   }
   const objs = (await c.query(`select bucket_id, name, coalesce((metadata->>'size')::bigint, 0) size, metadata->>'mimetype' mime from storage.objects order by 1,2`)).rows
   fs.writeFileSync(path.join(outDir, 'storage_objects.json'), JSON.stringify(objs, null, 1))
@@ -258,6 +269,8 @@ const EXPORT_SSL = exportSsl(process.env)   // decided before any folder is crea
   }
   fs.writeFileSync(path.join(outDir, 'storage_config.json'), JSON.stringify(storageConfig, null, 1))
   manifest.storage.buckets = storageConfig.buckets.length; manifest.storage.policies = storageConfig.policies.length
+  // Supabase-managed record (R64 audit): role memberships, schema owners and API role attributes. Compared only against a full Supabase stack (R52).
+  fs.writeFileSync(path.join(outDir, 'platform.json'), JSON.stringify({ note: 'Supabase-managed: compared against a full Supabase stack only (R52), not by local restores', ...(await platformInventory(c)) }, null, 1))
   const cat = await extractCatalogue(c)
   fs.writeFileSync(path.join(outDir, 'catalogue.json'), JSON.stringify(cat, null, 1))
   await c.query('ROLLBACK'); await c.end()
@@ -272,7 +285,7 @@ const EXPORT_SSL = exportSsl(process.env)   // decided before any folder is crea
     }
     manifest.storage.files_downloaded = n
   }
-  for (const f of ['ddl.sql', 'ddl-statements.json', 'inventory.json', 'catalogue.json', 'storage_objects.json', 'storage_config.json']) manifest.files[f] = sha(fs.readFileSync(path.join(outDir, f)))
+  for (const f of ['ddl.sql', 'ddl-statements.json', 'inventory.json', 'catalogue.json', 'storage_objects.json', 'storage_config.json', 'platform.json']) manifest.files[f] = sha(fs.readFileSync(path.join(outDir, f)))
   manifest.finishedAt = new Date().toISOString()
   fs.writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 1))
   const rowsTotal = Object.values(manifest.tables).reduce((a, t) => a + t.rows, 0)
