@@ -56,6 +56,11 @@ if (target.kind !== 'local') { console.error('Restore verification only runs on 
         if (!ok) { bad++; for (const x of [...v.missing.slice(0, 3).map((s) => '  missing ' + s), ...v.extra.slice(0, 3).map((s) => '  extra ' + s)]) console.log(x.slice(0, 200)) }
       }
     } else console.log('INFO no inventory.json (backup made before export v2): objects not compared')
+    // CR-01: no access the source could not have granted
+    const ua = await core.unexpectedAccess(db)
+    console.log(`${ua.length ? 'FAIL' : 'PASS'} no unexpected access: ${ua.length} unexpected grant(s)`)
+    for (const x of ua.slice(0, 5)) console.log('  ' + x.slice(0, 200))
+    if (ua.length) bad++
     // outside the public schema: auth users and identities, storage files, Supabase-managed records (R64 audit)
     for (const x of await core.afterRestoreChecks(db, dir, manifest, inv)) {
       if (x.status === 'FAIL') bad++

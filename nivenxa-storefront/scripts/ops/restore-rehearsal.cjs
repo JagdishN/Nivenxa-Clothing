@@ -106,6 +106,10 @@ const urlFor = (db) => { const u = new URL(BASE); u.pathname = '/' + db; return 
       res.inventory = null
       step('object inventory: none in this backup (made before export v2), objects compared by count only', true)
     }
+    // CR-01: no access the source could not have granted (other roles, CREATE on public, history schema, owner default privileges for other roles)
+    const ua = await core.unexpectedAccess(c)
+    res.unexpectedAccess = ua.length
+    step(`no unexpected access remains: ${ua.length} unexpected grant(s)`, ua.length === 0, ua.slice(0, 5).join('; '))
     // outside the public schema: auth users and identities, storage files, Supabase-managed records (R64 audit). NOT RECORDED and CLASSIFIED are
     // listed, not failed: they are limits of what this local restore can prove, recorded in res.notProven.
     res.notProven = []

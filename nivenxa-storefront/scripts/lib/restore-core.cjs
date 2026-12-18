@@ -3,7 +3,7 @@
 // scripts/ops/verify-export-local.cjs. LOCAL throwaway databases only (the callers enforce that with the target guard).
 // Every step is automatic: a restore that needs a manual statement is a FAILED restore (R43, 15 Dec 2026).
 const fs = require('fs'), path = require('path')
-const { FINGERPRINT_METHOD, fingerprintSql, inventory, compareInventories } = require('./db-inventory.cjs')
+const { FINGERPRINT_METHOD, fingerprintSql, inventory, compareInventories, RESET_DEFAULT_PRIVILEGES } = require('./db-inventory.cjs')
 
 const qi = (s) => '"' + String(s).replace(/"/g, '""') + '"'
 
@@ -53,8 +53,12 @@ function ddlStatements(dir) {
 }
 
 // Runs every statement, one by one, so each failure is reported precisely. Nothing is retried or skipped.
+// CR-01 (18 Dec 2026): the owner's default privileges on the target are first brought to PostgreSQL's built-in state, so objects the DDL creates do not
+// pick up a permissive target default (a new Supabase project grants every new public object to the API roles). Backups made before the fix (b19 and
+// older) do not carry these statements; newer ones carry them as well, which is harmless.
 async function applyStructure(c, dir) {
-  const { source, statements } = ddlStatements(dir)
+  const { source, statements: ddl } = ddlStatements(dir)
+  const statements = [...RESET_DEFAULT_PRIVILEGES, ...ddl]
   let ran = 0; const failures = []
   for (const s of statements) { try { await c.query(s); ran++ } catch (e) { failures.push(`${e.code}: ${String(e.message).slice(0, 120)} :: ${s.slice(0, 80).replace(/\s+/g, ' ')}`) } }
   return { source, total: statements.length, ran, failures }
@@ -163,6 +167,41 @@ async function verifyReprints(c, cmp) {
   return cmp
 }
 
+// CR-01 (18 Dec 2026): access that NO backup ever grants. The inventory compares PUBLIC and the API roles exactly; this check fails on everything else:
+//   - any grant on a public or nivenxa_ops table, view, sequence, column or function to a role other than its owner, PUBLIC or an API role;
+//   - any grant on the nivenxa_ops schema to anyone but its owner; CREATE on the public schema for PUBLIC or an API role; any other grantee on it
+//     except its owner, a member-owner (pg_database_owner) and postgres;
+//   - default privileges of postgres (all schemas or public) for any grantee other than PUBLIC and the API roles.
+// Returns a list of short descriptions (role and object kind only; empty when nothing unexpected remains).
+async function unexpectedAccess(c) {
+  const q = `
+    with api(rol) as (values ('anon'), ('authenticated'), ('service_role')),
+    ok(oid) as (select oid from pg_roles where rolname in (select rol from api)),
+    rel as (select c.oid, c.relname, c.relkind, c.relacl, c.relowner, n.nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'nivenxa_ops') and c.relkind in ('r','v','m','S','p'))
+    select 'relation ' || rel.nspname || '.' || rel.relname || ' grants ' || a.privilege_type || ' to ' || pg_get_userbyid(a.grantee) as s
+      from rel cross join lateral aclexplode(rel.relacl) a where a.grantee <> rel.relowner and a.grantee <> 0 and (rel.nspname = 'nivenxa_ops' or a.grantee not in (select oid from ok))
+    union all
+    select 'column ' || rel.nspname || '.' || rel.relname || '.' || at.attname || ' grants ' || a.privilege_type || ' to ' || case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end
+      from rel join pg_attribute at on at.attrelid = rel.oid cross join lateral aclexplode(at.attacl) a
+     where at.attnum > 0 and not at.attisdropped and at.attacl is not null and a.grantee <> rel.relowner and (rel.nspname = 'nivenxa_ops' or (a.grantee <> 0 and a.grantee not in (select oid from ok)))
+    union all
+    select 'function ' || p.oid::regprocedure::text || ' grants ' || a.privilege_type || ' to ' || pg_get_userbyid(a.grantee)
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join lateral aclexplode(p.proacl) a
+     where n.nspname in ('public', 'nivenxa_ops') and a.grantee <> p.proowner and a.grantee <> 0 and (n.nspname = 'nivenxa_ops' or a.grantee not in (select oid from ok))
+    union all
+    select 'schema ' || n.nspname || ' grants ' || a.privilege_type || ' to ' || case when a.grantee = 0 then 'PUBLIC' else pg_get_userbyid(a.grantee) end
+      from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+     where a.grantee <> n.nspowner and ((n.nspname = 'nivenxa_ops')
+        or (n.nspname = 'public' and ((a.privilege_type = 'CREATE' and (a.grantee = 0 or a.grantee in (select oid from ok)))
+                                     or (a.grantee <> 0 and a.grantee not in (select oid from ok) and pg_get_userbyid(a.grantee) not in ('pg_database_owner', 'postgres')))))
+    union all
+    select 'default privileges of postgres in ' || coalesce(n.nspname, '(all schemas)') || ' on ' || d.defaclobjtype::text || ' grant ' || a.privilege_type || ' to ' || pg_get_userbyid(a.grantee)
+      from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace cross join lateral aclexplode(d.defaclacl) a
+     where pg_get_userbyid(d.defaclrole) = 'postgres' and (d.defaclnamespace = 0 or n.nspname = 'public') and a.grantee <> d.defaclrole and a.grantee <> 0 and a.grantee not in (select oid from ok)
+    order by 1`
+  return (await c.query(q)).rows.map((r) => r.s)
+}
+
 // Compares the restored copy with inventory.json of the backup (v2). Returns null for older backups, which have no inventory.
 async function compareWithBackupInventory(c, dir) {
   const f = path.join(dir, 'inventory.json')
@@ -226,4 +265,4 @@ async function afterRestoreChecks(c, dir, manifest, inv) {
   return out
 }
 
-module.exports = { afterRestoreChecks, PLATFORM_STUBS, FINGERPRINT_METHOD, fingerprintMethodOf, ddlStatements, applyStructure, loadTable, tableFingerprint, restoreSequences, checkForeignKeys, compareWithBackupInventory, verifyReprints, checkAuthStubTypes, qualified, qi }
+module.exports = { unexpectedAccess, afterRestoreChecks, PLATFORM_STUBS, FINGERPRINT_METHOD, fingerprintMethodOf, ddlStatements, applyStructure, loadTable, tableFingerprint, restoreSequences, checkForeignKeys, compareWithBackupInventory, verifyReprints, checkAuthStubTypes, qualified, qi }

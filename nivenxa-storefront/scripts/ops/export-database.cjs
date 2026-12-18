@@ -10,7 +10,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto')
 const { Client } = require('pg')
 const { assertSafeScriptTarget } = require('../lib/target-guard.cjs')
 const { extractCatalogue } = require('../staging/catalogue.cjs')
-const { REQUIRED_EXTENSIONS_SQL, ROLES, inventory, platformInventory, FINGERPRINT_METHOD, fingerprintSql } = require('../lib/db-inventory.cjs')
+const { RESET_DEFAULT_PRIVILEGES, REQUIRED_EXTENSIONS_SQL, ROLES, inventory, platformInventory, FINGERPRINT_METHOD, fingerprintSql } = require('../lib/db-inventory.cjs')
 
 const args = process.argv.slice(2)
 const arg = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d)
@@ -28,6 +28,15 @@ const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
 async function ddl(c) {
   const st = []
   const add = (s) => st.push(s)
+  // CR-01 (18 Dec 2026): EXACT privileges, never additive. A restore target may grant new objects to the API roles by default (a new Supabase project
+  // does), so the restore first brings the owner's default privileges to the built-in state, and every object below is revoked from PUBLIC and the API
+  // roles before it is granted exactly what the source grants. The public schema's own privileges are reproduced exactly too.
+  for (const s of RESET_DEFAULT_PRIVILEGES) add(s)
+  const API_AND_PUBLIC = ['public', ...ROLES].join(', ')
+  const schemaPub = (await c.query(`select case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end g, string_agg(a.privilege_type, ', ' order by a.privilege_type) p
+      from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a where n.nspname = 'public' and a.grantee <> n.nspowner group by 1 order by 1`)).rows
+  add(`revoke all on schema public from ${API_AND_PUBLIC}`)
+  for (const g of schemaPub) if (g.g === 'public' || ROLES.includes(g.g)) add(`grant ${g.p} on schema public to ${g.g === 'public' ? 'public' : qi(g.g)}`)
   const exts = (await c.query(REQUIRED_EXTENSIONS_SQL)).rows
   for (const s of [...new Set(exts.map((e) => e.nspname))]) if (s !== 'public') add(`create schema if not exists ${qi(s)}`)
   for (const e of exts) add(`create extension if not exists ${qi(e.extname)} with schema ${qi(e.nspname)}`)
@@ -92,6 +101,7 @@ async function ddl(c) {
   // PostgreSQL server grants EXECUTE on every new function to PUBLIC (Supabase revokes it by default), which would widen access on a restored copy.
   const pubPriv = async (sql, arg) => (await c.query(sql, [arg])).rows[0].s
   for (const t of [...tables.map((x) => x.relname), ...views.map((v) => v.relname)]) {
+    add(`revoke all on table public.${qi(t)} from ${API_AND_PUBLIC}`)   // also removes column privileges; the exact ones are granted below
     const pp = await pubPriv(`select string_agg(a.privilege_type, ', ' order by a.privilege_type) s from pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where c.oid = $1::regclass and a.grantee = 0`, `public.${qi(t)}`)
     if (pp) add(`grant ${pp} on table public.${qi(t)} to public`)
     for (const role of ROLES) {
@@ -108,6 +118,11 @@ async function ddl(c) {
      group by 1, 2, 3 order by 1, 2, 3`)).rows
   for (const g of colGrants) if (g.g === 'public' || ROLES.includes(g.g)) add(`grant ${g.p} (${g.cols}) on table public.${qi(g.t)} to ${g.g}`)
   const allSeqs = (await c.query(`select c.relname from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='S' order by 1`)).rows.map((r) => r.relname)
+  for (const s of allSeqs) {
+    add(`revoke all on sequence public.${qi(s)} from ${API_AND_PUBLIC}`)
+    const pp = await pubPriv(`select string_agg(a.privilege_type, ', ' order by a.privilege_type) s from pg_class c, aclexplode(coalesce(c.relacl, acldefault('s', c.relowner))) a where c.oid = $1::regclass and a.grantee = 0`, `public.${qi(s)}`)
+    if (pp) add(`grant ${pp} on sequence public.${qi(s)} to public`)
+  }
   for (const s of allSeqs) for (const role of ROLES) {
     const priv = (await c.query(`select string_agg(p, ', ' order by p) s from unnest(array['USAGE','SELECT','UPDATE']) p where has_sequence_privilege($1, $2::regclass, p)`, [role, `public.${qi(s)}`])).rows[0].s
     if (priv) add(`grant ${priv} on sequence public.${qi(s)} to ${role}`)
@@ -115,7 +130,8 @@ async function ddl(c) {
   const fg = (await c.query(`select p.oid::regprocedure::text sig, exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') pub
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') order by 1`)).rows
   for (const f of fg) {
-    add(f.pub ? `grant execute on function ${f.sig} to public` : `revoke execute on function ${f.sig} from public`)
+    add(`revoke all on function ${f.sig} from ${API_AND_PUBLIC}`)
+    if (f.pub) add(`grant execute on function ${f.sig} to public`)
     for (const role of ROLES) { const ok = (await c.query(`select has_function_privilege($1, $2::regprocedure, 'EXECUTE') ok`, [role, f.sig])).rows[0].ok; if (ok) add(`grant execute on function ${f.sig} to ${role}`) }
   }
   // default privileges of postgres (the owner of the application objects), so objects created on a restored copy get the same access as on the source

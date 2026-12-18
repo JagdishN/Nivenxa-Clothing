@@ -5,10 +5,10 @@
 // Determinism: every entry is a plain string, every category is sorted with a byte-wise (collation "C") comparison, and definitions are read with
 // search_path = public so that names print the same on any server. Long definitions are reduced to an md5 of their text.
 
-const CATEGORIES = ['extensions', 'tables', 'columns', 'sequences', 'constraints', 'indexes', 'views', 'functions', 'triggers', 'policies', 'privileges', 'default_privileges', 'ops', 'owners']
+const CATEGORIES = ['extensions', 'tables', 'columns', 'sequences', 'constraints', 'indexes', 'views', 'functions', 'triggers', 'policies', 'privileges', 'default_privileges', 'ops', 'owners', 'schema_privileges']
 // Categories added after the first v2 exports. A backup whose inventory.json lacks one is reported "not recorded" for it (never "identical"): the
 // backup cannot prove that category, and the restore tools print that limitation instead of passing it silently (R64 audit, 18 Dec 2026).
-const ADDED = { owners: '2026-12-18' }
+const ADDED = { owners: '2026-12-18', schema_privileges: '2026-12-18' }
 // Supabase-MANAGED objects (R64 audit). Recorded in every export (platform.json) and compared only against a full Supabase stack (R52), never against
 // the local stand-ins: role memberships among the API roles and the platform roles (authenticator, postgres, supabase_*), and the owners of the auth and
 // storage schemas. A local restore prints them as "classified: platform-managed", not as passed.
@@ -118,7 +118,26 @@ const Q = {
                          from pg_default_acl d left join pg_namespace n on n.oid = d.defaclnamespace cross join lateral aclexplode(d.defaclacl) a
                         where pg_get_userbyid(d.defaclrole) = 'postgres' and (d.defaclnamespace = 0 or n.nspname = 'public')
                           and a.grantee <> d.defaclrole and (a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon','authenticated','service_role'))`,
+  // CR-01 (18 Dec 2026): privileges on the public schema itself. PUBLIC from the ACL; the API roles effectively (however granted), as for objects.
+  schema_privileges: `select 'schema public PUBLIC ' || coalesce((select string_agg(a.privilege_type, ',' order by a.privilege_type) from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+                         where n.nspname = 'public' and a.grantee = 0), '-') as s
+                      union all
+                      select 'schema public ' || r.rol || ' ' || coalesce((select string_agg(pv, ',' order by pv) from unnest(array['CREATE','USAGE']) pv where has_schema_privilege(r.rol, 'public', pv)), '-')
+                        from unnest(array['anon','authenticated','service_role']) r(rol)`,
 }
+
+// CR-01 (18 Dec 2026). A restore target can come with PERMISSIVE default privileges: a new Supabase project grants ALL on every new table, sequence and
+// function in public to anon, authenticated and service_role (for objects postgres creates). Plain PostgreSQL has none of that, so restores onto it never
+// showed the problem. Before any object is created, the owner's default privileges are brought back to PostgreSQL's BUILT-IN state (no entry at all:
+// PUBLIC executes functions and uses types, nothing else), globally and in public. The backup's own statements then add exactly the source's defaults.
+// Run as the object owner (postgres) or a member of it. Statements only revoke, or re-grant the two built-in PUBLIC defaults.
+const API_AND_PUBLIC = 'public, anon, authenticated, service_role'
+const RESET_DEFAULT_PRIVILEGES = [
+  ...['tables', 'sequences', 'functions', 'types'].map((o) => `alter default privileges for role postgres in schema public revoke all on ${o} from ${API_AND_PUBLIC}`),
+  ...['tables', 'sequences', 'functions', 'types', 'schemas'].map((o) => `alter default privileges for role postgres revoke all on ${o} from ${API_AND_PUBLIC}`),
+  'alter default privileges for role postgres grant execute on functions to public',   // built-in default
+  'alter default privileges for role postgres grant usage on types to public',          // built-in default
+]
 
 const byteSort = (arr) => arr.slice().sort((a, b) => (Buffer.compare(Buffer.from(a), Buffer.from(b))))
 
@@ -171,4 +190,4 @@ function fingerprintSql(method, qualifiedTable) {
   return `select md5(coalesce(string_agg(to_jsonb(t)::text, '|' order by to_jsonb(t)::text${coll}), '')) m from ${qualifiedTable} t`
 }
 
-module.exports = { keyOf, CATEGORIES, ADDED, PLATFORM_Q, platformInventory, ROLES, REQUIRED_EXTENSIONS_SQL, inventory, compareInventories, FINGERPRINT_METHOD, fingerprintSql }
+module.exports = { RESET_DEFAULT_PRIVILEGES, keyOf, CATEGORIES, ADDED, PLATFORM_Q, platformInventory, ROLES, REQUIRED_EXTENSIONS_SQL, inventory, compareInventories, FINGERPRINT_METHOD, fingerprintSql }
