@@ -22,7 +22,7 @@ const SHAPES = [
   [/postgres(ql)?:\/\/[^\s'"]*:[^\s'"@]+@/i, 'a connection URI with a password'],
   [/sk-ant-[A-Za-z0-9_-]{20,}/, 'an Anthropic key'],
 ]
-const isPlaceholder = (v) => { const r = v.replace(/^sb_(secret|publishable)_/, '').replace(/^https?:\/\//, ''); return /your|example|placeholder|changeme|<|\.\.\./i.test(r) || new Set(r.replace(/[.\/:-]/g, '')).size <= 3 }
+const isPlaceholder = (v) => { const r = v.replace(/^sb_(secret|publishable)_/, '').replace(/^https?:\/\//, ''); return /your|example|placeholder|changeme|<|\.\.\.|\$\{/i.test(r) || new Set(r.replace(/[.\/:-]/g, '')).size <= 3 }
 const looksRandom = (v) => v.length >= 16 && /[A-Za-z]/.test(v) && /\d/.test(v) && !/\s/.test(v) && !/^[a-z]+:\/\//i.test(v) && !/^[A-Za-z]:[\\/]/.test(v)
 const parse = (text) => { const o = []; for (const raw of text.split('\n')) { const l = raw.replace('﻿', '').replace('\r', ''); if (l.trim().startsWith('#') || !l.includes('=')) continue; o.push([l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]) } return o }
 const git = (args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' })

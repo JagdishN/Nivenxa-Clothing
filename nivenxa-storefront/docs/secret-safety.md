@@ -15,7 +15,7 @@ If you skip this step nothing blocks a commit. Run `npm run secrets:doctor` afte
 ## What the pre-commit guard blocks (staged changes only)
 
 * a private file by name: `.env`, `.env.*` (not `*.example`), `*.pem`, `*.key`, `id_rsa`, `service-account*.json`, `credentials.json`;
-* a secret-shaped value: Supabase secret/publishable keys, JWTs, `postgres://user:password@…`, Anthropic/OpenAI-style keys, AWS/GitHub/Slack tokens, private-key blocks, `NAME_PASSWORD=…`-style assignments;
+* a secret-shaped value: Supabase secret/publishable keys, JWTs, `postgres://user:<password>@…`, Anthropic/OpenAI-style keys, AWS/GitHub/Slack tokens, private-key blocks, `NAME_PASSWORD=…`-style assignments;
 * a real-looking value, a real project address or a sensitive setting with a non-placeholder value in an example file;
 * any value that equals one in your private local env files, in ANY file (so a pasted password is caught even when it has no recognisable shape).
 

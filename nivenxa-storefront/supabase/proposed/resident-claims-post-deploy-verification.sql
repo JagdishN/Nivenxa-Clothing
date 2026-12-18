@@ -6,11 +6,13 @@ inn(s) as (select unnest(array['public.biz_i_claim_block(uuid,uuid)', 'public.bi
 rep(s, marker) as (values ('public.biz_submit_expense(uuid)', 'biz_i_claim_detect'), ('public.biz_approve_expense(uuid)', 'biz_i_claim_block'), ('public.biz_reject_expense(uuid,text)', 'biz_i_claim_block'),
   ('public.biz_add_expense_document(uuid,text,text,text,bigint)', 'only the person who made that claim'), ('public.biz_expense_doc_access(text,boolean)', '''returned'''), ('public.biz_remove_expense_document(uuid,text)', '''returned''')),
 vw(v) as (select unnest(array['biz_v_my_expense_claims', 'biz_v_my_claim_settlements', 'biz_v_my_claim_events', 'biz_v_expense_claim_review'])),
+-- 7l's installation time from the runner's history, read at run time (query_to_xml) so this check also parses on a database without nivenxa_ops
+h7l(f) as (select case when to_regclass('nivenxa_ops.migration_history') is null then null else
+        (xpath('/row/f/text()', query_to_xml('select max(finished_at)::text as f from nivenxa_ops.migration_history where file_name = ''20261231999700_living_resident_expense_claims.sql'' and status = ''committed''', false, true, '')))[1]::text::timestamptz end),
 rc90(bad) as (select concat_ws(' ',
     case when exists (select 1 from public.biz_expenses e
-                      where (case when to_regclass('nivenxa_ops.migration_history') is not null
-                                       and (select max(finished_at) from nivenxa_ops.migration_history where file_name = '20261231999700_living_resident_expense_claims.sql' and status = 'committed') is not null
-                                  then e.created_at < (select max(finished_at) from nivenxa_ops.migration_history where file_name = '20261231999700_living_resident_expense_claims.sql' and status = 'committed')
+                      where (case when (select f from h7l) is not null
+                                  then e.created_at < (select f from h7l)
                                   else not exists (select 1 from public.biz_expense_events v where v.expense_id = e.id) end)
                         and (e.claim_round <> 1 or e.suspected_duplicate or e.status = 'returned'
                              or (e.previous_claim_id is not null and to_regclass('nivenxa_ops.migration_history') is not null)

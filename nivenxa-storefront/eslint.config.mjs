@@ -39,12 +39,16 @@ const eslintConfig = defineConfig([
     ".next-prodcheck/**", // build output of the local production-build check (generated)
     ".next-synthetic-accept/**", // build output of the port 3102 acceptance server (generated)
     ".next-synthetic-auto/**", // build output of the automated synthetic server (generated)
+    ".next-verify/**", // build output of the Living verification command (generated)
+    ".next-corr/**", // an untracked local build folder (generated)
     ".unlighthouse/**", // generated Lighthouse report assets (tracked by mistake in 2026-05; consider untracking)
     "public/stockfish/**", // the bundled Stockfish engine
     "playwright-report/**",
     "test-results/**",
   ]),
   ...boundaries,
+  // Living verification and recovery tools copied from the report folder (CR-10): standalone CommonJS run with node, like scripts/**/*.cjs.
+  { files: ["tools/living/**/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
 ]);
 
 export default eslintConfig;

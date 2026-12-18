@@ -50,3 +50,5 @@ next-env.d.ts
 /.next-synthetic-accept/
 /.next-prodcheck/
 /.next-prodcheck-build.log
+/.next-verify/
+/.next-corr/

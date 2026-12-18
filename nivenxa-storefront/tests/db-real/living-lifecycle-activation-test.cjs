@@ -223,7 +223,9 @@ const legacyPay = (ap, month, flat, note) => own(`insert into public.living_paym
   rec('R50 RECORDED: one settings row from 2026-11-30; the audit keeps who, the dates and why; a second initial setting is refused', st.length === 1 && st[0].e === '2026-11-30' && au.length === 1 && au[0].actor === U.a1 && au[0].detail.cutover === CUT && au[0].detail.local_today === today && await ini(U.a1, A, '2026-11-29', CUT) === '55000', J({ st, au }))
   // the plain path as a CLIENT calls it (a login role that is not the database owner, like PostgREST's authenticator)
   await c.query(`do $$ begin if not exists (select 1 from pg_roles where rolname = 'wb_lifecycle_client') then create role wb_lifecycle_client login noinherit; end if; end $$; grant authenticated to wb_lifecycle_client`)
-  const cu = new URL(url()); cu.username = 'wb_lifecycle_client'; cu.password = ''; const cl = new Client({ connectionString: cu.toString() }); await cl.connect()
+  // a throwaway password made for this run, so the client login works on trust and on password-checking servers alike
+  const clientPw = require('crypto').randomBytes(18).toString('hex'); await c.query(`alter role wb_lifecycle_client password '${clientPw}'`)
+  const cu = new URL(url()); cu.username = 'wb_lifecycle_client'; cu.password = clientPw; const cl = new Client({ connectionString: cu.toString() }); await cl.connect()
   const asClient = async (sql, p) => { try { await as(cl, U.b1, sql, p); return null } catch (e) { return e.code } }
   rec('R50 PLAIN PATH for clients: a historical date is refused (B keeps no settings)', await asClient(`select public.fnd_apply_regional_template($1,'IN','2026-01-01')`, [B]) === '22023' && (await S('select count(*)::int n from public.fnd_apartment_settings where apartment_id = $1', [B]))[0].n === 0)
   await cl.end()

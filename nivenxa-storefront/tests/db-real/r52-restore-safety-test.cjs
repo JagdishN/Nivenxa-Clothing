@@ -34,6 +34,9 @@ const SVC = { R52_SERVICE_KEY: 'test-only-not-a-key' }
 ;(async () => {
   console.log('== CR-03: R52 recovery tool safety (and CR-01 through the tool) ==')
   const admin = new Client({ connectionString: BASE }); await admin.connect()
+  // a cluster that holds Living databases (the baseline template, synthetic or acceptance data) is not dedicated: stop before changing anything
+  const living = (await admin.query(`select datname from pg_database where datname like 'nivenxa\\_%' order by 1`)).rows.map((r) => r.datname)
+  if (living.length) { console.error(`This cluster holds ${living.length} nivenxa_* database(s) (${living.join(', ')}): it is not a dedicated throwaway cluster. Nothing was changed.`); await admin.end(); process.exit(2) }
   await admin.query('drop database if exists r52t_source with (force)')
   await admin.query(`create database r52t_source encoding 'UTF8' template template0`)
   // the target: this cluster's "postgres" database, without the stand-ins first
