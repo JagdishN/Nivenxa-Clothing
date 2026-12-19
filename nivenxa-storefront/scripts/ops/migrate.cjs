@@ -14,6 +14,9 @@
 //     if that verification says PASS. Any SQL error, failed assertion or failed verification => ROLLBACK. No automatic retry, ever.
 //   * If the connection is lost while COMMIT is in flight the outcome is AMBIGUOUS: the runner reconnects and asks the server for the status
 //     of its own transaction (pg_xact_status) and reports committed / rolled back / unknown. It never retries.
+//   * HOSTED databases (CR-08, 19 Dec 2026): a run needs --package with a known package identifier AND an open written approval for that package,
+//     checksum, project and approval reference in supabase/proposed/hosted-package-register.json. Test files, files outside supabase/, unknown or
+//     unapproved packages, --no-history and an unapproved --allow-rerun are refused before connecting (a dry run included). Local databases are unchanged.
 //   * Audit evidence (JSON, no credentials) is written outside the repository: file, SHA-256, target reference, versions, timings, transaction
 //     id, outcome, pre/post verification verdicts.
 const fs = require('fs')
@@ -148,6 +151,34 @@ function checkPolicy(opts, env) {
   return { target: 'local', mode: 'local', ...id }
 }
 
+const SUPABASE_DIR = path.resolve(__dirname, '..', '..', 'supabase')
+const REGISTER = path.join(SUPABASE_DIR, 'proposed', 'hosted-package-register.json')
+const TEST_FILE = /(^|[\\/])(tests?|test-results|scratchpad|te?mp)[\\/]|(^|[\\/])(syn_|tx_mode|failure_|verification_gate_|mh_|bad|probe|fixture)[^\\/]*$|\.(tmp|test|spec)\./i
+/** CR-08: what may run on a hosted database. Returns the package entry or throws. Nothing here connects. `opts.register` (tests) counts only for a dry run. */
+function hostedPackage(opts, pol, sha) {
+  const file = path.resolve(opts.file)
+  if (TEST_FILE.test(path.relative(SUPABASE_DIR, file))) throw new Error('refused: a test-only file never runs on a hosted database (' + path.basename(file) + ')')
+  if (!opts.packageKey) throw new Error('refused: a hosted database needs --package with an approved package identifier')
+  if (opts.noHistory) throw new Error('refused: --no-history is for local tests only')
+  const register = opts.dryRun && opts.register ? opts.register : JSON.parse(fs.readFileSync(REGISTER, 'utf8'))
+  const mm = require('../lib/migration-manifest.cjs')
+  const inManifest = mm.load().packages.find((p) => p.key === opts.packageKey), own = register.packages.find((p) => p.key === opts.packageKey)
+  if (own && !own.file) throw new Error('refused: ' + own.key + ' is not a file package (use --init-history)')
+  const entry = inManifest ? { key: inManifest.key, path: path.join(mm.dir, inManifest.file), sha256: inManifest.sha256 } : own && { key: own.key, path: path.join(SUPABASE_DIR, own.file), sha256: own.sha256 }
+  if (!entry) throw new Error('refused: ' + opts.packageKey + ' is not a known package identifier')
+  if (path.resolve(entry.path).toLowerCase() !== file.toLowerCase()) throw new Error('refused: the file is not the registered file of package ' + entry.key)
+  if (entry.sha256 !== sha) throw new Error('refused: the file checksum differs from the registered checksum of package ' + entry.key)
+  approvalFor(register, opts, pol, entry.key, sha)
+  return entry
+}
+/** The open written approval for exactly this package, checksum, target, project and reference. */
+function approvalFor(register, opts, pol, key, sha) {
+  const a = register.approvals.find((x) => x.state === 'open' && x.package === key && x.sha256 === sha && x.target === pol.target && x.projectRef === pol.ref && x.approvalRef === opts.approvalRef)
+  if (!a) throw new Error('refused: package ' + key + ' has no open owner approval for this ' + pol.target + ' project, checksum and approval reference (hosted-package-register.json)')
+  if (opts.allowRerun && a.allowRerun !== true) throw new Error('refused: the approval of package ' + key + ' does not cover --allow-rerun')
+  return a
+}
+
 function writeAudit(opts, record) {
   const dir = opts.auditDir
   if (!dir) return null
@@ -192,7 +223,9 @@ revoke all on function nivenxa_ops.migration_history_immutable() from public, an
 
 /** Creates the durable history table (explicit, separate step; it is itself a schema change and obeys the same policy). Idempotent. */
 async function initHistory(opts, env = process.env) {
-  checkPolicy({ ...opts, sha256: opts.sha256 || 'a'.repeat(64) }, env)
+  const pol = checkPolicy({ ...opts, sha256: opts.sha256 || 'a'.repeat(64) }, env)
+  // on a hosted database the history table is itself a package ("history-bootstrap", checksum of HISTORY_DDL) and needs its own approval
+  if (pol.target !== 'local') approvalFor(JSON.parse(fs.readFileSync(REGISTER, 'utf8')), opts, pol, 'history-bootstrap', crypto.createHash('sha256').update(HISTORY_DDL).digest('hex'))
   const c = newClient(opts); await c.connect()
   try { await c.query('begin'); await c.query(HISTORY_DDL); await c.query('commit'); return { ok: true } } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { await c.end().catch(() => {}) }
 }
@@ -213,7 +246,9 @@ async function runMigration(opts, env = process.env) {
     if (opts.preVerify) { const v = loadScript(opts.preVerify, 'the pre-check script', opts.preVerifySha256 || ''); preSql = v.text; rec.preVerifySha256 = v.sha }
     if (opts.postVerify) { const v = loadScript(opts.postVerify, 'the post-check script', opts.postVerifySha256 || ''); postSql = v.text; rec.postVerifySha256 = v.sha }
     pol = checkPolicy(opts, env)
-    if (opts.packageKey) {
+    const hosted = pol.target === 'local' ? null : hostedPackage(opts, pol, f.sha)
+    if (hosted) rec.packageKey = hosted.key
+    if (opts.packageKey && !(hosted && !require('../lib/migration-manifest.cjs').load().packages.some((p) => p.key === hosted.key))) {
       const mm = require('../lib/migration-manifest.cjs'); const entry = mm.load().packages.find((p) => p.key === opts.packageKey)
       if (!entry) throw new Error('refused: --package ' + opts.packageKey + ' is not in the canonical migration manifest')
       if (entry.file !== path.basename(opts.file)) throw new Error('refused: the file is not the manifest file of package ' + opts.packageKey)
@@ -247,7 +282,7 @@ async function runMigration(opts, env = process.env) {
     const hasHistory = await histTableExists(client)
     rec.historyTable = hasHistory
     if (!hasHistory && !opts.noHistory) throw new Error('refused: the durable history table nivenxa_ops.migration_history does not exist (run --init-history first, or --no-history for a local test)')
-    if (rec.packageKey) {
+    if (rec.requires) {
       if (!hasHistory) throw new Error('refused: dependency checks need the durable history table (nivenxa_ops.migration_history); run --init-history first')
       for (const [r, sha] of Object.entries(rec.requiredShas)) {
         const dep = await client.query("select 1 from nivenxa_ops.migration_history where package_key = $1 and sha256 = $2 and target = $3 and status = 'committed' limit 1", [r, sha, rec.target])
@@ -321,7 +356,7 @@ async function runMigration(opts, env = process.env) {
   return finish(rec.outcome)
 }
 
-module.exports = { mask, statements, prepareBody, runMigration, initHistory, checkPolicy, redact, sha256File, verdictOf, loadScript, EXIT, HISTORY_DDL }
+module.exports = { mask, statements, prepareBody, runMigration, initHistory, checkPolicy, hostedPackage, redact, sha256File, verdictOf, loadScript, EXIT, HISTORY_DDL }
 
 // ── command line ──
 if (require.main === module) {

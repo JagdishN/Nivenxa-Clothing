@@ -4,6 +4,8 @@
 // Synthetic scratch objects live in schema nx025_probe (removed at the end). The REAL D1.1A migration is used ONLY for rollback / fault-injection
 // cases against the pre-D1.1A baseline (each must leave the database unchanged); it is NOT applied by this script (see runner-apply-d11a.cjs).
 // Nothing here touches production. The script refuses to run unless the target is the declared staging project.
+// RETIRED FOR HOSTED USE (CR-08, 19 Dec 2026): this run left 42 test entries in staging's migration history (document 50). The runner now refuses test files on every hosted database, so this script stops at its first case there.
+// The same guarantees are tested locally by tests/db-real/migration-runner-test.cjs and migration-history-test.cjs.
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
