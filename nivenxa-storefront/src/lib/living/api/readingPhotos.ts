@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@nivenxa/validation'
 import { mapDbError, type HandlerResult } from './finance'
 import { ExtractionError, costMicro, type ExtractionProvider } from './readingExtraction'
+import { isAlreadyStored } from './documents'
 
 // Photographs of meters as READING EVIDENCE. The file type is decided by the file's own first bytes (never by its name or the type the browser claims), the size is capped, the stored name is sanitised and prefixed with a random id, the photograph is
 // registered by the database first (so a duplicate is found before anything is stored) and then stored in the private bucket through the CALLER'S client (storage policies). Extraction never writes a reading: it records proposed items.
@@ -22,6 +23,20 @@ export function safePhotoName(original: string, mime: PhotoMime): string {
   return `${stem || 'photo'}.${EXT[mime]}`
 }
 const bad = (field: string, message: string): HandlerResult<never> => ({ ok: false, error: { code: 'validation_failed', reason: 'invalid_request', message, details: { field } } })
+// CR-07: the reading-evidence bucket accepts a file only at a path the database registered first (biz_reading_photo_access), so no unregistered file can appear here.
+// What can go wrong is the other way round: a registered row whose file was never stored, or a retry refused because the file already is. `storeAt` stores the bytes at
+// the registered path, or ADOPTS an object already there when its bytes hash to the registered sha256 (never overwrites a different one).
+type StoreAt = 'stored' | 'adopted' | 'conflict' | 'refused'
+async function storeAt(supabase: SupabaseClient, path: string, bytes: Uint8Array, mime: string, sha256: string): Promise<StoreAt> {
+  const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType: mime, upsert: false })
+  if (!up.error) return 'stored'
+  if (!isAlreadyStored(up.error as { status?: number; statusCode?: string; message?: string })) return 'refused'
+  const dl = await supabase.storage.from(PHOTO_BUCKET).download(path)
+  if (dl.error || !dl.data) return 'conflict'
+  return createHash('sha256').update(new Uint8Array(await dl.data.arrayBuffer())).digest('hex') === sha256 ? 'adopted' : 'conflict'
+}
+const notStored = (message: string): HandlerResult<never> => ({ ok: false, error: { code: 'forbidden', reason: 'not_allowed', message } })
+const differentFile = (): HandlerResult<never> => ({ ok: false, error: { code: 'conflict', reason: 'duplicate_or_idempotency_conflict', message: 'A different file is already stored under this record; nothing was replaced.' } })
 const notFound = (): HandlerResult<never> => ({ ok: false, error: { code: 'not_found', reason: 'not_found', message: 'That photograph was not found.' } })
 interface PhotoRow { photo_id: string; apartment_id: string; month: string; storage_path: string; mime_type: PhotoMime; status: string; attempts: number; items: number }
 
@@ -50,8 +65,9 @@ export async function uploadReadingPhoto(supabase: SupabaseClient, apartmentId: 
     if (!existing) return notFound()
     target = existing.storage_path
   }
-  const up = await supabase.storage.from(PHOTO_BUCKET).upload(target, file.bytes, { contentType: mime, upsert: false })
-  if (up.error) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'You are not allowed to add photographs to this apartment, or the photograph could not be stored.' } }
+  const st = await storeAt(supabase, target, file.bytes, mime, sha256)   // a retry after a lost answer finds the photograph already stored: adopt it and mark it
+  if (st === 'refused') return notStored('You are not allowed to add photographs to this apartment, or the photograph could not be stored.')
+  if (st === 'conflict') return differentFile()
   const mk = await supabase.rpc('biz_reading_photo_mark_uploaded', { p_photo: r.photo_id })
   if (mk.error) return { ok: false, error: mapDbError(mk.error) }
   return { ok: true, value: { photoId: r.photo_id, duplicate: r.duplicate, status: 'uploaded', month: String(r.month).slice(0, 10) } }
@@ -104,7 +120,7 @@ export function detectEvidenceMime(b: Uint8Array): EvidenceMime | null {
   if (b.length >= 5 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 && b[4] === 0x2d) return 'application/pdf'
   return detectPhotoMime(b)
 }
-export async function uploadMeterEvidence(supabase: SupabaseClient, apartmentId: string, kind: string, subjectId: string, file: { name: string; bytes: Uint8Array }): Promise<HandlerResult<{ fileId: string }>> {
+export async function uploadMeterEvidence(supabase: SupabaseClient, apartmentId: string, kind: string, subjectId: string, file: { name: string; bytes: Uint8Array }): Promise<HandlerResult<{ fileId: string; alreadyAttached?: boolean }>> {
   if (!isUuid(apartmentId) || !isUuid(subjectId)) return bad('subjectId', 'A valid fault or replacement is required.')
   if (kind !== 'fault' && kind !== 'replacement') return bad('kind', 'Evidence belongs to a fault or a replacement.')
   if (file.bytes.length < 1) return bad('file', 'The file is empty.')
@@ -116,9 +132,21 @@ export async function uploadMeterEvidence(supabase: SupabaseClient, apartmentId:
   const path = `${apartmentId}/${ym}/${randomUUID()}-${stem}.${mime === 'application/pdf' ? 'pdf' : EXT[mime]}`
   const sha256 = createHash('sha256').update(file.bytes).digest('hex')
   const reg = await supabase.rpc('biz_meter_evidence_register', { p_kind: kind, p_subject: subjectId, p_path: path, p_sha256: sha256, p_mime: mime, p_bytes: file.bytes.length, p_name: file.name.slice(0, 120) })
-  if (reg.error) return { ok: false, error: mapDbError(reg.error) }
-  const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })
-  if (up.error) return { ok: false, error: { code: 'forbidden', reason: 'not_allowed', message: 'The file could not be stored.' } }
+  if (reg.error) {
+    // CR-07: the register function records the file BEFORE it is stored. If an earlier attempt stopped in between, the record exists without its file and a retry is
+    // refused as "already attached". Complete that record instead: store the same bytes under ITS path (or adopt them if they are there), and answer with its id.
+    if (reg.error.code !== '23505') return { ok: false, error: mapDbError(reg.error) }
+    const { data } = await supabase.from('biz_v_meter_evidence').select('file_id, storage_path').eq('apartment_id', apartmentId).eq('purpose', kind).eq('subject_id', subjectId).eq('sha256', sha256).limit(1)
+    const row = ((data ?? [])[0]) as { file_id: string; storage_path: string } | undefined
+    if (!row) return { ok: false, error: mapDbError(reg.error) }
+    const st = await storeAt(supabase, row.storage_path, file.bytes, mime, sha256)
+    if (st === 'refused') return notStored('The file could not be stored.')
+    if (st === 'conflict') return differentFile()
+    return { ok: true, value: { fileId: row.file_id, alreadyAttached: true } }
+  }
+  const st = await storeAt(supabase, path, file.bytes, mime, sha256)
+  if (st === 'refused') { console.warn(`[living-documents] registered but not stored (kept for completion by a retry of the same file): bucket=${PHOTO_BUCKET} path=${path}`); return notStored('The file was recorded but could not be stored. Add the same file again to finish attaching it.') }
+  if (st === 'conflict') return differentFile()
   return { ok: true, value: { fileId: reg.data as string } }
 }
 export async function downloadMeterEvidence(supabase: SupabaseClient, apartmentId: string, fileId: string): Promise<HandlerResult<{ bytes: Uint8Array; mime: string; name: string }>> {

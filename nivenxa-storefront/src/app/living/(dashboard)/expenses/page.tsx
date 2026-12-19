@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { redirect } from 'next/navigation'
 import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
@@ -172,6 +173,7 @@ async function recordExpenseAction(formData: FormData) {
     recorded_by: userId,
   }).select('id').single()
   if (error || !insertedExpense) {
+    if (receiptPath) await removeIfUnreferenced(supabase, RECEIPT_BUCKET, receiptPath, 'living_expenses', 'receipt_path')   // CR-07: no orphaned receipt
     await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordExpense'))
     redirect('/living/expenses')
   }
@@ -192,6 +194,7 @@ async function recordExpenseAction(formData: FormData) {
     if (lineError) {
       // Don't leave an expense that claims to be billed but isn't.
       await supabase.from('living_expenses').delete().eq('id', insertedExpense.id)
+      if (receiptPath) await removeIfUnreferenced(supabase, RECEIPT_BUCKET, receiptPath, 'living_expenses', 'receipt_path')   // CR-07: only once the expense is really gone
       await setLivingError(t('couldNotAddToCycle', { reason: dbErrorText(lineError.message, lang) }))
       redirect('/living/expenses')
     }

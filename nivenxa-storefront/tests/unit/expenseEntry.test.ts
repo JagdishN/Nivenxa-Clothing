@@ -16,6 +16,8 @@ function fakeClient(opts: { uploadError?: boolean; rpcError?: { code: string } }
   const client = {
     storage: { from: (b: string) => ({ upload: async (p: string, body: Uint8Array, o: unknown) => { calls.push({ kind: 'upload', args: [b, p, body.length, o] }); return opts.uploadError ? { data: null, error: { message: 'denied' } } : { data: { path: p }, error: null } } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ kind: 'rpc:' + fn, args: [args] }); return opts.rpcError ? { data: null, error: opts.rpcError } : { data: DOC, error: null } },
+    // CR-07: the upload first asks the documents view whether the same file is already attached; here it never is (the retry cases are in living-upload-orphans.test.ts)
+    from: () => { const q = { select: () => q, eq: () => q, limit: async () => ({ data: [], error: null }) }; return q },
   } as unknown as SupabaseClient
   return { client, calls }
 }

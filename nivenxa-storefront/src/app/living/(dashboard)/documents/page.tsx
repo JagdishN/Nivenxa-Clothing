@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatMonthLabel, monthKeyFor } from '@/lib/living/format'
@@ -42,6 +43,7 @@ async function uploadAction(formData: FormData) {
     uploaded_by: userId,
   })
   if (error) {
+    await removeIfUnreferenced(supabase, BUCKET, path, 'living_bill_documents', 'file_path')   // CR-07: no orphaned file when the record was refused
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/documents')
   }
@@ -54,12 +56,13 @@ async function deleteAction(id: string, path: string) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
 
-  await supabase.storage.from(BUCKET).remove([path])
+  // CR-07: the record goes first and the file only after it, so a refused delete never leaves a record pointing at a removed file
   const { error } = await supabase.from('living_bill_documents').delete().eq('id', id).eq('apartment_id', apartment.id)
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/documents')
   }
+  await removeIfUnreferenced(supabase, BUCKET, path, 'living_bill_documents', 'file_path')
   await setLivingNotice(t('removed'))
   redirect('/living/documents')
 }
