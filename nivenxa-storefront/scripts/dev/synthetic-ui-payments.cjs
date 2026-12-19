@@ -52,8 +52,7 @@ const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail });
   check('RECONCILIATION: one payment of 1,000 = 600 to the chosen bill + 400 advance; the bill owes 600 less and the advance is 400 more', pay.length === 1 && Number(pay[0].a) === 1000 && alloc === 600 && owed0 - owed1 === 600 && adv1 - adv0 === 400, JSON.stringify({ pay, alloc, owed0, owed1, adv0, adv1 }))
   await go('/living/finance/payments?tab=settled'); t = await text()
   check('What each payment paid: the 600 for the bill is listed, and how it was placed is in words (never the stored word "explicit")', /Bill for 2026-11 \(chosen\)\s*₹600\.00/.test(t) && !/explicit/.test(t), t.slice(0, 600))
-  // OPEN DEFECT CR-11 (19 Dec 2026): the view biz_v_payment_settlements (7g) has no line for a remainder kept as an advance when the payment is recorded, although the page says it lists it. The money itself is right
-  // (the reconciliation above). The correction is a database package and waits for the owner's approval; until then this check fails on purpose and must not be removed or relaxed.
+  // CR-11, corrected by package 7n (19 Dec 2026): until then the view had no line for a remainder kept as an advance and this check failed on purpose.
   check('CR-11 What each payment paid: the parts listed for the payment add up to the whole payment, including the 400 kept as an advance', parts.reduce((a, x) => a + Number(x.a), 0) === 1000 && Number((parts.find((x) => x.k === 'advance') || {}).a) === 400, JSON.stringify(parts))
   await go('/living/finance/payments?tab=history'); t = await text(); check('the new payment appears in the history', /UTR-UI-0001/.test(t))
   await go('/living/finance/credits'); t = await text()

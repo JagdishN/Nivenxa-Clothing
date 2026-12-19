@@ -36,6 +36,11 @@ const ORDER = [
   ['7g', '20261231980000_living_payment_settlement.sql', ['7f']],
   ['7h', '20261231990000_living_adjustment_preview_registration.sql', ['7g']],
   ['7i', '20261231995000_living_reporting_views.sql', ['7h']],
+  ['7j', '20261231997000_living_report_filters_sources_budget.sql', ['7i']],
+  ['7k', '20261231999500_living_initial_settings_and_activation.sql', ['7j']],
+  ['7l', '20261231999700_living_resident_expense_claims.sql', ['7k']],
+  ['7m', '20261231999800_living_role_expiry_apartment_time.sql', ['7l']],
+  ['7n', '20261231999850_living_payment_lines_and_existence_answers.sql', ['7m']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []
