@@ -7,7 +7,8 @@
 -- Revision 2 (19 Dec 2026, CR-02 follow-up R-A2): the filter now includes fnd_*; revision 1 missed the two foundation sequences.
 -- Already compliant (staging, measured 18 Dec: all 16 owner-only): running this changes no privilege. Do not install it there; the pre-check's summary row says so.
 -- Production (default privileges read 18 Dec 2026, PG-D3 assessment section 13: new sequences rwU for anon, authenticated, service_role): none of the 16 sequences exists
--- there yet (only living_* tables, which have no identity columns). They are created by the release packages, open, so on production this runs AFTER those packages, in
+-- there yet: production's migration register (same assessment) lists only NXP-018, NXP-020..023, the legacy privilege hardening and the admin-cap fix, not the
+-- foundation and business packages that create them. They are created by the release packages, open, so on production this runs AFTER those packages, in
 -- the same approved step; its pre-check then reports "part A needed".
 -- Run the pre-check first and keep its output (the restore statements). Idempotent: a second run changes nothing.
 do $$
