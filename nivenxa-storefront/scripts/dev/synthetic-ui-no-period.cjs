@@ -33,7 +33,7 @@ const ADMIN = '90000000-0000-4000-8000-000000000009', TREAS = 'b1000000-0000-400
   check('an expense is recorded with NO billing period and appears in the history', /Gate motor repair/.test(await text()))
   await page.getByRole('button', { name: 'New expense' }).click(); await page.waitForTimeout(300)
   await panel.getByLabel('Category', { exact: true }).selectOption({ index: 1 }); await panel.getByLabel('Description').fill('Roof leak repair'); await panel.getByLabel('Amount').first().fill('12000')
-  await panel.getByLabel('Recover from flats in maintenance').check(); await page.waitForTimeout(300)
+  await panel.getByLabel('Recover from flats in maintenance').check(); await panel.getByText(/Include the expense in:/).first().waitFor({ timeout: 30000 }).catch(() => undefined); await page.waitForTimeout(300)   // the choice comes from the server
   const pt = await panel.innerText()
   check('recovery planning works before any billing period exists: the cycle choice is offered (nothing is published)', /Include the expense in:/.test(pt), pt.slice(0, 300))
   await panel.getByRole('button', { name: 'Save draft' }).click(); await page.getByRole('button', { name: 'Open Roof leak repair' }).waitFor({ timeout: 60000 }).catch(() => undefined); await page.waitForTimeout(500)

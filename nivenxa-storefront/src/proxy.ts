@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { assertNotProductionInDevelopment } from '@/lib/devTargetGuard'
 import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
+import { FLASH_COOKIE, FLASH_HEADER } from '@/lib/living/flashNames'
 
 // Next.js 16 "proxy" (formerly middleware). It must sit at the same level as the `app` folder, so with `src/app` it lives here, in `src/proxy.ts`.
 // R54 (16 Dec 2026): it used to be `middleware.ts` at the project root, which this layout never runs, so Living sessions were never refreshed here and the
@@ -12,7 +13,14 @@ import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
 // Supabase's access token is short-lived; without this, a Living session would silently expire mid-visit instead of refreshing transparently.
 // No redirects here: who may see a page is decided by the Living layouts on the server, as before. Nothing about the session is logged.
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request })
+  // The page sees the request with the one-time message in a header of our own (see the end of this function). A header of that name sent from outside is always dropped.
+  const forward = () => {
+    const headers = new Headers(request.headers), flash = request.cookies.get(FLASH_COOKIE)?.value
+    headers.delete(FLASH_HEADER)
+    if (flash) headers.set(FLASH_HEADER, encodeURIComponent(flash))   // a message may be in Telugu or Hindi; a header may not
+    return NextResponse.next({ request: { headers } })
+  }
+  let response = forward()
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
@@ -27,7 +35,7 @@ export async function proxy(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           for (const { name, value } of cookiesToSet) request.cookies.set(name, value)
-          response = NextResponse.next({ request })
+          response = forward()
           for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options)
         },
       },
@@ -38,10 +46,10 @@ export async function proxy(request: NextRequest) {
     await supabase.auth.getUser()
   }
 
-  // One-time flash message (lib/living/flash.ts): this request's own Server Component render still sees it via cookies() (that reads the INCOMING request),
-  // but stripping it here means the browser drops it right after, so it can never resurface on a later navigation or a refresh.
-  if (request.cookies.get('living_flash')) {
-    response.cookies.delete({ name: 'living_flash', path: '/living' })
+  // One-time flash message (lib/living/flash.ts): dropped from the browser here, so it can never resurface on a later navigation or a refresh. Next.js applies a cookie
+  // changed here to THIS request as well, so the page can no longer read it from the cookie; it gets the message in the header set by forward().
+  if (request.cookies.get(FLASH_COOKIE)) {
+    response.cookies.delete({ name: FLASH_COOKIE, path: '/living' })
   }
 
   return response

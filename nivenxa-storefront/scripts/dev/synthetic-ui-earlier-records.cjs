@@ -90,6 +90,18 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   for (const m of ['post', 'get', 'put']) { const r = await c.request[m](BASE + '/api/living/extract-readings', m === 'get' ? {} : { data: { file: 'x' } }); check(`CS-01 the retired photo-reading address answers "not found" (${m.toUpperCase()}, as the administrator)`, r.status() === 404, r.status()) }
   { const r = await c.request.post(BASE + '/api/living/extract-readings', { multipart: { file: { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('x') } } }); check('CS-01 a photo sent to the retired address is not accepted (an error page, no readings)', r.status() >= 400 && !/"rows"/.test(await r.text()), r.status()) }
 
+  // RE-17, readings: typed as before; a refused save or start is never reported as done
+  const cur = async () => (await q('select current_reading::float c from public.living_water_readings where flat_id = $1 and month = $2', [F[0], day(-1, 1)]))[0]?.c
+  const shown = () => p.locator(`input[name="current_${F[0]}"]`)
+  await go('/living/water'); const before = await cur(), typed = Number(await shown().inputValue())
+  await shown().fill(String(typed + 5)); t = await without('update', 'living_water_readings', async () => { await p.getByRole('button', { name: 'Save', exact: true }).first().click(); await p.getByText(/allowed|denied|permission|readings saved/i).first().waitFor({ timeout: 30000 }).catch(() => undefined); return text() })
+  const all = async () => JSON.stringify(await q('select month::text, flat_id, current_reading::float from public.living_water_readings where apartment_id = $1 order by 1, 2', [A]))
+  check('RE-17 SAVING READINGS while the database refuses the change: the reading stays and the screen does not say "saved"', (await cur()) === before && !(await all()).includes(String(typed + 5)) && !/readings saved/i.test(t) && /allowed|denied|permission/i.test(t), t)
+  await go('/living/water'); await shown().fill(String(typed + 5)); await p.getByRole('button', { name: 'Save', exact: true }).first().click(); t = await text()
+  check('once the database answers again, the typed reading is saved', (await all()).includes(String(typed + 5)), t)
+  { const toast = () => p.locator('[role=status]').filter({ hasText: /Saved\./ }).count(); const seen = await toast() || /Saved\./.test(t); await p.waitForTimeout(5500); await p.getByRole('link', { name: 'Payments', exact: true }).first().click(); await p.waitForURL('**/living/payments**', { timeout: 60000 }); await p.waitForTimeout(800)
+    check('RE-17 the person is told "Saved." once, and the message does not come back on the next page', !!seen && (await toast()) === 0, t) }
+
   // RE-02 / RE-05: the normal road still works, then starting the next month
   await go('/living/maintenance'); { const b = p.getByRole('button', { name: /^Publish/ }).first(); const l = (await b.innerText()).trim(); await b.click(); t = await yes(l) }
   check('once the database answers again, the month is published', (await q('select status from public.living_maintenance_months where id = $1', [P2]))[0].status === 'published', t)

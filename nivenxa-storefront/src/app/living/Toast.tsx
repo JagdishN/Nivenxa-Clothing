@@ -5,7 +5,7 @@ import styles from './Toast.module.scss'
 
 /**
  * Renders the flash message the server-rendered layout read for THIS
- * request (see lib/living/flash.ts + middleware.ts's one-time-cookie
+ * request (see lib/living/flash.ts + src/proxy.ts's one-time-cookie
  * cleanup) — no URL involved at all, unlike the old ?notice=/?error=
  * query-param version. `initial` is a fresh prop on every navigation
  * (living/layout.tsx is force-dynamic), so each new non-null value is
@@ -14,6 +14,7 @@ import styles from './Toast.module.scss'
 export default function Toast({ initial, dismissLabel }: { initial: LivingFlashMessage | null; dismissLabel: string }) {
   const [message, setMessage] = useState(initial)
   const [lastInitial, setLastInitial] = useState(initial)
+  const [shownId, setShownId] = useState(initial?.id)
 
   // "Adjusting state when a prop changes," done during render rather than in
   // an effect (react.dev's own recommended pattern for this) — Toast is
@@ -22,7 +23,9 @@ export default function Toast({ initial, dismissLabel }: { initial: LivingFlashM
   // "new flash message arrived" signal, without an extra render's delay.
   if (initial !== lastInitial) {
     setLastInitial(initial)
-    setMessage(initial)
+    // the same message once more (its cookie had not expired when the next page was opened) is not news
+    if (!initial?.id || initial.id !== shownId) setMessage(initial)
+    if (initial?.id) setShownId(initial.id)
   }
 
   useEffect(() => {
