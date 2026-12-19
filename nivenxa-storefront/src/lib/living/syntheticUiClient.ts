@@ -11,6 +11,9 @@ let pool: Pool | null = null
 // PostgREST returns dates as 'YYYY-MM-DD' and timestamps as ISO strings; match that so screens see the same shapes
 types.setTypeParser(1082, (v: string) => v)
 types.setTypeParser(1184, (v: string) => new Date(v).toISOString())
+// numeric and bigint columns arrive as JSON numbers from PostgREST, never as text
+types.setTypeParser(1700, Number)
+types.setTypeParser(20, Number)
 const ident = (s: string) => {
   if (!/^[a-z_][a-z0-9_]*$/i.test(s)) throw new Error('bad identifier')
   return '"' + s + '"'
@@ -92,12 +95,36 @@ class Query {
   private off = 0
   private cols = '*'
   private wantOne = false
+  private maybe = false
+  private write: { kind: 'insert' | 'update' | 'delete' | 'upsert'; values?: Record<string, unknown>[]; onConflict?: string; ignore?: boolean } | null = null
+  private returning = false
+  private count = false
+  private head = false
   constructor(
     private table: string,
     private user: string,
   ) {}
-  select(cols = '*') {
+  select(cols = '*', o?: { count?: 'exact'; head?: boolean }) {
     this.cols = cols
+    if (this.write) this.returning = true
+    this.count = o?.count === 'exact'
+    this.head = o?.head === true
+    return this
+  }
+  insert(v: Record<string, unknown> | Record<string, unknown>[]) {
+    this.write = { kind: 'insert', values: Array.isArray(v) ? v : [v] }
+    return this
+  }
+  upsert(v: Record<string, unknown> | Record<string, unknown>[], o?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    this.write = { kind: 'upsert', values: Array.isArray(v) ? v : [v], onConflict: o?.onConflict ?? 'id', ignore: o?.ignoreDuplicates === true }
+    return this
+  }
+  update(v: Record<string, unknown>) {
+    this.write = { kind: 'update', values: [v] }
+    return this
+  }
+  delete() {
+    this.write = { kind: 'delete' }
     return this
   }
   eq(c: string, v: unknown) {
@@ -106,6 +133,14 @@ class Query {
   }
   neq(c: string, v: unknown) {
     this.filters.push([c, '<>', v])
+    return this
+  }
+  lt(c: string, v: unknown) {
+    this.filters.push([c, '<', v])
+    return this
+  }
+  gt(c: string, v: unknown) {
+    this.filters.push([c, '>', v])
     return this
   }
   gte(c: string, v: unknown) {
@@ -164,6 +199,7 @@ class Query {
   }
   maybeSingle() {
     this.wantOne = true
+    this.maybe = true
     return this
   }
   single() {
@@ -173,6 +209,18 @@ class Query {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   then(res: (v: any) => unknown, rej?: (e: unknown) => unknown) {
     return this.run().then(res, rej)
+  }
+  /** The statement of a write, as PostgREST sends it: the row-level security and the column rights of the signed-in person decide. Values travel as JSON, so jsonb, dates and numbers arrive as their column type. */
+  private writeSql(where: string[], params: unknown[]): string {
+    const w = this.write!, t = `public.${ident(this.table)}`
+    const cond = where.length ? ` where ${where.join(' and ')}` : ''
+    if (w.kind === 'delete') return `delete from ${t} t${cond}`
+    const cols = [...new Set(w.values!.flatMap((v) => Object.keys(v).filter((k) => v[k] !== undefined)))].map(ident)
+    params.push(JSON.stringify(w.kind === 'update' ? w.values![0] : w.values))
+    const from = `$${params.length}::jsonb`
+    if (w.kind === 'update') return `update ${t} t set ${cols.map((c) => `${c} = (select r.${c} from jsonb_populate_record(null::${t}, ${from}) r)`).join(', ')}${cond}`
+    const conflict = w.kind === 'upsert' ? ` on conflict (${w.onConflict!.split(',').map((c) => ident(c.trim())).join(', ')}) ${w.ignore ? 'do nothing' : `do update set ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}`}` : ''
+    return `insert into ${t} as t (${cols.join(', ')}) select ${cols.map((c) => 'r.' + c).join(', ')} from jsonb_populate_recordset(null::${t}, ${from}) r${conflict}`
   }
   private async run() {
     try {
@@ -193,18 +241,28 @@ class Query {
         })
         where.push(`(${parts.join(' or ')})`)
       }
+      if (this.write) {
+        const sql = this.writeSql(where, params)
+        const rows = (await withUser(this.user, true, async (q) => q(sql + (this.returning ? ` returning ${await selectList(q, this.table, this.cols)}` : ''), params))).rows
+        if (!this.returning) return { data: null, error: null, count: null }
+        if (this.wantOne) return rows.length > 1 || (rows.length === 0 && !this.maybe) ? { data: null, error: { code: 'PGRST116', message: 'not exactly one row' }, count: null } : { data: rows[0] ?? null, error: null, count: null }
+        return { data: rows, error: null, count: null }
+      }
+      let total: number | null = null
       const rows = (await withUser(this.user, false, async (q) => {
+        if (this.count) total = Number((await q(`select count(*) n from public.${ident(this.table)} t${where.length ? ' where ' + where.join(' and ') : ''}`, params)).rows[0].n)
+        if (this.head) return { rows: [] }
         const cols = await selectList(q, this.table, this.cols)
         const sql = `select ${cols} from public.${ident(this.table)} t${where.length ? ' where ' + where.join(' and ') : ''}${this.ord.length ? ' order by ' + this.ord.join(', ') : ''} limit ${Number(this.lim)}${this.off ? ' offset ' + Number(this.off) : ''}`
         return q(sql, params)
       })).rows
       if (this.wantOne) {
-        if (rows.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' } }
-        return { data: rows[0] ?? null, error: null }
+        if (rows.length > 1) return { data: null, error: { code: 'PGRST116', message: 'multiple rows' }, count: total }
+        return { data: rows[0] ?? null, error: null, count: total }
       }
-      return { data: rows, error: null }
+      return { data: this.head ? null : rows, error: null, count: total }
     } catch (e) {
-      return { data: null, error: wrap(e) }
+      return { data: null, error: wrap(e), count: null }
     }
   }
 }

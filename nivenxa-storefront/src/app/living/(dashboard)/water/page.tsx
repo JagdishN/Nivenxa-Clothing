@@ -35,7 +35,6 @@ import { translator } from '@/app/living/_ui/i18n'
 import { LW } from '@/app/living/_ui/text/legacyWater'
 import Tabs from '../Tabs'
 import ReadingsTable from './ReadingsTable'
-import UploadReadingsForm from './UploadReadingsForm'
 
 async function ensureReadingsAction() {
   'use server'
@@ -57,47 +56,6 @@ async function ensureReadingsAction() {
   const problem = rows.length ? writeProblem(await supabase.from('living_water_readings').insert(rows).select('id')) : null
   if (problem) await setLivingError(dbErrorText(problem, await getLang()))
   redirect('/living/water')
-}
-
-/**
- * Called directly from UploadReadingsForm (not a <form action>) once the
- * Admin has reviewed/corrected the extracted rows. Returns a result instead
- * of calling redirect() — redirect() throws internally to signal navigation,
- * and a plain-function server-action call awaited inside the caller's own
- * try/catch (as UploadReadingsForm's confirm() does) intercepts that throw
- * before Next's own handling ever sees it, so a successful save came back
- * looking like a failure. The client navigates itself once this resolves.
- */
-async function applyExtractedReadingsAction(entries: { flatId: string; current: number }[]): Promise<{ error?: string }> {
-  'use server'
-  const { supabase, apartment } = await requireMembership(['admin'])
-  const month = await getBillingWaterMonth(supabase, apartment.id)
-  if (await isCalendarMonthFinancialStatementLocked(supabase, apartment.id, month)) {
-    return { error: await finalizedMessage() }
-  }
-
-  for (const entry of entries) {
-    const existing = await getWaterReading(supabase, entry.flatId, month)
-    if (existing) {
-      const { error } = await supabase
-        .from('living_water_readings')
-        .update({ current_reading: entry.current, updated_at: new Date().toISOString() })
-        .eq('id', existing.id)
-      if (error) return { error: dbErrorText(error.message, await getLang()) }
-    } else {
-      const history = await getReadingHistory(supabase, entry.flatId, 1)
-      const previous = history[0]?.current_reading ?? null
-      const { error } = await supabase.from('living_water_readings').insert({
-        apartment_id: apartment.id,
-        flat_id: entry.flatId,
-        month,
-        previous_reading: previous,
-        current_reading: entry.current,
-      })
-      if (error) return { error: dbErrorText(error.message, await getLang()) }
-    }
-  }
-  return {}
 }
 
 async function saveReadingsAction(formData: FormData) {
@@ -328,13 +286,6 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                         <p className={theme.muted}>{t('noCommonReading', { flat: commonFlat.flat_no })}</p>
                       )}
                     </div>
-                  )}
-
-                  {isViewingCurrentMonth && (
-                    <UploadReadingsForm
-                      flats={flats.map((flat) => ({ id: flat.id, flatNo: flat.flat_no, previous: readings.get(flat.id)?.previous_reading ?? null }))}
-                      apply={applyExtractedReadingsAction}
-                    />
                   )}
 
                   {!isViewingCurrentMonth ? (

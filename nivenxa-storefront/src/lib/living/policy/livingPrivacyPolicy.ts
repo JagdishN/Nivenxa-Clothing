@@ -10,11 +10,11 @@
 //    tenant_name/tenant_contact columns. Every "tenant"/"custom role"
 //    mention in the original copy is removed or reworded to the real
 //    three-role model.
-//  - Only ONE AI feature exists: reading-sheet photo extraction
-//    (src/app/api/living/extract-readings/route.ts, Anthropic). The route
-//    receives the image only; nothing from the database reaches the model,
-//    and the photo is not stored by the App (it is previewed in the browser
-//    and sent for extraction) — the "ai" item below says exactly that.
+//  - Only ONE AI feature exists: reading-sheet photo extraction (Anthropic),
+//    in src/lib/living/api/readingExtraction.ts. The earlier route
+//    (/api/living/extract-readings, photo not stored) was retired on
+//    19 Dec 2026 (CS-01); the current workflow STORES the photo, so the "ai"
+//    item below awaits the owner-approved correction L1.
 //
 // Grievance Officer, GSTIN, address and support contact all come from
 // @/lib/legalEntity (the single source of truth for business details) —
