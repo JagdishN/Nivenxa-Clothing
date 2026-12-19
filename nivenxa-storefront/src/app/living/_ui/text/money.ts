@@ -130,6 +130,13 @@ export const MONEY = {
   mode_selected: { en: 'chosen', te: 'ఎంచుకున్నది', hi: 'चुना गया' },
   mode_remainder: { en: 'remainder', te: 'మిగిలినది', hi: 'बाक़ी' },
   mode_later: { en: 'decided later', te: 'తర్వాత నిర్ణయం', hi: 'बाद में तय' },
+  // the words the database stores in biz_v_payment_settlements.mode (package 7g); 'explicit' is shown as 'chosen'
+  mode_reallocation: { en: 'moved', te: 'మార్చబడింది', hi: 'बदला गया' },
+  mode_release: { en: 'taken back', te: 'వెనక్కి తీసుకున్నది', hi: 'वापस लिया गया' },
+  mode_hold: { en: 'held back', te: 'పక్కన ఉంచినది', hi: 'रोका गया' },
+  mode_apply: { en: 'used for dues', te: 'బకాయిలకు వాడినది', hi: 'बकाया में लगाया गया' },
+  mode_to_advance: { en: 'moved to advance', te: 'ముందస్తుకు మార్చినది', hi: 'अग्रिम में डाला गया' },
+  mode_unapplied: { en: 'from money held back', te: 'పక్కన ఉంచిన డబ్బు నుండి', hi: 'रोकी गई राशि से' },
   noSettlements: { en: 'Nothing to show yet', te: 'ఇంకా చూపించడానికి ఏమీ లేదు', hi: 'अभी दिखाने को कुछ नहीं' },
 
   // unapplied money

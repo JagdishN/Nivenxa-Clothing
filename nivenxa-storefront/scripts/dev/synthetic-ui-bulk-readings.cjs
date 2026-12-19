@@ -3,7 +3,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-bulk-readings.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { launchBrowser } = require('./lib/browser.cjs')
+const { launchBrowser, pressAndAnswer } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const ExcelJS = require('exceljs')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
@@ -27,6 +27,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
   const row = (pgx, flat) => pgx.locator('tbody tr', { has: pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`)) })
   const closing = (pgx, flat) => pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`))
   const READ = `/living/finance/water?tab=readings&month=${MONTH}`
+  const checkReadings = () => pressAndAnswer(page, page.getByRole('button', { name: 'Check the readings' }), /\/ops\/water\/bulk-readings/)   // waits for the database's answer, however slow the workstation is
 
   // ── the grid ──
   await go(READ)
@@ -52,22 +53,22 @@ const TODAY = new Date().toISOString().slice(0, 10)
   await page.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData('text', '131\n101'); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })) })
   check('COPY AND PASTE: several lines pasted into a closing cell fill the cells below it', (await closing(page, '301').inputValue()) === '131' && (await closing(page, '302').inputValue()) === '101')
   // unsaved data preserved on reload
-  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(800)
+  await page.reload({ waitUntil: 'networkidle' }); await page.getByText(/unsaved reading\(s\)/).first().waitFor({ timeout: 30000 }).catch(() => undefined)
   check('UNSAVED DATA SURVIVES A RELOAD: the typed readings are restored with a notice, still not entered', (await closing(page, '301').inputValue()) === '131' && /unsaved reading/.test(await page.locator('body').innerText()) && (await readings()) === n0)
   // inline validation: closing below the opening
-  await closing(page, '302').fill('1'); await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
+  await closing(page, '302').fill('1'); await checkReadings()
   let body = await page.locator('body').innerText()
   check('INLINE VALIDATION: a closing reading below the opening is flagged "Fix" against its row with the reason', /Fix/.test(body) && /below the opening reading/.test(body), body.slice(0, 200))
   check('THE COMMIT IS BLOCKED while a row has an error', await page.getByRole('button', { name: 'Enter all readings' }).first().isDisabled())
   check('ENTERED VALUES ARE PRESERVED after a failed check', (await closing(page, '301').inputValue()) === '131' && (await closing(page, '302').inputValue()) === '1')
   // warning confirmation: a very high reading
-  await closing(page, '302').fill('100'); await closing(page, '301').fill('9000'); await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
+  await closing(page, '302').fill('100'); await closing(page, '301').fill('9000'); await checkReadings()
   body = await page.locator('body').innerText()
   check('WARNING: a reading far above the average is a "Check" row that needs confirmation (or at least is flagged)', /Check/.test(body) && /more than three times|to confirm/.test(body), body.slice(0, 200))
   const enterBtn = page.getByRole('button', { name: 'Enter all readings' }).first()
   const warnBox = page.getByLabel(/I have reviewed the/)
   if (await warnBox.count()) { check('WARNING CONFIRMATION: the batch cannot be entered until the warnings are confirmed', await enterBtn.isDisabled()); await warnBox.check() }
-  await closing(page, '301').fill('131'); await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
+  await closing(page, '301').fill('131'); await checkReadings()
   // concurrent update protection: someone else enters flat 301 meanwhile (second browser context, the single-entry API)
   const other = await ctxFor('treasurer'); const op = await other.newPage(); await go(READ, op)
   const m301 = (await q("select id from biz_water_meters where serial = 'M-301'"))[0].id
@@ -75,24 +76,24 @@ const TODAY = new Date().toISOString().slice(0, 10)
   void prev
   const resp = await other.request.post(`${BASE}/api/v1/living/finance/apartments/${A}/ops/water/enter-reading`, { headers: { Origin: BASE }, data: { meterId: m301, month: M1, closing: 125, date: TODAY, opening: Number((await q("select coalesce((select closing::numeric from biz_water_readings where meter_id = $1 and month < $2 order by month desc limit 1), 92) c", [m301, M1]))[0].c) } })
   check('SOMEONE ELSE ENTERS FLAT 301 MEANWHILE (single entry through the API)', resp.ok(), (await resp.text()).slice(0, 200))
-  await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
+  await checkReadings()
   body = await page.locator('body').innerText()
   check('CONCURRENT UPDATE PROTECTION: the grid (loaded before) is refused for flat 301 with "changed by someone else"; nothing overwrites the other entry', /changed by someone else/.test(body) && Number((await q('select closing::numeric c from biz_water_readings where meter_id = $1 and month = $2', [m301, M1]))[0].c) === 125, body.slice(0, 300))
   // partial collection: enter only flat 302 now (301 is reloaded later)
-  await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(800)
+  await page.reload({ waitUntil: 'networkidle' }); await page.getByText(/unsaved reading\(s\)/).first().waitFor({ timeout: 30000 }).catch(() => undefined)
   check('AFTER A RELOAD THE OTHER USER\'S READING (125) IS SHOWN, and the unsaved 302 entry is restored on top, with a notice that the stale 301 draft was not applied', (await closing(page, '301').inputValue()) === '125' && (await closing(page, '302').inputValue()) === '100' && /not restored because the reading changed/.test(await page.locator('body').innerText()),(await closing(page, '301').inputValue()) + '/' + (await closing(page, '302').inputValue()))
-  await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
+  await checkReadings()
   const w2 = page.getByLabel(/I have reviewed the/); if (await w2.count()) await w2.check()
   body = await page.locator('body').innerText(); const canEnter = !(await page.getByRole('button', { name: 'Enter all readings' }).first().isDisabled())
   check('PARTIAL COLLECTION: only the rows with a reading are in the batch; the rest of the apartment is not required', canEnter, body.slice(0, 300))
-  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }).click(); await page.waitForTimeout(2500)
+  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await pressAndAnswer(page, page.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }), /\/ops\/water\/bulk-confirm/); await page.waitForTimeout(800)
   const after = await readings()
   check('THE CONFIRMED BATCH IS ENTERED (302 now has its reading; the common meter is still missing)', after === n0 + 2 || after === n0 + 1, `${n0} -> ${after}`)
   check('THE UNSAVED DRAFT IS CLEARED after the batch is entered', await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('nx-bulk-readings')).every((k) => !localStorage.getItem(k))))
   await page.screenshot({ path: path.join(out, 'bulk-1-grid-desktop.png'), fullPage: true })
   // publication readiness is independent: preparing December still reports the missing common-meter reading
   await go(`/living/finance/water?tab=billing&month=${MONTH}`); body = await page.locator('body').innerText()
-  check('PUBLICATION READINESS IS INDEPENDENT: the billing tab still lists the missing reading(s) as blockers and the calculation is not offered as ready', /thing[s]? to fix first|No water reading/.test(body), body.slice(0, 300))
+  check('PUBLICATION READINESS IS INDEPENDENT: the billing tab still lists the missing reading(s) as blockers and the calculation is not offered as ready', /[1-9]\d* thing\(s\) to fix first/.test(body) && /Meter M-COMMON has no reading for this month/.test(body) && !/Publish water bills/.test(body), body.slice(0, 300))
 
   // ── spreadsheet upload through the route (formats, size, headers, duplicates, unknown meters, period, numbers, permissions, malformed) ──
   const post = async (c, name, buf, month = M1, mime = 'application/octet-stream') => { const r = await c.request.post(`${BASE}/api/v1/living/finance/apartments/${A}/readings/parse`, { headers: { Origin: BASE }, multipart: { file: { name, mimeType: mime, buffer: buf }, ...(month === null ? {} : { month }) } }); let j = null; try { j = await r.json() } catch { /* not json */ } return { status: r.status(), j } }

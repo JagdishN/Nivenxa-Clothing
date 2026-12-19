@@ -64,7 +64,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       <Pager base={BASE} params={{ tab, flat: flatId }} page={page} more={r.ok && r.value.more} t={t} /></>
     else {
       const what = (x: Row) => x.target_kind === 'bill' ? t('tk_bill', { month: String(x.target_month ?? '').slice(0, 7) }) : x.target_kind === 'adjustment' ? t('tk_adjustment') : x.target_kind === 'late_charge' ? t('tk_late_charge') : x.target_kind === 'advance' ? t('tk_advance') : x.target_kind === 'unapplied' ? t('tk_unapplied') : String(x.target_kind ?? '')
-      const modeKey = (m: unknown) => (['automatic', 'selected', 'remainder', 'later'].includes(String(m)) ? t(`mode_${String(m) as 'automatic'}`) : String(m ?? ''))
+      const MODES = { automatic: 'mode_automatic', explicit: 'mode_selected', selected: 'mode_selected', remainder: 'mode_remainder', later: 'mode_later', reallocation: 'mode_reallocation', release: 'mode_release', hold: 'mode_hold', apply: 'mode_apply', to_advance: 'mode_to_advance', unapplied: 'mode_unapplied' } as const
+      const modeKey = (m: unknown) => { const k = MODES[String(m) as keyof typeof MODES]; return k ? t(k) : String(m ?? '') }
       body = <>{filter}<p className={s.sub}>{t('setLead')}</p>
         <DataTable<Row> caption={t('setTitle')} rows={rows} rowKey={(x) => `${x.payment_id}-${x.target_kind}-${x.target_id}-${x.batch_key}-${x.at}`} empty={<EmptyState title={t('noSettlements')} />} columns={[
           { key: 'd', label: t('date'), render: (x) => String(x.paid_date) },

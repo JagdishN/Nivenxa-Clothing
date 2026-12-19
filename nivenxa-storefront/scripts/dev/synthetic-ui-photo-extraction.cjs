@@ -59,7 +59,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   const dec = await page.getByRole('button', { name: /Use 1\d\d(\.5)? instead|Use \d+(\.\d+)? instead/ }).count()
   check('A PROBABLE DECIMAL MISREAD IS FLAGGED, NOT FIXED: the value stays as read (' + v302 + ') and a button offers the alternative', dec >= 1 && /decimal point/.test(await page.locator('body').innerText()), dec + ' ' + v302)
   // uncertain / ambiguous values need the user
-  const unplaced = page.getByText(/Values from photographs that need your decision/)
+  const unplaced = page.getByRole('table', { name: /Values from photographs that need your decision/ })   // one table of undecided values; its caption repeats the title for screen readers
   check('AN UNCERTAIN LABEL OR AN UNREADABLE VALUE IS NEVER PLACED FOR YOU: they are listed for a decision with their notes (flat number unclear; 5O1 could not be read)', (await unplaced.count()) === 1 && /flat number unclear/.test(await page.locator('body').innerText()) && /could not be read as a number/.test(await page.locator('body').innerText()), (await page.locator('body').innerText()).slice(0, 1800))
   // blocked until reviewed
   await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
@@ -75,7 +75,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   // selective retry of the failed photographs
   const retry = page.getByRole('button', { name: 'Try again' }).first()
   check('SELECTIVE RETRY IS OFFERED ONLY FOR PHOTOGRAPHS THAT FAILED', (await page.getByRole('button', { name: 'Try again' }).count()) >= 2)
-  await retry.click(); await page.waitForTimeout(2500)
+  await retry.click(); for (let i = 0; i < 40 && (await q(`select count(*)::int n from biz_reading_photos where status = 'failed' and attempts = 2`))[0].n === 0; i++) await page.waitForTimeout(500)
   const att = await q(`select max(attempts)::int a from biz_reading_photos where status = 'failed'`)
   check('RETRYING ONE FAILED PHOTOGRAPH TRIES THAT PHOTOGRAPH ONLY (attempt count 2 for one, 1 for the other)', att[0].a === 2 && (await q(`select count(*)::int n from biz_reading_photos where attempts = 1 and status = 'failed'`))[0].n === 1, JSON.stringify(att))
   // user places an uncertain-label item by naming the meter

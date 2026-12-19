@@ -3,20 +3,20 @@
 // the real forms, prepares the calculation and publishes. It changes the synthetic database: re-run scripts/dev/synthetic-ui-seed.cjs to reset. Needs the synthetic dev server (default http://localhost:3100).
 //   node scripts/dev/synthetic-ui-workflow.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { chromium } = require('playwright')
-const BASE = process.env.SYNTH_URL || 'http://localhost:3100'
-if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) { console.error('Local URL only.'); process.exit(3) }
+const { launchBrowser, confirmForm } = require('./lib/browser.cjs')
+const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
+if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used (port 3100 is the owner\'s).'); process.exit(3) }
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 const log = []; let failed = 0
 const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + detail)) }
 ;(async () => {
-  const browser = await chromium.launch(); const ctx = await browser.newContext({ viewport: { width: 1280, height: 2000 } })
+  const browser = await launchBrowser(); const ctx = await browser.newContext({ viewport: { width: 1280, height: 2000 } })
   await ctx.addCookies([{ name: 'nx_synthetic_user', value: '10000000-0000-4000-8000-000000000001', url: BASE }])
   const page = await ctx.newPage(); const go = (p) => page.goto(BASE + p, { waitUntil: 'networkidle', timeout: 120000 })
   const text = () => page.locator('main, body').first().innerText()
 
   await go('/living/finance/water?tab=billing&month=2026-12')
-  let t = await text(); check('readiness shows the blockers with direct links', /No water reading for flat 301/.test(t) && /No water reading for flat 302/.test(t) && /cost/i.test(t) || /3 things to fix first|things to fix first/.test(t))
+  let t = await text(); check('readiness shows the blockers with direct links', /3 thing\(s\) to fix first/.test(t) && /Flat 301: no meter reading/.test(t) && /Flat 302: no meter reading/.test(t) && /M-COMMON has no reading/.test(t), t.slice(0, 900))
   check('a direct link leads to the readings tab', (await page.getByRole('link', { name: /Enter the reading/ }).first().getAttribute('href')).includes('tab=readings'))
 
   // preparing before fixing is refused by the database and says why (nothing is saved)
@@ -26,30 +26,30 @@ const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail });
   // enter the three missing readings through the form
   await go('/living/finance/water?tab=readings&month=2026-12')
   const enter = async (meterLabel, closing, opening) => {
-    const form = page.getByRole('form', { name: 'Enter a reading' })
+    await page.getByRole('button', { name: 'Enter one reading', exact: true }).click(); const form = page.getByRole('dialog', { name: 'Enter one reading' }); await form.waitFor()   // the form opens in a side panel (UI step 1)
     await form.getByLabel(/Meter/).selectOption({ label: meterLabel }); if (opening) await form.getByLabel(/Opening/).fill(String(opening))
-    await form.getByLabel(/Closing reading/).fill(String(closing)); await form.getByLabel(/Reading date/).fill('2026-12-07'); await form.getByRole('button', { name: 'Save reading' }).click(); await page.waitForTimeout(1500)
+    await form.getByLabel(/Closing reading/).fill(String(closing)); await form.getByLabel(/Reading date/).fill('2026-12-07'); await confirmForm(page, form, 'Save reading'); await page.waitForTimeout(800); if (await form.isVisible()) await form.getByRole('button', { name: 'Close', exact: true }).click()
   }
-  await enter('M-301 · flat', 120, 80 + 12); await enter('M-302 · flat', 95, 60 + 15); await enter('M-COMMON · common', 78, 60)
+  await enter('M-301 · A flat', 120, 80 + 12); await enter('M-302 · A flat', 95, 60 + 15); await enter('M-COMMON · Common area', 78, 60)
   t = await text(); check('readings appear in the table, including the estimate with its reason', /301/.test(t) && /302/.test(t) && /Estimated/.test(t) && /meter glass broken/.test(t))
   await page.screenshot({ path: path.join(out, 'workflow-1-readings-entered.png'), fullPage: true })
 
   // supply cost
   await go('/living/finance/water?tab=supply&month=2026-12')
-  const sup = page.getByRole('form', { name: 'Record supply for this month' })
-  await sup.getByLabel(/Source/).selectOption({ label: 'Private tanker 10 kL (private tanker)' }); await sup.getByLabel(/Quantity delivered/).fill('20000'); await sup.getByLabel(/^Cost/).fill('4200'); await sup.getByRole('button', { name: 'Add supply' }).click(); await page.waitForTimeout(1500)
+  await page.getByRole('button', { name: 'Record supply for this month', exact: true }).click(); const sup = page.getByRole('dialog', { name: 'Record supply for this month' }); await sup.waitFor()
+  await sup.getByLabel(/Source/).selectOption({ label: 'Private tanker 10 kL (Private tanker)' }); await sup.getByLabel(/Quantity delivered/).fill('20000'); await sup.getByLabel(/^Cost/).fill('4200'); await confirmForm(page, sup, 'Add supply'); await page.waitForTimeout(800)
   check('supply cost appears for the month', /4,200\.00/.test(await text()))
 
   await go('/living/finance/water?tab=billing&month=2026-12')
   t = await text(); check('readiness is now ready', /Ready to calculate/.test(t), t.slice(0, 400))
   await page.getByRole('button', { name: 'Prepare and calculate' }).click(); await page.waitForTimeout(2000)
-  t = await text(); check('the calculation shows actual cost, billed amount and the unbilled recovery gap (from the database)', /Actual water cost/.test(t) && /Unbilled recovery gap/.test(t) && /Billed to flats/.test(t))
+  t = await text(); check('the calculation shows actual cost, billed amount and the unbilled recovery gap (from the database)', /Actual water cost/.test(t) && /Cost not billed to anyone/.test(t) && /Billed to flats/.test(t))
   await page.screenshot({ path: path.join(out, 'workflow-2-calculated.png'), fullPage: true })
 
   await page.getByRole('button', { name: 'Publish water bills' }).first().click(); await page.waitForTimeout(500)
   await page.getByRole('alertdialog').getByRole('button', { name: 'Publish water bills' }).click(); await page.waitForTimeout(2500)
   await go('/living/finance/water?tab=history&month=2026-12'); t = await text()
-  check('history shows December as published', /2026-12/.test(t) && /published/i.test(t))
+  check('history shows December as published', /Published/.test(await page.getByRole('row').filter({ hasText: 'Dec 2026' }).innerText().catch(() => '')), t.slice(0, 900))
   await go('/living/finance/maintenance?tab=collection&month=2026-12'); t = await text()
   check('the water bills appear for collection, unpaid', /Water/.test(t) && /Unpaid/.test(t))
   await page.screenshot({ path: path.join(out, 'workflow-3-collection.png'), fullPage: true })

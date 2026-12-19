@@ -49,8 +49,11 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
   const [pick, setPick] = useState<Record<string, { meter: string; value: string }>>({})
   const [restored, setRestored] = useState(0), [skipped, setSkipped] = useState(0), [hydrated, setHydrated] = useState(false)
   const [defaultDate, setDefaultDate] = useState(today), [q, setQ] = useState(''), [page, setPage] = useState(0), [filter, setFilter] = useState<'all' | 'problems'>('all')
-  const [rep, setRep] = useState<Report | null>(null), [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
+  const [rep, setRep] = useState<Report | null>(null), [dirty, setDirty] = useState(false), [changed, setChanged] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
   const dlg = useRef<HTMLDialogElement>(null)
+  // two different things: `dirty` = entries not saved in the shared draft or entered; `changed` = entries changed since the last check. Checking saves nothing, and saving a draft checks nothing.
+  const rowsNow = useRef(rows); useEffect(() => { rowsNow.current = rows }, [rows])
+  const edits = useRef(0), touch = () => { edits.current++; setDirty(true); setChanged(true) }
   // unsaved entries survive a reload, a closed tab and a failed save: they are kept in this browser until the batch is entered, and restored on top of what the database holds
   useEffect(() => {
     const t = setTimeout(() => {      // after hydration, from the browser's own storage
@@ -88,7 +91,7 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
     return true
   }), [rows, q, filter, checked, apiIndex])
   const pages = Math.max(1, Math.ceil(view.length / PAGE)), cur = Math.min(page, pages - 1), slice = view.slice(cur * PAGE, cur * PAGE + PAGE)
-  const set = (i: number, p: Partial<ReadingRow>) => { setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r))); setDirty(true) }
+  const set = (i: number, p: Partial<ReadingRow>) => { setRows((x) => x.map((r, j) => (j === i ? { ...r, ...p } : r))); touch() }
   /** Fold pasted or uploaded rows into the grid. A row is matched to an existing one by serial number, or by flat number when that flat has exactly one row; a flat with several meters is never guessed (the row stays separate and the check names the ambiguity). Several incoming rows for the same meter are reported, the last one wins. */
   function merge(incoming: ReadingRow[]) {
     let dupes = 0; const seen0 = new Set<string>()
@@ -105,18 +108,18 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
       }
       return next
     })
-    setDirty(true); setRep(null)
+    touch(); setRep(null)
     return dupes
   }
   function applyPaste() { const { rows: inc, problems } = rowsFromTable(parseDelimited(paste)); const d = merge(inc); setMsg(`${t('pastedN', { n: inc.length })}${d ? ' ' + t('dupes', { n: d }) : ''}${problems.length ? ' ' + problems.map(probText).join(' ') : ''}`); setPaste('') }
   async function upload(file: File) { setBusy(true); const r = await uploadFinanceFile<{ rows: ReadingRow[]; problems: string[]; report: Report | null }>(`apartments/${apartmentId}/readings/parse`, file, { month }); setBusy(false); if (!r.ok) { notify('bad', errText(r)); return } const d = merge(r.data.rows); const p = r.data.report; setMsg(`${t('sheetN', { n: r.data.rows.length, file: file.name })}${d ? ' ' + t('dupes', { n: d }) : ''}${p ? ' ' + t('sheetCheck', { ok: p.ok, w: p.warnings, e: p.errors }) : ''}${r.data.problems.length ? ' ' + r.data.problems.map(probText).join(' ') : ''}`) }
   async function call(commit: boolean) {
-    setBusy(true); const payload = toApiRows(rows, defaultDate)
+    setBusy(true); const payload = toApiRows(rows, defaultDate), at = edits.current
     if (payload.length === 0) { setBusy(false); notify('bad', t('needOne')); return }
     const r = await (commit ? callFinance<Report>(CONFIRM, { month, rows: payload, confirmWarnings: confirmWarn }) : callFinance<Report>(A, { month, rows: payload })); setBusy(false)
     if (!r.ok) { notify('bad', errText(r)); return }
-    setRep(r.data); setDirty(false)
-    if (commit) { if (r.data.committed) { notify('ok', t('enteredN', { n: payload.length })); setRows((x) => x.map((row) => (isPending(row) ? { ...row, expected: row.closing, item: undefined, reviewed: undefined } : row))); setRep(null); setConfirmWarn(false); void reloadEvidence(); void afterCommit(); router.refresh() } else notify('bad', t('notEntered')) }
+    setRep(r.data); setChanged(edits.current !== at)      // an entry typed while the check was running was not part of it
+    if (commit) { if (r.data.committed) { setDirty(false); notify('ok', t('enteredN', { n: payload.length })); setRows((x) => x.map((row) => (isPending(row) ? { ...row, expected: row.closing, item: undefined, reviewed: undefined } : row))); setRep(null); setConfirmWarn(false); void reloadEvidence(); void afterCommit(); router.refresh() } else notify('bad', t('notEntered')) }
   }
   // ── shared draft ──
   async function saveDraft() {
@@ -167,22 +170,24 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
   }
   /** Put a photograph value into the grid row of a meter. The row then carries the evidence (item) and is checked and confirmed like any other. Never done for an uncertain meter: the user names it. */
   function place(it: PhotoItem, serial: string, value: string) {
-    setRows((cur) => cur.map((r) => (r.serial.toLowerCase() === serial.toLowerCase() ? { ...r, closing: value, item: it.item_id, reviewed: false, date: r.date || '' } : r))); setDirty(true); setRep(null)
+    setRows((cur) => cur.map((r) => (r.serial.toLowerCase() === serial.toLowerCase() ? { ...r, closing: value, item: it.item_id, reviewed: false, date: r.date || '' } : r))); touch(); setRep(null)
   }
   const unplaced = pitems.filter((i) => !rows.some((r) => r.item === i.item_id))
   useEffect(() => {      // values the photographs read with a certain, exact meter fill the grid for review (never uncertain ones)
     if (placed || pitems.length === 0) return
     const t = setTimeout(() => {
-      setRows((cur) => { const used = new Set(cur.filter((r) => r.item).map((r) => r.item)); let next = cur; for (const it of pitems) { if (used.has(it.item_id) || !['exact_serial', 'exact_flat'].includes(it.association) || it.value === null || !it.suggested_serial) continue
+      const fill = (cur: ReadingRow[]) => { const used = new Set(cur.filter((r) => r.item).map((r) => r.item)); let next = cur; for (const it of pitems) { if (used.has(it.item_id) || !['exact_serial', 'exact_flat'].includes(it.association) || it.value === null || !it.suggested_serial) continue
         const j = next.findIndex((r) => r.serial.toLowerCase() === it.suggested_serial!.toLowerCase()); if (j < 0 || next[j].item || next[j].closing !== (next[j].expected ?? '')) continue
         next = next.map((r, k) => (k === j ? { ...r, closing: numText(it.value), item: it.item_id, reviewed: false } : r)); used.add(it.item_id) }
-        return next })
-      setPlaced(true)
+        return next }
+      if (fill(rowsNow.current) !== rowsNow.current) { edits.current++; setDirty(true); setChanged(true) }      // values placed from photographs are unsaved, unchecked entries like typed ones
+      setRows(fill); setPlaced(true)
     }, 0)
     return () => clearTimeout(t)
   }, [pitems, placed])
   async function discard(it: PhotoItem) {
     const r = await callFinance<unknown>(`${ROOT}/${BATCH_OPS}/reading-photo-reject`, { itemId: it.item_id, reason: 'discarded by the reviewer' }); if (!r.ok) { notify('bad', errText(r)); return }
+    if (rows.some((x) => x.item === it.item_id)) touch()
     setRows((cur) => cur.map((x) => (x.item === it.item_id ? { ...x, item: undefined, reviewed: undefined, closing: x.expected ?? '' } : x))); await reloadEvidence()
   }
   // keyboard: Enter / ArrowDown move to the same column of the next visible row, ArrowUp to the previous one
@@ -195,18 +200,18 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
     const t = e.clipboardData.getData('text'); if (!/[\n\t]/.test(t.trim())) return
     e.preventDefault(); const lines = t.replace(/\r/g, '').split('\n').filter((l) => l !== ''); const next = [...rows]
     lines.forEach((l, k) => { const target = slice[pos + k]; if (target) next[target.i] = { ...next[target.i], closing: l.split('\t').pop()!.replace(/,/g, '').trim() } })
-    setRows(next); setDirty(true)
+    setRows(next); touch()
   }
   const nErr = rep?.errors ?? 0, nWarn = rep?.warnings ?? 0
   const unreviewed = rows.filter((r) => isPending(r) && r.item && itemOf.get(r.item) && needsReview(itemOf.get(r.item)!) && !r.reviewed).length
-  const canCommit = !!rep && !dirty && nErr === 0 && (nWarn === 0 || confirmWarn) && !rep.locked && unreviewed === 0
+  const canCommit = !!rep && !changed && nErr === 0 && (nWarn === 0 || confirmWarn) && !rep.locked && unreviewed === 0
   return (
     <div>
       <div className={s.panel}>
         <h2 style={{ marginTop: 0 }}>{t('bulkTitle')}</h2>
         <p className={s.sub}>{t('bulkLead')}</p>
         <div className={s.toolbar}>
-          <label>{t('readingDate')} <input className={s.input} type="date" value={defaultDate} max={today} onChange={(e) => { setDefaultDate(e.target.value); setDirty(true) }} /></label>
+          <label>{t('readingDate')} <input className={s.input} type="date" value={defaultDate} max={today} onChange={(e) => { setDefaultDate(e.target.value); touch() }} /></label>
           <label>{t('find')} <input className={s.input} value={q} placeholder={t('findPh')} onChange={(e) => { setQ(e.target.value); setPage(0) }} /></label>
           <label>{t('show')} <select className={s.select} value={filter} onChange={(e) => { setFilter(e.target.value as 'all' | 'problems'); setPage(0) }}><option value="all">{t('allRows')}</option><option value="problems" disabled={!rep}>{t('problemRows')}</option></select></label>
           <label>{t('uploadSheet')} <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>
@@ -256,7 +261,7 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
       <div className={s.toolbar}><button type="button" className={s.btnQuiet} disabled={cur === 0} onClick={() => setPage(cur - 1)}>{t('previous')}</button><span>{t('pageOfRows', { a: cur + 1, b: pages, n: view.length })}</span><button type="button" className={s.btnQuiet} disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>{t('next')}</button></div>
       <div className={s.actions}>
         <button type="button" className={s.btn} disabled={busy} onClick={() => void call(false)}>{busy ? t('working') : t('checkBtn')}</button>
-        {rep ? <span role="status"><StatusBadge tone={nErr ? 'bad' : nWarn ? 'warn' : 'ok'}>{t('summary', { ok: rep.ok, w: nWarn, e: nErr })}{dirty ? ' ' + t('changedSince') : ''}</StatusBadge></span> : null}
+        {rep ? <span role="status"><StatusBadge tone={nErr ? 'bad' : nWarn ? 'warn' : 'ok'}>{t('summary', { ok: rep.ok, w: nWarn, e: nErr })}{changed ? ' ' + t('changedSince') : ''}</StatusBadge></span> : null}
       </div>
       {rep && rep.still_missing.length > 0 ? <p className={s.sub}>{t('stillMissing', { list: rep.still_missing.map((m) => m.flat_no ? `${m.flat_no} (${m.serial})` : `${m.serial} (${m.scope === 'common' ? t('sc_common') : t('sc_source')})`).join(', ') })}</p> : null}
       {rep && nWarn > 0 && nErr === 0 ? <label className={s.check}><input type="checkbox" checked={confirmWarn} onChange={(e) => setConfirmWarn(e.target.checked)} /> {t('confirmWarn', { n: nWarn })}</label> : null}
