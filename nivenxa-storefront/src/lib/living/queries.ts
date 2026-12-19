@@ -1457,14 +1457,15 @@ export interface OpenDispute {
 }
 
 export async function getOpenDisputes(supabase: SupabaseClient, apartmentId: string): Promise<OpenDispute[]> {
-  const { data } = await supabase
+  const data = await readAll<WaterReading & { flat: Flat }>('the disputed readings', () => supabase
     .from('living_water_readings')
-    .select(`*, ${FLAT_EMBED}`)
+    .select(`*, ${FLAT_EMBED}`, WITH_TOTAL)
     .eq('apartment_id', apartmentId)
     .not('dispute', 'is', null)
     .order('month', { ascending: false })
-  if (!data) return []
-  return (await embedContacts(supabase, apartmentId, data as unknown as (WaterReading & { flat: Flat })[]))
+    .order('id')
+  )
+  return (await embedContacts(supabase, apartmentId, data))
     .filter((row) => row.dispute && row.dispute.status !== 'resolved')
     .map((row) => ({ reading: row, flat: row.flat }))
 }
@@ -1476,13 +1477,15 @@ export interface FlaggedReading {
 
 /** Meters currently marked broken/flagged (WaterReading.flagged) apartment-wide — distinct from a dispute (a resident contesting a reading/charge). Surfaced on Overview's Needs Attention. */
 export async function getFlaggedReadings(supabase: SupabaseClient, apartmentId: string): Promise<FlaggedReading[]> {
-  const { data } = await supabase
+  const data = await readAll<WaterReading & { flat: Flat }>('the flagged meters', () => supabase
     .from('living_water_readings')
-    .select(`*, ${FLAT_EMBED}`)
+    .select(`*, ${FLAT_EMBED}`, WITH_TOTAL)
     .eq('apartment_id', apartmentId)
     .eq('flagged', true)
     .order('month', { ascending: false })
-  return (await embedContacts(supabase, apartmentId, (data as unknown as (WaterReading & { flat: Flat })[]) ?? [])).map((row) => ({ reading: row, flat: row.flat }))
+    .order('id')
+  )
+  return (await embedContacts(supabase, apartmentId, data)).map((row) => ({ reading: row, flat: row.flat }))
 }
 
 export interface PendingClaimWithFlat extends FlatClaim {
@@ -1723,10 +1726,11 @@ export type ActivityEntry =
  * sumPayments).
  */
 export async function getRecentActivity(supabase: SupabaseClient, apartmentId: string, limit = 8): Promise<ActivityEntry[]> {
-  const [{ data: payments }, { data: expenses }] = await Promise.all([
+  const [paid, spent] = await Promise.all([
     supabase.from('living_payments').select(`*, ${FLAT_EMBED}`).eq('apartment_id', apartmentId).order('created_at', { ascending: false }).limit(limit),
     supabase.from('living_expenses').select('*').eq('apartment_id', apartmentId).order('created_at', { ascending: false }).limit(limit),
   ])
+  const payments = readOne(paid, 'the payments'), expenses = readOne(spent, 'the expenses')
 
   const paymentEntries: ActivityEntry[] = ((payments as unknown as PaymentWithFlat[]) ?? [])
     .filter((p) => p.method !== 'advance')

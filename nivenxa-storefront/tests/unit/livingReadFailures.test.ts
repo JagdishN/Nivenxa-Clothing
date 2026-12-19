@@ -154,6 +154,14 @@ test('RE-06 expenses: reimbursements and use of a category are never "none" afte
   await refuses('already taken over', ['living_expenses'], (s) => Q.getExistingSourceRefs(s, 'sep'))
 })
 
+test('RE-03 and RE-04, lists on the home page: a failed read is an error, never "no disputes", "no faulty meters" or "no activity"', async () => {
+  const set = (c: ReturnType<typeof client>) => { c.db.living_water_readings[1] = { ...c.db.living_water_readings[1], flagged: true, dispute: { status: 'open' }, flat: flat('101') }; for (const p of c.db.living_payments) p.flat = flat('101'); for (const e of c.db.living_expenses) e.created_at = '2026-09-11'; return c }
+  const ok = set(client()).supabase
+  assert.deepEqual([(await Q.getOpenDisputes(ok, 'apt')).length, (await Q.getFlaggedReadings(ok, 'apt')).length, (await Q.getRecentActivity(ok, 'apt')).length], [1, 1, 4])
+  for (const [call, tables] of [[Q.getOpenDisputes, ['living_water_readings']], [Q.getFlaggedReadings, ['living_water_readings']], [Q.getRecentActivity, ['living_payments', 'living_expenses']]] as const)
+    for (const table of tables) for (const f of READ_FAULTS) await assert.rejects(() => call(set(client((t) => (t === table ? f : undefined))).supabase, 'apt'), /^LivingReadError: Could not read /, `${call.name}: ${table} / ${f}`)
+})
+
 test('incomplete answers: a list cut short by the service is completed, or refused when the rest cannot be read', async () => {
   const whole = await Q.getTotalConsumptionForMonth(client().supabase, 'apt', '2026-09-01'); assert.equal(whole, 15000)
   assert.equal(await Q.getTotalConsumptionForMonth(client(() => 'cut').supabase, 'apt', '2026-09-01'), whole)
