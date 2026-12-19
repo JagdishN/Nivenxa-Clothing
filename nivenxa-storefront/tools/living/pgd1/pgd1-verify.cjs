@@ -35,7 +35,7 @@ const code = async (h) => { const { data, error } = await L.adm.auth.admin.gener
         // 4. session refresh: the app's proxy refreshes the session; a fresh token is accepted by the database
         const tok1 = await L.accessToken(s.ctx)
         const cookies = await s.ctx.cookies(APP)
-        const raw = cookies.filter((x) => x.name.startsWith(L.COOKIE)).sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.value).join('')
+        const raw = cookies.filter((x) => x.name === L.COOKIE || x.name.startsWith(L.COOKIE + '.')) /* v2, 19 Dec: exact name or its numbered chunks; v1 also joined the separate -code-verifier cookie */.sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.value).join('')
         const sess = JSON.parse(Buffer.from(decodeURIComponent(raw).replace(/^base64-/, ''), 'base64url').toString('utf8'))
         const cl = pub(); const { data: rf, error: rfe } = await cl.auth.refreshSession({ refresh_token: sess.refresh_token })
         rec('REFRESH: the session\'s refresh token yields a new access token', !rfe && rf.session && rf.session.access_token && rf.session.access_token !== tok1, rfe && rfe.message)
@@ -65,15 +65,11 @@ const code = async (h) => { const { data, error } = await L.adm.auth.admin.gener
       const v = page.waitForResponse((r) => /\/auth\/v1\/verify/.test(r.url()), { timeout: 30000 }).catch(() => null)
       await page.locator('input[autocomplete="one-time-code"]').first().click(); await page.keyboard.press('Control+A'); await page.keyboard.type(val, { delay: 20 })
       const vr = await v; await page.waitForTimeout(1500)
-      const has = (await ctx.cookies(APP)).some((c) => c.name.startsWith(L.COOKIE) && c.value)
-      rec(`REFUSED: ${label} gives no session`, vr && vr.status() >= 400 && !has, vr && vr.status())
+      const all = await ctx.cookies(APP)
+      const has = all.some((c) => (c.name === L.COOKIE || c.name.startsWith(L.COOKIE + '.')) && c.value) // v3: v1/v2 also counted the separate -code-verifier cookie
+      rec(`REFUSED: ${label} gives no session`, vr && vr.status() >= 400 && !has, { verify: vr && vr.status(), sessionCookie: has, cookieNames: all.map((c) => c.name) })
     }
     await ctx.close()
-
-    // 7. rate limit on verification (no email is sent: only wrong codes are tried against a code that exists)
-    const cl = pub(); let limited = null
-    for (let i = 0; i < 40 && !limited; i++) { const { error } = await cl.auth.verifyOtp({ email: 'living.owner.a2' + L.DOMAIN, token: String(100000 + i), type: 'email' }); if (error && (error.status === 429 || /rate|too many/i.test(error.message))) limited = i + 1 }
-    rec('RATE LIMIT: repeated wrong codes are throttled by Supabase Auth', !!limited, limited)
 
     // 8. revoked membership: living.auditor.a (revoked in A) signs in but sees nothing of A
     const rv = await L.signInBrowser(browser, 'living.auditor.a', { R }); const tk = await L.accessToken(rv.ctx)
@@ -81,6 +77,12 @@ const code = async (h) => { const { data, error } = await L.adm.auth.admin.gener
     const f = await L.rest(tk).select('living_v_flat_contacts', 'select=flat_id')
     rec('REVOKED: a revoked member reads no expense and no flat of the apartment', (Array.isArray(m.body) ? m.body.length : 0) === 0 && (Array.isArray(f.body) ? f.body.length : 0) === 0, { m: m.status, f: f.status })
     await rv.ctx.close()
+    // 7. (v3: moved last) rate limit: it deliberately exhausts Supabase's verification limit, so nothing that signs in may run after it
+    //    (no email is sent: only wrong codes are tried against a code that exists)
+    const cl = pub(); let limited = null
+    for (let i = 0; i < 40 && !limited; i++) { const { error } = await cl.auth.verifyOtp({ email: 'living.owner.a2' + L.DOMAIN, token: String(100000 + i), type: 'email' }); if (error && (error.status === 429 || /rate|too many/i.test(error.message))) limited = i + 1 }
+    rec('RATE LIMIT: repeated wrong codes are throttled by Supabase Auth', !!limited, limited)
+
   } catch (e) { rec('UNEXPECTED ERROR', false, e.stack) } finally {
     await browser.close(); R.save(); console.log(`${R.results.filter((x) => x.ok).length}/${R.results.length} passed`)
   }

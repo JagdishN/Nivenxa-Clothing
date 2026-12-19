@@ -36,7 +36,7 @@ None of them runs against production. Production backup checks stay in the repor
 | Folder | Purpose | Release relevance |
 |---|---|---|
 | `phaseg` | Phase G genuine-session checks on staging: shared library, authentication, storage and lifecycle, screens, inventories | Phase G closure (open) |
-| `pgd1` | PG-D1: six-digit code continuity check on staging | Phase G closure (open) |
+| `pgd1` | PG-D1: six-digit code continuity check on staging (v3, 19 Dec: exact session-cookie match; rate-limit step last) | Phase G closure (PASS 13/13, 19 Dec) |
 | `phaseF-7k` | Read-only staging SQL runners and per-apartment fingerprints | Every hosted gate |
 | `r55` | Resident-claims verification, side-panel retests, and the admin.c temporary-role expiry check | Phase G closure (the overnight check runs from the report-folder original) |
 | `r56` | Planted-fault tests and the read-cost probe | Regression |
