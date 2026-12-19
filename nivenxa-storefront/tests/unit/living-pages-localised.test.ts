@@ -24,6 +24,7 @@ const NO_OWN_TEXT = new Set([
   '_auth/OtpInput.tsx', '_auth/OtpForm.tsx', 'login/page.tsx', '(dashboard)/Tabs.tsx', '(dashboard)/SessionTimeout.tsx',
   '(dashboard)/finance/reports/Charts.tsx', '(dashboard)/finance/MigrationGate.tsx',
   'Toast.tsx', // the root flash toast: its one label arrives as a prop from the layout, in the reader's language
+  '[...missing]/page.tsx', // only calls notFound(): the words come from not-found.tsx, which is translated
   '_ui/ui.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.

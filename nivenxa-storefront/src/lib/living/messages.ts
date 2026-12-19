@@ -2,7 +2,7 @@
 // Pure functions: usable on the server and in the browser. Unknown codes always fall back to the original text, so a message is never lost or blank.
 import type { Lang } from '@/lib/living/i18n-shared'
 import { fill } from '@/app/living/_ui/i18n'
-import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY, READINESS, REASON } from '@/app/living/_ui/text/messages'
+import { APP_EXPLAIN, EXPENSE_CATEGORY, FUND, INCOME_CATEGORY, READINESS, REASON } from '@/app/living/_ui/text/messages'
 import { DB_EXPLAIN } from '@/app/living/_ui/text/dbExplain'
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -22,6 +22,8 @@ export type ErrorLike = { message: string; reason?: string; explanation?: string
 export function errorText(e: ErrorLike, lang: Lang): string {
   // English keeps the API's own (often more specific) sentence; Telugu and Hindi use the translated reason
   const reason = lang === 'en' ? e.message : e.reason && e.reason in REASON ? REASON[e.reason as keyof typeof REASON][lang] : REASON.database_error[lang]
+  // A refusal the application itself writes (APP_EXPLAIN): English keeps the API's sentence; Telugu and Hindi add the translated explanation
+  if (e.explanationCode && e.explanationCode in APP_EXPLAIN) return lang === 'en' ? reason : `${reason} ${APP_EXPLAIN[e.explanationCode as keyof typeof APP_EXPLAIN][lang]}`
   const code = e.explanationCode && DB_EXPLAIN[e.explanationCode] ? e.explanationCode : explainCode(e.explanation)?.code
   const ps = e.explanationCode ? e.explanationParams : explainCode(e.explanation)?.params
   if (code) return `${reason} ${fill(DB_EXPLAIN[code][lang], params(ps))}`

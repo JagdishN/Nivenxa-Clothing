@@ -8,11 +8,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ apartmentI
   const auth = await authenticateLiving(request)
   if (!auth.ok) return apiError(auth.error)
   const declared = Number(request.headers.get('content-length') ?? 0)
-  if (declared > MAX_DOCUMENT_BYTES + 64 * 1024) return apiError({ code: 'validation_failed', reason: 'invalid_request', message: 'The file is larger than 5 MB.', details: { field: 'file' } })
+  if (declared > MAX_DOCUMENT_BYTES + 64 * 1024) return apiError({ code: 'validation_failed', reason: 'invalid_request', message: 'The file is larger than 5 MB.', details: { field: 'file', explanationCode: 'file_too_large' } })
   let form: FormData
   try { form = await request.formData() } catch { return apiError({ code: 'validation_failed', reason: 'invalid_request', message: 'A multipart form with a file is required.', details: { field: 'file' } }) }
   const file = form.get('file')
-  if (!(file instanceof File)) return apiError({ code: 'validation_failed', reason: 'invalid_request', message: 'A file is required.', details: { field: 'file' } })
+  if (!(file instanceof File)) return apiError({ code: 'validation_failed', reason: 'invalid_request', message: 'A file is required.', details: { field: 'file', explanationCode: 'file_missing' } })
   const r = await uploadMoneyDocument(auth.identity.supabase, apartmentId, entryId, { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })
   return r.ok ? apiOk(r.value) : apiError(r.error)
 }

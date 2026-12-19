@@ -2,6 +2,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from 'next/font/google'
 import { readLivingFlash } from '@/lib/living/flash'
 import { getLang } from '@/lib/living/i18n'
 import DocumentLang from './_ui/DocumentLang'
+import { LangProvider } from './_ui/LangContext'
 import { seoMetadata } from '@/lib/seo'
 import Toast from './Toast'
 import { translator } from './_ui/i18n'
@@ -40,7 +41,8 @@ export default async function LivingLayout({ children }: { children: React.React
       {/* Google Material Icons ligature font — see MaterialIcon.tsx. React/Next.js hoist a <link> rendered anywhere in the tree into <head>. */}
       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
       <Toast initial={flash} dismissLabel={translator(COMM, lang)('dismissNotification')} />
-      {children}
+      {/* The reader's language for client components that sit outside the dashboard layout, such as error.tsx */}
+      <LangProvider lang={lang}>{children}</LangProvider>
     </div>
   )
 }

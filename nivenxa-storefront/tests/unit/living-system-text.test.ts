@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { impactNoteText, statusNoteText, systemLabel } from '../../src/lib/living/systemText'
-import { readinessDetail } from '../../src/lib/living/messages'
+import { errorText, readinessDetail } from '../../src/lib/living/messages'
 
 // PG-L1: database-written names are shown in the reader's language; anything a person typed is never changed.
 test('water headings written by the database are translated, with the month in the reader’s language', () => {
@@ -53,4 +53,11 @@ test('a blocked calculation\'s database refusal is no longer shown bare on a Tel
   assert.equal(readinessDetail(i, 'en'), 'some refusal nobody has translated')
   assert.match(String(readinessDetail(i, 'hi')), /विवरण \(अंग्रेज़ी में\): some refusal nobody has translated/)
   assert.equal(readinessDetail({ code: 'no_charges', message: 'x' }, 'te'), null)
+})
+test('upload refusals written by the application are translated; English keeps the API sentence', () => {
+  const e = { message: 'The file is larger than 5 MB.', reason: 'invalid_request', explanationCode: 'file_too_large' }
+  assert.equal(errorText(e, 'en'), 'The file is larger than 5 MB.')
+  assert.equal(errorText(e, 'te'), 'కొన్ని వివరాలు సరిగా లేవు. పరిశీలించి మళ్లీ ప్రయత్నించండి. ఫైల్ 5 MB కంటే పెద్దది.')
+  assert.equal(errorText({ ...e, explanationCode: 'file_wrong_type' }, 'hi'), 'कुछ विवरण सही नहीं हैं। जाँचकर फिर कोशिश करें। केवल PDF, JPEG या PNG फ़ाइलें स्वीकार की जाती हैं।')
+  assert.doesNotMatch(errorText({ ...e, explanationCode: 'file_empty' }, 'hi'), /[A-Za-z]{4,}/)
 })

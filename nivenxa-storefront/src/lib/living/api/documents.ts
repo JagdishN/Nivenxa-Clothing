@@ -23,7 +23,8 @@ export function safeFileName(original: string, mime: DocumentMime): string {
   const stem = base.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
   return `${stem || 'document'}.${EXT[mime]}`
 }
-const bad = (field: string, message: string): HandlerResult<never> => ({ ok: false, error: { code: 'validation_failed', reason: 'invalid_request', message, details: { field } } })
+// explanationCode (APP_EXPLAIN in app/living/_ui/text/messages.ts) lets the screen show the refusal in Telugu and Hindi; message stays the English sentence
+const bad = (field: string, message: string, explanationCode?: string): HandlerResult<never> => ({ ok: false, error: { code: 'validation_failed', reason: 'invalid_request', message, details: { field, ...(explanationCode ? { explanationCode } : {}) } } })
 
 interface Owner { register: string; idParam: string; view: string; idColumn: string; field: string; noun: string }
 const EXPENSE: Owner = { register: 'biz_add_expense_document', idParam: 'p_expense', view: 'biz_v_expense_documents', idColumn: 'expense_id', field: 'expenseId', noun: 'expense' }
@@ -36,10 +37,10 @@ export const downloadMoneyDocument = (s: SupabaseClient, apartmentId: string, en
 
 async function upload(o: Owner, supabase: SupabaseClient, apartmentId: string, ownerId: string, file: Upload): Promise<HandlerResult<{ documentId: string }>> {
   if (!isUuid(apartmentId) || !isUuid(ownerId)) return bad(o.field, `A valid ${o.noun} is required.`)
-  if (file.bytes.length < 1) return bad('file', 'The file is empty.')
-  if (file.bytes.length > MAX_DOCUMENT_BYTES) return bad('file', 'The file is larger than 5 MB.')
+  if (file.bytes.length < 1) return bad('file', 'The file is empty.', 'file_empty')
+  if (file.bytes.length > MAX_DOCUMENT_BYTES) return bad('file', 'The file is larger than 5 MB.', 'file_too_large')
   const mime = detectMime(file.bytes)
-  if (!mime) return bad('file', 'Only PDF, JPEG or PNG files are accepted.')
+  if (!mime) return bad('file', 'Only PDF, JPEG or PNG files are accepted.', 'file_wrong_type')
   const path = `${apartmentId}/${ownerId}/${randomUUID()}-${safeFileName(file.name, mime)}`
   const sha256 = createHash('sha256').update(file.bytes).digest('hex')
   const up = await supabase.storage.from(DOCUMENT_BUCKET).upload(path, file.bytes, { contentType: mime, upsert: false })

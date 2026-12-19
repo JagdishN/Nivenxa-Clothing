@@ -114,3 +114,22 @@ export const INCOME_CATEGORY = {
   SCRAP: { en: 'Scrap sale', te: 'పాత సామాన్ల అమ్మకం', hi: 'कबाड़ बिक्री' },
   SPONSORSHIP: { en: 'Sponsorship', te: 'ప్రాయోజకత్వం', hi: 'प्रायोजन' },
 } satisfies Dict
+
+// Refusals written by the application itself (not by a database function), sent as details.explanationCode so the screen can translate them (lib/living/messages.ts errorText).
+export const APP_EXPLAIN = {
+  file_too_large: { en: 'The file is larger than 5 MB.', te: 'ఫైల్ 5 MB కంటే పెద్దది.', hi: 'फ़ाइल 5 MB से बड़ी है।' },
+  file_wrong_type: { en: 'Only PDF, JPEG or PNG files are accepted.', te: 'PDF, JPEG లేదా PNG ఫైళ్లు మాత్రమే అంగీకరించబడతాయి.', hi: 'केवल PDF, JPEG या PNG फ़ाइलें स्वीकार की जाती हैं।' },
+  file_empty: { en: 'The file is empty.', te: 'ఫైల్ ఖాళీగా ఉంది.', hi: 'फ़ाइल ख़ाली है।' },
+  file_missing: { en: 'Choose a file to attach.', te: 'జోడించడానికి ఒక ఫైల్ ఎంచుకోండి.', hi: 'जोड़ने के लिए एक फ़ाइल चुनें।' },
+} satisfies Dict
+
+// The Living error page and "page not found" page (app/living/error.tsx, app/living/not-found.tsx).
+export const STATUS_PAGE = {
+  errorTitle: { en: 'Something went wrong', te: 'ఏదో పొరపాటు జరిగింది', hi: 'कुछ गड़बड़ हो गई' },
+  errorLead: { en: 'This page could not be shown. Please try again.', te: 'ఈ పేజీని చూపించలేకపోయాము. దయచేసి మళ్లీ ప్రయత్నించండి.', hi: 'यह पेज नहीं दिखाया जा सका। कृपया फिर कोशिश करें।' },
+  errorRef: { en: 'If it keeps happening, contact support and quote this reference: {ref}', te: 'ఇది మళ్లీ మళ్లీ జరిగితే, సహాయ బృందాన్ని సంప్రదించి ఈ సూచన సంఖ్య చెప్పండి: {ref}', hi: 'अगर यह बार-बार हो, तो सहायता से संपर्क करें और यह संदर्भ बताएँ: {ref}' },
+  tryAgain: { en: 'Try again', te: 'మళ్లీ ప్రయత్నించండి', hi: 'फिर कोशिश करें' },
+  goHome: { en: 'Go to Living home', te: 'Living హోమ్‌కు వెళ్లండి', hi: 'Living होम पर जाएँ' },
+  notFoundTitle: { en: 'Page not found', te: 'పేజీ కనబడలేదు', hi: 'पेज नहीं मिला' },
+  notFoundLead: { en: 'This page does not exist, or the record it refers to is not available to you.', te: 'ఈ పేజీ లేదు, లేదా ఇది సూచించే రికార్డు మీకు అందుబాటులో లేదు.', hi: 'यह पेज मौजूद नहीं है, या जिस रिकॉर्ड की बात है वह आपके लिए उपलब्ध नहीं है।' },
+} satisfies Dict
