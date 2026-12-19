@@ -400,6 +400,15 @@
         "7k"
       ],
       "released": false
+    },
+    {
+      "key": "7m",
+      "file": "20261231999800_living_role_expiry_apartment_time.sql",
+      "sha256": "632dbdad98319a148de99f8f41ee8a0bedb3320f73d14f424614f3cd10698e93",
+      "requires": [
+        "7l"
+      ],
+      "released": false
     }
   ]
 }

@@ -207,6 +207,7 @@ export const FINANCE_VIEWS = {
   notificationGaps: 'biz_v_notification_gaps',
   apartmentProfile: 'biz_v_apartment_profile',
   members: 'biz_v_members',
+  memberRoles: 'biz_v_member_roles',   // CS-02 (package 7m): each role's start, end and time zone
   moneyAccounts: 'biz_v_money_accounts',
   // packages 6u to 6x: opening balances and earlier records, approval-rule requests, other income and transfers, receipts
   cutover: 'biz_v_cutover',

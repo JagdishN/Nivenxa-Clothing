@@ -5,6 +5,7 @@ import { GOV } from '@/app/living/_ui/text/govern'
 import OpForm from '../OpForm'
 import { Tabs } from '../shared'
 import { moneyCtx, statusTone, str, todayIST, type Row } from '../_money/kit'
+import { roleInstantText } from '@/lib/living/roleExpiry'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -35,13 +36,17 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
   )
 
   async function People() {
-    const members = await get('members')
+    const [members, roleRows] = await Promise.all([get('members'), get('memberRoles')])
     if (members === null) return <ErrorState title={t('notAvailable')} />
+    // CS-02: a role's scheduled start or end, as date, time and time zone (the zone comes from the database; formatted here on the server, never in the browser)
+    const roleTimes = (m: Row) => (roleRows ?? []).filter((r) => r.membership_id === m.membership_id && (r.ends_at || !r.held_now)).map((r) =>
+      !r.held_now && r.starts_at && new Date(String(r.starts_at)).getTime() > Date.now() ? t('roleStarts', { role: roleText(r.role), when: roleInstantText(r.starts_at, r.display_timezone, lang) })
+        : r.ends_at && new Date(String(r.ends_at)).getTime() > Date.now() ? t('roleEnds', { role: roleText(r.role), when: roleInstantText(r.ends_at, r.display_timezone, lang) }) : '').filter(Boolean)
     const active = members.filter((m) => m.status === 'active')
     const opts = active.map((m) => ({ value: String(m.membership_id), label: String(m.email) }))
     return <>
       <Section title={t('tabPeople')} actions={<Drawer label={t('askChange')}>
-        <OpForm compact path={`${A}/governance/request-change`} submit={t('sendRequest')} needsKey effect={t('changeEffect', { kind: '{kind}' })} fields={[
+        <OpForm compact path={`${A}/governance/request-change`} submit={t('sendRequest')} needsKey effect={`${t('changeEffect', { kind: '{kind}' })} ${t('removeTiming')}`} fields={[
           { name: 'kind', label: t('changeKind'), type: 'select', required: true, options: (['grant_role', 'remove_role', 'revoke_membership'] as const).map((x) => ({ value: x, label: t(`kind_${x}`) })) },
           { name: 'membershipId', label: t('member'), type: 'select', required: true, options: opts },
           { name: 'role', label: t('role'), type: 'select', hint: t('roleHint'), options: (['admin', 'treasurer'] as const).map((x) => ({ value: x, label: t(`r_${x}`) })) },
@@ -50,7 +55,7 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
       </Drawer>}>
         <DataTable<Row> caption={t('tabPeople')} rows={members} rowKey={(m) => String(m.membership_id)} empty={<EmptyState title={t('noMembers')} />} columns={[
           { key: 'm', label: t('colMember'), render: (m) => String(m.email ?? '') },
-          { key: 'r', label: t('colRoles'), render: (m) => { const r = Array.isArray(m.roles) ? (m.roles as unknown[]) : []; return r.length ? r.map(roleText).join(', ') : t('noRole') } },
+          { key: 'r', label: t('colRoles'), render: (m) => { const r = Array.isArray(m.roles) ? (m.roles as unknown[]) : []; const times = roleTimes(m); return <>{r.length ? r.map(roleText).join(', ') : t('noRole')}{times.map((x) => <div key={x} className={s.sub}>{x}</div>)}</> } },
           { key: 'f', label: t('colFlats'), render: (m) => (Array.isArray(m.flats) ? (m.flats as unknown as Record<string, unknown>[]).map((f) => String(f.flat_no ?? '')).filter(Boolean).join(', ') : '') },
           { key: 's', label: t('colStatus'), render: (m) => <StatusBadge tone={m.status === 'active' ? 'ok' : 'neutral'}>{k(t, 'st_', m.status)}</StatusBadge> },
         ]} />
@@ -63,13 +68,16 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
     if (all === null) return <ErrorState title={t('notAvailable')} />
     const reqs = all.filter((r) => r.kind !== 'recovery_single')
     const what = (r: Row) => `${k(t, 'kind_', r.kind)}${r.role ? ` · ${roleText(r.role)}` : ''}`
+    const roleRows = await get('memberRoles')
+    const zone = roleRows?.find((x) => x.display_timezone)?.display_timezone
+    const decideText = (r: Row) => `${t('decideEffect', { what: what(r), who: String(r.member_name ?? '') })}${r.kind === 'remove_role' || r.kind === 'revoke_membership' ? ` ${t('removeNow', { when: roleInstantText(new Date().toISOString(), zone, lang) })}` : ''}`
     const cols = (decide: boolean) => [
       { key: 'w', label: t('colWhat'), render: (r: Row) => <>{what(r)}<div className={s.sub}>{String(r.member_name ?? '')}</div></> },
       { key: 'why', label: t('colReason'), render: (r: Row) => String(r.reason ?? '') },
       { key: 'b', label: t('colAsked'), render: (r: Row) => <>{r.mine ? t('you') : ''}<div className={s.sub}>{day(r.requested_at)}</div></> },
       { key: 's', label: t('colStatus'), render: (r: Row) => <><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge>{r.decision_note ? <div className={s.sub}>{String(r.decision_note)}</div> : null}</> },
       ...(decide ? [{ key: 'x', label: t('colActions'), render: (r: Row) => <Drawer label={t('approveOrReject')} title={what(r)}>
-        <OpForm compact path={`${A}/governance/decide`} submit={t('approve')} needsKey fixed={{ requestId: r.request_id, approve: true }} effect={t('decideEffect', { what: what(r), who: String(r.member_name ?? '') })} fields={[{ name: 'note', label: t('note') }]} />
+        <OpForm compact path={`${A}/governance/decide`} submit={t('approve')} needsKey fixed={{ requestId: r.request_id, approve: true }} effect={decideText(r)} fields={[{ name: 'note', label: t('note') }]} />
         <OpForm compact path={`${A}/governance/decide`} submit={t('reject')} needsKey fixed={{ requestId: r.request_id, approve: false }} effect={t('decideEffect', { what: what(r), who: String(r.member_name ?? '') })} fields={[{ name: 'note', label: t('note'), required: true }]} />
       </Drawer> }] : []),
     ]

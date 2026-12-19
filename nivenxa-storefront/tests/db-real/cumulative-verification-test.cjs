@@ -133,6 +133,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7h')))
       const rows_7h = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7h: cumulative verification passes with the adjustment preview and registration package installed; check 440 passes', overall(rows_7h) === 'PASS' && rows_7h.find((r) => r.seq === 440).status === 'PASS', failing(rows_7h))
+      for (const k of ['7i', '7j', '7k', '7l', '7m']) await c.query(readMigration(pkf(k)))
+      const rows_7m = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7m (the full release): cumulative verification passes; check 490 (role times) passes', overall(rows_7m) === 'PASS' && rows_7m.find((r) => r.seq === 490).status === 'PASS', failing(rows_7m))
       last = c
     } else await c.end()
   }
@@ -157,6 +160,8 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a disabled opening-balance ledger guard', 'alter table public.fnd_ledger_transactions disable trigger biz_opening_ledger_guard')
   await t('a client-callable opening seed', 'grant execute on function public.biz_i_opening_seed(uuid) to authenticated')
   await t('a low-level posting function given back to clients', 'grant execute on function public.fnd_post_reversal(uuid,text,uuid,date,text) to authenticated')
+  await t('a role check that reads the UTC date again', "create or replace function public.fnd_has_role(p_apartment uuid, p_roles text[]) returns boolean language sql stable security definer set search_path = '' as 'select exists (select 1 from public.fnd_management_roles r where r.valid_during @> current_date)'")
+  await t('a missing role period trigger', 'alter table public.fnd_management_roles disable trigger fnd_management_roles_period')
   await t('a client-callable income poster', 'grant execute on function public.biz_i_money_post(uuid) to authenticated')
   await t('a missing receipt guard', 'drop trigger biz_receipts_immutable on public.biz_receipts')
   await t('a disabled entry guard', 'alter table public.biz_money_entries disable trigger biz_money_entries_guard')
