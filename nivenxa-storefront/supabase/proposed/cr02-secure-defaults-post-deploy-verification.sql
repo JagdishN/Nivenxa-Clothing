@@ -1,8 +1,10 @@
 -- CR-02 POST-DEPLOY VERIFICATION (read-only). One row per check; seq 0 is the overall result. Checks 1-3 belong to part A, checks 4-5 to part B:
 -- after part A alone, read checks 1-3 (checks 4-5 stay FAIL until part B is approved and applied).
+-- Revision 2 (19 Dec 2026, R-A2): check 1 covers all 16 Living sequences (living_*, biz_* and fnd_*). On an already-compliant database (staging, measured 18 Dec)
+-- checks 1-3 pass with or without part A.
 with
 c1 as (select count(*) n, string_agg(c.relname::text, ', ' order by c.relname) d from pg_class c
-       where c.relkind = 'S' and c.relnamespace = 'public'::regnamespace and (c.relname like 'living\_%' or c.relname like 'biz\_%')
+       where c.relkind = 'S' and c.relnamespace = 'public'::regnamespace and (c.relname like 'living\_%' or c.relname like 'biz\_%' or c.relname like 'fnd\_%')
          and (has_sequence_privilege('anon', c.oid, 'USAGE') or has_sequence_privilege('anon', c.oid, 'SELECT') or has_sequence_privilege('anon', c.oid, 'UPDATE')
               or has_sequence_privilege('authenticated', c.oid, 'UPDATE'))),
 c2 as (select count(*) n, string_agg(c.relname::text || ':' || p, ', ' order by c.relname) d from pg_class c cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p

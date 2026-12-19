@@ -36,11 +36,13 @@ async function build(db, variant = 'staging') {
   await a.query(`drop database if exists ${db} with (force)`); await a.query(`create database ${db} template nivenxa_baseline_production encoding 'UTF8'`); await a.end()
   const c = new Client({ connectionString: urlFor(db) }); await c.connect(); await c.query(`set timezone = 'UTC'`)
   if (variant === 'staging') {
-    // Staging's platform defaults (read 15 Dec 2026): the automatic row-level security event trigger, and default privileges on new public tables.
+    // Staging's platform defaults: the automatic row-level security event trigger (captured 4 Dec 2026, staging-platform-defaults.sql), and default privileges on new
+    // public tables (measured 18 Dec 2026, D:/NIVENXA-Backups/Staging/20261219-cr02a). Dates corrected 19 Dec 2026 (CR-02 follow-up): earlier text said "read 15 Dec".
     await c.query(read(path.join(SUP, 'staging', 'staging-platform-defaults.sql')))
     await c.query(`alter default privileges for role postgres in schema public grant truncate, references, trigger, maintain on tables to anon, authenticated, service_role`)
   } else {
-    // PRODUCTION as read on 15 Dec 2026 (living-production-readonly-assessment.sql): no automatic row-level security trigger; new public tables AND FUNCTIONS
+    // PRODUCTION's defaults as read on 18 Dec 2026 (living-production-readonly-assessment.sql section 13, PG-D3; earlier text said "15 Dec", for which no reading
+    // exists): no automatic row-level security trigger; new public tables AND FUNCTIONS
     // are granted to anon and authenticated by default (so a new function such as the shared-list guard must be closed explicitly).
     await c.query(`alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role`)
     await c.query(`alter default privileges for role postgres in schema public grant execute on functions to anon, authenticated, service_role`)

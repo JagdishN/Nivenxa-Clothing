@@ -12,6 +12,10 @@ const state = arg('--state') || 'production', out = arg('--out'), logOut = arg('
 const ensureRls = process.argv.includes('--ensure-rls')
 const target = assertTestDatabaseTarget(process.env.NIVENXA_TEST_DATABASE_URL)
 if (target.kind !== 'local') { console.error('The baseline builder only runs on a LOCAL PostgreSQL.'); process.exit(3) }
+// The three "alter default privileges in schema public grant ..." lines at the end of STUBS reproduce PRODUCTION's default privileges as read on 18 Dec 2026 by the
+// approved read-only PG-D3 assessment (section "13 platform defaults": tables arwdDxtm, sequences rwU, functions X for anon, authenticated and service_role). Labels
+// elsewhere that dated this "15 Dec 2026" were corrected on 19 Dec 2026 (CR-02 follow-up R-A4): no 15 Dec reading exists. Staging, measured 18 Dec 2026, is narrower:
+// new sequences and functions owner-only, new tables Dxtm for the API roles.
 const STUBS = `
   do $$ begin
     if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
