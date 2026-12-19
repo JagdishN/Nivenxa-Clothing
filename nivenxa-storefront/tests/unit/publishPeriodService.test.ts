@@ -19,7 +19,8 @@ function setup(o: { current?: MaintenanceMonth | null; locked?: boolean; reading
     isPeriodFinancialStatementLocked: async () => !!o.locked,
     getFlats: async () => [flat('101'), flat('102')],
     getWaterReading: async (_s: unknown, flatId: string) => (o.readings ? (o.readings[flatId] ?? null) : { previous_reading: 1, current_reading: 2 }),
-    syncAdvanceApplicationPayment: async (_s: unknown, _a: unknown, f: Flat) => { log.push('sync:' + f.flat_no) },
+    getMaintenanceMonth: async () => period,
+    refreshAdvanceLines: async (_s: unknown, _a: unknown, flats: Flat[]) => { for (const f of flats) log.push('sync:' + f.flat_no); return [] },
     now: () => new Date('2026-03-20T00:00:00Z'),
   } as unknown as PublishDeps
   return { supabase, deps, log }

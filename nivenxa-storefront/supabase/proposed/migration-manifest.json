@@ -418,6 +418,15 @@
         "7m"
       ],
       "released": false
+    },
+    {
+      "key": "7o",
+      "file": "20261231999900_living_earlier_record_protection.sql",
+      "sha256": "052d1bcaef50b23554b5fa840b926b64ec29f9e345671eb6eb418430756ecade",
+      "requires": [
+        "7n"
+      ],
+      "released": false
     }
   ]
 }

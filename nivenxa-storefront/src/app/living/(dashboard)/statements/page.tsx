@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPeriodLabel } from '@/lib/living/format'
-import { computeFinancialStatements, getPublishedStatements } from '@/lib/living/queries'
+import { computeFinancialStatements, getPublishedStatements, isPeriodFinancialStatementLocked } from '@/lib/living/queries'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { DATE_LOCALE } from '@/lib/living/formatText'
@@ -22,13 +22,7 @@ async function publishStatementAction(periodId: string) {
   // being editable by anyone, admin included (see isPeriodFinancialStatementLocked
   // in queries.ts). Publishing used to be a "republish any time the numbers
   // change" action; that's exactly what this guard now prevents.
-  const { data: existing } = await supabase
-    .from('living_financial_statements')
-    .select('id')
-    .eq('apartment_id', apartment.id)
-    .eq('maintenance_month_id', periodId)
-    .maybeSingle()
-  if (existing) {
+  if (await isPeriodFinancialStatementLocked(supabase, apartment.id, periodId)) {
     await setLivingError(t('periodLocked'))
     redirect('/living/statements')
   }

@@ -135,6 +135,9 @@ async function recordExpenseAction(formData: FormData) {
     }
   }
 
+  // read before anything is stored: a failed read here leaves no receipt file behind
+  const matchedCategory = (await getExpenseCategories(supabase, apartment.id)).find((c) => c.name === category)
+
   let receiptPath: string | null = null
   const receiptFile = formData.get('receipt') as File | null
   if (receiptFile && receiptFile.size > 0) {
@@ -147,57 +150,36 @@ async function recordExpenseAction(formData: FormData) {
     receiptPath = path
   }
 
-  const categories = await getExpenseCategories(supabase, apartment.id)
-  const matchedCategory = categories.find((c) => c.name === category)
-
-  const { data: insertedExpense, error } = await supabase.from('living_expenses').insert({
-    apartment_id: apartment.id,
-    maintenance_month_id: current.id,
-    expense_date: expenseDate,
-    category: category || null,
-    description,
-    amount,
-    paid_to: paidTo || null,
-    method,
-    reference_note: referenceNote || null,
-    expense_notes: expenseNotes || null,
-    paid_by: paidBy,
-    resident_flat_id: paidBy === 'resident' ? residentFlatId : null,
-    receipt_path: receiptPath,
-    approved_by: userId,
-    approved_at: new Date().toISOString(),
-    source: 'manual',
-    is_recurring: matchedCategory?.is_recurring ?? null,
-    carry_forward_months: carryForwardMonths,
-    carry_forward_remaining: carryForwardRemaining,
-    recorded_by: userId,
-  }).select('id').single()
-  if (error || !insertedExpense) {
+  // One database transaction: the expense, and (when it is billed now) its amount on the current bill: onto the matching line item or as a new one. Both or neither.
+  const { data: expenseId, error } = await supabase.rpc('living_record_expense', {
+    p_apartment: apartment.id,
+    p_period: current.id,
+    p_expense: {
+      expense_date: expenseDate,
+      category: category || null,
+      description,
+      amount,
+      paid_to: paidTo || null,
+      method,
+      reference_note: referenceNote || null,
+      expense_notes: expenseNotes || null,
+      paid_by: paidBy,
+      resident_flat_id: paidBy === 'resident' ? residentFlatId : null,
+      receipt_path: receiptPath,
+      is_recurring: matchedCategory?.is_recurring ?? null,
+      carry_forward_months: carryForwardMonths,
+      carry_forward_remaining: carryForwardRemaining,
+    },
+    p_bill_amount: applyNowAmount > 0 ? applyNowAmount : null,
+    p_bill_label: (category || description).trim(),
+    p_bill_note: applyNowNote,
+  })
+  if (error || !expenseId) {
     if (receiptPath) await removeIfUnreferenced(supabase, RECEIPT_BUCKET, receiptPath, 'living_expenses', 'receipt_path')   // CR-07: no orphaned receipt
     await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordExpense'))
     redirect('/living/expenses')
   }
-
-  // Bill the first portion in the current cycle right now, the same way startPeriodAction adds a
-  // carried-forward expense to a new period: onto the matching line item, or as a new one.
   if (applyNowAmount > 0) {
-    const label = (category || description).trim()
-    const lineItems = current.line_items.map((item) => ({ ...item }))
-    const existingItem = lineItems.find((item) => item.description.trim().toLowerCase() === label.toLowerCase())
-    if (existingItem) {
-      existingItem.amount = round2(existingItem.amount + applyNowAmount)
-      existingItem.comment = [existingItem.comment, applyNowNote].filter((s) => s && s.trim()).join(' ')
-    } else {
-      lineItems.push({ description: label, amount: applyNowAmount, comment: applyNowNote, category: '' })
-    }
-    const { error: lineError } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
-    if (lineError) {
-      // Don't leave an expense that claims to be billed but isn't.
-      await supabase.from('living_expenses').delete().eq('id', insertedExpense.id)
-      if (receiptPath) await removeIfUnreferenced(supabase, RECEIPT_BUCKET, receiptPath, 'living_expenses', 'receipt_path')   // CR-07: only once the expense is really gone
-      await setLivingError(t('couldNotAddToCycle', { reason: dbErrorText(lineError.message, lang) }))
-      redirect('/living/expenses')
-    }
     await setLivingNotice(
       carryForwardRemaining
         ? t('recordedAndAddedMore', { amount: formatCurrency(applyNowAmount), n: carryForwardRemaining })
@@ -307,7 +289,7 @@ async function addExpenseCategoryAction(formData: FormData) {
 
 async function renameExpenseCategoryAction(id: string, formData: FormData) {
   'use server'
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LX, lang)
   const oldName = String(formData.get('old_name') ?? '').trim()
   const newName = String(formData.get('new_name') ?? '').trim()
@@ -319,15 +301,11 @@ async function renameExpenseCategoryAction(id: string, formData: FormData) {
     await setLivingNotice(t('noChange'))
     redirect('/living/expenses')
   }
-  const { error: renameError } = await supabase.from('living_expense_categories').update({ name: newName }).eq('id', id).eq('apartment_id', apartment.id)
+  // Categories are matched by name string, not a foreign key: the category and every expense filed under it are renamed in one database transaction.
+  const { error: renameError } = await supabase.rpc('living_rename_expense_category', { p_category: id, p_name: newName })
   if (renameError) {
     await setLivingError(renameError.code === '23505' ? t('nameUsed') : dbErrorText(renameError.message, lang))
     redirect('/living/expenses')
-  }
-  // Categories are matched by name string, not a foreign key — every existing expense already
-  // filed under the old name needs to move with it, or they'd silently fall out of the category.
-  if (oldName) {
-    await supabase.from('living_expenses').update({ category: newName }).eq('apartment_id', apartment.id).eq('category', oldName)
   }
   await setLivingNotice(t('categoryRenamed'))
   redirect('/living/expenses')

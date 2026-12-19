@@ -4,6 +4,7 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatActivityTimestamp, formatCurrency, formatPaymentMethod } from '@/lib/living/format'
 import { getExpenseById, getFlats, getReimbursementDetailForExpense } from '@/lib/living/queries'
+import { readCount, writeProblem } from '@/lib/living/readOrFail'
 import type { ExpenseSource } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
@@ -22,23 +23,24 @@ async function deleteExpenseAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LX, lang)
-  const { data: expense } = await supabase.from('living_expenses').select('*').eq('id', id).eq('apartment_id', apartment.id).maybeSingle()
+  // A read that fails stops here (RE-06); the database refuses as well: it never deletes an expense with reimbursements, billed instalments or a place in a closed month.
+  const expense = await getExpenseById(supabase, apartment.id, id)
   if (!expense) {
     await setLivingError(t('expenseNotFound'))
     return
   }
-  const { count: settlementCount } = await supabase.from('living_reimbursement_settlements').select('id', { count: 'exact', head: true }).eq('expense_id', id)
+  const settlementCount = readCount(await supabase.from('living_reimbursement_settlements').select('id', { count: 'exact', head: true }).eq('expense_id', id), 'the reimbursements')
   const referenced =
     expense.source !== 'manual' ||
-    (settlementCount ?? 0) > 0 ||
+    settlementCount > 0 ||
     (expense.carry_forward_months !== null && (expense.carry_forward_remaining ?? 0) < expense.carry_forward_months)
   if (referenced) {
     await setLivingError(t('referencedUseReverse'))
     return
   }
-  const { error } = await supabase.from('living_expenses').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_expenses').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(t('expenseRemoved'))
@@ -54,13 +56,14 @@ async function reverseExpenseAction(id: string, formData: FormData) {
     await setLivingError(t('enterReverseReason'))
     return
   }
-  const { error } = await supabase
+  const problem = writeProblem(await supabase
     .from('living_expenses')
     .update({ voided_at: new Date().toISOString(), voided_by: userId, void_reason: reason })
     .eq('id', id)
     .eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+    .select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(t('expenseReversed'))
@@ -73,9 +76,9 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
   const expense = await getExpenseById(supabase, apartment.id, id)
   if (!expense) notFound()
 
-  const [flats, { count: settlementCount }, receiptUrl] = await Promise.all([
+  const [flats, settlementCount, receiptUrl] = await Promise.all([
     getFlats(supabase, apartment.id),
-    supabase.from('living_reimbursement_settlements').select('id', { count: 'exact', head: true }).eq('expense_id', id),
+    supabase.from('living_reimbursement_settlements').select('id', { count: 'exact', head: true }).eq('expense_id', id).then((r) => readCount(r, 'the reimbursements')),
     expense.receipt_path
       ? supabase.storage
           .from(RECEIPT_BUCKET)
@@ -88,7 +91,7 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
 
   const referenced =
     expense.source !== 'manual' ||
-    (settlementCount ?? 0) > 0 ||
+    settlementCount > 0 ||
     (expense.carry_forward_months !== null && (expense.carry_forward_remaining ?? 0) < expense.carry_forward_months)
 
   return (

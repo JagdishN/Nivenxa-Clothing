@@ -354,6 +354,15 @@ checks(seq, name, status, detail) as (
      and (select prosrc from pg_proc where oid = to_regprocedure('public.fnd_i_known(uuid)')) like '%raise exception ''not found'' using errcode = ''PT404''%'
      and not has_function_privilege('authenticated', to_regprocedure('public.fnd_i_known(uuid)'), 'EXECUTE') and not has_function_privilege('anon', to_regprocedure('public.fnd_i_known(uuid)'), 'EXECUTE')
      then 'PASS' else 'FAIL' end, ''
+  union all
+  select 510, 'earlier-record protection package (7o), when installed: the guard is on for its nine earlier-record tables, its internal functions are closed, and its five operations run with the caller''s rights for signed-in people only', case when to_regprocedure('public.living_i_closed_guard()') is null then 'INFO'
+    when (select count(*) from pg_trigger t where t.tgname = 'living_records_guard' and t.tgenabled = 'O' and t.tgrelid in (to_regclass('public.living_maintenance_months'), to_regclass('public.living_flat_ledger'), to_regclass('public.living_advance_transfers'), to_regclass('public.living_water_readings'),
+           to_regclass('public.living_water_supply_costs'), to_regclass('public.living_water_bill_snapshots'), to_regclass('public.living_reimbursement_settlements'), to_regclass('public.living_financial_statements'), to_regclass('public.living_expenses'))) = 9
+     and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('living_i_period_closed', 'living_i_month_closed', 'living_i_records_guard', 'living_i_closed_guard', 'living_i_expense_guard') and p.prosecdef and p.proconfig = array['search_path=""']
+           and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) = 5
+     and (select count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('living_start_period', 'living_record_expense', 'living_transfer_advance', 'living_undo_advance_transfer', 'living_rename_expense_category') and not p.prosecdef
+           and has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) = 5
+     then 'PASS' else 'FAIL' end, ''
 )
 select 0 as seq, 'OVERALL: cumulative verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
 union all select seq, name, status, detail from checks order by seq;

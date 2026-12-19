@@ -3,14 +3,15 @@ import { redirect } from 'next/navigation'
 import { currentFinanceMode } from '@/lib/living/lifecycle'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
-import { setLivingError, setLivingNotice } from '@/lib/living/flash'
+import { setLivingError, setLivingNotice, setLivingWarning } from '@/lib/living/flash'
 import { formatCurrency, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { maintenanceGrandTotal, round2, splitMaintenance } from '@/lib/living/billing'
-import { buildRecoveryLines, RECOVERY_CONSUMPTION_AT_PUBLICATION } from '@/lib/living/recovery/instalments'
+import { buildRecoveryLines } from '@/lib/living/recovery/instalments'
 import { getCarryForwardExpenses } from '@/lib/living/recovery/openExpenses'
 import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
-import { computeBillForFlat, seedCarryForwardForPeriod, getAdvanceTransfers, getBillableFlats,  getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, isPeriodFinancialStatementLocked, syncAdvanceApplicationPayment } from '@/lib/living/queries'
-import type { Apartment, AdvanceTransfer, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
+import { computeBillForFlat, computeCarryForward, getAdvanceTransfers, getBillableFlats,  getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, isPeriodFinancialStatementLocked, refreshAdvanceLines } from '@/lib/living/queries'
+import { readOne, writeProblem } from '@/lib/living/readOrFail'
+import type { Apartment, Flat, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { DATE_LOCALE } from '@/lib/living/formatText'
@@ -79,6 +80,17 @@ async function assertPeriodNotFinalized(supabase: SupabaseClient, apartment: Apa
 }
 
 /**
+ * After a change is saved: refresh the "advance applied" line of these flats (a display line only, see syncAdvanceApplicationPayment). When that does not work the change itself still stands, so the
+ * person is told exactly that instead of "failed" or "done". Returns true when a warning was set.
+ */
+async function refreshLines(supabase: SupabaseClient, apartment: Apartment, flats: Flat[], period: MaintenanceMonth, userId: string): Promise<boolean> {
+  const failed = await refreshAdvanceLines(supabase, apartment, flats, period, userId)
+  if (failed.length === 0) return false
+  await setLivingWarning(translator(LMT, await getLang())('advanceLinesFailed', { flats: failed.join(', ') }))
+  return true
+}
+
+/**
  * Starts a brand-new billing period with an Admin-chosen date range — not
  * required to be a calendar month, or to pick up right after the previous
  * period ended. Becomes "the current period" immediately (getCurrentMaintenancePeriod
@@ -105,6 +117,10 @@ async function assertPeriodNotFinalized(supabase: SupabaseClient, apartment: Apa
  * advance went unused (getAdvanceCarryForwardSuggestion) on the period being
  * superseded — a one-time carry-forward each direction, not a live sync; the
  * Admin can edit either afterward like any other ledger field.
+ *
+ * Everything is read and worked out BEFORE anything is written; a read that fails
+ * stops here. The period and the carried-forward amounts are then created in one
+ * database transaction (living_start_period), which refuses an incomplete list.
  */
 async function startPeriodAction(formData: FormData) {
   'use server'
@@ -136,29 +152,17 @@ async function startPeriodAction(formData: FormData) {
     await setLivingError(t('recoverySkipped', { n: recovery.skipped.length }))
   }
 
-  const { data: inserted, error } = await supabase
-    .from('living_maintenance_months')
-    .insert({
-      apartment_id: apartment.id,
-      month: periodStart,
-      period_end: periodEnd,
-      line_items: lineItems,
-      created_by: userId,
-      recovery_consumption: RECOVERY_CONSUMPTION_AT_PUBLICATION,
-    })
-    .select()
-    .single()
+  const carried = priorPeriod ? await computeCarryForward(supabase, apartment, priorPeriod) : []
+  const withAdvance = (priorPeriod ? await getFlats(supabase, apartment.id) : []).filter((f) => carried.some((c) => c.flat === f.id && c.advance > 0))
+  const { data: inserted, error } = await supabase.rpc('living_start_period', {
+    p_apartment: apartment.id, p_start: periodStart, p_end: periodEnd, p_lines: lineItems, p_prior: priorPeriod?.id ?? null, p_ledger: carried,
+  })
   if (error || !inserted) {
     await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotStart'))
     redirect('/living/maintenance')
   }
 
-  if (priorPeriod) {
-    const { failedFlats } = await seedCarryForwardForPeriod(supabase, apartment, inserted as MaintenanceMonth, priorPeriod, userId)
-    if (failedFlats.length > 0) {
-      await setLivingError(t('carryForwardFailed', { flats: failedFlats.join(', ') }))
-    }
-  }
+  await refreshLines(supabase, apartment, withAdvance, inserted as MaintenanceMonth, userId)
   redirect('/living/maintenance')
 }
 
@@ -187,12 +191,13 @@ async function updatePeriodDatesAction(formData: FormData) {
     redirect('/living/maintenance')
   }
 
-  const { error } = await supabase
+  const problem = writeProblem(await supabase
     .from('living_maintenance_months')
     .update({ month: periodStart, period_end: periodEnd })
     .eq('id', current.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+    .select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     redirect('/living/maintenance')
   }
   await setLivingNotice(t('cycleUpdated'))
@@ -234,9 +239,9 @@ async function saveAction(formData: FormData) {
   }
 
   const syncedLineItems = syncCommonWaterAmount(lineItems, await getCommonWaterChargeForPeriod(supabase, apartment, current))
-  const { error } = await supabase.from('living_maintenance_months').update({ line_items: syncedLineItems }).eq('id', current.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_maintenance_months').update({ line_items: syncedLineItems }).eq('id', current.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     redirect('/living/maintenance')
   }
   await setLivingNotice(t('saved'))
@@ -261,9 +266,9 @@ async function addItemAction(formData: FormData) {
     [...current.line_items, { description, amount: Number(formData.get('amount') ?? 0) || 0, comment: '', category: '' }],
     await getCommonWaterChargeForPeriod(supabase, apartment, current)
   )
-  const { error } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     redirect('/living/maintenance')
   }
   redirect('/living/maintenance')
@@ -281,9 +286,9 @@ async function removeItemAction(index: number) {
     current.line_items.filter((_, i) => i !== index),
     await getCommonWaterChargeForPeriod(supabase, apartment, current)
   )
-  const { error } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     redirect('/living/maintenance')
   }
   redirect('/living/maintenance')
@@ -333,8 +338,7 @@ async function saveLedgerRowAction(flatId: string, formData: FormData) {
     redirect('/living/maintenance')
   }
 
-  await syncAdvanceApplicationPayment(supabase, apartment, flat, current, userId)
-  await setLivingNotice(t('flatUpdated', { flat: flat.flat_no }))
+  if (!(await refreshLines(supabase, apartment, [flat], current, userId))) await setLivingNotice(t('flatUpdated', { flat: flat.flat_no }))
   redirect('/living/maintenance')
 }
 
@@ -360,7 +364,7 @@ async function transferAdvanceAction(formData: FormData) {
     redirect('/living/maintenance')
   }
 
-  const [fromLedger, toLedger] = await Promise.all([getFlatLedger(supabase, current.id, fromFlatId), getFlatLedger(supabase, current.id, toFlatId)])
+  const [fromLedger, allFlats] = await Promise.all([getFlatLedger(supabase, current.id, fromFlatId), getFlats(supabase, apartment.id)])
   const fromAdvance = fromLedger?.advance_payment ?? 0
   if (fromAdvance <= 0) {
     await setLivingError(t('noAdvanceOnFlat'))
@@ -371,60 +375,14 @@ async function transferAdvanceAction(formData: FormData) {
     redirect('/living/maintenance')
   }
 
-  const { error: fromError } = await supabase.from('living_flat_ledger').upsert(
-    {
-      apartment_id: apartment.id,
-      maintenance_month_id: current.id,
-      flat_id: fromFlatId,
-      advance_payment: round2(fromAdvance - amount),
-      late_fee: fromLedger?.late_fee ?? 0,
-      previous_due: fromLedger?.previous_due ?? 0,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'maintenance_month_id,flat_id' }
-  )
-  if (fromError) {
-    await setLivingError(dbErrorText(fromError.message, lang))
+  // both flats and the log line, or none of them
+  const { error } = await supabase.rpc('living_transfer_advance', { p_period: current.id, p_from: fromFlatId, p_to: toFlatId, p_amount: amount })
+  if (error) {
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
 
-  const { error: toError } = await supabase.from('living_flat_ledger').upsert(
-    {
-      apartment_id: apartment.id,
-      maintenance_month_id: current.id,
-      flat_id: toFlatId,
-      advance_payment: round2((toLedger?.advance_payment ?? 0) + amount),
-      late_fee: toLedger?.late_fee ?? 0,
-      previous_due: toLedger?.previous_due ?? 0,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'maintenance_month_id,flat_id' }
-  )
-  if (toError) {
-    await setLivingError(dbErrorText(toError.message, lang))
-    redirect('/living/maintenance')
-  }
-
-  const allFlats = await getFlats(supabase, apartment.id)
-  const fromFlat = allFlats.find((f) => f.id === fromFlatId)
-  const toFlat = allFlats.find((f) => f.id === toFlatId)
-  if (fromFlat) await syncAdvanceApplicationPayment(supabase, apartment, fromFlat, current, userId)
-  if (toFlat) await syncAdvanceApplicationPayment(supabase, apartment, toFlat, current, userId)
-
-  const { error: logError } = await supabase.from('living_advance_transfers').insert({
-    apartment_id: apartment.id,
-    maintenance_month_id: current.id,
-    from_flat_id: fromFlatId,
-    to_flat_id: toFlatId,
-    amount,
-    transferred_by: userId,
-  })
-  if (logError) {
-    await setLivingError(dbErrorText(logError.message, lang))
-    redirect('/living/maintenance')
-  }
-
-  await setLivingNotice(t('transferred', { amount: formatCurrency(amount) }))
+  if (!(await refreshLines(supabase, apartment, allFlats.filter((f) => f.id === fromFlatId || f.id === toFlatId), current, userId))) await setLivingNotice(t('transferred', { amount: formatCurrency(amount) }))
   redirect('/living/maintenance')
 }
 
@@ -434,67 +392,19 @@ async function deleteAdvanceTransferAction(id: string) {
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LMT, lang)
 
-  const { data: transfer } = await supabase.from('living_advance_transfers').select('*').eq('id', id).eq('apartment_id', apartment.id).maybeSingle<AdvanceTransfer>()
+  const transfer = readOne(await supabase.from('living_advance_transfers').select('maintenance_month_id, from_flat_id, to_flat_id, period:living_maintenance_months(*)').eq('id', id).eq('apartment_id', apartment.id).maybeSingle(), 'the transfer')
   if (!transfer) redirect('/living/maintenance')
-  await assertPeriodNotFinalized(supabase, apartment, transfer.maintenance_month_id)
+  await assertPeriodNotFinalized(supabase, apartment, transfer.maintenance_month_id as string)
+  const flats = (await getFlats(supabase, apartment.id)).filter((f) => f.id === transfer.from_flat_id || f.id === transfer.to_flat_id)
 
-  const [fromLedger, toLedger] = await Promise.all([
-    getFlatLedger(supabase, transfer.maintenance_month_id, transfer.from_flat_id),
-    getFlatLedger(supabase, transfer.maintenance_month_id, transfer.to_flat_id),
-  ])
-
-  const { error: fromError } = await supabase.from('living_flat_ledger').upsert(
-    {
-      apartment_id: apartment.id,
-      maintenance_month_id: transfer.maintenance_month_id,
-      flat_id: transfer.from_flat_id,
-      advance_payment: round2((fromLedger?.advance_payment ?? 0) + transfer.amount),
-      late_fee: fromLedger?.late_fee ?? 0,
-      previous_due: fromLedger?.previous_due ?? 0,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'maintenance_month_id,flat_id' }
-  )
-  if (fromError) {
-    await setLivingError(dbErrorText(fromError.message, lang))
+  // both flats and the log line, or none of them
+  const { error } = await supabase.rpc('living_undo_advance_transfer', { p_transfer: id })
+  if (error) {
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/maintenance')
   }
 
-  const { error: toError } = await supabase.from('living_flat_ledger').upsert(
-    {
-      apartment_id: apartment.id,
-      maintenance_month_id: transfer.maintenance_month_id,
-      flat_id: transfer.to_flat_id,
-      advance_payment: round2((toLedger?.advance_payment ?? 0) - transfer.amount),
-      late_fee: toLedger?.late_fee ?? 0,
-      previous_due: toLedger?.previous_due ?? 0,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'maintenance_month_id,flat_id' }
-  )
-  if (toError) {
-    await setLivingError(dbErrorText(toError.message, lang))
-    redirect('/living/maintenance')
-  }
-
-  const { data: maintenanceMonth } = await supabase
-    .from('living_maintenance_months')
-    .select('*')
-    .eq('id', transfer.maintenance_month_id)
-    .maybeSingle<MaintenanceMonth>()
-  const allFlats = await getFlats(supabase, apartment.id)
-  const fromFlat = allFlats.find((f) => f.id === transfer.from_flat_id)
-  const toFlat = allFlats.find((f) => f.id === transfer.to_flat_id)
-  if (maintenanceMonth && fromFlat) await syncAdvanceApplicationPayment(supabase, apartment, fromFlat, maintenanceMonth, userId)
-  if (maintenanceMonth && toFlat) await syncAdvanceApplicationPayment(supabase, apartment, toFlat, maintenanceMonth, userId)
-
-  const { error: deleteError } = await supabase.from('living_advance_transfers').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (deleteError) {
-    await setLivingError(dbErrorText(deleteError.message, lang))
-    redirect('/living/maintenance')
-  }
-
-  await setLivingNotice(t('transferUndone'))
+  if (!(await refreshLines(supabase, apartment, flats, transfer.period as unknown as MaintenanceMonth, userId))) await setLivingNotice(t('transferUndone'))
   redirect('/living/maintenance')
 }
 
@@ -509,8 +419,10 @@ async function publishAction() {
     redirect('/living/maintenance')
   }
   const skipped = result.value.skippedVoidedExpenses.length
-  if (skipped > 0) await setLivingError(t('publishedSkipped', { n: skipped }))
-  await setLivingNotice(t('publishedNotice'))
+  const lines = result.value.advanceLinesNotRefreshed ?? []
+  if (skipped > 0) await setLivingWarning(t('publishedSkipped', { n: skipped }))
+  else if (lines.length > 0) await setLivingWarning(`${t('publishedNotice')} ${t('advanceLinesFailed', { flats: lines.join(', ') })}`)
+  else await setLivingNotice(t('publishedNotice'))
   redirect('/living/maintenance')
 }
 

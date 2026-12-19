@@ -135,15 +135,20 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       rec('LEVEL 5 + packages 6a to 7h: cumulative verification passes with the adjustment preview and registration package installed; check 440 passes', overall(rows_7h) === 'PASS' && rows_7h.find((r) => r.seq === 440).status === 'PASS', failing(rows_7h))
       for (const k of ['7i', '7j', '7k', '7l', '7m']) await c.query(readMigration(pkf(k)))
       const rows_7m = (await c.query(cum)).rows
-      rec('LEVEL 5 + packages 6a to 7m (the full release): cumulative verification passes; check 490 (role times) passes', overall(rows_7m) === 'PASS' && rows_7m.find((r) => r.seq === 490).status === 'PASS', failing(rows_7m))
+      rec('LEVEL 5 + packages 6a to 7m: cumulative verification passes; check 490 (role times) passes', overall(rows_7m) === 'PASS' && rows_7m.find((r) => r.seq === 490).status === 'PASS', failing(rows_7m))
       await c.query(readMigration(pkf('7n')))
       const rows_7n = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7n: cumulative verification passes; check 500 (payment lines and existence answers) passes', overall(rows_7n) === 'PASS' && rows_7n.find((r) => r.seq === 500).status === 'PASS', failing(rows_7n))
+      await c.query(readMigration(pkf('7o')))
+      const rows_7o = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7o (the full release): cumulative verification passes; check 510 (earlier-record protection) passes', overall(rows_7o) === 'PASS' && rows_7o.find((r) => r.seq === 510).status === 'PASS', failing(rows_7o))
       last = c
     } else await c.end()
   }
   // tampering must be detected
   const t = async (label, stmt) => { await last.query('begin'); try { await last.query(stmt); rec(`TAMPER: ${label} is detected`, overall((await last.query(cum)).rows) === 'FAIL', 'not detected') } catch (e) { rec(`TAMPER: ${label} (statement failed: ${e.message.slice(0, 60)})`, false, e.message) } await last.query('rollback') }
+  await t('a missing guard on the published statements', 'drop trigger living_records_guard on public.living_financial_statements')
+  await t('a switched-off guard on the expenses', 'alter table public.living_expenses disable trigger living_records_guard')
   await t('the one-answer rule switched off', 'create or replace function public.fnd_i_known(p_apartment uuid) returns void language plpgsql stable security definer set search_path = \'\' as $x$ begin return; end $x$')
   await t('the payment list put back to the version without the advance', fs.readFileSync(path.join(__dirname, '..', '..', 'supabase', 'proposed', 'payment-lines-forward-recovery.sql'), 'utf8').match(/create or replace view[\s\S]*?fnd_my_flat_ids\(rp\.apartment_id\)\);/)[0])
   await t('a table without row-level security', 'alter table public.biz_expenses disable row level security')

@@ -17,6 +17,8 @@ export interface PublishPeriodResponse {
   recoveryConsumed: ConsumedInstalment[]
   /** Voided recovery expenses that were NOT consumed; the administrator should remove their lines from the bill if they should not be billed. */
   skippedVoidedExpenses: string[]
+  /** Flat numbers whose "advance applied" display line could not be refreshed after the publication. The publication itself stands and the amounts are right. Absent when there are none. */
+  advanceLinesNotRefreshed?: string[]
 }
 export const PUBLISH_PERIOD_REASONS = ['no_current_period', 'period_locked', 'water_readings_missing', 'not_current_period', 'forbidden', 'publish_failed'] as const
 export type PublishPeriodReason = (typeof PUBLISH_PERIOD_REASONS)[number]

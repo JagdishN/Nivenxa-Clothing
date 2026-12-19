@@ -25,6 +25,7 @@ import {
 /** The lock message in the signed-in person's language. */
 const finalizedMessage = async () => translator(LW, await getLang())('periodLocked')
 const tw = async () => { const lang = await getLang(); return { lang, t: translator(LW, lang) } }
+import { writeProblem } from '@/lib/living/readOrFail'
 import type { WaterReading } from '@/lib/living/types'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
@@ -46,20 +47,15 @@ async function ensureReadingsAction() {
   }
   const flats = await getFlats(supabase, apartment.id)
 
+  const rows: { apartment_id: string; flat_id: string; month: string; previous_reading: number | null }[] = []
   for (const flat of flats) {
-    const existing = await getWaterReading(supabase, flat.id, month)
-    if (existing) continue
-
+    if (await getWaterReading(supabase, flat.id, month)) continue
     const history = await getReadingHistory(supabase, flat.id, 1)
-    const previous = history[0]?.current_reading ?? null
-
-    await supabase.from('living_water_readings').insert({
-      apartment_id: apartment.id,
-      flat_id: flat.id,
-      month,
-      previous_reading: previous,
-    })
+    rows.push({ apartment_id: apartment.id, flat_id: flat.id, month, previous_reading: history[0]?.current_reading ?? null })
   }
+  // one request: every flat's line or none
+  const problem = rows.length ? writeProblem(await supabase.from('living_water_readings').insert(rows).select('id')) : null
+  if (problem) await setLivingError(dbErrorText(problem, await getLang()))
   redirect('/living/water')
 }
 
@@ -115,6 +111,7 @@ async function saveReadingsAction(formData: FormData) {
   const flats = await getFlats(supabase, apartment.id)
   const today = new Date().toISOString().slice(0, 10)
 
+  const rows: Record<string, unknown>[] = []
   for (const flat of flats) {
     const reading = await getWaterReading(supabase, flat.id, month)
     if (!reading) continue
@@ -126,17 +123,23 @@ async function saveReadingsAction(formData: FormData) {
     const flagged = formData.get(`flagged_${flat.id}`) === 'on'
     const flaggedNote = String(formData.get(`flagged_note_${flat.id}`) ?? '').trim() || null
 
-    await supabase
-      .from('living_water_readings')
-      .update({
-        previous_reading: previous,
-        current_reading: current,
-        flagged,
-        flagged_note: flagged ? flaggedNote : null,
-        flagged_since: flagged ? (reading.flagged ? reading.flagged_since : today) : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', reading.id)
+    rows.push({
+      apartment_id: apartment.id,
+      flat_id: flat.id,
+      month,
+      previous_reading: previous,
+      current_reading: current,
+      flagged,
+      flagged_note: flagged ? flaggedNote : null,
+      flagged_since: flagged ? (reading.flagged ? reading.flagged_since : today) : null,
+      updated_at: new Date().toISOString(),
+    })
+  }
+  // one request: all readings or none, so "saved" is never said about a part of them
+  const problem = rows.length ? writeProblem(await supabase.from('living_water_readings').upsert(rows, { onConflict: 'apartment_id,flat_id,month' }).select('id')) : null
+  if (problem) {
+    await setLivingError(dbErrorText(problem, await getLang()))
+    redirect('/living/water')
   }
   await setLivingNotice((await tw()).t('saved'))
   redirect('/living/water')
