@@ -50,13 +50,15 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   rec('SECURITY: row-level security, no client writes, no internal helper callable, nothing open to anonymous users', sec.t && num(sec.f) === 0, J(sec))
   rec('SECURITY: direct writes to entries, decisions and receipts are refused', (await direct(U.admin1, `insert into public.biz_money_entries (apartment_id) values ('${A}')`)) === '42501' && (await direct(U.admin1, `update public.biz_receipts set amount = 1`)) === '42501' && (await direct(U.admin1, `insert into public.biz_money_entry_decisions (entry_id) values ('${A}')`)) === '42501')
 
+  // Package 7n (CS-03): someone with no connection to the apartment is refused with the SAME answer as for an id that does not exist.
+  const UNKNOWN = 'PT404', NOBODY = 'ffffffff-0000-4000-8000-000000000000'
   // ══ 1. Recording, with the approval rule ══
   const cats = await asU(U.owner1, `select code from public.biz_v_income_categories where apartment_id = $1 and code <> 'DEPOSIT_DEDUCTION'`, [A])   // 7a adds a deduction category that is listed but never choosable
   rec('KINDS: the seven standard kinds are listed', cats.length === 7)
   rec('WHO: a resident and another apartment\'s administrator cannot record income', (await incErr(U.owner1, {})).code === '42501' && (await incErr(U.other, {})).code === '42501')
   const i1 = await inc(U.treas, { cat: 'SCRAP', amt: 800, desc: 'Old newspapers sold', name: 'Scrap dealer' })
   rec('APPROVAL: with two or more people able to approve, recorded income waits and posts nothing', i1.status === 'waiting' && await bal('OTHER_INCOME') === 0 && (await rcpt(U.admin1)).length === 0, J(i1))
-  rec('APPROVAL: the person who recorded it, a resident and an outsider cannot approve it', await code(U.treas, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === '42501' && await code(U.owner1, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === '42501' && await code(U.other, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === '42501')
+  rec('APPROVAL: the person who recorded it, a resident and an outsider cannot approve it', await code(U.treas, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === '42501' && await code(U.owner1, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === '42501' && await code(U.other, `public.biz_decide_money_entry($1,true,'mine')`, [i1.entry_id]) === UNKNOWN && await code(U.other, `public.biz_decide_money_entry($1,true,'mine')`, [NOBODY]) === UNKNOWN)
   await dec(U.admin1, i1.entry_id)
   rec('APPROVAL: another manager approves; bank and other income move by exactly that amount', await bal('OTHER_INCOME', 'OPERATING') === -800 && await bal('BANK', 'OPERATING') === 900)
   rec('APPROVAL: it cannot be decided again', await code(U.admin2, `public.biz_decide_money_entry($1,true,'again')`, [i1.entry_id]) === '55000')
@@ -128,7 +130,9 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   await dec(U.admin2, i1.entry_id, false, 'keep it'); const kept = (await S('select status from public.biz_money_entries where id = $1', [i1.entry_id]))[0].status === 'posted' && await bal('OTHER_INCOME') === mid
   await W(U.treas, `public.biz_reverse_money_entry($1,'asked again','2026-10-20')`, [i1.entry_id]); await dec(U.admin2, i1.entry_id)
   rec('REVERSAL: refused keeps it; approved reverses it', kept && await bal('OTHER_INCOME') === mid + 800)
-  rec('CROSS-APARTMENT: another apartment\'s administrator cannot reverse, attach to or release anything here', await code(U.other, `public.biz_reverse_money_entry($1,'not yours')`, [adv.entry_id]) === '42501' && await code(U.other, `public.biz_add_money_document($1,'x','y','application/pdf',5)`, [adv.entry_id]) === '42501' && await code(U.other, `public.biz_release_prepaid($1,'x-other-1','2026-10-31',1)`, [pre]) === '42501')
+  const other = []; for (const x of [adv.entry_id, NOBODY]) other.push(await code(U.other, `public.biz_reverse_money_entry($1,'not yours')`, [x]), await code(U.other, `public.biz_add_money_document($1,'x','y','application/pdf',5)`, [x]))
+  rec('CROSS-APARTMENT: another apartment\'s administrator cannot reverse, attach to or release anything here', other.every((x) => x === UNKNOWN)
+    && await code(U.other, `public.biz_release_prepaid($1,'x-other-1','2026-10-31',1)`, [pre]) === UNKNOWN && await code(U.other, `public.biz_release_prepaid($1,'x-other-2','2026-10-31',1)`, [NOBODY]) === UNKNOWN)
   rec('HISTORY: the database owner cannot change or delete a recorded entry', (await err(() => c.query('update public.biz_money_entries set amount = 1'))).code === '55000' && (await err(() => c.query('delete from public.biz_money_entries where id = $1', [adv.entry_id]))).code === '55000')
 
   // ══ 7. Documents ══

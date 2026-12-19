@@ -117,7 +117,8 @@ const ready = async (u, e) => { await W(u, 'public.biz_submit_expense($1)', [e])
   rec('DECIDE: an administrator who co-owns the paying flat can neither approve, return, reject nor review it (42501, explicit reason)',
     await code(U.admin2, 'public.biz_approve_expense($1)', [c1]) === '42501' && await code(U.admin2, `public.biz_return_expense($1,'please attach a clearer copy')`, [c1]) === '42501'
     && await code(U.admin2, `public.biz_reject_expense($1,'not a valid claim')`, [c1]) === '42501' && /member of the flat that paid/.test(await msg(U.admin2, 'public.biz_approve_expense($1)', [c1])))
-  rec('DECIDE: the auditor has no approval power (42501), and the other apartment\'s administrator neither', await code(U.audit, 'public.biz_approve_expense($1)', [c1]) === '42501' && await code(U.adminB, 'public.biz_approve_expense($1)', [c1]) === '42501')
+  rec('DECIDE: the auditor has no approval power (42501); the other apartment\'s administrator is refused exactly as for an id that does not exist (7n, CS-03)', await code(U.audit, 'public.biz_approve_expense($1)', [c1]) === '42501'
+    && await code(U.adminB, 'public.biz_approve_expense($1)', [c1]) === 'PT404' && await code(U.adminB, 'public.biz_approve_expense($1)', ['ffffffff-0000-4000-8000-000000000000']) === 'PT404')
   const ds = await see(U.admin2, 'select decision from public.biz_v_expense_claim_review where expense_id = $1', [c1])
   rec('DECIDE: the managers\' view tells admin2 why not, and counts 2 eligible deciders (admin1, treasurer)', ds.length === 1 && ds[0].decision.may_decide === false && /flat that paid/.test(ds[0].decision.reason) && ds[0].decision.eligible_deciders === 2, J(ds))
   const c3 = await claim(U.treas, FL[102], 300, '2026-11-03', null, 'Filed by the treasurer for flat 102')

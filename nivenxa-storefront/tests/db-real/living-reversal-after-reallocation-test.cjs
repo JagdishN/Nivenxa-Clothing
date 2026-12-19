@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone Node CommonJS file */
-// OPEN DEFECT CR-12 (found 19 Dec 2026 while testing CR-11; NOT caused by package 7n: NIVENXA_UNTIL=7m gives the same result). Reversing a resident payment posts the mirror image of the payment's own
+// OPEN DEFECT CR-13 (called CR-12 in the message of commit b85fc52, a number already taken; found 19 Dec 2026 while testing CR-11; NOT caused by package 7n: NIVENXA_UNTIL=7m gives the same result). Reversing a resident payment posts the mirror image of the payment's own
 // transaction and of the later moves of its held-back money (7g), but not of the transactions its REALLOCATIONS posted (6k). What a reallocation had moved between the receivable and the advance
 // stays there after the reversal: the flat keeps an advance nobody paid (or lacks one). The reconciliation (checks 30 and 40) reports it. The correction changes a financial posting function and waits for
-// the owner's decision; until then the checks marked CR-12 fail on purpose and must not be removed or relaxed. LOCAL ONLY; NOT Supabase.
+// the owner's decision; until then the checks marked CR-13 fail on purpose and must not be removed or relaxed. LOCAL ONLY; NOT Supabase.
 //   NIVENXA_DB_SSL=0 NIVENXA_TEST_DATABASE_URL=postgres://postgres:...@localhost:PORT/postgres node tests/db-real/living-reversal-after-reallocation-test.cjs [results.json]
 const fs = require('fs')
 const { MIGRATIONS, createDb, run, readMigration } = require('./lib/pg-caller-client.cjs')
@@ -73,12 +73,12 @@ const PAY = (flat, key, amt, sel, rem) => `public.biz_record_resident_payment_v2
   await tx(async () => {
     const p = await F(U.treas, PAY(FL[102], 'c', 900, [{ bill: JUL102, amount: 900 }]))
     await F(U.treas, `public.biz_reallocate_payment($1,'rc1',$2::jsonb,null,'July was paid too early')`, [p.payment_id, J([{ bill: JUL102, amount: 300 }])]); rec('after the release the reconciliation passes', (await recon()).length === 0, J(await recon())); await undo(p.payment_id, 'rc')
-    rec('CR-12: 300 released to the advance, then the payment reversed: nothing of it may be left', await state() === start && (await recon()).length === 0, `start ${start}; now ${await state()}; ${J(await recon())}`)
+    rec('CR-13: 300 released to the advance, then the payment reversed: nothing of it may be left', await state() === start && (await recon()).length === 0, `start ${start}; now ${await state()}; ${J(await recon())}`)
   })
   await tx(async () => {
     const p = await F(U.treas, PAY(FL[102], 'd', 900, [{ bill: JUL102, amount: 500 }], ['advance']))
     await F(U.treas, `public.biz_reallocate_payment($1,'rd1',null,$2::jsonb,'the advance was meant for August')`, [p.payment_id, J([{ bill: AUG102, amount: 250 }])]); await undo(p.payment_id, 'rd')
-    rec('CR-12: 250 of the advance allocated to a bill, then the payment reversed: nothing of it may be left', await state() === start && (await recon()).length === 0, `start ${start}; now ${await state()}; ${J(await recon())}`)
+    rec('CR-13: 250 of the advance allocated to a bill, then the payment reversed: nothing of it may be left', await state() === start && (await recon()).length === 0, `start ${start}; now ${await state()}; ${J(await recon())}`)
   })
   await c.end()
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(results, null, 2))
