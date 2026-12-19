@@ -2,7 +2,7 @@ import { EmptyState, Money, StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import { getLang } from '@/lib/living/i18n'
 import { translator } from '@/app/living/_ui/i18n'
 import { CHANGE } from '@/app/living/_ui/text/changes'
-import { impactNoteText } from '@/lib/living/systemText'
+import { impactNoteText, statusNoteText } from '@/lib/living/systemText'
 import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from './OpForm'
 import ActionButton from './ActionButton'
@@ -46,7 +46,7 @@ export default async function ChangeRequests({ apartmentId, changes, impacts, de
             <tbody>{(effects ?? []).filter((e) => e.request_id === c.request_id).map((e, n) => <tr key={n}><td data-label={t('flat')}>{String(e.flat_no)}</td><td data-label={t('charge')}>{e.component === 'maintenance' ? t('maintenance') : t('fixedWater')}</td><td data-label={t('now')} className={s.num}><Money value={e.amount_before} /></td><td data-label={t('after')} className={s.num}><Money value={e.amount_after} /></td></tr>)}</tbody></table></div></details> : null}
           <p><StatusBadge tone={BASIS_TONE[basis] ?? 'bad'}>{known('b', basis)}</StatusBadge> {i?.impact_amount !== null && i?.impact_amount !== undefined ? <><Money value={i.impact_amount} />{i.impact_percent !== null && i.impact_percent !== undefined ? ` (${i.impact_percent}%)` : ''} </> : null}{impactNote(i?.note, Boolean(c.impact_known))}</p>
           {c.extra_approval ? <p><StatusBadge tone="warn">{t('extra')}</StatusBadge> <span className={s.sub}>{t('extraNote')}</span></p> : null}
-          {c.status_note ? <p className={s.sub}>{String(c.status_note)}</p> : null}
+          {c.status_note ? <p className={s.sub}>{statusNoteText(String(c.status_note), lang)}</p> : null}
           <div className={s.actions}>
             {st === 'proposed' ? <>
               <Drawer label={t('approve')} title={`${t('approve')}: ${title}`}><OpForm path={`${A}/decide`} submit={t('approve')} fixed={{ requestId: id, approve: true, confirm: true }} effect={t('approveEffect')} fields={[{ name: 'note', label: t('decisionNote'), required: true }]} /></Drawer>

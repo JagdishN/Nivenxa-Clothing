@@ -15,6 +15,13 @@
 //     P2 (refresh of a session opened after expiry + fresh sign-in), the apartment B check against the baseline file and P3 still run.
 // The P0 apartment B baseline is also written (counts and role names only) to PHASEG_EV/b-baseline.json for a later attempt.
 //   PHASEG_EV=<dir> node scripts/ops/with-env.cjs .env.staging.local --purpose read -- node r55-adminc-overnight.cjs
+// v3 (19 Dec 2026, after the first real night; v2 kept as r55-adminc-overnight.v2.cjs):
+//   - the Living app signs a user out after 30 minutes without activity (IDLE_TIMEOUT_MS, SessionTimeout.tsx). v2 left admin.c's page idle from 23:30 to
+//     00:00:30, so the app signed it out just before P1. v3 moves the mouse on every signed-in page every 10 minutes while it waits (a real mousemove re-arms
+//     the app's timer; nothing is clicked or navigated, so no request reaches the server and the token is not refreshed), and records before P1 whether
+//     admin.c is still signed in. The timeout itself is unchanged.
+//   - every phase (P1, P2 refreshed, P2 fresh sign-in, P3) runs on its own: an error in one is recorded as NOT COMPLETED (not passed) and the next still runs.
+//   - the session cookie is read defensively: a missing cookie is a recorded FAIL, never a crash.
 const fs = require('fs'), path = require('path')
 const BASE_EV = (process.env.PHASEG_EV || (() => { throw new Error('set PHASEG_EV to the evidence folder') })())
 const ATTEMPT = path.join(BASE_EV, 'attempt-' + new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, 'Z'))
@@ -35,6 +42,12 @@ const SMOKE = !!process.env.SMOKE // SMOKE=1: no waiting, P0 only (to validate t
 const stamp = () => new Date().toISOString()
 const waitUntil = async (t, label) => { if (SMOKE) return; if (t - Date.now() > 0) console.log(`${stamp()} waiting ${Math.round((t - Date.now()) / 60000)} min for ${label}`); while (Date.now() < t) await L.sleep(Math.min(30000, Math.max(0, t - Date.now()))); console.log(`${stamp()} reached ${label}`) }
 const BASEF = path.join(BASE_EV, 'b-baseline.json')
+const ACTIVE_EVERY = 10 * 60000 // well inside the app's 30-minute idle timeout
+let activePages = [], lastActive = Date.now()
+const stayActive = async () => { for (const p of activePages) { try { await p.mouse.move(100 + Math.floor(Math.random() * 400), 100 + Math.floor(Math.random() * 300)) } catch (e) { console.log(`${stamp()} activity on a page failed: ${e.message}`) } } lastActive = Date.now() }
+const waitActive = async (t, label) => { if (SMOKE) return; if (t - Date.now() > 0) console.log(`${stamp()} waiting ${Math.round((t - Date.now()) / 60000)} min for ${label} (keeping signed-in pages active every 10 min)`); while (Date.now() < t) { if (activePages.length && Date.now() - lastActive >= ACTIVE_EVERY) await stayActive(); await L.sleep(Math.min(30000, Math.max(0, t - Date.now()))) } console.log(`${stamp()} reached ${label}`) }
+const sessionOf = async (ctx) => { try { const c = (await ctx.cookies(APP)).filter((x) => x.name === L.COOKIE || x.name.startsWith(L.COOKIE + '.')).sort((a, b) => a.name.localeCompare(b.name)); if (!c.length) return null; const v = c.length === 1 ? c[0].value : c.map((x) => x.value).join(''); return JSON.parse(Buffer.from(decodeURIComponent(v).replace(/^base64-/, ''), 'base64url').toString('utf8')) } catch { return null } }
+const phase = async (name, fn) => { try { await fn() } catch (e) { rec(name + ': NOT COMPLETED - ' + String((e && e.message) || e).slice(0, 200), false, String((e && e.stack) || e).slice(0, 500)) } }
 const iat = (tok) => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString('utf8')).iat * 1000
 
 ;(async () => {
@@ -52,6 +65,7 @@ const iat = (tok) => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toSt
     rec('RUN: attempt started at ' + stamp() + (LATE ? ' (late)' : ''), true, { mode: SMOKE ? 'smoke' : LATE ? 'late' : 'full' })
     const S = {}, T = {}
     for (const [w, h] of [['adminC', 'living.admin.c'], ['adminA', 'living.admin.a'], ['ownerA1', 'living.owner.a1']]) { S[w] = await L.signInBrowser(browser, h, { R }); T[w] = await L.accessToken(S[w].ctx) }
+    activePages = Object.values(S).map((x) => x.page); lastActive = Date.now()
     const sel = async (tok, rel, q) => { const r = await L.rest(tok).select(rel, q); return Array.isArray(r.body) ? r.body : [] }
     const doc = (await sel(T.adminA, 'biz_expense_documents', `select=id&expense_id=eq.${CLAIM}`))[0]
     const dl = async (ctx) => (await ctx.request.fetch(`${APP}/api/v1/living/finance/apartments/${A}/expenses/${CLAIM}/documents/${doc.id}`, { failOnStatusCode: false, maxRedirects: 0, timeout: 120000 })).status()
@@ -92,42 +106,54 @@ const iat = (tok) => JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toSt
 
     if (SMOKE) return
     // ── P1: after the expiry, the SAME session and the SAME access token, not refreshed ──
-    await waitUntil(EXPIRY + 30000, 'the expiry plus 30 s (00:00:30 UTC = 05:30:30 IST)')
-    const r1 = await role()
+    await waitActive(EXPIRY + 30000, 'the expiry plus 30 s (00:00:30 UTC = 05:30:30 IST)')
     const sameB = (a, b) => !!a && !!b && a.membershipsB === b.membershipsB && a.flatsB === b.flatsB && a.expensesB === b.expensesB && a.rolesB === b.rolesB && a.libB === b.libB
-    if (LATE) rec('P1 SAME SESSION: NOT RUN - no session from before the expiry exists in this attempt', false, stamp())
-    else {
+    activePages = [] // from here on nothing waits; the pages are no longer moved
+    await phase('P1', async () => {
+    if (LATE) { rec('P1 SAME SESSION: NOT RUN - no session from before the expiry exists in this attempt', false, stamp()); return }
     rec('P1 at ' + stamp(), Date.now() >= EXPIRY, 'after expiry')
-    const v1 = await view(tok0), d1 = await dl(S.adminC.ctx), tokNow = await L.accessToken(S.adminC.ctx)
-    rec('P1 SAME SESSION: the browser still holds the access token issued before midnight (not refreshed)', tokNow === tok0 && iat(tokNow) < EXPIRY)
+    const sess1 = await sessionOf(S.adminC.ctx)
+    rec('P1 SAME SESSION: admin.c is still signed in in the browser (the app\'s 30-minute idle sign-out did not end the session while waiting)', !!sess1, sess1 ? 'session cookie present' : 'no session cookie: signed out')
+    const tokNow = sess1 ? sess1.access_token : null
+    rec('P1 SAME SESSION: the browser still holds the access token issued before midnight (not refreshed)', !!tokNow && tokNow === tok0 && iat(tokNow) < EXPIRY, tokNow ? (tokNow === tok0 ? 'same token' : 'a different token') : 'no token')
+    // the token captured at P0 is used directly, so these refusals are valid whatever happened to the browser's cookie
+    const v1 = await view(tok0), d1 = await dl(S.adminC.ctx)
     rec('P1 SAME SESSION: no claim review of apartment A is visible', v1.reviewsA === 0, v1.reviewsA)
     rec('P1 SAME SESSION: the flat 101 receipt is refused', d1 >= 400, d1)
     rec('P1 SAME SESSION: flat 101\'s claim is not visible in admin.c\'s own claims', v1.claim101 === 0, v1.claim101)
     rec('P1 SAME SESSION: apartment B access is exactly as before', sameB(v0, v1), { before: v0, after: v1 })
-    }
-    rec('P1: the role row is unchanged (same id and range) and now lies in the past', !!r1 && !!r0 && r1.valid_during === r0.valid_during, r1 && r1.valid_during)
+    })
+    await phase('P1 ROLE', async () => { const r1 = await role(); rec('P1: the role row is unchanged (same id and range) and now lies in the past', !!r1 && !!r0 && r1.valid_during === r0.valid_during, r1 && r1.valid_during) })
 
     // ── P2: a refreshed session (in memory) and a fresh sign-in ──
+    await phase('P2 REFRESHED', async () => {
     const { createClient } = require(REPO + 'node_modules/@supabase/supabase-js')
-    const c = (await S.adminC.ctx.cookies(APP)).filter((x) => x.name === L.COOKIE || x.name.startsWith(L.COOKIE + '.')).sort((a, b) => a.name.localeCompare(b.name))
-    const sess = JSON.parse(Buffer.from(decodeURIComponent(c.length === 1 ? c[0].value : c.map((x) => x.value).join('')).replace(/^base64-/, ''), 'base64url').toString('utf8'))
+    const sess = await sessionOf(S.adminC.ctx)
+    if (!sess || !sess.refresh_token) { rec('P2 REFRESHED: NOT RUN - the browser holds no session to refresh (signed out)', false, stamp()); return }
     const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
     const { data: rf, error: rfe } = await sb.auth.refreshSession({ refresh_token: sess.refresh_token })
     const tok2 = rf && rf.session ? rf.session.access_token : null
     console.log(`${stamp()} P2 refreshed token issued at ${tok2 ? new Date(iat(tok2)).toISOString() : 'none'}`)
     rec('P2 REFRESHED: the session refreshes (new access token issued after midnight)', !rfe && !!tok2 && iat(tok2) >= EXPIRY, rfe ? rfe.message : 'ok')
     if (tok2) { const v2 = await view(tok2); rec('P2 REFRESHED: no claim review of A, no flat 101 claim; apartment B access as before', v2.reviewsA === 0 && v2.claim101 === 0 && sameB(v0, v2), { now: v2, baseline: v0 }) }
+    })
+    await phase('P2 FRESH SIGN-IN', async () => {
     const fresh = await L.signInBrowser(browser, 'living.admin.c', { R })
-    const d3 = await dl(fresh.ctx), v3 = await view(await L.accessToken(fresh.ctx))
+    const s3 = await sessionOf(fresh.ctx)
+    if (!s3) { rec('P2 FRESH SIGN-IN: NOT RUN - the fresh sign-in produced no session', false, stamp()); return }
+    const d3 = await dl(fresh.ctx), v3 = await view(s3.access_token)
     rec('P2 FRESH SIGN-IN: the flat 101 receipt is refused and no claim review of A is visible', d3 >= 400 && v3.reviewsA === 0 && v3.claim101 === 0, { receipt: d3, reviews: v3.reviewsA, claim101: v3.claim101 })
     rec('P2 FRESH SIGN-IN: apartment B access as before', sameB(v0, v3), { now: v3, baseline: v0 })
-    rec('P2 CONTROL: the claimant can still open the receipt', (await dl(S.ownerA1.ctx)) === 200)
+    })
+    await phase('P2 CONTROL', async () => { rec('P2 CONTROL: the claimant can still open the receipt', (await dl(S.ownerA1.ctx)) === 200) })
 
     // ── P3: history intact ──
+    await phase('P3', async () => {
     const r3 = await role(), g3 = await gov()
     console.log(`${stamp()} P3 role range ${r3 && r3.valid_during}`)
     rec('P3 HISTORY: the role record and its range are intact (nothing deleted or rewritten)', !!r3 && !!r0 && r3.valid_during === r0.valid_during && /,"?2026-12-19( 00:00:00(\+00)?)?"?\)$/.test(r3.valid_during), r3 && r3.valid_during)
     rec('P3 HISTORY: the governance requests of A are unchanged', g3 === g0 && g3.length > 0)
+    })
   } catch (e) { rec('UNEXPECTED ERROR', false, String((e && e.stack) || e).slice(0, 500)) }
   finally {
     await browser.close(); R.save(); console.log(`${R.results.filter((x) => x.ok).length}/${R.results.length} passed`)

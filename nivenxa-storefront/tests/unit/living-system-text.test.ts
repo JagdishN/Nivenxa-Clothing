@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { impactNoteText, systemLabel } from '../../src/lib/living/systemText'
+import { impactNoteText, statusNoteText, systemLabel } from '../../src/lib/living/systemText'
+import { readinessDetail } from '../../src/lib/living/messages'
 
 // PG-L1: database-written names are shown in the reader's language; anything a person typed is never changed.
 test('water headings written by the database are translated, with the month in the reader’s language', () => {
@@ -40,4 +41,16 @@ test('impact notes: known forms are translated, anything else returns null so th
   assert.ok(impactNoteText('in Dec 2026 flats would pay 0 more and 0 less in all', 'hi'))
   assert.equal(impactNoteText('in Dec 2026 flats would pay 1 more and 0 less in all; NOT included although it applies: something new', 'hi'), null)
   assert.equal(impactNoteText('the maintenance charge of this month is not set by a policy that can be calculated in advance: no maintenance policy was in force for this service month', 'te'), null)
+})
+test('status notes: the approval functions\' sentences are translated; a database diagnostic stays, labelled; a typed reason is unchanged', () => {
+  assert.equal(statusNoteText('the approval rule became stricter after the decision', 'en'), 'the approval rule became stricter after the decision')
+  assert.equal(statusNoteText('the approval rule became stricter after the decision', 'hi'), 'निर्णय के बाद स्वीकृति नियम और सख़्त हो गया')
+  assert.equal(statusNoteText('the live configuration refused it: tariff overlaps', 'te'), 'ప్రస్తుత అమరికలు దీన్ని తిరస్కరించాయి (వివరం (ఆంగ్లంలో): tariff overlaps)')
+  assert.equal(statusNoteText('Committee asked to wait until January', 'te'), 'Committee asked to wait until January')
+})
+test('a blocked calculation\'s database refusal is no longer shown bare on a Telugu or Hindi screen', () => {
+  const i = { code: 'calculation_blocked', message: 'some refusal nobody has translated' }
+  assert.equal(readinessDetail(i, 'en'), 'some refusal nobody has translated')
+  assert.match(String(readinessDetail(i, 'hi')), /विवरण \(अंग्रेज़ी में\): some refusal nobody has translated/)
+  assert.equal(readinessDetail({ code: 'no_charges', message: 'x' }, 'te'), null)
 })

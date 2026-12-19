@@ -44,7 +44,8 @@ export function readinessText(i: ReadinessLike, lang: Lang, money: (n: number) =
   return fill(e[lang], { flat: i.flat_no ?? '', serial: i.serial ?? '', count: i.count ?? 0, amount: i.amount !== undefined ? money(Number(i.amount)) : '', status })
 }
 /** A detail worth showing beside a translated readiness item (only where the database sentence carries something the translation does not). */
-export const readinessDetail = (i: ReadinessLike): string | null => (i.code === 'calculation_blocked' ? i.message : null)
+// calculation_blocked carries the database's refusal: shown through dbErrorText, so a known refusal is translated and any other is labelled as English
+export const readinessDetail = (i: ReadinessLike, lang: Lang = 'en'): string | null => (i.code === 'calculation_blocked' ? dbErrorText(i.message, lang) : null)
 
 const sys = <D extends Record<string, Record<Lang, string>>>(d: D) => (code: string | null | undefined, name: string | null | undefined, lang: Lang) =>
   (code && code in d ? d[code as keyof D][lang] : null) ?? String(name ?? code ?? '')

@@ -74,6 +74,29 @@ const NOTE: Record<string, { te: string; hi: string }> = {
   'the effect could not be calculated': { te: 'ప్రభావాన్ని లెక్కించలేకపోయాము', hi: 'असर की गणना नहीं हो सकी' },
 }
 
+// Why a decided setting change became out of date (status_note, written by the approval functions). A reason a person typed is not one of these and stays as typed.
+const STALE: Record<string, { te: string; hi: string }> = {
+  'the approval rule became stricter after the decision': { te: 'నిర్ణయం తీసుకున్న తర్వాత ఆమోద నియమం మరింత కఠినమైంది', hi: 'निर्णय के बाद स्वीकृति नियम और सख़्त हो गया' },
+  'the approval rule now needs a different person to approve it': { te: 'ఆమోద నియమం ప్రకారం ఇప్పుడు దీన్ని వేరే వ్యక్తి ఆమోదించాలి', hi: 'स्वीकृति नियम के अनुसार अब इसे किसी दूसरे व्यक्ति को स्वीकृत करना होगा' },
+  'the financial impact now meets a threshold that required a second approver when it was proposed': { te: 'ఆర్థిక ప్రభావం ఇప్పుడు ప్రతిపాదన సమయంలోనే రెండో ఆమోదకుడు అవసరమయ్యే పరిమితికి చేరింది', hi: 'वित्तीय असर अब उस सीमा तक पहुँच गया है जिसके लिए प्रस्ताव के समय ही दूसरे स्वीकृतकर्ता की ज़रूरत थी' },
+  'the person who approved it no longer holds a deciding role under the approval rule': { te: 'దీన్ని ఆమోదించిన వ్యక్తికి ఆమోద నియమం ప్రకారం ఇప్పుడు నిర్ణయించే పాత్ర లేదు', hi: 'जिस व्यक्ति ने इसे स्वीकृत किया था, उसके पास अब स्वीकृति नियम के तहत निर्णय लेने वाली भूमिका नहीं है' },
+}
+const STALE_PREFIX: [string, { te: string; hi: string }][] = [
+  ['the change can no longer be applied: ', { te: 'ఈ మార్పును ఇక వర్తింపజేయలేము', hi: 'यह बदलाव अब लागू नहीं किया जा सकता' }],
+  ['the live configuration refused it: ', { te: 'ప్రస్తుత అమరికలు దీన్ని తిరస్కరించాయి', hi: 'मौजूदा सेटिंग ने इसे अस्वीकार कर दिया' }],
+]
+const IN_ENGLISH = { te: 'వివరం (ఆంగ్లంలో)', hi: 'विवरण (अंग्रेज़ी में)' }
+
+/** The status note of a setting change in the reader's language. The database diagnostic after a system prefix is kept, labelled as English; anything else
+ *  (a reason a person typed) is returned unchanged. */
+export function statusNoteText(note: string | null | undefined, lang: Lang): string {
+  const s = String(note ?? '')
+  if (lang === 'en' || !s) return s
+  if (STALE[s]) return STALE[s][lang]
+  for (const [p, w] of STALE_PREFIX) if (s.startsWith(p)) return `${w[lang]} (${IN_ENGLISH[lang]}: ${s.slice(p.length)})`
+  return s
+}
+
 /** The impact note the database writes for a setting change, in the reader's language. Returns null when the note is not one of the
  *  known forms (it may carry a database diagnostic); the caller then shows its own translated summary and keeps the original, labelled as English. */
 export function impactNoteText(note: string | null | undefined, lang: Lang): string | null {

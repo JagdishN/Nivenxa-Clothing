@@ -73,7 +73,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const issues = (items: Item[]) => items.length === 0 ? <p className={s.sub}>{t('nothingToFix')}</p> : (
     <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{items.map((i, n) => (
       <li key={n} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', padding: '0.4rem 0', borderBottom: '1px solid var(--nx-border)' }}>
-        <StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge><span style={{ flex: 1 }}>{readinessText(i, lang, formatCurrency)}{readinessDetail(i) ? <span className={s.sub}> ({readinessDetail(i)})</span> : null}</span>
+        <StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge><span style={{ flex: 1 }}>{readinessText(i, lang, formatCurrency)}{readinessDetail(i, lang) ? <span className={s.sub}> ({readinessDetail(i, lang)})</span> : null}</span>
         {i.code === 'utility_estimate_available' && i.fault_id ? <ActionButton quiet path={`${A}/utility-fault/apply-estimate`} body={{ faultId: i.fault_id, month }} label={t('applyEstimate')} /> : null}
       </li>))}</ul>)
 

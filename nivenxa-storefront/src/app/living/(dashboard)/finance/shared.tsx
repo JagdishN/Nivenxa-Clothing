@@ -64,7 +64,7 @@ export function Readiness({ r, month, lang = 'en', children }: { r: ReadinessRes
   return (
     <section aria-label={t('readinessTitle')}>
       <p><StatusBadge tone={r.ready ? 'ok' : 'bad'}>{r.ready ? t('ready') : t('toFixN', { n: blockers })}</StatusBadge></p>
-      {r.items.length === 0 ? null : <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{r.items.map((i, n) => { const fx = FIX[i.code]; const detail = readinessDetail(i); return (
+      {r.items.length === 0 ? null : <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{r.items.map((i, n) => { const fx = FIX[i.code]; const detail = readinessDetail(i, lang); return (
         <li key={n} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', padding: '0.4rem 0', borderBottom: '1px solid var(--nx-border)' }}>
           <StatusBadge tone={TONE[i.severity] ?? 'info'}>{t(SEV[i.severity] ?? 'sevInfo')}</StatusBadge>
           <span style={{ flex: 1 }}>{readinessText(i, lang, formatCurrency)}{detail ? <span className={s.sub} style={{ display: 'block' }}>{t('detail')}: {detail}</span> : null}</span>
