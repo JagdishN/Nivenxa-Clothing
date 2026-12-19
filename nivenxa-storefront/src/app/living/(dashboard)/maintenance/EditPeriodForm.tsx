@@ -4,7 +4,7 @@ import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import theme from '../../LivingTheme.module.scss'
-import styles from '../ConfirmDialog.module.scss'
+import ConfirmDialog from '../ConfirmDialog'
 
 /**
  * Same server action either way — this just gates the submit behind a
@@ -29,14 +29,10 @@ export default function EditPeriodForm({
   const t = translator(LMT, useLang())
   const formRef = useRef<HTMLFormElement>(null)
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
 
   async function handleConfirm() {
     if (!formRef.current) return
-    setPending(true)
     await action(new FormData(formRef.current))
-    setPending(false)
-    setOpen(false)
   }
 
   return (
@@ -67,21 +63,8 @@ export default function EditPeriodForm({
         </button>
       </form>
 
-      {open && (
-        <div className={styles.overlay} onClick={() => !pending && setOpen(false)}>
-          <div className={styles.dialog} role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p className={styles.message}>{t('editWarning')}</p>
-            <div className={styles.actions}>
-              <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                {t('cancel')}
-              </button>
-              <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? t('updating') : t('updateDates')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog open={open} message={t('editWarning')} cancelLabel={t('cancel')} confirmLabel={t('updateDates')} pendingLabel={t('updating')}
+        onConfirm={handleConfirm} onClose={() => setOpen(false)} />
     </>
   )
 }

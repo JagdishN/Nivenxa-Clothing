@@ -17,8 +17,8 @@
 .textarea { padding: 0.5rem 0.75rem; min-height: 88px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: var(--nx-min-target); min-width: var(--nx-min-target); padding: 0 1rem; border-radius: 8px; border: 1px solid var(--nx-primary); background: var(--nx-primary); color: var(--nx-on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .btn:focus-visible, .linkBtn:focus-visible, .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--nx-heading); outline-offset: 2px; }
-.btn:hover:not([disabled]) { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
-.btn[disabled] { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
+.btn:hover:not([disabled]):not([aria-disabled="true"]) { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
+.btn[disabled], .btn[aria-disabled="true"] { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
 .btnQuiet { composes: btn; background: transparent; color: var(--nx-primary); }
 .btnQuiet:hover:not([disabled]) { color: var(--nx-on-primary); }
 .btnDanger { composes: btn; background: var(--nx-error); border-color: var(--nx-error); }
@@ -51,6 +51,7 @@
 .dialog table { width: 100%; }
 /* confirmation of a financial operation: the effect in plain words, above the confirm button */
 .confirmBox { border: 1px solid var(--nx-border); border-left: 4px solid var(--nx-primary); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; background: var(--nx-surface); }
+.confirmBox:focus { outline: 3px solid var(--nx-heading); outline-offset: 2px; }   /* CR-06: focus moves here when a two-step confirmation appears */
 /* side drawer: a modal panel on the right that scrolls on its own, so the page behind keeps its place, its menu and its main actions */
 .drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(32rem, 100vw); max-width: none; border: 0; border-left: 1px solid var(--nx-border); border-radius: 0; padding: 0; color: var(--nx-text); background: var(--nx-bg, var(--nx-surface)); overflow: hidden; }
 .drawer[open] { display: flex; flex-direction: column; }

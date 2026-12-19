@@ -1,4 +1,5 @@
 'use client'
+import { openModal } from './modal'
 import { useRef, type ReactNode } from 'react'
 import { useT } from './LangContext'
 import { COMMON } from './text/common'
@@ -11,7 +12,7 @@ export default function Drawer({ label, title, children, quiet = false }: { labe
   const head = title ?? label
   return (
     <>
-      <button type="button" className={quiet ? s.btnQuiet : s.btn} aria-haspopup="dialog" onClick={() => d.current?.showModal()}>{label}</button>
+      <button type="button" className={quiet ? s.btnQuiet : s.btn} aria-haspopup="dialog" onClick={() => openModal(d.current)}>{label}</button>
       <dialog ref={d} className={s.drawer} aria-label={head} onClick={(e) => { if (e.target === d.current) d.current?.close() }}>
         <div className={s.drawerHead}><h2>{head}</h2><button type="button" className={s.btnQuiet} onClick={() => d.current?.close()}>{c('close')}</button></div>
         <div className={s.drawerBody}>{children}</div>

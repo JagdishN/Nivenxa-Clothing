@@ -1,4 +1,5 @@
 'use client'
+import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -104,11 +105,11 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
   return (
     <div>
       <div className={s.actions}>
-        <button type="button" className={s.btn} disabled={!enabled || busy} onClick={() => dlg.current?.showModal()}>{busy ? t('publishing') : t('publishBtn')}</button>
+        <button type="button" className={s.btn} disabled={!enabled || busy} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{busy ? t('publishing') : t('publishBtn')}</button>
         {!enabled && why ? <span className={s.sub}>{why}</span> : null}
         {res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.text}</StatusBadge></span> : null}
       </div>
-      <dialog ref={dlg} className={s.dialog} aria-labelledby="publish-h">
+      <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby="publish-h" onCancel={holdWhileBusy(busy)}>
         <h2 id="publish-h" style={{ marginTop: 0 }}>{t('confirmTitle', { month: summary.monthLabel })}</h2>
         <p className={s.sub}>{summary.apartment} · {t('confirmFlats', { n: summary.flats })}</p>
         <table className={s.table}><caption className={s.sr}>{t('willCreate')}</caption><tbody>
@@ -129,7 +130,7 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
             <tbody>{stale.map((x, i) => <tr key={i}><td>{x.flat}</td><td>{whatLabel(x.what)}</td><td className={s.num}>{money(x.was)}</td><td className={s.num}><strong>{money(x.now)}</strong></td></tr>)}</tbody></table></div>}
         </div> : null}
         <p>{t('pFinal')}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={s.btn} disabled={busy} onClick={() => void go()}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={s.btn} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e)) void go() }}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
       </dialog>
     </div>
   )

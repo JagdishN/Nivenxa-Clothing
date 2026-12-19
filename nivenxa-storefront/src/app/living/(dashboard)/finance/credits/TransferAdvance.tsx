@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
@@ -17,6 +18,7 @@ export default function TransferAdvance({ apartmentId, flats, today }: { apartme
   const router = useRouter(); const t = useT(MONEY), c = useT(COMMON), errText = useErrorText()
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [amount, setAmount] = useState(''), [reason, setReason] = useState(''), [consent, setConsent] = useState(''), [consentRef, setConsentRef] = useState(''), [date, setDate] = useState(today)
   const [pv, setPv] = useState<{ sig: string; data: Preview } | null>(null), [confirming, setConfirming] = useState(false), [busy, setBusy] = useState(false)
+  const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [res, setRes] = useState<{ ok: boolean; message: string } | null>(null), [key, setKey] = useState(newIdempotencyKey)
   const sig = JSON.stringify([from, to, amount]), cur = pv && pv.sig === sig ? pv.data : null
   const n = (x: unknown) => Number(x ?? 0)
@@ -33,7 +35,7 @@ export default function TransferAdvance({ apartmentId, flats, today }: { apartme
   }
   const sel = (id: string, label: string, v: string, set: (x: string) => void) => <div className={s.field}><label htmlFor={id}>{label}</label><select id={id} className={s.select} value={v} onChange={(e) => { set(e.target.value); setConfirming(false) }}><option value="">{t('chooseFlat')}</option>{flats.map((f) => <option key={f.id} value={f.id}>{f.flat_no}</option>)}</select></div>
   return (
-    <form aria-label={t('newTransfer')} onSubmit={(e) => { e.preventDefault(); if (!cur) void check(); else if (!confirming) setConfirming(true); else void go() }}>
+    <form aria-label={t('newTransfer')} onSubmit={(e) => { e.preventDefault(); if (!cur) void check(); else if (!confirming) setConfirming(true) }}>
       <p className={s.sub}>{t('trLead')}</p>
       {sel('tr-from', t('fromFlat'), from, setFrom)}
       {sel('tr-to', t('toFlat'), to, setTo)}
@@ -51,11 +53,11 @@ export default function TransferAdvance({ apartmentId, flats, today }: { apartme
         <div className={s.field}><label htmlFor="tr-reason">{t('reason')} {c('required')}</label><input id="tr-reason" className={s.input} value={reason} onChange={(e) => { setReason(e.target.value); setConfirming(false) }} /></div>
         <div className={s.field}><label htmlFor="tr-consent">{t('consent')}</label><select id="tr-consent" className={s.select} value={consent} onChange={(e) => setConsent(e.target.value)}><option value="">{c('choose')}</option>{CONSENT.map((k) => <option key={k} value={k}>{t(`cs_${k}`)}</option>)}</select></div>
         <div className={s.field}><label htmlFor="tr-cref">{t('consentRef')}</label><input id="tr-cref" className={s.input} value={consentRef} onChange={(e) => setConsentRef(e.target.value)} /></div>
-        {confirming ? <div className={s.confirmBox} role="group" aria-labelledby="tr-cf"><p id="tr-cf" style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p>
+        {confirming ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-labelledby="tr-cf"><p id="tr-cf" style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p>
           <p style={{ margin: '0.35rem 0 0' }}>{t('transferEffect', { from: cur.from_flat, to: cur.to_flat, fb: formatCurrency(n(cur.from_advance_before)), fa: formatCurrency(n(cur.from_advance_after)), tb: formatCurrency(n(cur.to_advance_before)), ta: formatCurrency(n(cur.to_advance_after)) })}</p></div> : null}
       </> : null}
       <div className={s.actions}>
-        <button type="submit" className={s.btn} disabled={busy || !from || !to || !(Number(amount) > 0) || (!!cur && (!cur.ok || reason.trim().length < 3))}>{busy ? c('working') : !cur ? t('checkTransfer') : confirming ? c('confirmGo') : t('transferBtn')}</button>
+        <button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy || !from || !to || !(Number(amount) > 0) || (!!cur && (!cur.ok || reason.trim().length < 3))}>{busy ? c('working') : !cur ? t('checkTransfer') : confirming ? c('confirmGo') : t('transferBtn')}</button>
         {confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}
         {res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null}
       </div>

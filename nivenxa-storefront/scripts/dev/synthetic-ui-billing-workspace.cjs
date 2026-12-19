@@ -54,7 +54,7 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   const w = page.getByLabel(/I have reviewed the/); if (await w.count()) await w.check()
   await page.screenshot({ path: path.join(out, 'billing-2-grid.png'), fullPage: true })
   console.log('GRID', JSON.stringify(((await text(page)).match(/(fine|to confirm|to fix|rror)[^\n]{0,140}/g) || []).slice(0, 12)))
-  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await page.getByRole('dialog').getByRole('button', { name: 'Enter all readings' }).click(); await page.waitForTimeout(3000)
+  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }).click(); await page.waitForTimeout(3000)
   const nrd = (await q(`select count(*)::int n from biz_water_readings where month = $1`, [MONTH + '-01']))[0].n
   check('STEP 2: the readings are entered through the same confirmed bulk save', nrd >= 6, nrd)
   await go(BILL('meter_readings'), page)
@@ -108,7 +108,7 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   await page.locator('main table summary').first().click()   // the page's own details (the top bar's account menu is also a <summary>)
   check('EXPANDABLE DETAIL: a flat\'s bill lists its maintenance and water lines and how each was calculated', /Regular charge|Water/.test(await page.locator('main details[open]').first().innerText()))
   await page.getByRole('button', { name: 'Publish the month' }).click()
-  const dlg = page.getByRole('dialog'); const dt = await dlg.innerText()
+  const dlg = page.getByRole('alertdialog'); const dt = await dlg.innerText()
   check('THE CONFIRMATION states the apartment, month, flats, maintenance, water, total new charges, earlier dues and the net payable, and says credits are not applied by publication', /Maintenance/.test(dt) && /Water/.test(dt) && /Total new charges/.test(dt) && /already outstanding/.test(dt) && /Total net payable/.test(dt) && /not applied by publication/.test(dt), dt)
   await page.screenshot({ path: path.join(out, 'billing-5-confirm.png') })
   await dlg.getByRole('button', { name: 'Publish now' }).click(); await page.waitForTimeout(4500)

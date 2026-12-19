@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -15,6 +16,7 @@ import { COMMON } from '@/app/living/_ui/text/common'
 export function PolicyForm({ apartmentId, today }: { apartmentId: string; today: string }) {
   const router = useRouter(); const { notify } = useToast(); const errText = useErrorText(); const t = useT(FAULT), c = useT(COMMON)
   const [confirming, setConfirming] = useState(false)
+  const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [v, setV] = useState({ from: today, grace: '0', deadline: '14', reminder: '7', steps: '1:1, 2:2, 3:3', max: '3', enabled: false, assoc: false, notice: '7', note: '' })
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null)
   async function go() {
@@ -31,7 +33,7 @@ export function PolicyForm({ apartmentId, today }: { apartmentId: string; today:
   }
   const set = (k: string, x: string | boolean) => { setConfirming(false); setV((o) => ({ ...o, [k]: x })) }
   return (
-    <form aria-label={t('recordPolicy')} onSubmit={(e) => { e.preventDefault(); void go() }}>
+    <form aria-label={t('recordPolicy')} onSubmit={(e) => { e.preventDefault(); if (!confirming) void go() }}>
       <p className={s.sub}>{t('policyLead')}</p>
       <div className={s.field}><label htmlFor="pf-from">{t('effFrom')}</label><input id="pf-from" className={s.input} type="date" value={v.from} onChange={(e) => set('from', e.target.value)} /></div>
       <div className={s.field}><label htmlFor="pf-grace">{t('grace')}</label><input id="pf-grace" className={s.input} inputMode="numeric" value={v.grace} onChange={(e) => set('grace', e.target.value)} /></div>
@@ -43,9 +45,9 @@ export function PolicyForm({ apartmentId, today }: { apartmentId: string; today:
       <div className={s.field}><label className={s.check}><input type="checkbox" checked={v.assoc} onChange={(e) => set('assoc', e.target.checked)} /> {t('assocMay')}</label></div>
       <div className={s.field}><label htmlFor="pf-notice">{t('noticeDays')}</label><input id="pf-notice" className={s.input} inputMode="numeric" value={v.notice} onChange={(e) => set('notice', e.target.value)} /></div>
       <div className={s.field}><label htmlFor="pf-note">{t('note')}</label><input id="pf-note" className={s.input} value={v.note} onChange={(e) => set('note', e.target.value)} /></div>
-      {confirming ? <div className={s.confirmBox} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('policyEffect')}</p></div> : null}
+      {confirming ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('policyEffect')}</p></div> : null}
       {err ? <p role="alert" className={s.fieldError}>{err}</p> : null}
-      <div className={s.actions}><button type="submit" className={s.btn} disabled={busy}>{busy ? t('working') : confirming ? c('confirmGo') : t('recordPolicyBtn')}</button>{confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}</div>
+      <div className={s.actions}><button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? c('confirmGo') : t('recordPolicyBtn')}</button>{confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}</div>
     </form>
   )
 }

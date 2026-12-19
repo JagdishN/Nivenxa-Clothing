@@ -1,27 +1,25 @@
 // Same backdrop/card/close shell as FeedbackModal.living.module.scss, kept
 // local rather than shared since the two modals have nothing else in common.
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(43, 38, 32, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-}
-
+// CR-06: a native <dialog> (showModal): the page behind is inert, Escape closes, focus returns to the Invite button. Padding sits on .body so that only a
+// click on the shaded area has the dialog itself as its target.
 .card {
-  position: relative;
-  width: 100%;
-  max-width: 380px;
+  width: min(380px, calc(100% - 3rem));
+  padding: 0;
   background: var(--living-paper-raised);
   border: 1px solid var(--living-rule);
   border-radius: var(--living-radius);
   box-shadow: var(--living-shadow);
-  padding: 1.5rem 1.5rem 1.4rem;
   font-family: var(--font-living-sans), system-ui, sans-serif;
   color: var(--living-ink);
+
+  &::backdrop {
+    background: rgba(43, 38, 32, 0.4);
+  }
+}
+
+.body {
+  position: relative;
+  padding: 1.5rem 1.5rem 1.4rem;
 }
 
 .close {

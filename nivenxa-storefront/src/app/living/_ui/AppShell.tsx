@@ -1,4 +1,5 @@
 'use client'
+import { openModal } from './modal'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -102,7 +103,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
 
       <nav className={s.phoneBar} aria-label={t('mainMenu')}>
         {phone.map((a) => <Link key={a.key} href={a.href} className={s.phoneLink} aria-current={a.key === area ? 'page' : undefined}><Icon name={a.icon} /><span>{t(PHONE_LABEL[a.key] ?? a.key)}</span></Link>)}
-        <button type="button" className={s.phoneLink} aria-current={moreActive ? 'page' : undefined} aria-haspopup="dialog" onClick={() => more.current?.showModal()}><Icon name="more" /><span>{t('more')}</span></button>
+        <button type="button" className={s.phoneLink} aria-current={moreActive ? 'page' : undefined} aria-haspopup="dialog" onClick={() => openModal(more.current)}><Icon name="more" /><span>{t('more')}</span></button>
       </nav>
       <dialog ref={more} className={s.sheet} aria-label={t('mainMenu')} onClick={(e) => { if (e.target === e.currentTarget) more.current?.close() }}>
         <div className={s.sheetHead}><strong>{t('more')}</strong><button type="button" className={s.iconButton} onClick={() => more.current?.close()} aria-label={t('close')}><Icon name="close" /></button></div>

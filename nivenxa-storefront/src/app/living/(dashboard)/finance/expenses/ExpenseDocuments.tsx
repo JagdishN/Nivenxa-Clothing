@@ -1,4 +1,5 @@
 'use client'
+import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
@@ -42,14 +43,14 @@ export default function ExpenseDocuments({ apartmentId, expenseId, docs, canEdit
           <li key={d.document_id} className={s.fileRow}>
             <a href={`/api/v1/living/finance/apartments/${apartmentId}/expenses/${expenseId}/documents/${d.document_id}`} download>{label(d.storage_path)}</a>
             <span className={s.sub}>{d.mime_type.replace('application/', '').replace('image/', '').toUpperCase()} · {Math.ceil(Number(d.bytes) / 1024)} KB · {d.added_at.slice(0, 10)}</span>
-            {canEdit ? <button type="button" className={s.btnQuiet} onClick={() => { setTarget(d); setReason(''); dlg.current?.showModal() }} aria-label={t('removeName', { name: label(d.storage_path) })}>{t('remove')}</button> : null}
+            {canEdit ? <button type="button" className={s.btnQuiet} aria-haspopup="dialog" onClick={() => { setTarget(d); setReason(''); openModal(dlg.current) }} aria-label={t('removeName', { name: label(d.storage_path) })}>{t('remove')}</button> : null}
           </li>))}</ul>)}
       {canEdit ? <div className={s.field} style={{ marginTop: '0.5rem' }}><label htmlFor={`add-doc-${expenseId}`}>{t('attach')}</label><input id={`add-doc-${expenseId}`} className={s.input} type="file" multiple accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><span className={s.sub}>{t('docHint1')}</span></div> : null}
       {err ? <p className={s.fieldError} role="alert">{err}</p> : null}
-      <dialog ref={dlg} className={s.dialog} aria-labelledby={`rm-doc-${expenseId}`}>
-        <h2 id={`rm-doc-${expenseId}`}>{t('removeDocTitle')}</h2><p>{t('removeDocLead')}</p>
-        <div className={s.field}><label htmlFor={`rm-reason-${expenseId}`}>{t('reason300')}</label><textarea id={`rm-reason-${expenseId}`} className={s.textarea} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={s.btnDanger} disabled={busy || reason.trim().length < 3} onClick={() => void remove()}>{t('remove')}</button></div>
+      <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby={`rm-doc-${expenseId}`} aria-describedby={`rm-lead-${expenseId}`} onCancel={holdWhileBusy(busy)}>
+        <h2 id={`rm-doc-${expenseId}`}>{t('removeDocTitle')}</h2><p id={`rm-lead-${expenseId}`}>{t('removeDocLead')}</p>
+        <div className={s.field}><label htmlFor={`rm-reason-${expenseId}`}>{t('reason300')}</label><textarea id={`rm-reason-${expenseId}`} data-initial-focus className={s.textarea} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={s.btnDanger} disabled={busy || reason.trim().length < 3} onClick={(e) => { if (isDeliberate(e)) void remove() }}>{t('remove')}</button></div>
       </dialog>
     </div>
   )

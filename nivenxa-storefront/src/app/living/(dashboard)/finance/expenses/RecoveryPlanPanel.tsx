@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance } from '@/lib/living/api/clientFinance'
@@ -33,7 +34,7 @@ export default function RecoveryPlanPanel({ apartmentId, expenseId, expenseDate,
     if (r.ok) { dlg.current?.close(); notify('ok', next.kind === 'plan' ? t('planSaved') : t('scheduleMade')); router.refresh(); return }
     if (r.reason === 'cycle_published') {
       const v = await loadCycle(apartmentId, expenseDate)
-      setShiftMonth(v.ok ? v.data.default_month : (cycle?.next_month ?? '')); setPending(next); dlg.current?.showModal(); return
+      setShiftMonth(v.ok ? v.data.default_month : (cycle?.next_month ?? '')); setPending(next); openModal(dlg.current); return
     }
     const m = errText(r); setErr(m); notify('bad', m)
   }
@@ -50,10 +51,10 @@ export default function RecoveryPlanPanel({ apartmentId, expenseId, expenseDate,
       {plan && status === 'recognised' && scheduleMissing ? <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={() => void run({ kind: 'schedule' }, false)}>{t('makeSchedule')}</button><span className={s.sub}>{t('schedNote')}</span></div> : null}
       {plan && status !== 'recognised' ? <p className={s.sub}>{t('scheduleAfter')}</p> : null}
       {err && (plan || !cycle) ? <p className={s.fieldError} role="alert">{err}</p> : null}
-      <dialog ref={dlg} className={s.dialog} aria-labelledby={`shift-${expenseId}`} onCancel={() => setPending(null)}>
+      <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby={`shift-${expenseId}`} onCancel={(e) => { if (busy) e.preventDefault(); else setPending(null) }}>
         <h2 id={`shift-${expenseId}`}>{t('cyclePublished')}</h2>
         <p>{t('shiftLead', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => { dlg.current?.close(); setPending(null) }}>{t('dontContinue')}</button><button type="button" className={s.btn} disabled={busy} onClick={() => pending && void run(pending, true)}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); setPending(null) }}>{t('dontContinue')}</button><button type="button" className={s.btn} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e) && pending) void run(pending, true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
       </dialog>
     </div>
   )

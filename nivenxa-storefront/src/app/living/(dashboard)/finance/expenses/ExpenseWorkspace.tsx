@@ -1,4 +1,5 @@
 'use client'
+import { holdWhileBusy, isDeliberate, openModal, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
@@ -47,7 +48,7 @@ type Pending = { action: 'reject' | 'void'; expenseId: string } | null
 /** A side drawer controlled from React state: opened as a modal dialog while `open` is true; Escape or Close calls onClose. */
 function SideDrawer({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const d = useRef<HTMLDialogElement>(null); const c = useT(COMMON)
-  useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) el.showModal(); if (!open && el.open) el.close() }, [open])
+  useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) openModal(el); if (!open && el.open) el.close() }, [open])
   // React passes a nested dialog's close event up to this one: only the drawer's own close may close it (not the Return, Review or document dialogs inside)
   return <dialog ref={d} className={s.drawer} aria-label={title} onClose={(e) => { if (e.target === e.currentTarget) onClose() }}>
     <div className={s.drawerHead}><h2>{title}</h2><button type="button" className={s.btnQuiet} onClick={onClose}>{c('close')}</button></div>
@@ -82,7 +83,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
     else { const m = errText(r); setMsg({ tone: 'bad', text: m }); notify('bad', m); if (expenseId === sel) setNote({ id: expenseId, tone: 'bad', text: m }) }
     return r.ok
   }
-  function ask(action: 'reject' | 'void', expenseId: string) { setPending({ action, expenseId }); setReason(''); dlg.current?.showModal() }
+  function ask(action: 'reject' | 'void', expenseId: string) { setPending({ action, expenseId }); setReason(''); openModal(dlg.current) }
 
   return (
     <>
@@ -111,13 +112,13 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
         {current && offList && !refreshing ? <p className={s.sub}>{t('notInList')}</p> : null}
         {current ? <DetailPanel key={current.expense_id + ':' + current.status} review={(lookups.claimReviews ?? []).find((x) => x.expense_id === current.expense_id) ?? null} flatNo={(id) => lookups.flats.find((f) => f.id === id)?.flat_no ?? ''} today={today} r={current} busy={busy || refreshing} act={act} ask={ask} approvals={approvals.filter((a) => a.expense_id === current.expense_id)} payments={lookups.payments.filter((p) => p.expense_id === current.expense_id)} instalments={lookups.schedules.filter((sc) => sc.expense_id === current.expense_id).flatMap((sc) => lookups.instalments.filter((i) => i.schedule_id === sc.id))} apartmentId={apartmentId} plan={lookups.plans.find((p) => p.expense_id === current.expense_id) ?? null} docs={lookups.documents.filter((d) => d.expense_id === current.expense_id)} corrections={lookups.corrections.filter((c) => c.original_expense_id === current.expense_id || c.replacement_expense_id === current.expense_id)} /> : null}
       </SideDrawer>
-      <dialog ref={dlg} className={s.dialog} aria-labelledby="exp-dlg-title">
+      <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby="exp-dlg-title" aria-describedby="exp-dlg-effect" onCancel={holdWhileBusy(busy)}>
         <h2 id="exp-dlg-title">{pending?.action === 'void' ? t('voidTitle') : t('rejectTitle')}</h2>
-        <p>{pending?.action === 'void' ? t('voidEffect') : t('rejectEffect')}</p>
-        <div className={s.field}><label htmlFor="exp-reason">{t('reasonLen')}</label><textarea id="exp-reason" className={s.textarea} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <p id="exp-dlg-effect">{pending?.action === 'void' ? t('voidEffect') : t('rejectEffect')}</p>
+        <div className={s.field}><label htmlFor="exp-reason">{t('reasonLen')}</label><textarea id="exp-reason" data-initial-focus className={s.textarea} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <div className={s.actions}>
           <button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button>
-          <button type="button" className={s.btnDanger} disabled={busy || reason.trim().length < 3} onClick={async () => { if (pending && await act(pending.expenseId, pending.action, { reason })) dlg.current?.close() }}>{t('confirm')}</button>
+          <button type="button" className={s.btnDanger} disabled={busy || reason.trim().length < 3} onClick={async (e) => { if (isDeliberate(e) && pending && await act(pending.expenseId, pending.action, { reason })) dlg.current?.close() }}>{t('confirm')}</button>
         </div>
       </dialog>
     </>
@@ -127,6 +128,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
 function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, docs, corrections }: { review: ClaimReviewRow | null; flatNo: (id: string | null) => string; today: string; plan: PlanRow | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, action: string, body?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void }) {
   const t = useT(EXPENSE), c = useT(COMMON)
   const [amount, setAmount] = useState(''), [confirmPay, setConfirmPay] = useState(false), [confirmRec, setConfirmRec] = useState(false)
+  const recBox = useConfirmFocus(confirmRec), payBox = useConfirmFocus(confirmPay)   // CR-06: focus moves to the effect before Confirm can be pressed
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
   const polName = (m: string) => (m in { single: 1, maker_checker: 1, threshold: 1 } ? t(`pol_${m}` as 'pol_single') : t('pol_legacy'))
   return (
@@ -153,15 +155,15 @@ function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, paym
         {r.status === 'approved' && !confirmRec ? <button type="button" className={s.btn} disabled={busy} onClick={() => setConfirmRec(true)}>{t('recognise')}</button> : null}
         {r.status === 'recognised' ? <button type="button" className={s.btnDanger} disabled={busy} onClick={() => ask('void', r.expense_id)}>{t('void')}</button> : null}
       </div>
-      {r.status === 'approved' && confirmRec ? <div className={s.confirmBox} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0' }}>{t('recognisedEffect')}</p>
-        <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={async () => { if (await act(r.expense_id, 'recognise')) setConfirmRec(false) }}>{c('confirmGo')}</button><button type="button" className={s.btnQuiet} onClick={() => setConfirmRec(false)}>{c('goBack')}</button></div></div> : null}
+      {r.status === 'approved' && confirmRec ? <div className={s.confirmBox} ref={recBox} tabIndex={-1} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0' }}>{t('recognisedEffect')}</p>
+        <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={async (e) => { if (isDeliberate(e) && await act(r.expense_id, 'recognise')) setConfirmRec(false) }}>{c('confirmGo')}</button><button type="button" className={s.btnQuiet} onClick={() => setConfirmRec(false)}>{c('goBack')}</button></div></div> : null}
       {r.status === 'submitted' && rec === 'undecided' ? <p className={s.sub}>{t('decideFirst')}</p> : null}
       {r.status === 'recognised' && owed(r) > 0 ? (
         <div className={s.field} style={{ marginTop: '1rem' }}><label htmlFor="pay-amt">{t('recordPay', { amount: formatCurrency(owed(r)) })}</label>
           <input id="pay-amt" className={s.input} inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setConfirmPay(false) }} />
-          {confirmPay ? <div className={s.confirmBox} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('payEffect', { amount: formatCurrency(Number(amount)) })}</p></div> : null}
+          {confirmPay ? <div className={s.confirmBox} ref={payBox} tabIndex={-1} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('payEffect', { amount: formatCurrency(Number(amount)) })}</p></div> : null}
           <div className={s.actions}>
-            <button type="button" className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > owed(r)} onClick={async () => { if (!confirmPay) { setConfirmPay(true); return } if (await act(r.expense_id, 'pay', { amount: Number(amount) })) { setAmount(''); setConfirmPay(false) } }}>{confirmPay ? c('confirmGo') : t('recordPayBtn')}</button>
+            <button type="button" className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > owed(r)} onClick={async (e) => { if (!confirmPay) { setConfirmPay(true); return } if (!isDeliberate(e)) return; if (await act(r.expense_id, 'pay', { amount: Number(amount) })) { setAmount(''); setConfirmPay(false) } }}>{confirmPay ? c('confirmGo') : t('recordPayBtn')}</button>
             {confirmPay ? <button type="button" className={s.btnQuiet} onClick={() => setConfirmPay(false)}>{c('goBack')}</button> : null}</div></div>) : null}
       <RecoveryPlanPanel apartmentId={apartmentId} expenseId={r.expense_id} expenseDate={r.expense_date} plan={plan} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
       <ExpenseDocuments apartmentId={apartmentId} expenseId={r.expense_id} docs={docs} canEdit={r.status !== 'rejected' && r.status !== 'voided'} />

@@ -1,4 +1,5 @@
 'use client'
+import { openModal } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
@@ -34,7 +35,7 @@ const editable = (st: string) => st === 'draft' || st === 'returned'
 
 function SideDrawer({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const d = useRef<HTMLDialogElement>(null); const c = useT(COMMON)
-  useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) el.showModal(); if (!open && el.open) el.close() }, [open])
+  useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) openModal(el); if (!open && el.open) el.close() }, [open])
   // React passes a nested dialog's close event up to this one: only the drawer's own close may close it (not the Return, Review or document dialogs inside)
   return <dialog ref={d} className={s.drawer} aria-label={title} onClose={(e) => { if (e.target === e.currentTarget) onClose() }}>
     <div className={s.drawerHead}><h2>{title}</h2><button type="button" className={s.btnQuiet} onClick={onClose}>{c('close')}</button></div>

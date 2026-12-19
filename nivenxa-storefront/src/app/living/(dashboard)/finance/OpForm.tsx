@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
 import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -40,6 +41,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
   const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? false : (f.initial ?? '')])))
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const upd = (x: Record<string, string | boolean>) => { setV(x); setConfirming(false) }   // a changed value must be confirmed again
   const [key] = useState(newIdempotencyKey)   // one key per form instance: a double click or a retry cannot post twice
   const explain = (text: string) => text.replace(/\{(\w+)\}/g, (m, k: string) => { const f = fields.find((x) => x.name === k); if (!f) return m; const x = v[k]
@@ -57,7 +59,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
     if (r.ok) { notify('ok', t('savedToast', { what: submit })); setRes({ ok: true, message: t('saved') }); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? false : (x.initial ?? '')]))); router.refresh() } else { const m = errText(r); setRes({ ok: false, message: m, field: r.field }); if (!r.field) notify('bad', m) }
   }
   return (
-    <form className={compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); if (effect && !confirming) setConfirming(true); else void go() }} aria-label={title ?? submit}>
+    <form className={compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); if (effect && !confirming) setConfirming(true); else if (!effect) void go() }} aria-label={title ?? submit}>
       {title ? <h3 style={{ marginTop: 0 }}>{title}</h3> : null}
       {fields.map((f) => { const id = `${uid}-${f.name}`.replace(/[^a-z0-9-]/gi, '-'); return (
         <div className={s.field} key={f.name}>
@@ -72,12 +74,12 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
           {f.hint ? <span id={id + '-h'} className={s.sub}>{f.hint}</span> : null}
           {res && !res.ok && res.field === f.name ? <span className={s.fieldError} role="alert">{res.message}</span> : null}
         </div>) })}
-      {confirming && effect ? <div className={s.confirmBox} role="group" aria-labelledby={`${uid}-cf`}>
+      {confirming && effect ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-labelledby={`${uid}-cf`}>
         <p id={`${uid}-cf`} style={{ margin: 0 }}><strong>{t('confirmEffect')}</strong></p>
         <p style={{ margin: '0.35rem 0 0' }}>{explain(effect)}</p>
       </div> : null}
       <div className={s.actions}>
-        <button type="submit" className={s.btn} disabled={busy}>{busy ? t('working') : confirming ? t('confirmGo') : submit}</button>
+        <button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? t('confirmGo') : submit}</button>
         {confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{t('goBack')}</button> : null}
         {res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null}
       </div>

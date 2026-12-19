@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import styles from './ConfirmDialog.module.scss'
+import ConfirmDialog from './ConfirmDialog'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
@@ -13,6 +13,7 @@ import { COMM } from '@/app/living/_ui/text/community'
  * is called directly (Next runs a bound server action just fine outside form
  * submission, redirect() included), which also means this works correctly as
  * a bare list item, not just inside a wrapping <form> for the row.
+ * CR-06: the dialog is the shared native ConfirmDialog (focus starts on Cancel; Escape closes; the action runs once).
  *
  * `formAction` must already be bound to whatever row it targets (e.g.
  * `deleteFooAction.bind(null, row.id)`) — any trailing FormData we pass is
@@ -33,35 +34,14 @@ export default function ConfirmSubmitButton({
 }) {
   const t = translator(COMM, useLang())
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
-
-  async function handleConfirm() {
-    setPending(true)
-    await formAction(new FormData())
-    setOpen(false)
-    setPending(false)
-  }
 
   return (
     <>
-      <button type="button" title={title} aria-label={title} className={className} onClick={() => setOpen(true)}>
+      <button type="button" title={title} aria-label={title} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {children}
       </button>
-      {open && (
-        <div className={styles.overlay} onClick={() => !pending && setOpen(false)}>
-          <div className={styles.dialog} role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p className={styles.message}>{confirmMessage}</p>
-            <div className={styles.actions}>
-              <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                {t('cancel')}
-              </button>
-              <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? t('deleting') : t('delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog open={open} message={confirmMessage} cancelLabel={t('cancel')} confirmLabel={t('delete')} pendingLabel={t('deleting')}
+        onConfirm={async () => { await formAction(new FormData()) }} onClose={() => setOpen(false)} />
     </>
   )
 }

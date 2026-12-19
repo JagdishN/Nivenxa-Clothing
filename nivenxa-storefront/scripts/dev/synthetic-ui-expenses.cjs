@@ -73,7 +73,7 @@ const monthName = (offset) => { const d = new Date(); return new Date(Date.UTC(d
   // cancel + discard
   await t.go('/living/finance/expenses'); await t.page.getByRole('button', { name: 'New expense' }).click(); await panel().getByLabel('Description').fill('Half typed')
   await panel().getByRole('button', { name: 'Cancel' }).click(); await t.page.waitForTimeout(300)
-  check('Cancel with unsaved entries asks before discarding', await t.page.getByRole('dialog', { name: 'Discard this expense?' }).isVisible())
+  check('Cancel with unsaved entries asks before discarding', await t.page.getByRole('alertdialog', { name: 'Discard this expense?' }).isVisible())
   await t.page.getByRole('button', { name: 'Keep editing' }).click(); check('Keep editing retains the entries', (await panel().getByLabel('Description').inputValue()) === 'Half typed')
   await panel().getByRole('button', { name: 'Cancel' }).click(); await t.page.getByRole('button', { name: 'Discard' }).click(); await t.page.waitForTimeout(400)
   check('Discard closes the form, shows a notice and saves nothing', (await t.page.getByRole('complementary', { name: 'New expense' }).count()) === 0 && !/Half typed/.test(await t.text()))

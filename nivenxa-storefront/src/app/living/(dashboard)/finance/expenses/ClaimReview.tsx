@@ -1,4 +1,5 @@
 'use client'
+import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useRef, useState } from 'react'
 import { Notice } from '@/app/living/_ui/ui'
 import { useT } from '@/app/living/_ui/LangContext'
@@ -24,7 +25,7 @@ export default function ClaimReview({ row, flatNo, busy, act }: { row: ClaimRevi
   const dlg = useRef<HTMLDialogElement>(null), [mode, setMode] = useState<'return' | 'review'>('return'), [reason, setReason] = useState(''), [decision, setDecision] = useState<'not_duplicate' | 'duplicate'>('not_duplicate')
   const may = row.decision?.may_decide ?? false
   const st = (x: string) => ((STATES as readonly string[]).includes(x) ? t(`s_${x}` as 's_draft') : x)
-  const open = (m: 'return' | 'review') => { setMode(m); setReason(''); setDecision('not_duplicate'); dlg.current?.showModal() }
+  const open = (m: 'return' | 'review') => { setMode(m); setReason(''); setDecision('not_duplicate'); openModal(dlg.current) }
   return (
     <section aria-label={t('claimBy', { flat: flatNo(row.flat_id) })} data-claim-review={row.expense_id}>
       <p><strong>{t('claimBy', { flat: flatNo(row.flat_id) })}</strong></p>
@@ -40,16 +41,16 @@ export default function ClaimReview({ row, flatNo, busy, act }: { row: ClaimRevi
         <button type="button" className={s.btnQuiet} disabled={busy || !may} onClick={() => open('return')} data-claim-return>{t('returnBtn')}</button>
         {row.review_needed ? <button type="button" className={s.btn} disabled={busy || !may} onClick={() => open('review')} data-claim-review-btn>{t('reviewBtn')}</button> : null}
       </div> : null}
-      <dialog ref={dlg} className={s.dialog} aria-labelledby={`cr-${row.expense_id}`}>
+      <dialog ref={dlg} className={s.dialog} aria-labelledby={`cr-${row.expense_id}`} aria-describedby={`cr-e-${row.expense_id}`} onCancel={holdWhileBusy(busy)}>
         <h2 id={`cr-${row.expense_id}`}>{mode === 'return' ? t('returnTitle') : t('reviewTitle')}</h2>
-        <p>{mode === 'return' ? t('returnEffect') : t('reviewEffect')}</p>
+        <p id={`cr-e-${row.expense_id}`}>{mode === 'return' ? t('returnEffect') : t('reviewEffect')}</p>
         {mode === 'review' ? <fieldset className={s.field}><legend className={s.sr}>{t('reviewTitle')}</legend>
           <label><input type="radio" name={`cr-d-${row.expense_id}`} checked={decision === 'not_duplicate'} onChange={() => setDecision('not_duplicate')} /> {t('notDuplicate')}</label>
           <label><input type="radio" name={`cr-d-${row.expense_id}`} checked={decision === 'duplicate'} onChange={() => setDecision('duplicate')} /> {t('isDuplicate')}</label></fieldset> : null}
-        <div className={s.field}><label htmlFor={`cr-r-${row.expense_id}`}>{t('reason10')}</label><textarea id={`cr-r-${row.expense_id}`} className={s.textarea} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+        <div className={s.field}><label htmlFor={`cr-r-${row.expense_id}`}>{t('reason10')}</label><textarea id={`cr-r-${row.expense_id}`} data-initial-focus className={s.textarea} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <div className={s.actions}>
           <button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button>
-          <button type="button" className={mode === 'review' && decision === 'duplicate' ? s.btnDanger : s.btn} disabled={busy || reason.trim().length < 10} onClick={async () => {
+          <button type="button" className={mode === 'review' && decision === 'duplicate' ? s.btnDanger : s.btn} disabled={busy || reason.trim().length < 10} onClick={async (e) => { if (!isDeliberate(e)) return
             const ok = mode === 'return' ? await act(row.expense_id, 'return', { reason: reason.trim() }) : await act(row.expense_id, 'review-duplicate', { duplicateDecision: decision, reason: reason.trim() })
             if (ok) dlg.current?.close() }}>{t('confirm')}</button>
         </div>

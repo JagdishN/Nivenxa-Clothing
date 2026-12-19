@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState } from 'react'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '@/app/living/_ui/ui'
@@ -59,7 +60,7 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
     }
     setFiles(next); setErr(problems.length ? { field: 'documents', message: problems.join('; ') } : null)
   }
-  function askShift(month: string): Promise<boolean> { setShiftMonth(month); shift.current?.showModal(); return new Promise((res) => { shiftResolve.current = res }) }
+  function askShift(month: string): Promise<boolean> { setShiftMonth(month); openModal(shift.current); return new Promise((res) => { shiftResolve.current = res }) }
   function answerShift(ok: boolean) { shift.current?.close(); shiftResolve.current?.(ok); shiftResolve.current = null }
 
   async function save() {
@@ -119,7 +120,7 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
 
   function cancel() {
     if (created.current) { notify('info', t('draftKept')); onCancel(); return }
-    if (dirty) discard.current?.showModal(); else { notify('info', t('nothingSaved')); onCancel() }
+    if (dirty) openModal(discard.current); else { notify('info', t('nothingSaved')); onCancel() }
   }
 
   return (
@@ -164,14 +165,14 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
       <OpForm compact title={t('addVendor')} path={`apartments/${apartmentId}/ops/vendor/add`} submit={t('addVendor')} fields={[{ name: 'name', label: t('vendorName'), required: true }]} />
       <OpForm compact title={t('addCategory')} path={`apartments/${apartmentId}/ops/expense/add-category`} submit={t('addCategory')} fields={[{ name: 'code', label: t('catCode'), required: true }, { name: 'name', label: t('name'), required: true }, { name: 'defaultTreatment', label: t('defTreatment'), type: 'select', required: true, initial: 'operating', options: (['operating', 'capital', 'prepaid'] as const).map((k) => ({ value: k, label: t(`t_${k}`) })) }]} />
 
-      <dialog ref={discard} className={s.dialog} aria-labelledby="discard-title">
+      <dialog ref={discard} className={s.dialog} role="alertdialog" aria-labelledby="discard-title">
         <h2 id="discard-title">{t('discardTitle')}</h2><p>{t('discardLead')}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => discard.current?.close()}>{t('keepEditing')}</button><button type="button" className={s.btnDanger} onClick={() => { discard.current?.close(); notify('info', t('discarded')); onCancel() }}>{t('discard')}</button></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus onClick={() => discard.current?.close()}>{t('keepEditing')}</button><button type="button" className={s.btnDanger} onClick={(e) => { if (!isDeliberate(e)) return; discard.current?.close(); notify('info', t('discarded')); onCancel() }}>{t('discard')}</button></div>
       </dialog>
-      <dialog ref={shift} className={s.dialog} aria-labelledby="shift-title" onCancel={() => answerShift(false)}>
+      <dialog ref={shift} className={s.dialog} role="alertdialog" aria-labelledby="shift-title" onCancel={() => answerShift(false)}>
         <h2 id="shift-title">{t('shiftTitle')}</h2>
         <p>{t('shiftLead', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => answerShift(false)}>{t('dontContinue')}</button><button type="button" className={s.btn} onClick={() => answerShift(true)}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus onClick={() => answerShift(false)}>{t('dontContinue')}</button><button type="button" className={s.btn} onClick={(e) => { if (isDeliberate(e)) answerShift(true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
       </dialog>
     </div>
   )

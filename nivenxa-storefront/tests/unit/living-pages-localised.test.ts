@@ -25,6 +25,7 @@ const NO_OWN_TEXT = new Set([
   '(dashboard)/finance/reports/Charts.tsx', '(dashboard)/finance/MigrationGate.tsx',
   'Toast.tsx', // the root flash toast: its one label arrives as a prop from the layout, in the reader's language
   '[...missing]/page.tsx', // only calls notFound(): the words come from not-found.tsx, which is translated
+  '(dashboard)/ConfirmDialog.tsx', // CR-06 confirmation dialog: title, message and both button labels are required props, in the caller's language
   '_ui/ui.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.

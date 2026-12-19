@@ -72,7 +72,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   await page.getByRole('form', { name: 'Approve' }).first().getByLabel(/Decision note/).fill('approved by the single administrator'); await page.getByRole('form', { name: 'Approve' }).first().getByRole('button', { name: 'Approve' }).click(); await settle(2200)
   const st1 = (await q("select status from biz_change_requests where kind = 'water_tariff' order by proposed_at desc limit 1"))[0].status
   check('APPROVE: a single administrator may approve (the default rule), the request becomes approved', st1 === 'approved', st1)
-  await page.getByRole('button', { name: 'Apply the change' }).first().click(); await page.getByRole('dialog').getByRole('button', { name: 'Apply the change' }).click(); await settle(2500)
+  await page.getByRole('button', { name: 'Apply the change' }).first().click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Apply the change' }).click(); await settle(2500)
   const tar = await q('select method, slab_mode, nonmetered_basis, nonmetered_amount::numeric a from biz_water_tariffs')
   check('APPLY (through a confirmation dialog): the tariff now exists with its method, slab mode and non-metered basis', tar.length === 1 && tar[0].method === 'slab' && tar[0].slab_mode === 'whole_volume' && tar[0].nonmetered_basis === 'fixed' && Number(tar[0].a) === 150, JSON.stringify(tar))
   const slabs = await q('select from_units::numeric f, to_units::numeric t, rate::numeric r from biz_water_tariff_slabs order by slab_no')
@@ -95,7 +95,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   await tf3.getByRole('button', { name: 'Propose tariff' }).click(); await settle(2500)
   await go('/living/finance/water?tab=approvals&month=2026-12')
   await page.getByRole('form', { name: 'Approve' }).first().getByLabel(/Decision note/).fill('approved'); await page.getByRole('form', { name: 'Approve' }).first().getByRole('button', { name: 'Approve' }).click(); await settle(2200)
-  await page.getByRole('button', { name: 'Apply the change' }).first().click(); await page.getByRole('dialog').getByRole('button', { name: 'Apply the change' }).click(); await settle(2500)
+  await page.getByRole('button', { name: 'Apply the change' }).first().click(); await page.getByRole('alertdialog').getByRole('button', { name: 'Apply the change' }).click(); await settle(2500)
   await go('/living/finance/water?tab=tariff&month=2026-12'); t = await text()
   check('COMMON WATER IS CONFIGURED: recovered, valued at its own flat rate, shared by area, meters independent', /recover/.test(t) && /valued by flat rate \(5\)/.test(t) && /shared area/.test(t) && /meters independent/.test(t), t.slice(0, 600))
 

@@ -108,7 +108,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   await p3.getByRole('button', { name: 'Check the readings' }).click(); await p3.waitForTimeout(1800)
   const b3 = await p3.locator('body').innerText()
   const warn = p3.getByLabel(/I have reviewed the \d+ warning/); if (await warn.count()) await warn.check()
-  await p3.getByRole('button', { name: 'Enter all readings' }).first().click(); await p3.getByRole('dialog').getByRole('button', { name: 'Enter all readings' }).click(); await p3.waitForTimeout(2500)
+  await p3.getByRole('button', { name: 'Enter all readings' }).first().click(); await p3.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }).click(); await p3.waitForTimeout(2500)
   const n1 = await readings()
   check('THE CONFIRMED BATCH ENTERS THE READINGS: the grid\'s rows (photograph values included) become readings in one operation', n1 > n0, JSON.stringify([n0, n1, b3.slice(0, 300)]))
   const items = await q(`select status, count(*)::int n from biz_reading_photo_items group by status order by status`)

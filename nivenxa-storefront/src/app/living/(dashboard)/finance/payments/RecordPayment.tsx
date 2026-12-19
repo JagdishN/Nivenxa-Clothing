@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
@@ -21,6 +22,7 @@ const CONFIRMATIONS = [['manager_confirmed_bank_statement', 'c_bank'], ['manager
 export default function RecordPayment({ apartmentId, flats, bills }: { apartmentId: string; flats: { id: string; flat_no: string }[]; bills: OpenBill[] }) {
   const router = useRouter(); const t = useT(MONEY), c = useT(COMMON), errText = useErrorText()
   const [confirming, setConfirming] = useState(false)
+  const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [flat, setFlat] = useState(''), [mode, setMode] = useState<'auto' | 'select'>('auto'), [amount, setAmount] = useState('')
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10)), [into, setInto] = useState('BANK'), [method, setMethod] = useState('bank_transfer'), [confirmation, setConfirmation] = useState('manager_confirmed_bank_statement'), [reference, setReference] = useState('')
   const [pick, setPick] = useState<Record<string, string>>({})
@@ -57,7 +59,7 @@ export default function RecordPayment({ apartmentId, flats, bills }: { apartment
   }
   const err = (f: string) => (res && !res.ok && res.field === f ? <span className={s.fieldError} role="alert">{res.message}</span> : null)
   return (
-    <form className={s.panel} aria-label={t('recTitle')} onSubmit={(e) => { e.preventDefault(); if (!confirming) setConfirming(true); else void go() }}>
+    <form className={s.panel} aria-label={t('recTitle')} onSubmit={(e) => { e.preventDefault(); if (!confirming) setConfirming(true) }}>
       <h3 style={{ marginTop: 0 }}>{t('recTitle')}</h3>
       <p className={s.sub}>{t('recLead')}</p>
       <div className={s.field}><label htmlFor="pay-flat">{t('flat')}</label><select id="pay-flat" className={s.select} value={flat} onChange={(e) => { setFlat(e.target.value); setPick({}) }}><option value="">{t('chooseFlat')}</option>{flats.map((f) => <option key={f.id} value={f.id}>{f.flat_no}</option>)}</select>{err('flatId')}</div>
@@ -85,9 +87,9 @@ export default function RecordPayment({ apartmentId, flats, bills }: { apartment
             <span className={s.sub}> — {(['other_dues', 'late_charges', 'advance', 'unapplied'] as const).filter((k) => Number(c.plan[k]) > 0).map((k) => <span key={k}>{t(`pl_${k}`)} <Money value={c.plan[k]} /> </span>)}</span></label>)}
           {err('remainder')}
         </fieldset>)) : null}
-      {confirming ? <div className={s.confirmBox} role="group" aria-labelledby="pay-cf"><p id="pay-cf" style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p>
+      {confirming ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-labelledby="pay-cf"><p id="pay-cf" style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p>
         <p style={{ margin: '0.35rem 0 0' }}>{t('recordEffect', { amount: formatCurrency(Number(amount)), flat: flats.find((f) => f.id === flat)?.flat_no ?? '', date, into: into === 'CASH' ? t('intoCash') : t('intoBank') })}</p></div> : null}
-      <div className={s.actions}><button className={s.btn} type="submit" disabled={busy || !flat || !(Number(amount) > 0) || (mode === 'select' && (picked.length === 0 || picksTotal > Number(amount) || (leftover > 0 && !chosen)))}>{busy ? c('working') : confirming ? c('confirmGo') : t('recordPay')}</button>
+      <div className={s.actions}><button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy || !flat || !(Number(amount) > 0) || (mode === 'select' && (picked.length === 0 || picksTotal > Number(amount) || (leftover > 0 && !chosen)))}>{busy ? c('working') : confirming ? c('confirmGo') : t('recordPay')}</button>
         {confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}
         {res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null}</div>
     </form>

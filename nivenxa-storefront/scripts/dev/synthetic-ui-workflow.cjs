@@ -47,7 +47,7 @@ const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail });
   await page.screenshot({ path: path.join(out, 'workflow-2-calculated.png'), fullPage: true })
 
   await page.getByRole('button', { name: 'Publish water bills' }).first().click(); await page.waitForTimeout(500)
-  await page.getByRole('dialog').getByRole('button', { name: 'Publish water bills' }).click(); await page.waitForTimeout(2500)
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Publish water bills' }).click(); await page.waitForTimeout(2500)
   await go('/living/finance/water?tab=history&month=2026-12'); t = await text()
   check('history shows December as published', /2026-12/.test(t) && /published/i.test(t))
   await go('/living/finance/maintenance?tab=collection&month=2026-12'); t = await text()

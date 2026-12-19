@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useId, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
@@ -16,6 +17,7 @@ export default function AcceptReview({ apartmentId }: { apartmentId: string }) {
   const t = useT(GOV), c = useT(COMMON), errText = useErrorText(), router = useRouter(), uid = useId()
   const hash = useSyncExternalStore(onHash, readHash, () => '')
   const [typed, setTyped] = useState<string | null>(null), [confirming, setConfirming] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [key] = useState(newIdempotencyKey)
   const token = typed ?? hash
   async function go() {
@@ -27,11 +29,11 @@ export default function AcceptReview({ apartmentId }: { apartmentId: string }) {
   }
   const id = `${uid}-tok`.replace(/[^a-z0-9-]/gi, '-')
   return (
-    <form className={s.panel} aria-label={t('rvAccept')} onSubmit={(e) => { e.preventDefault(); if (!confirming) setConfirming(true); else void go() }}>
+    <form className={s.panel} aria-label={t('rvAccept')} onSubmit={(e) => { e.preventDefault(); if (!confirming) setConfirming(true) }}>
       <div className={s.field}><label htmlFor={id}>{t('rvToken')} {c('required')}</label><input id={id} className={s.input} autoComplete="off" value={token} onChange={(e) => { setTyped(e.target.value); setConfirming(false) }} /></div>
-      {confirming ? <div className={s.confirmBox} role="group" aria-labelledby={id + '-cf'}><p id={id + '-cf'} style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('rvAcceptEffect')}</p></div> : null}
+      {confirming ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-labelledby={id + '-cf'}><p id={id + '-cf'} style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('rvAcceptEffect')}</p></div> : null}
       <div className={s.actions}>
-        <button type="submit" className={s.btn} disabled={busy || !token.trim()}>{busy ? c('working') : confirming ? c('confirmGo') : t('rvAccept')}</button>
+        <button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy || !token.trim()}>{busy ? c('working') : confirming ? c('confirmGo') : t('rvAccept')}</button>
         {confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}
         {err ? <span role="alert" className={s.fieldError}>{err}</span> : null}
       </div>

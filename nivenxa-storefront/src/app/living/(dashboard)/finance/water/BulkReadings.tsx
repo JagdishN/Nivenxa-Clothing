@@ -1,4 +1,5 @@
 'use client'
+import { isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, readFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
@@ -259,9 +260,9 @@ export default function BulkReadings({ apartmentId, month, meters, photos: photo
       </div>
       {rep && rep.still_missing.length > 0 ? <p className={s.sub}>{t('stillMissing', { list: rep.still_missing.map((m) => m.flat_no ? `${m.flat_no} (${m.serial})` : `${m.serial} (${m.scope === 'common' ? t('sc_common') : t('sc_source')})`).join(', ') })}</p> : null}
       {rep && nWarn > 0 && nErr === 0 ? <label className={s.check}><input type="checkbox" checked={confirmWarn} onChange={(e) => setConfirmWarn(e.target.checked)} /> {t('confirmWarn', { n: nWarn })}</label> : null}
-      <div className={s.actions}><button type="button" className={s.btn} disabled={!canCommit || busy} onClick={() => dlg.current?.showModal()}>{t('enterAll')}</button></div>
-      <dialog ref={dlg} className={s.dialog} aria-label={t('enterAll')}><p>{t('enterAllEffect', { n: toApiRows(rows, defaultDate).length, month: month.slice(0, 7) })}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={s.btn} onClick={() => { dlg.current?.close(); void call(true) }}>{t('enterAll')}</button></div></dialog>
+      <div className={s.actions}><button type="button" className={s.btn} disabled={!canCommit || busy} aria-haspopup="dialog" onClick={() => openModal(dlg.current)}>{t('enterAll')}</button></div>
+      <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-label={t('enterAll')} aria-describedby="bulk-enter-effect"><p id="bulk-enter-effect">{t('enterAllEffect', { n: toApiRows(rows, defaultDate).length, month: month.slice(0, 7) })}</p>
+        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={s.btn} onClick={(e) => { if (!isDeliberate(e)) return; dlg.current?.close(); void call(true) }}>{t('enterAll')}</button></div></dialog>
     </div>
   )
 }
