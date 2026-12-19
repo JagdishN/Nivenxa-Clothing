@@ -70,7 +70,11 @@ const loadMembershipContext = cache(async (): Promise<RawMembershipContext> => {
   const none = { apartments: [] as SwitchableContext[], switched: false, chosenApartment: null }
   if (!user) return { supabase, user: null, membership: null, apartment: null, ...none }
 
-  const { data: membership } = await supabase.from('living_memberships').select('*').eq('user_id', user.id).maybeSingle<Membership>()
+  const { data: membership, error: membershipError } = await supabase.from('living_memberships').select('*').eq('user_id', user.id).maybeSingle<Membership>()
+  // CR-05: a failed lookup is not "no membership". user_id is unique, so an error here is a real fault (database or API unavailable); without this, a signed-in
+  // member was sent to /living/signup and offered "Register a new apartment". Throwing shows the Living error page (app/living/error.tsx) instead; the message
+  // carries no detail and the page never displays it.
+  if (membershipError) throw new Error('Living: the membership could not be read')
   if (!membership) return { supabase, user, membership: null, apartment: null, ...none }
 
   // PG-D2: the person's other apartments (new membership records, read through their own session) and which of them use the new screens.
