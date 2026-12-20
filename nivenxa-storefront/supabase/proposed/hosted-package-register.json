@@ -373,6 +373,16 @@
       "sha256": "cf8969c1051b7e4c939e051381513dca613dcd4d2139fca8438372ebee6b813e"
     },
     {
+      "key": "recovery-reenable:payment-reversal",
+      "file": "proposed/payment-reversal-forward-recovery-reenable.sql",
+      "sha256": "aa8d9d0c45472339f6dda2c6f34fb045761ada9d9320077956220c3296274f23"
+    },
+    {
+      "key": "recovery:payment-reversal",
+      "file": "proposed/payment-reversal-forward-recovery.sql",
+      "sha256": "633e05ac9f3c4a83d64433163a1e91c365551c0f638ef7dca1372fd45242b24c"
+    },
+    {
       "key": "recovery-reenable:payment-settlement",
       "file": "proposed/payment-settlement-forward-recovery-reenable.sql",
       "sha256": "2ad4905e313db1c14ab85d1b2abad0111d01d4fbcf7f9afa2c66b09de167d83a"

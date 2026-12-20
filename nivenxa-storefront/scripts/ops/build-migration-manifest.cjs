@@ -42,6 +42,7 @@ const ORDER = [
   ['7m', '20261231999800_living_role_expiry_apartment_time.sql', ['7l']],
   ['7n', '20261231999850_living_payment_lines_and_existence_answers.sql', ['7m']],
   ['7o', '20261231999900_living_earlier_record_protection.sql', ['7n']],
+  ['7p', '20261231999910_living_payment_reversal.sql', ['7o']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []

@@ -141,12 +141,17 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       rec('LEVEL 5 + packages 6a to 7n: cumulative verification passes; check 500 (payment lines and existence answers) passes', overall(rows_7n) === 'PASS' && rows_7n.find((r) => r.seq === 500).status === 'PASS', failing(rows_7n))
       await c.query(readMigration(pkf('7o')))
       const rows_7o = (await c.query(cum)).rows
-      rec('LEVEL 5 + packages 6a to 7o (the full release): cumulative verification passes; check 510 (earlier-record protection) passes', overall(rows_7o) === 'PASS' && rows_7o.find((r) => r.seq === 510).status === 'PASS', failing(rows_7o))
+      rec('LEVEL 5 + packages 6a to 7o: cumulative verification passes; check 510 (earlier-record protection) passes', overall(rows_7o) === 'PASS' && rows_7o.find((r) => r.seq === 510).status === 'PASS', failing(rows_7o))
+      await c.query(readMigration(pkf('7p')))
+      const rows_7p = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7p: cumulative verification passes; check 520 (payment reversal) passes', overall(rows_7p) === 'PASS' && rows_7p.find((r) => r.seq === 520).status === 'PASS', failing(rows_7p))
       last = c
     } else await c.end()
   }
   // tampering must be detected
   const t = async (label, stmt) => { await last.query('begin'); try { await last.query(stmt); rec(`TAMPER: ${label} is detected`, overall((await last.query(cum)).rows) === 'FAIL', 'not detected') } catch (e) { rec(`TAMPER: ${label} (statement failed: ${e.message.slice(0, 60)})`, false, e.message) } await last.query('rollback') }
+  await t('a payment reversal that forgets the reallocations', `do $x$ declare d text := pg_get_functiondef('public.biz_i_reverse_resident_payment_exec(uuid,text,text,date)'::regprocedure); begin execute replace(d, 'v_moves := public.biz_i_reverse_payment_moves(p.id, p_date, p_reason);', 'v_moves := 0;'); end $x$`)
+  await t('a client-callable reversal helper', 'grant execute on function public.biz_i_reverse_payment_moves(uuid, date, text) to authenticated')
   await t('a missing guard on the published statements', 'drop trigger living_records_guard on public.living_financial_statements')
   await t('a switched-off guard on the expenses', 'alter table public.living_expenses disable trigger living_records_guard')
   await t('the one-answer rule switched off', 'create or replace function public.fnd_i_known(p_apartment uuid) returns void language plpgsql stable security definer set search_path = \'\' as $x$ begin return; end $x$')

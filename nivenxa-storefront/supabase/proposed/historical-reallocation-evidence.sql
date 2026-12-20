@@ -11,5 +11,5 @@ select a.name as apartment, f.flat_no, p.id as payment_id, p.paid_date, p.amount
        abs(b.net) as posting_amount, 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text as idempotency_key,
        coalesce((select -sum(case l.side when 'debit' then l.amount else -l.amount end) from public.fnd_ledger_entries l join public.fnd_ledger_accounts ac on ac.id = l.account_id where l.flat_id = p.flat_id and ac.code = 'RESIDENT_ADVANCE'), 0) as current_advance_in_ledger
   from b join public.biz_resident_payments p on p.id = b.payment_id join public.living_flats f on f.id = p.flat_id join public.living_apartments a on a.id = b.apartment_id
- where b.net <> 0 and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = b.apartment_id and t.idempotency_key = 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text)
+ where b.net <> 0 and p.status = 'posted' /* a reversed payment needs no correction: posting one would leave money behind (CR-13) */ and not exists (select 1 from public.fnd_ledger_transactions t where t.apartment_id = b.apartment_id and t.idempotency_key = 'biz:realloc:' || b.batch_key || ':' || b.payment_id::text)
  order by a.name, f.flat_no, b.created_at;
