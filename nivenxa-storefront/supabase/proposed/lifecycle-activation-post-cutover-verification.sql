@@ -25,10 +25,10 @@ checks(seq, name, status, detail) as (
   union all
   select 20, 'EVERY ACTIVATION IS LEGITIMATE: its opening batch belongs to the apartment, is posted, has the same cutover date and was posted before activation; the stored reconciliation passed for the apartment and for the shared integrity checks; an administrator of the apartment activated it',
          case when not exists (select 1 from act where b_apartment is distinct from apartment_id or b_status is distinct from 'posted' or b_cutover is distinct from cutover_date or b_posted_at is null or b_posted_at > activated_at
-                                               or recon_sha256 is distinct from (select d.sha256 from public.biz_recon_definitions d limit 1) or apartment_result is distinct from 'READY' or shared_integrity is distinct from 'PASS'
+                                               or recon_sha256 is distinct from (select d.sha256 from public.biz_recon_definitions d where d.installed_at <= activated_at order by d.installed_at desc, d.sha256 limit 1) or apartment_result is distinct from 'READY' or shared_integrity is distinct from 'PASS'
                                                or evidence is null or not by_admin) then 'PASS' else 'FAIL' end,
          coalesce((select string_agg(apartment_id::text, ', ') from act where b_apartment is distinct from apartment_id or b_status is distinct from 'posted' or b_cutover is distinct from cutover_date or b_posted_at is null or b_posted_at > activated_at
-                                               or recon_sha256 is distinct from (select d.sha256 from public.biz_recon_definitions d limit 1) or apartment_result is distinct from 'READY' or shared_integrity is distinct from 'PASS' or evidence is null or not by_admin), '')
+                                               or recon_sha256 is distinct from (select d.sha256 from public.biz_recon_definitions d where d.installed_at <= activated_at order by d.installed_at desc, d.sha256 limit 1) or apartment_result is distinct from 'READY' or shared_integrity is distinct from 'PASS' or evidence is null or not by_admin), '')
          || ' (' || (select count(*) from act) || ' activations)'
   union all
   select 30, 'ONE ACTIVATION PER APARTMENT, and only for apartments that exist', case when (select count(*) from act) = (select count(distinct apartment_id) from act) and not exists (select 1 from act where apartment_id not in (select id from apt)) then 'PASS' else 'FAIL' end, ''

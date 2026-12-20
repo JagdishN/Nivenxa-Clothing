@@ -169,7 +169,7 @@ const rcpt = (u, extra = '') => asU(u, `select * from public.biz_v_receipts wher
   rec('PRIVACY: a resident sees only their own flat; the neighbour, an outsider and the raw table show nothing of it', (await rcpt(U.owner1)).every((x) => x.flat_id === FL[101]) && (await rcpt(U.owner2)).every((x) => x.flat_id === FL[102]) && (await rcpt(U.other)).length === 0 && (await asU(U.owner1, 'select * from public.biz_receipts')).length === 0)
   const tm = (await S(`insert into public.fnd_memberships (user_id, apartment_id, created_by) values ($1,$2,$3) returning id`, [U.tenant, A, U.admin1]))[0].id
   await c.query(`insert into public.fnd_flat_relationships (apartment_id, flat_id, membership_id, relationship, valid_during) values ($1,$2,$3,'tenant',daterange(current_date, null, '[)'))`, [A, FL[102], tm])
-  await c.query(`update public.fnd_flat_relationships set valid_during = daterange(current_date + 1, null, '[)') where membership_id = $1`, [tm])
+  await c.query(`update public.fnd_flat_relationships set valid_during = daterange((now() at time zone 'Asia/Kolkata')::date + 1, null, '[)') where membership_id = $1`, [tm])
   rec('PRIVACY: somebody who has not moved in yet sees nothing', (await rcpt(U.tenant)).length === 0)
   const snap = J(one.content)
   const rvp = await W(U.treas, `public.biz_reverse_resident_payment($1,'rev-rcpt-1','cheque bounced','2026-10-18')`, [p.payment_id])
