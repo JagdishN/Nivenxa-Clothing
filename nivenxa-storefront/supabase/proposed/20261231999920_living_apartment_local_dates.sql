@@ -11,7 +11,7 @@
 -- START DATES the system fills in itself (a new membership, the day a record was entered) use the apartment's day; without a zone, the earliest day still running anywhere, so that a record
 --   never starts in the future.
 -- UNCHANGED: every stored date and record, every column type, every instant (created, posted, approved, audit, role periods, invitations), and who may do what.
--- 83 functions and 16 views change only in that expression; the package refuses to install unless each is exactly the reviewed version. One transaction.
+-- 84 functions and 16 views change only in that expression; the package refuses to install unless each is exactly the reviewed version. One transaction.
 begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '120s';
@@ -196,6 +196,7 @@ insert into pg_temp.dt_fn values
   ('public.biz_water_bulk_readings(uuid,date,jsonb,boolean,boolean)', 'p_apartment', 'today', false, '88f9b6c7016609d71e6fb8bbcab2a1dd', '9b1d92890466503884c9a34cd00eb604'),
   ('public.fnd_accept_invitation(text)', '', '', false, '1498a8fcebfbda7c5d04498a73370778', 'b5f44b9687c1eb397356950dc03f1332'),
   ('public.fnd_apply_regional_template(uuid,text,date)', '', '', true, '250d2d0964cc6090fd8e2159b6a7d4c1', '3eebdd5ec0babab75e66661ec898a4a6'),
+  ('public.fnd_backfill_from_legacy(uuid)', '', '', false, '900b68c269ba5edc39d59eb9dc60cbe9', '120441b0e4c2d762cfbec724eeba0d40'),
   ('public.fnd_has_role(uuid,text[])', '', '', false, '703e87f65fa2c545df51bf523685bf58', 'ba39c5ce49bb98c2cab18b382c04621c'),
   ('public.fnd_i_local_today(text)', '', '', false, '90589a4f16088465ac301ca48f89ee80', 'c87b315737699793f98c4b215a0878e8'),
   ('public.fnd_i_role_bound(uuid,date)', 'p_apartment', 'start', false, '48dc8bac4e3fa3ff6f758e5458e0171a', 'd88894cc2d7da9e6d536a916064af5fa'),
@@ -258,6 +259,7 @@ insert into pg_temp.dt_edit values
   ('public.fnd_accept_invitation(text)', 1, 'valid_during @> current_date', 'public.fnd_covers_today(valid_during, apartment_id)'),
   ('public.fnd_apply_regional_template(uuid,text,date)', 1, '  v_today := public.fnd_i_local_today(t.timezone);', '  v_today := public.fnd_i_local_today(t.timezone);
   p_effective_from := coalesce(p_effective_from, v_today);   -- 7q: no date means today in the template''s own zone'),
+  ('public.fnd_backfill_from_legacy(uuid)', 1, 'v_since := (l.created_at at time zone ''UTC'')::date;', 'v_since := least((l.created_at at time zone ''UTC'')::date, public.fnd_i_start_day(p_apartment));'),
   ('public.fnd_i_local_today(text)', 1, 'now() at time zone p_timezone', 'public.fnd_now() at time zone p_timezone'),
   ('public.living_i_records_guard()', 1, '(n->>''period_end'')::date >= (now() at time zone ''utc'')::date then date_trunc(''month'', now() at time zone ''utc'')::date', '(n->>''period_end'')::date >= public.living_i_today(v_apt) then date_trunc(''month'', public.living_i_today(v_apt))::date');
 

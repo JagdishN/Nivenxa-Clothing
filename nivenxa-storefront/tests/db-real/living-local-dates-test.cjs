@@ -167,6 +167,18 @@ const SETTING = `insert into public.fnd_apartment_settings (apartment_id, effect
     rec(`ACCESS: the shortcut gives the same answer as the day itself (${n.n} periods around ${iso}, three zones)`, num(n.bad) === 0 && num(n.n) === 180, J(n))
   })
 
+  // ── opening the records of an apartment of the earlier system whose members joined TODAY (the three calls of onboarding.ts, ensureFoundation), at every part of the day ──
+  for (const iso of ['2026-12-20T00:10:00Z', '2026-12-20T06:35:00Z', '2026-12-20T11:59:00Z', '2026-12-20T12:01:00Z', '2026-12-20T18:45:00Z', '2026-12-20T23:50:00Z']) for (const zone of ['IN', 'US']) await at_(iso, async () => {
+    const id = ap('9'), u = U.late ?? '7d000000-0000-4000-8000-0000000000f9'
+    await c.query(`insert into auth.users (id, email) values ($1, 'late@example.invalid') on conflict do nothing`, [u])
+    await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,'Opened today','x','x','LATE01',$2)`, [id, u])
+    await c.query(`insert into public.living_memberships (user_id, apartment_id, role, created_at) values ($1,$2,'admin',$3)`, [u, id, iso])
+    if (zone === 'US') await c.query(`update public.fnd_regional_templates set timezone = 'America/Los_Angeles' where code = 'IN'`)   // a zone behind UTC, through the same calls; rolled back
+    const r = []; for (const f of [`public.fnd_backfill_from_legacy($1)`, `public.fnd_apply_regional_template($1,'IN')`, `public.fnd_init_apartment($1)`]) r.push(await E(u, f, [id]))
+    const held = await F(u, 'public.fnd_is_admin($1)', [id]), mem = await F(u, 'public.fnd_is_member($1)', [id]), d = D((await S('select lower(valid_during) d from public.fnd_memberships where apartment_id = $1', [id]))[0]?.d)
+    rec(`OPENING THE RECORDS on the day the apartment was created works at ${iso} (${zone === 'IN' ? 'India' : 'a zone behind UTC'}), and the administrator is a member at once`, r.every((x) => x.ok) && held === true && mem === true, J({ r: r.map((x) => x.m ?? 'ok'), held, mem, d }))
+  })
+
   // ── no zone, and an invalid zone ──
   const NOZONE = /has no time zone yet: complete its regional settings first/, BAD = /time zone recorded for this apartment is not valid/
   await at_('2026-12-20T18:45:00Z', async () => {

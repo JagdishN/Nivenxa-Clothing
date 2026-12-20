@@ -86,6 +86,9 @@ const FN = {
   biz_void_expense: { edits: fill('p_date', 'e.apartment_id', 'fnd_can_post') },
   biz_water_bulk_readings: { a: 'p_apartment' },
   fnd_accept_invitation: { edits: [['valid_during @> current_date', 'public.fnd_covers_today(valid_during, apartment_id)']] },
+  // memberships of the earlier system start on the UTC day they were created, as before; only a day that has not begun where the apartment is (or, without a zone, anywhere) is brought back:
+  // otherwise a person who joined today would start in the future, and opening the records of an apartment created today would be refused for half a day
+  fnd_backfill_from_legacy: { edits: [["v_since := (l.created_at at time zone 'UTC')::date;", `v_since := least((l.created_at at time zone 'UTC')::date, ${ST('p_apartment')});`]], utcInstant: true },
   fnd_apply_regional_template: { edits: [['  v_today := public.fnd_i_local_today(t.timezone);', '  v_today := public.fnd_i_local_today(t.timezone);\n  p_effective_from := coalesce(p_effective_from, v_today);   -- 7q: no date means today in the template\'s own zone']] },
   fnd_has_role: {}, fnd_is_member: {}, fnd_my_flat_ids: {},
   fnd_i_local_today: { edits: [['now() at time zone p_timezone', 'public.fnd_now() at time zone p_timezone']] },
@@ -93,8 +96,6 @@ const FN = {
   fnd_i_trg_role_period: { a: 'START new.apartment_id' },
   living_i_records_guard: { edits: [["(n->>'period_end')::date >= (now() at time zone 'utc')::date then date_trunc('month', now() at time zone 'utc')::date", "(n->>'period_end')::date >= public.living_i_today(v_apt) then date_trunc('month', public.living_i_today(v_apt))::date"]] },
 }
-// reads the UTC day on purpose: an instant of the earlier system turned into a start date, before the apartment has any setting
-const KEEP = { fnd_backfill_from_legacy: "(l.created_at at time zone 'UTC')::date" }
 const VIEW = { biz_v_apartment_profile: 'a.id', biz_v_apartment_setup: '', biz_v_expense_cycle: 'a.id', biz_v_flat_config: 'c.apartment_id', biz_v_flat_directory: 'f.apartment_id', biz_v_maintenance_policies: 'apartment_id', biz_v_member_roles: 'r.apartment_id',
   biz_v_members: '', biz_v_meter_faults: 'f.apartment_id', biz_v_meter_health: 'a.id', biz_v_my_contexts: '', biz_v_receipts: '', biz_v_utility_meter_faults: 'f.apartment_id', biz_v_water_config: 'a.id', biz_v_water_meter_mappings: 'x.apartment_id', biz_v_water_tariffs: 'apartment_id' }
 
@@ -108,7 +109,7 @@ function change(name, src) {
   s = s.replace(/(\w+)\.valid_during @> current_date/g, 'public.fnd_covers_today($1.valid_during, $1.apartment_id)')
   if (name !== 'biz_apartment_today') s = s.replace(/public\.biz_apartment_today\(/g, 'public.fnd_local_today(')
   if (/current_date/i.test(s)) { if (!r.a) throw new Error('no apartment for ' + name); s = s.replace(/current_date/gi, r.a.startsWith('START ') ? ST(r.a.slice(6)) : T(r.a)) }
-  if (USES.test(s.replace(/\('now'\)/g, ''))) throw new Error('still uses a UTC day: ' + name + ' ' + s.match(USES)[0])
+  if (!r.utcInstant && USES.test(s.replace(/\('now'\)/g, ''))) throw new Error('still uses a UTC day: ' + name + ' ' + s.match(USES)[0])
   return s
 }
 function changeView(name, d) {
@@ -130,7 +131,6 @@ async function main() {
       .filter((f) => USES.test(f.src) || /CURRENT_DATE/.test(f.args) || ['fnd_i_local_today', 'biz_apartment_today', 'biz_pay_expense'].includes(f.n))
     const rows = []
     for (const f of fns) {
-      if (KEEP[f.n]) { if (!f.src.includes(KEEP[f.n])) throw new Error('changed: ' + f.n); continue }
       const after = change(f.n, f.src)
       rows.push({ sig: f.sig, before: md5(f.src), after: md5(after), src: f.src, out: after, dflt: /CURRENT_DATE/.test(f.args) })
     }
