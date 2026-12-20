@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, readFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { emptyRow, fromApiRows, isPending, parseDelimited, rowKey, rowsFromTable, toApiRows, type ReadingRow } from '@/lib/living/readingText'
+import { afterEntered, compareKept, keptKey, putBack, readKept, unsavedRows, writeKept, type Conflict } from '@/lib/living/readingDraft'
 import { StatusBadge } from '@/app/living/_ui/ui'
 import { useToast } from '@/app/living/_ui/Toast'
 import s from '@/app/living/_ui/ui.module.scss'
@@ -26,61 +27,69 @@ interface Report { rows: Checked[]; ok: number; warnings: number; errors: number
 const PAGE = 25
 
 /** Bulk meter-reading entry. Every meter in service is a row: type or paste the closing readings (Excel and CSV paste, or upload a sheet), check them (the database validates every row and flags the odd ones), review the exceptions, and enter the whole batch at once. Nothing is entered until the batch is confirmed. */
-export default function BulkReadings({ today: today0, apartmentId, month, meters, photos: photos0 = [], items: items0 = [], draft: draft0 = null }: { today: string; apartmentId: string; month: string; meters: MeterLine[]; photos?: PhotoLine[]; items?: PhotoItem[]; draft?: DraftInit | null }) {
+export default function BulkReadings({ today: today0, userId, apartmentId, month, meters, photos: photos0 = [], items: items0 = [], draft: draft0 = null, draftUnread = false }: { today: string; userId: string; apartmentId: string; /** the shared draft could not be read: it is not "no draft" */ draftUnread?: boolean; month: string; meters: MeterLine[]; photos?: PhotoLine[]; items?: PhotoItem[]; draft?: DraftInit | null }) {
   const router = useRouter(); const { notify } = useToast(); const t = useT(WATER), lang = useLang(), errText = useErrorText()
   const rc = (m: string) => readingCheckText(m, t)
   const probText = (m: string) => { const x = m.match(/^Only the first (\d+) rows were read\.$/); return x ? t('onlyFirst', { n: x[1] }) : m }
   const [today] = useState(today0)   // the apartment's day when the page was opened; the database checks every date again
-  const DRAFT = `nx-bulk-readings:${apartmentId}:${month.slice(0, 7)}`
+  const KEPT = keptKey(userId, apartmentId, month)
   // what the database holds, then the SHARED DRAFT (server-side, resumable on any authorised device) on top of it: a draft row is applied only onto the SAME reading it was typed over, so a draft can never overwrite a newer confirmed reading
   const init = useMemo(() => {
     const base: ReadingRow[] = meters.map((m) => ({ ...emptyRow(), serial: m.serial, flat_no: m.flat_no, closing: m.closing, expected: m.closing }))
-    let applied = 0, stale = 0
+    let applied = 0, stale = 0; const shared = new Map<string, string>()
     if (draft0) for (const d of fromApiRows(draft0.rows)) {
       const j = base.findIndex((b) => rowKey(b) === rowKey(d) || (d.serial && b.serial.toLowerCase() === d.serial.toLowerCase()) || (!d.serial && d.flat_no && base.filter((x) => x.flat_no.toLowerCase() === d.flat_no.toLowerCase()).length === 1 && b.flat_no.toLowerCase() === d.flat_no.toLowerCase()))
       if (j < 0 || (d.expected ?? '') !== (base[j].expected ?? '')) { stale++; continue }
-      base[j] = { ...base[j], closing: d.closing, date: d.date, estimated: d.estimated, note: d.note, ...(d.item ? { item: d.item } : {}), ...(d.reviewed ? { reviewed: true } : {}) }; applied++
+      base[j] = { ...base[j], closing: d.closing, date: d.date, estimated: d.estimated, note: d.note, ...(d.item ? { item: d.item } : {}), ...(d.reviewed ? { reviewed: true } : {}) }; shared.set(rowKey(base[j]), d.closing); applied++
     }
-    return { base, applied, stale }
+    return { base, shared, applied, stale }
   }, [meters, draft0])
   const [rows, setRows] = useState<ReadingRow[]>(() => init.base)
   const [version, setVersion] = useState(draft0?.version ?? 0), [savedAt, setSavedAt] = useState<string | null>(draft0?.updated_at ?? null), [draftMsg, setDraftMsg] = useState<string | null>(init.applied || init.stale ? t('draftResumed', { a: init.applied }) + (init.stale ? ' ' + t('draftStale', { n: init.stale }) : '') : null)
   const [photos, setPhotos] = useState<PhotoLine[]>(photos0), [pitems, setPitems] = useState<PhotoItem[]>(items0), [jobs, setJobs] = useState<Job[]>([]), [placed, setPlaced] = useState(false)
   const [pick, setPick] = useState<Record<string, { meter: string; value: string }>>({})
-  const [restored, setRestored] = useState(0), [skipped, setSkipped] = useState(0), [hydrated, setHydrated] = useState(false)
+  const [restored, setRestored] = useState(0), [conflicts, setConflicts] = useState<Conflict[]>([]), [hydrated, setHydrated] = useState(false) /* until then nothing can be typed: it would be lost when the page takes over */, [notKept, setNotKept] = useState(false)
+  // what a reload would show: the saved readings with the shared draft on top (null = the shared draft could not be read). Everything in the grid that differs from it is unsaved
+  const [base, setBase] = useState<ReadonlyMap<string, ReadingRow>>(() => new Map(init.base.map((r) => [rowKey(r), r]))), [shared, setShared] = useState<ReadonlyMap<string, string> | null>(() => (draftUnread ? null : init.shared))
   const [defaultDate, setDefaultDate] = useState(today), [q, setQ] = useState(''), [page, setPage] = useState(0), [filter, setFilter] = useState<'all' | 'problems'>('all')
-  const [rep, setRep] = useState<Report | null>(null), [dirty, setDirty] = useState(false), [changed, setChanged] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
+  const [rep, setRep] = useState<Report | null>(null), [changed, setChanged] = useState(false), [busy, setBusy] = useState(false), [confirmWarn, setConfirmWarn] = useState(false), [paste, setPaste] = useState(''), [msg, setMsg] = useState<string | null>(null)
   const dlg = useRef<HTMLDialogElement>(null)
   // two different things: `dirty` = entries not saved in the shared draft or entered; `changed` = entries changed since the last check. Checking saves nothing, and saving a draft checks nothing.
   const rowsNow = useRef(rows); useEffect(() => { rowsNow.current = rows }, [rows])
-  const edits = useRef(0), touch = () => { edits.current++; setDirty(true); setChanged(true) }
-  // unsaved entries survive a reload, a closed tab and a failed save: they are kept in this browser until the batch is entered, and restored on top of what the database holds
+  const edits = useRef(0), touch = () => { edits.current++; setChanged(true) }
+  const unsaved = useMemo(() => unsavedRows(rows, base, shared, defaultDate), [rows, base, shared, defaultDate]), dirty = Object.keys(unsaved).length > 0
+  // unsaved entries survive a reload, a closed tab, an ended session and a failed save: they are kept in this browser, per person, apartment and month, until they are saved or entered (see lib/living/readingDraft.ts).
+  // They come back ONCE, when the page opens: by themselves over the same reading and the same shared draft, otherwise only when the person chooses (nothing is dropped without saying so)
+  const ours = useRef(new Set<string>())
   useEffect(() => {
+    if (hydrated) return
     const t = setTimeout(() => {      // after hydration, from the browser's own storage
       try {
-        const raw = localStorage.getItem(DRAFT); if (!raw) { setHydrated(true); return }
-        const parsed = JSON.parse(raw) as { v?: number; rows?: Record<string, { closing: string; estimated: boolean; note: string; date: string; expected?: string }> } & Record<string, { closing: string; estimated: boolean; note: string; date: string; expected?: string }>
-        if (parsed.rows && (parsed.v ?? 0) !== (draft0?.version ?? 0)) { localStorage.removeItem(DRAFT); setHydrated(true); return }   // the shared draft moved on since these edits were typed: the shared draft wins
-        const d = parsed.rows ?? parsed
-        // a draft is restored only onto the SAME reading it was typed over: if the reading changed meanwhile (someone else entered it) the draft row is not applied, so an old draft can never silently overwrite a newer reading
-        const fresh = (m: MeterLine) => { const x = d[rowKey({ serial: m.serial, flat_no: m.flat_no })]; return !!x && x.closing !== m.closing && (x.expected ?? '') === m.closing }
-        const n = meters.filter(fresh).length, stale = meters.filter((m) => { const x = d[rowKey({ serial: m.serial, flat_no: m.flat_no })]; return !!x && x.closing !== m.closing && (x.expected ?? '') !== m.closing }).length
-        setRows((cur) => cur.map((r) => { const x = d[rowKey(r)]; return !x || x.closing === r.closing || (x.expected ?? '') !== (r.expected ?? '') ? r : { ...r, closing: x.closing, estimated: x.estimated, note: x.note, date: x.date } }))
-        if (n) { setRestored(n); setDirty(true) }
-        if (stale) setSkipped(stale)
-        setHydrated(true)
-      } catch { setHydrated(true) /* storage unavailable: nothing to restore */ }
+        const kept = readKept(localStorage, KEPT)
+        if (kept) {
+          const c = compareKept(kept.rows, base, shared), back = (r: ReadingRow[]) => c.apply.reduce((x, [, m]) => putBack(x, m), r), date = c.apply.length && kept.date && kept.date <= today ? kept.date : defaultDate
+          const open = unsavedRows(back(rowsNow.current), base, shared, date), n = c.apply.filter(([k]) => k in open).length
+          ours.current = new Set([...c.done, ...c.apply.map(([k]) => k)]); setConflicts(c.conflicts)
+          if (n) { setRows(back); setDefaultDate(date); setRestored(n) }
+        }
+      } catch { setNotKept(true) /* the browser refuses its storage: said on the page */ }
+      setHydrated(true)
     }, 0)
     return () => clearTimeout(t)
-  }, [DRAFT, meters, draft0])
+  }, [hydrated, KEPT, base, shared, defaultDate, today])
+  const keep = (mine: typeof unsaved, gone: Iterable<string>) => { try { writeKept(localStorage, KEPT, mine, gone, defaultDate); return true } catch { return false } }
   useEffect(() => {
-    if (!hydrated) return      // never overwrite the stored draft before it has been restored
-    try {
-      const d: Record<string, unknown> = {}; for (const r of rows) if (r.closing !== (r.expected ?? '')) d[rowKey(r)] = { closing: r.closing, estimated: r.estimated, note: r.note, date: r.date, expected: r.expected ?? '' }
-      if (Object.keys(d).length) localStorage.setItem(DRAFT, JSON.stringify({ v: version, rows: d })); else localStorage.removeItem(DRAFT)
-    } catch { /* storage unavailable */ }
-  }, [rows, DRAFT, hydrated, version])
-  useEffect(() => { const h = (e: BeforeUnloadEvent) => { if (rows.some((r) => r.closing !== (r.expected ?? ''))) e.preventDefault() }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [rows])
+    if (!hydrated) return      // never touch what is kept before it has been restored
+    const gone = [...ours.current].filter((k) => !(k in unsaved)); if (!gone.length && !Object.keys(unsaved).length) return
+    let ok = true; try { writeKept(localStorage, KEPT, unsaved, gone, defaultDate) } catch { ok = false }
+    ours.current = new Set(Object.keys(unsaved))
+    const t = setTimeout(() => setNotKept(!ok), 0); return () => clearTimeout(t)
+  }, [unsaved, KEPT, hydrated, defaultDate])
+  function decide(c: Conflict, useMine: boolean) {
+    setConflicts((x) => x.filter((y) => y.key !== c.key))
+    if (useMine) { setRows((x) => putBack(x, c.mine)); touch(); setRep(null) } else keep(unsaved, [c.key])
+  }
+  useEffect(() => { const h = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault() }; window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h) }, [dirty])
   const A = `apartments/${apartmentId}/ops/water/bulk-readings`, CONFIRM = `apartments/${apartmentId}/ops/water/bulk-confirm`, ROOT = `apartments/${apartmentId}`
   const checked = useMemo(() => { const m = new Map<string, Checked>(); (rep?.rows ?? []).forEach((c) => m.set(String(c.row), c)); return m }, [rep])
   // the api rows are the non-empty rows in grid order, so the report's row n belongs to the n-th non-empty grid row
@@ -114,24 +123,25 @@ export default function BulkReadings({ today: today0, apartmentId, month, meters
   function applyPaste() { const { rows: inc, problems } = rowsFromTable(parseDelimited(paste)); const d = merge(inc); setMsg(`${t('pastedN', { n: inc.length })}${d ? ' ' + t('dupes', { n: d }) : ''}${problems.length ? ' ' + problems.map(probText).join(' ') : ''}`); setPaste('') }
   async function upload(file: File) { setBusy(true); const r = await uploadFinanceFile<{ rows: ReadingRow[]; problems: string[]; report: Report | null }>(`apartments/${apartmentId}/readings/parse`, file, { month }); setBusy(false); if (!r.ok) { notify('bad', errText(r)); return } const d = merge(r.data.rows); const p = r.data.report; setMsg(`${t('sheetN', { n: r.data.rows.length, file: file.name })}${d ? ' ' + t('dupes', { n: d }) : ''}${p ? ' ' + t('sheetCheck', { ok: p.ok, w: p.warnings, e: p.errors }) : ''}${r.data.problems.length ? ' ' + r.data.problems.map(probText).join(' ') : ''}`) }
   async function call(commit: boolean) {
-    setBusy(true); const payload = toApiRows(rows, defaultDate), at = edits.current
+    setBusy(true); const sentRows = rows, payload = toApiRows(rows, defaultDate), at = edits.current
     if (payload.length === 0) { setBusy(false); notify('bad', t('needOne')); return }
     const r = await (commit ? callFinance<Report>(CONFIRM, { month, rows: payload, confirmWarnings: confirmWarn }) : callFinance<Report>(A, { month, rows: payload })); setBusy(false)
-    if (!r.ok) { notify('bad', errText(r)); return }
+    if (!r.ok) { notify('bad', commit && r.reason === 'network' ? t('commitUnknown') : errText(r)); return }
     setRep(r.data); setChanged(edits.current !== at)      // an entry typed while the check was running was not part of it
-    if (commit) { if (r.data.committed) { setDirty(false); notify('ok', t('enteredN', { n: payload.length })); setRows((x) => x.map((row) => (isPending(row) ? { ...row, expected: row.closing, item: undefined, reviewed: undefined } : row))); setRep(null); setConfirmWarn(false); void reloadEvidence(); void afterCommit(); router.refresh() } else notify('bad', t('notEntered')) }
+    if (commit) { if (r.data.committed) { notify('ok', t('enteredN', { n: payload.length })); const sent = sentRows.filter(isPending); setRows((x) => afterEntered(x, sent, defaultDate)); setBase((b) => new Map([...b, ...afterEntered(sent, sent, defaultDate).map((x) => [rowKey(x), x] as const)])); setShared((m) => m && new Map([...m].filter(([k]) => !sent.some((x) => rowKey(x) === k)))); setRep(null); setConfirmWarn(false); void reloadEvidence(); void afterCommit(); router.refresh() } else notify('bad', t('notEntered')) }
   }
   // ── shared draft ──
   async function saveDraft() {
-    setBusy(true); const payload = toApiRows(rows, defaultDate)
+    setBusy(true); const sent = rows.filter(isPending), payload = toApiRows(rows, defaultDate)
     const r = payload.length ? await callFinance<{ version: number }>(`${ROOT}/${BATCH_OPS}/reading-draft-save`, { month, rows: payload, expectedVersion: version }) : await callFinance<unknown>(`${ROOT}/${BATCH_OPS}/reading-draft-discard`, { month, expectedVersion: version })
     setBusy(false)
     if (!r.ok) { setDraftMsg(r.reason === 'state_not_allowed' || /someone else/i.test(r.explanation ?? r.message) ? t('draftConflict') : errText(r)); return }
-    const v = payload.length ? (r.data as { version: number }).version : 0; setVersion(v); setSavedAt(new Date().toISOString()); setDirty(false)
+    const v = payload.length ? (r.data as { version: number }).version : 0; setVersion(v); setSavedAt(new Date().toISOString())
+    setShared(new Map(sent.map((x) => [rowKey(x), x.closing]))); setBase((b) => new Map([...[...b].map(([k, x]) => [k, isPending(x) ? { ...emptyRow(), serial: x.serial, flat_no: x.flat_no, closing: x.expected ?? '', expected: x.expected } : x] as const), ...sent.map((x) => [rowKey(x), { ...x, date: x.date || defaultDate }] as const)]))
     setDraftMsg(payload.length ? t('draftSaved', { v }) : t('draftRemoved'))
   }
   async function afterCommit() {      // the batch (every pending row) is now entered: the shared draft has nothing left to keep
-    if (version === 0) return
+    if (version === 0 || draftUnread) return
     const r = await callFinance<unknown>(`${ROOT}/${BATCH_OPS}/reading-draft-discard`, { month, expectedVersion: version }); if (r.ok) { setVersion(0); setSavedAt(null) }
   }
   // ── photographs: upload, read, review ──
@@ -180,7 +190,7 @@ export default function BulkReadings({ today: today0, apartmentId, month, meters
         const j = next.findIndex((r) => r.serial.toLowerCase() === it.suggested_serial!.toLowerCase()); if (j < 0 || next[j].item || next[j].closing !== (next[j].expected ?? '')) continue
         next = next.map((r, k) => (k === j ? { ...r, closing: numText(it.value), item: it.item_id, reviewed: false } : r)); used.add(it.item_id) }
         return next }
-      if (fill(rowsNow.current) !== rowsNow.current) { edits.current++; setDirty(true); setChanged(true) }      // values placed from photographs are unsaved, unchecked entries like typed ones
+      if (fill(rowsNow.current) !== rowsNow.current) { edits.current++; setChanged(true) }      // values placed from photographs are unsaved, unchecked entries like typed ones
       setRows(fill); setPlaced(true)
     }, 0)
     return () => clearTimeout(t)
@@ -211,14 +221,14 @@ export default function BulkReadings({ today: today0, apartmentId, month, meters
         <h2 style={{ marginTop: 0 }}>{t('bulkTitle')}</h2>
         <p className={s.sub}>{t('bulkLead')}</p>
         <div className={s.toolbar}>
-          <label>{t('readingDate')} <input className={s.input} type="date" value={defaultDate} max={today} onChange={(e) => { setDefaultDate(e.target.value); touch() }} /></label>
+          <label>{t('readingDate')} <input className={s.input} type="date" readOnly={!hydrated} value={defaultDate} max={today} onChange={(e) => { setDefaultDate(e.target.value); touch() }} /></label>
           <label>{t('find')} <input className={s.input} value={q} placeholder={t('findPh')} onChange={(e) => { setQ(e.target.value); setPage(0) }} /></label>
           <label>{t('show')} <select className={s.select} value={filter} onChange={(e) => { setFilter(e.target.value as 'all' | 'problems'); setPage(0) }}><option value="all">{t('allRows')}</option><option value="problems" disabled={!rep}>{t('problemRows')}</option></select></label>
           <label>{t('uploadSheet')} <input type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} /></label>
         </div>
         <details><summary>{t('pasteTitle')}</summary>
           <p className={s.sub}>{t('pasteHint')}</p>
-          <textarea className={s.input} rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label={t('pasted')} style={{ width: '100%' }} />
+          <textarea className={s.input} readOnly={!hydrated} rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} aria-label={t('pasted')} style={{ width: '100%' }} />
           <div className={s.actions}><button type="button" className={s.btnQuiet} disabled={!paste.trim()} onClick={applyPaste}>{t('usePaste')}</button></div>
         </details>
         <details open={jobs.length > 0 || photos.length > 0 || unplaced.length > 0}><summary>{t('photosTitle', { n: photos.length })}</summary>
@@ -240,10 +250,12 @@ export default function BulkReadings({ today: today0, apartmentId, month, meters
                 <td className={s.num}><input className={s.input} inputMode="decimal" aria-label={t('valueFor', { what: it.raw_label ?? t('value') })} value={c.value} onChange={(e) => setPick((p) => ({ ...p, [it.item_id]: { ...c, value: e.target.value } }))} /></td>
                 <td><button type="button" className={s.btnQuiet} disabled={!c.meter || !c.value.trim()} onClick={() => place(it, c.meter, c.value.trim())}>{t('useInGrid')}</button> <button type="button" className={s.btnQuiet} onClick={() => void discard(it)}>{t('discard')}</button></td></tr> })}</tbody></table></div></div> : null}
         </details>
-        <p role="status" className={s.sub} suppressHydrationWarning>{dirty ? t('unsaved') : version ? t('draftSavedAt', { when: savedAt ? new Date(savedAt).toLocaleString(LOCALE[lang]) : '', v: version }) : t('noDraft')} <button type="button" className={s.btnQuiet} disabled={busy || (!dirty && !version)} onClick={() => void saveDraft()}>{t('saveDraft')}</button></p>
+        <p role="status" className={s.sub} suppressHydrationWarning>{dirty ? t(notKept ? 'unsavedNotKept' : 'unsaved') : draftUnread ? t('draftUnread') : version ? t('draftSavedAt', { when: savedAt ? new Date(savedAt).toLocaleString(LOCALE[lang]) : '', v: version }) : t('noDraft')} <button type="button" className={s.btnQuiet} disabled={busy || draftUnread || (!dirty && !version)} onClick={() => void saveDraft()}>{t('saveDraft')}</button></p>
         {draftMsg ? <p role="status" className={s.sub}>{draftMsg}</p> : null}
         {restored ? <p role="status" className={s.sub}>{t('restored', { n: restored })}</p> : null}
-        {skipped ? <p role="status" className={s.sub}>{t('skipped', { n: skipped })}</p> : null}
+        {draftUnread && dirty ? <p role="status" className={s.sub}>{t('draftUnread')}</p> : null}
+        {conflicts.length ? <div role="group" aria-label={t('conflictsTitle')}><p role="status" className={s.sub}>{conflicts.some((c) => c.kind === 'saved') ? t('skipped', { n: conflicts.filter((c) => c.kind === 'saved').length }) + ' ' : ''}{conflicts.some((c) => c.kind === 'draft') ? t('skippedDraft', { n: conflicts.filter((c) => c.kind === 'draft').length }) + ' ' : ''}{t('conflictsLead')}</p>
+          <ul>{conflicts.map((c) => { const f = c.mine.flat_no || c.mine.serial; return <li key={c.key}>{t(c.kind === 'saved' ? 'conflictSaved' : 'conflictDraft', { f, mine: c.mine.closing || '—', now: c.current || '—' })} <button type="button" className={s.btnQuiet} aria-label={t('useMineFor', { f })} onClick={() => decide(c, true)}>{t('useMine')}</button> <button type="button" className={s.btnQuiet} aria-label={t('keepCurrentFor', { f })} onClick={() => decide(c, false)}>{t('keepCurrent')}</button></li> })}</ul></div> : null}
         {msg ? <p role="status" className={s.sub}>{msg}</p> : null}
       </div>
       <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t('gridCaption')}</caption>
@@ -251,8 +263,8 @@ export default function BulkReadings({ today: today0, apartmentId, month, meters
         <tbody>{slice.map(({ r, i }, pos) => { const c = checked.get(String(apiIndex.get(i))); return (
           <tr key={i}>
             <td>{r.flat_no || '—'}</td><td>{r.serial}</td>
-            <td className={s.num}><input id={`bulk-closing-${pos}`} className={s.input} inputMode="decimal" aria-label={t('closingFor', { f: r.flat_no || r.serial })} value={r.closing} onChange={(e) => set(i, { closing: e.target.value })} onKeyDown={(e) => nav(e, 'closing', pos)} onPaste={(e) => pasteCells(e, pos)} aria-invalid={c?.status === 'error' || undefined} /></td>
-            <td><label className={s.check}><input type="checkbox" checked={r.estimated} onChange={(e) => set(i, { estimated: e.target.checked })} aria-label={t('estimateFor', { f: r.flat_no || r.serial })} /> {t('estimate')}</label>{r.estimated ? <input id={`bulk-note-${pos}`} className={s.input} aria-label={t('estimateWhy')} placeholder={t('reason')} value={r.note} onChange={(e) => set(i, { note: e.target.value })} onKeyDown={(e) => nav(e, 'note', pos)} /> : null}</td>
+            <td className={s.num}><input id={`bulk-closing-${pos}`} className={s.input} inputMode="decimal" aria-label={t('closingFor', { f: r.flat_no || r.serial })} readOnly={!hydrated} value={r.closing} onChange={(e) => set(i, { closing: e.target.value })} onKeyDown={(e) => nav(e, 'closing', pos)} onPaste={(e) => pasteCells(e, pos)} aria-invalid={c?.status === 'error' || undefined} /></td>
+            <td><label className={s.check}><input type="checkbox" disabled={!hydrated} checked={r.estimated} onChange={(e) => set(i, { estimated: e.target.checked })} aria-label={t('estimateFor', { f: r.flat_no || r.serial })} /> {t('estimate')}</label>{r.estimated ? <input id={`bulk-note-${pos}`} className={s.input} aria-label={t('estimateWhy')} readOnly={!hydrated} placeholder={t('reason')} value={r.note} onChange={(e) => set(i, { note: e.target.value })} onKeyDown={(e) => nav(e, 'note', pos)} /> : null}</td>
             <td>{r.item && itemOf.get(r.item) ? (() => { const it = itemOf.get(r.item!)!; return <div><StatusBadge tone="info">{t('photo')}</StatusBadge> <a href={`/api/v1/living/finance/${ROOT}/readings/photos/${it.photo_id}`} target="_blank" rel="noreferrer">{t('viewOriginal')}</a><div className={s.sub}>{t('readAsFor', { v: it.raw_value ?? '—', l: it.raw_label ?? '—' })}{it.note ? ' ' + it.note : ''}</div>
               {it.decimal_suspect && it.alt_value !== null ? <button type="button" className={s.btnQuiet} onClick={() => set(i, { closing: numText(it.alt_value), reviewed: false })}>{t('useInstead', { v: numText(it.alt_value) })}</button> : null}
               {needsReview(it) ? <label className={s.check}><input type="checkbox" checked={!!r.reviewed} onChange={(e) => set(i, { reviewed: e.target.checked })} aria-label={t('checkedFor', { f: r.flat_no || r.serial })} /> {t('iChecked')}</label> : null}</div> })() : null}</td>

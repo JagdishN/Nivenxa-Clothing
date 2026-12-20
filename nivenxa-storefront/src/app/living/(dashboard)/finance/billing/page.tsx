@@ -45,7 +45,7 @@ function stepState(st: Step, t: TB): { tone: Tone; text: string } {
 
 export default async function MonthlyBillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
+  const { supabase, userId, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const today = await getApartmentToday(supabase, apartment.id)
   const month = monthParam(sp.month, today)
   const lang = await getLang(), t = translator(BILLING, lang), c = translator(COMMON, lang)
@@ -99,7 +99,9 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     </div>
   } else if (wanted === 'meter_readings') {
     const st = stepOf('meter_readings') as Step
-    const [meters, readings, rPhotos, rItems, rDrafts] = await Promise.all([get('waterMeters', {}, { all: true, order: 'serial' }), get('waterReadings', { month }, { all: true, order: 'reading_id' }), get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), get('readingDrafts', { month })])
+    const known = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const x = await readView(supabase, v, apartment.id, f, o); return x.ok ? (x.value as Row[]) : null }      // null = could not be read, which is not "none"
+    const [metersOrNull, readingsOrNull, rPhotos, rItems, rDrafts] = await Promise.all([known('waterMeters', {}, { all: true, order: 'serial' }), known('waterReadings', { month }, { all: true, order: 'reading_id' }), get('readingPhotos', { month }, { order: 'uploaded_at' }), get('readingPhotoItems', { month }, { all: true, order: 'seq' }), known('readingDrafts', { month })])
+    const meters = metersOrNull ?? [], readings = readingsOrNull ?? []
     const flatRows = await getFlatNumbers(supabase, apartment.id, switched)
     const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
     const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
@@ -107,7 +109,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     content = <div>
       <h2>{t('mrTitle', { month: monthLabel(month) })}</h2>
       <h3>{t('itemsTitle')}</h3>{issues(st.items)}
-      <BulkReadings key={month} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
+      {metersOrNull === null || readingsOrNull === null ? <ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /> : <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />}
       <p className={s.sub}>{t('faultNote')} <Link href={`/living/finance/water?tab=faults&month=${monthKey(month)}`}>{t('meterFaults')}</Link></p>
       <StepMark apartmentId={apartment.id} month={month} step="meter_readings" marked={st.marked} stale={st.stale} blockers={st.blockers} />
     </div>

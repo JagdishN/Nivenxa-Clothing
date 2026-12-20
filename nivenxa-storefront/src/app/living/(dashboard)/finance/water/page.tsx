@@ -32,7 +32,7 @@ const KINDS = ['municipal', 'public_tanker', 'private_tanker', 'borewell', 'othe
 
 export default async function WaterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
+  const { supabase, userId, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(); const t = translator(WATER, lang)
   const month = monthParam(sp.month, today)
@@ -85,7 +85,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
       </div> : null}
 
       {tab === 'readings' ? <div>
-        <BulkReadings key={month} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
+        {meters === null || readings === null ? <ErrorState title={t('notAvailable')} /> : <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />}
         <Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} lang={lang} />
         <div className={s.toolbar}><Drawer quiet label={t('enterOne')}>
           <OpForm path={`${A}/enter-reading`} submit={t('saveReading')} fixed={{ month }} effect={t('oneEffect', { month: monthName })} fields={[
