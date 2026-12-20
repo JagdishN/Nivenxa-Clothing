@@ -133,6 +133,8 @@ const SETTING = `insert into public.fnd_apartment_settings (apartment_id, effect
   const clocked = (body, iso) => body.replace(/\bnow\(\)/g, `timestamptz '${iso}'`).replace(/\bcurrent_date\b/g, `(timestamptz '${iso}' at time zone 'UTC')::date`)
   for (const [name, iso, from] of [['00:15 in India', '2026-12-20T18:45:00Z', '2026-12-21'], ['New Year, 00:15 in India', '2026-12-31T18:45:00Z', '2027-01-01']])
     await at_(iso, async () => {
+      // the edge apartment X may itself start after the UTC day of this instant (when its real day is ahead of UTC): count what the earlier script reports before T exists
+      const count = (rows) => num((/^6:.*unconfigured_apartments_with_records=(\d+)/.exec(rows[0] || '') || [0, 0])[1]), base = count(failing(await S(clocked(RECON_7P, iso))))
       await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,'Tonight','1 Test Road','x','JE',$2)`, [T, U.founder])
       await c.query(`insert into public.fnd_memberships (user_id, apartment_id) values ($1,$2)`, [U.founder, T]); await c.query(`insert into public.fnd_management_roles (apartment_id, membership_id, role, valid_period) select apartment_id, id, 'admin', tstzrange('2026-01-01', null) from public.fnd_memberships where apartment_id = $1`, [T])
       const s = await E(U.founder, `public.fnd_apply_regional_template($1,'IN')`, [T]), st = (await S('select effective_from from public.fnd_apartment_settings where apartment_id = $1', [T]))[0]
@@ -141,7 +143,7 @@ const SETTING = `insert into public.fnd_apartment_settings (apartment_id, effect
       await c.query(`insert into public.living_flats (id, apartment_id, flat_no, sq_ft) values ('f7000000-0000-4000-8000-000000000007',$1,'501',1000)`, [T])
       const pay = await E(U.founder, money(T, 'f7000000-0000-4000-8000-000000000007'), [from])
       const oldF = failing(await S(clocked(RECON_7P, iso))), newF = failing(await S(clocked(RECON_NEW, iso)))
-      rec(`INTEGRITY at ${name}, same data: the earlier script reports a false failure, the corrected one passes`, init.ok && pay.ok && oldF.length === 1 && /^6:.*unconfigured_apartments_with_records=1/.test(oldF[0]) && newF.length === 0, J({ init, pay, oldF, newF }))
+      rec(`INTEGRITY at ${name}, same data: the earlier script reports a false failure, the corrected one passes`, init.ok && pay.ok && oldF.length === 1 && count(oldF) === base + 1 && newF.length === 0, J({ init, pay, base, oldF, newF }))
     })
   if (last) rec('the stored script used by activation is the corrected one: the same text as the file in the repository', (await S('select body from public.biz_recon_definitions order by installed_at desc, sha256 limit 1'))[0].body.replace(/\r/g, '') === RECON_NEW.replace(/\r/g, ''))
 
