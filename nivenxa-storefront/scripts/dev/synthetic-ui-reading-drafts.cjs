@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path')
 const { launchBrowser } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
-if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
+if (!/^http:\/\/(localhost|127\.0\.0\.1):310[14]$/.test(BASE)) { console.error('Only the automated servers may be used (3101, or 3104 for the production build).'); process.exit(3) }
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 const results = []; let failed = 0
 const check = (name, ok, detail = '') => { const d = typeof detail === 'string' ? detail : JSON.stringify(detail); results.push({ name, ok: !!ok, detail: ok ? '' : d.slice(0, 600) }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + d.slice(0, 600))) }

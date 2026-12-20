@@ -7,7 +7,7 @@ const fs = require('fs'), path = require('path')
 const { launchBrowser, settled } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
-if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
+if (!/^http:\/\/(localhost|127\.0\.0\.1):310[14]$/.test(BASE)) { console.error('Only the automated servers may be used (3101, or 3104 for the production build).'); process.exit(3) }
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 let failed = 0
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).replace(/\s+/g, ' ').slice(0, 1500))) }
@@ -137,7 +137,7 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   t = await go('/living/statements'); check(`RV-01 THE STATEMENT shows the same outstanding dues as the bills together (${bills.Total?.balance})`, money(t).some((m) => Math.abs(m - bills.Total?.balance) < 0.011), t.slice(0, 1500))
   { const o1 = await open(OWNER); for (const to of ['/living/bill', '/living/my-account']) { await o1.p.goto(BASE + to, { waitUntil: 'networkidle' }); await settled(o1.p); const x = await o1.p.locator('body').innerText(); check(`RV-01 THE RESIDENT OF E1 sees the same balance on ${to}`, money(x).some((m) => Math.abs(m - bills.E1?.balance) < 0.011), x.slice(0, 1500)) } await o1.c.close() }
 
-  const start = async () => { await go('/living/maintenance'); const tab = p.getByRole('tab', { name: /period/i }); if (await tab.count()) await tab.first().click(); await p.locator('input[name="period_start"]').last().fill(day(0, 1)); await p.locator('input[name="period_end"]').last().fill(last(0)); await p.getByRole('button', { name: /^Start (a )?(new )?period/i }).last().click(); await p.waitForTimeout(800) }
+  const start = async () => { await go('/living/maintenance'); const tab = p.getByRole('tab', { name: /period/i }); if (await tab.count()) await tab.first().click(); await p.locator('#period_month').selectOption(day(0, 1)); await p.getByRole('button', { name: /^Start (a )?(new )?period/i }).last().click(); await p.waitForTimeout(800) }
   const anyway = async () => { const d = p.locator('dialog[open]'); return (await d.count()) ? answered(d.getByRole('button').last()) : text() }
   await start(); t = await without('select', 'living_flat_ledger', anyway)
   check('RE-05 STARTING A MONTH while the dues cannot be read: no month is created with the dues lost', (await n('public.living_maintenance_months where apartment_id = $1', [A])) === 2, t)

@@ -7,7 +7,7 @@ const { launchBrowser, pressAndAnswer } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const dbUrl = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })()
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
-if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used: this suite records money, and port 3100 is the owner\'s.'); process.exit(3) }
+if (!/^http:\/\/(localhost|127\.0\.0\.1):310[14]$/.test(BASE)) { console.error('Only the automated servers may be used (3101, or 3104 for the production build): this suite records money, and port 3100 is the owner\'s.'); process.exit(3) }
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 const log = []; let failed = 0
 const check = (name, ok, detail = '') => { log.push({ name, ok: !!ok, detail }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + detail)) }
