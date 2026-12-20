@@ -325,7 +325,7 @@
     {
       "key": "recovery-reenable:local-dates",
       "file": "proposed/local-dates-forward-recovery-reenable.sql",
-      "sha256": "bf7ddee4c07498ef577479ce3b97a27f767484656bcdae3284ffb94e9fc815e6"
+      "sha256": "182dc9e9e8e70941e5de39bb54f4017528fab37494e67fdb9b831c63e962ef19"
     },
     {
       "key": "recovery:local-dates",
@@ -551,6 +551,16 @@
       "key": "recovery:water-extensions",
       "file": "proposed/water-extensions-forward-recovery.sql",
       "sha256": "6ca5336706918a02ce26da080051d68fed2b1dfedf94881d1199201f8fb9e624"
+    },
+    {
+      "key": "recovery-reenable:whole-months-safe-undo",
+      "file": "proposed/whole-months-safe-undo-forward-recovery-reenable.sql",
+      "sha256": "1868abc5dd9b88bd534c88a8683cce0e6428edb7f00889f54f8185ae1f482280"
+    },
+    {
+      "key": "recovery:whole-months-safe-undo",
+      "file": "proposed/whole-months-safe-undo-forward-recovery.sql",
+      "sha256": "4aacab0ed3df594d08bd70f2f4f5ac4f7a22cfe85e83462539a82df26e70b9c1"
     },
     {
       "key": "history-bootstrap",

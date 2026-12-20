@@ -1,0 +1,31 @@
+-- LIVING WHOLE MONTHS, SAFE UNDO, RECEIPT NUMBERS (package 7t, 20261231999950): POST-DEPLOYMENT VERIFICATION. READ-ONLY: one SELECT. Counts only, no names. The runner runs it INSIDE the migration's transaction
+-- (--post-verify): COMMIT only if OVERALL is PASS. The behaviour is proved by the DB test living-whole-months-safe-undo.
+with fn(s) as (select unnest(array['public.living_extend_period(uuid,date,jsonb,date,text,boolean)', 'public.living_save_water_settings(uuid,date,text,jsonb)', 'public.living_transfer_advance(uuid,uuid,uuid,numeric)', 'public.living_undo_advance_transfer(uuid)'])),
+inn(s) as (select unnest(array['public.fnd_i_known_zone(text)', 'public.living_i_water_month(date,date,date,date)', 'public.living_i_month_closed(uuid,date)', 'public.living_i_month_supports_closed(uuid,date,timestamptz)', 'public.living_i_period_rule()', 'public.living_i_advance_not_negative()',
+  'public.living_i_transfers_by_function()', 'public.living_i_transfer_period(uuid)', 'public.living_i_receipt_number()', 'public.living_i_water_settings_by_function()', 'public.living_i_settings_closed_guard()', 'public.living_i_hold()', 'public.living_i_instant_text(uuid,timestamptz)', 'public.living_i_publish_needs_rates()'])),
+checks(seq, name, status, detail) as (
+  select 10, 'the eight guards of this package are on', case when (select count(*) from pg_trigger t where t.tgenabled = 'O' and not t.tgisinternal and (t.tgname, t.tgrelid) in (('living_records_period', 'public.living_maintenance_months'::regclass), ('living_records_negative', 'public.living_flat_ledger'::regclass),
+    ('living_transfers_by_function', 'public.living_advance_transfers'::regclass), ('living_receipt_number', 'public.living_payments'::regclass), ('living_water_settings_by_function', 'public.living_slab_configs'::regclass), ('living_records_guard', 'public.living_slab_configs'::regclass),
+    ('living_records_guard', 'public.living_tanker_rates'::regclass), ('living_records_rates', 'public.living_maintenance_months'::regclass))) = 8 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 20, 'the hold of the recovery is there and off', case when (select count(*) from pg_trigger t where t.tgname = 'living_hold' and t.tgenabled = 'D') = 5 and not exists (select 1 from pg_trigger t where t.tgname = 'living_hold' and t.tgenabled <> 'D') then 'PASS' else 'FAIL' end, ''
+  union all
+  select 30, 'the four operations are for signed-in people, check who is asking, and take the apartment''s lock; the internal functions cannot be called', case when (select count(*) from fn join pg_proc p on p.oid = to_regprocedure(fn.s) where p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('service_role', p.oid, 'EXECUTE') and (p.prosrc like '%pg_advisory_xact_lock%' or p.prosrc like '%public.living_i_transfer_period(%')) = 4
+    and (select count(*) from inn join pg_proc p on p.oid = to_regprocedure(inn.s) where not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) = 14 then 'PASS' else 'FAIL' end, ''
+  union all
+  select 40, 'the new tables: row-level security, nothing for visitors, written by nobody directly; counters and zones are not readable', case when (select count(*) from pg_class c where c.oid in ('public.living_period_extensions'::regclass, 'public.living_receipt_counters'::regclass, 'public.fnd_time_zones'::regclass) and c.relrowsecurity) = 3
+    and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['public.living_period_extensions', 'public.living_receipt_counters', 'public.fnd_time_zones']) t, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p where has_table_privilege(r, t, p))
+    and not has_table_privilege('anon', 'public.living_period_extensions', 'SELECT') and not has_table_privilege('authenticated', 'public.living_receipt_counters', 'SELECT') and not has_table_privilege('authenticated', 'public.fnd_time_zones', 'SELECT') then 'PASS' else 'FAIL' end, ''
+  union all
+  select 50, 'no receipt number that exists can be given again', case when not exists (select 1 from public.living_payments p where p.receipt_no ~ '^NXL-[0-9]{4}-[0-9]{2}-.+-[0-9]{1,9}$' and p.receipt_no !~ '-0+$'
+    and not exists (select 1 from public.living_receipt_counters k where k.apartment_id = p.apartment_id and k.prefix = regexp_replace(p.receipt_no, '[0-9]+$', '') and k.last_no >= substring(p.receipt_no from '([0-9]+)$')::integer)) then 'PASS' else 'FAIL' end, 'counters=' || (select count(*) from public.living_receipt_counters)
+  union all
+  select 60, 'the zones in use are found without the slow list, and a missing or unusable zone is still refused, never replaced', case when not exists (select 1 from (select timezone from public.fnd_apartment_settings union select timezone from public.fnd_regional_templates) z where not exists (select 1 from public.fnd_time_zones t where t.name = z.timezone) and exists (select 1 from pg_catalog.pg_timezone_names n where n.name = z.timezone))
+    and not public.fnd_i_known_zone(null) and not public.fnd_i_known_zone('Nowhere/Nothing') and not public.fnd_i_known_zone('XYZ-5:30') and public.fnd_i_known_zone('Asia/Kolkata')
+    and (select prosrc from pg_proc where oid = 'public.fnd_i_zone(uuid,timestamptz)'::regprocedure) not like '%pg_timezone_names%' and (select prosrc from pg_proc where oid = 'public.fnd_i_local_day(uuid,timestamptz)'::regprocedure) like '%if z.tz is null then raise exception%' then 'PASS' else 'FAIL' end, 'zones=' || (select count(*) from public.fnd_time_zones)
+  union all
+  select 70, 'the application can see the new level of this database', case when public.living_database_level() >= 3 and has_function_privilege('authenticated', 'public.living_database_level()', 'EXECUTE') and not has_function_privilege('anon', 'public.living_database_level()', 'EXECUTE') then 'PASS' else 'FAIL' end, ''
+)
+select 0 as seq, 'OVERALL: package 7t post-deployment verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
+union all select seq, name, status, detail from checks order by seq;

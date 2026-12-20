@@ -17,4 +17,9 @@ begin
   if not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = v) then problem := 'the time zone recorded for this apartment is not valid: correct its regional settings first'; return; end if;
   tz := v;
 end $$;
+-- with package 7t (RV-17) the zone is checked without the slow list of all zones: the same answer, put back in that form
+do $$ begin
+  if to_regprocedure('public.fnd_i_known_zone(text)') is not null then
+    execute replace(pg_get_functiondef('public.fnd_i_zone(uuid,timestamptz)'::regprocedure), 'not exists (select 1 from pg_catalog.pg_timezone_names n where n.name = v)', 'not public.fnd_i_known_zone(v)'); end if;
+end $$;
 commit;

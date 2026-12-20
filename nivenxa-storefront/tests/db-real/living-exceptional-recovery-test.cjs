@@ -53,14 +53,14 @@ const W = async (u, sql, p) => { try { return { ok: true, r: await run(c, u, asy
   const q = (await S(`select route, status, round(extract(epoch from effective_after - requested_at) / 86400)::int days, route_basis from public.biz_governance_requests where id = $1`, [g]))[0]; rec('it is recorded as exceptional, with its reason and a wait of 14 days', q.route === 'exceptional' && q.status === 'waiting' && q.days === 14 && /joined less than 30 days/.test(q.route_basis), q)
   const note = await S(`select * from public.fnd_audit_events where action = 'governance_recovery_requested' and object_id = $1`, [String(g)]); rec('it is in the audit history', note.length === 1 && note[0].detail.route === 'exceptional', note)
   const told = await run(c, U.o2, async () => (await c.query(`select title, body from public.biz_v_my_notifications where title like '%exceptional route%'`)).rows, false); const day = (await S(`select to_char(effective_after at time zone $2, 'DD Mon YYYY') l, to_char(effective_after at time zone 'UTC', 'DD Mon YYYY') u from public.biz_governance_requests where id = $1`, [g, tz]))[0]
-  rec('every member is told, with a date', told.length === 1 && (told[0].body.includes(day.l) || told[0].body.includes(day.u)), [told, day]); console.log(`NOTE the date in the notice is the ${told[0] && told[0].body.includes(day.l) ? "apartment's" : 'UTC'} day`)
+  rec("every member is told, with the apartment's own day, time and zone", told.length === 1 && told[0].body.includes(day.l) && told[0].body.includes(`(${tz})`) && !told[0].body.includes('UTC'), [told, day])
   r = await ASK(U.admin); rec('A SECOND REQUEST while one waits is refused', !r.ok && /already waiting/.test(r.m), r)
 
   // ── to the end ──
   const C = (u, auth = 'committee resolution 4') => W(u, `public.biz_confirm_governance_recovery($1,true,'I agree with this request',$2)`, [g, auth])
   r = await C(U.admin); rec('the administrator who asked cannot confirm', !r.ok && r.code === '42501', r); r = await C(U.o1, null); rec('a confirmation needs a written authorisation', !r.ok && r.code === '22023', r)
   r = await C(U.o1); rec('the first owner confirms', r.ok && r.r === 'confirmed', r); r = await C(U.o1); rec('not twice', !r.ok && r.code === '55000', r); r = await C(U.o2); rec('the second owner (a member since yesterday, on the apartment\'s day) confirms', r.ok, r)
-  r = await W(U.admin, 'public.biz_complete_governance_recovery($1)', [g]); rec('BEFORE THE 14 DAYS ARE OVER it cannot be completed', !r.ok && r.code === '55000', r)
+  r = await W(U.admin, 'public.biz_complete_governance_recovery($1)', [g]); rec("BEFORE THE 14 DAYS ARE OVER it cannot be completed, and the message names the apartment's own day, time and zone", !r.ok && r.code === '55000' && r.m.includes(day.l) && r.m.includes(`(${tz})`), r)
   await S(`update public.biz_governance_requests set effective_after = now() - interval '1 second' where id = $1`, [g]); r = await W(U.admin, 'public.biz_complete_governance_recovery($1)', [g])
   rec('AFTER THE WAIT it is completed: one person may approve', r.ok && r.r === 'completed' && (await S('select public.biz_i_needs_recovery($1) x', [A]))[0].x === false, r)
   rec('nothing was posted to the accounts by any of this', Number((await S('select count(*) n from public.fnd_ledger_entries'))[0].n) === 0)

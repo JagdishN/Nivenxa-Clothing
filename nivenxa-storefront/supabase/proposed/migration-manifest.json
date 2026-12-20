@@ -463,6 +463,15 @@
         "7r"
       ],
       "released": false
+    },
+    {
+      "key": "7t",
+      "file": "20261231999950_living_whole_months_and_safe_undo.sql",
+      "sha256": "670a217238a204038027d58ccaec959dc1493d5dea06770ce7408a639e249d5d",
+      "requires": [
+        "7s"
+      ],
+      "released": false
     }
   ]
 }

@@ -154,6 +154,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7s')))
       const rows_7s = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7s: cumulative verification passes; check 550 (bill basis and tanker rates) passes', overall(rows_7s) === 'PASS' && rows_7s.find((r) => r.seq === 550).status === 'PASS', failing(rows_7s))
+      await c.query(readMigration(pkf('7t')))
+      const rows_7t = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7t: cumulative verification passes; check 560 (whole months, safe undo, receipt numbers, water settings) passes', overall(rows_7t) === 'PASS' && rows_7t.find((r) => r.seq === 560).status === 'PASS', failing(rows_7t))
       last = c
     } else await c.end()
   }
@@ -165,6 +168,11 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a clock that is not the real one', `create or replace function public.fnd_now() returns timestamptz language sql stable as $x$ select '2026-01-01 00:00+00'::timestamptz $x$`)
   await t('the emergency switch of the consent history left on', readMigration('consent-history-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
   await t('the protection of recorded consents switched off', 'alter table public.living_consents disable trigger living_consents_immutable')
+  await t('the emergency switch of package 7t left on', readMigration('whole-months-safe-undo-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('a billing period that may start on any day again', 'alter table public.living_maintenance_months disable trigger living_records_period')
+  await t('an advance that may become negative again', 'alter table public.living_flat_ledger disable trigger living_records_negative')
+  await t('receipt numbers given by the caller again', 'alter table public.living_payments disable trigger living_receipt_number')
+  await t('a write right on the receipt counters', 'grant update on public.living_receipt_counters to authenticated')
   await t('the emergency switch of the tanker rates left on', readMigration('bill-basis-tanker-rates-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
   await t('a write right on the kept divisions of past months', 'grant update on public.living_period_bill_basis to authenticated')
   await t('a publication that no longer needs the tanker rates', 'alter table public.living_maintenance_months disable trigger living_records_rates')
