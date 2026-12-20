@@ -42,6 +42,8 @@ const strip = (s) => s.replace(/^begin;/m, '').replace(/commit;\s*$/, '')
     const m = await mem(U.agreed); rec('BEFORE: agreeing again replaces the earlier date and version, and an invented version is stored', m.v === 'an-invented-version' && !m.at.startsWith('2026-11-02'), J(m))
   })
 
+  const lvl = await call(c, U.admin, 'select public.living_database_level() v'); rec('MISSING PACKAGES: a database without 7r cannot name its level, which is how the application recognises it and stops', !lvl.ok && lvl.code === '42883', J(lvl))
+
   // ── the installation ──
   const memSig = async () => (await S(`select md5(string_agg(t::text, '|' order by t::text)) h from public.living_memberships t`))[0].h
   const chess = async () => (await S(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '') || (select string_agg(pg_get_functiondef(p.oid), '' order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'chess%')) h from public.chess_profiles t`))[0].h
@@ -53,6 +55,7 @@ const strip = (s) => s.replace(/^begin;/m, '').replace(/commit;\s*$/, '')
   const again = await c.query('begin').then(() => c.query(strip(readMigration(pk[i].file)))).then(() => 'installed', (e) => e.message); await c.query('rollback'); rec('a second installation is refused', /already installed/.test(again), again)
   for (const p of pk.slice(i + 1)) await install(p)
 
+  const lv2 = await call(c, U.outsider, 'select public.living_database_level() v'); rec('the level can be read by every signed-in person and is 1', lv2.ok && lv2.r[0].v === 1, J(lv2))
   const all = await S('select * from public.living_consents'); rec('HISTORY: every recorded consent was copied, and only those (5 of 7 memberships)', all.length === 5 && all.every((x) => x.recorded_how === 'carried_over'), all.length)
   const l1 = (await lines(U.agreed))[0], o1 = (await lines(U.old))[0], n1 = (await lines(U.noversion))[0]
   rec('HISTORY: person, membership, date to the millisecond and version are as recorded', l1.v === V && l1.at === (await mem(U.agreed)).at && l1.at.includes('04:05:06.789') && l1.apartment_id === A, J(l1))

@@ -18,6 +18,8 @@ with checks(seq, name, status, detail) as (
   select 60, 'only the consent functions record a consent: signed-in people may call them, visitors may not, and a membership''s consent columns are guarded', case when (select count(*) from pg_proc p where p.oid in (to_regprocedure('public.living_accept_terms(text,text)'), to_regprocedure('public.living_record_consent(text)'), to_regprocedure('public.living_my_current_consent()')) and p.prosecdef and p.proconfig = array['search_path=""'] and has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) = 3
     and (select prosrc from pg_proc where oid = to_regprocedure('public.living_accept_terms(text,text)')) like '%is not the current version of the terms%'
     and exists (select 1 from pg_trigger where tgname = 'living_memberships_consent' and tgenabled = 'O') then 'PASS' else 'FAIL' end, ''
+  union all
+  select 70, 'the application can ask for the level of this database', case when public.living_database_level() >= 1 and has_function_privilege('authenticated', 'public.living_database_level()', 'EXECUTE') and not has_function_privilege('anon', 'public.living_database_level()', 'EXECUTE') then 'PASS' else 'FAIL' end, ''
 )
 select 0 as seq, 'OVERALL: package 7r post-deployment verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
 union all select seq, name, status, detail from checks order by seq;

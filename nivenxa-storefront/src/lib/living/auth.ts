@@ -7,6 +7,7 @@ import type { Apartment, LivingRole, Membership } from './types'
 import { APARTMENT_COOKIE, describeContexts, selectApartment, type ContextRow, type SwitchableContext } from './apartmentContextRules'
 import { cookies } from 'next/headers'
 import { financeModuleEnabled } from './syntheticUi'
+import { requireDatabaseLevel } from './databaseLevel'
 
 export interface LivingSession {
   userId: string
@@ -69,6 +70,7 @@ const loadMembershipContext = cache(async (): Promise<RawMembershipContext> => {
   } = await supabase.auth.getUser()
   const none = { apartments: [] as SwitchableContext[], switched: false, chosenApartment: null }
   if (!user) return { supabase, user: null, membership: null, apartment: null, ...none }
+  await requireDatabaseLevel(supabase)   // never work on a database that lacks the corrections this application relies on
 
   const { data: membership, error: membershipError } = await supabase.from('living_memberships').select('*').eq('user_id', user.id).maybeSingle<Membership>()
   // CR-05: a failed lookup is not "no membership". user_id is unique, so an error here is a real fault (database or API unavailable); without this, a signed-in

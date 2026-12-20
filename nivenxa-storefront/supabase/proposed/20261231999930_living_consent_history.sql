@@ -6,6 +6,7 @@
 --   living_legal_versions   the versions that exist; exactly one is current. Only the current version can be accepted.
 --   living_legal_documents  each text of a version: document, language and SHA-256, the same checksum as the archive in docs/legal-archive/living.
 --   living_consents         one line per person, membership and version: which texts, in which language, when. Lines are only added, never changed or removed, by anyone.
+--   living_database_level   the number the application checks before it works with a database.
 --   The two columns of living_memberships stay, with the same meaning: the application reads them to decide whether to ask. Only the consent function can set them for a signed-in person.
 -- HISTORY: every consent recorded today is copied with its person, date and version. What was not recorded at the time (the language, the exact text shown) is left EMPTY and the line is marked
 --   'carried_over'. Nothing is filled in afterwards.
@@ -142,8 +143,14 @@ create function public.living_my_current_consent() returns table (version text, 
   select c.version, c.language, c.accepted_at from public.living_consents c join public.living_legal_versions v on v.version = c.version and v.is_current
     join public.living_memberships m on m.id = c.membership_id and m.user_id = c.user_id where c.user_id = auth.uid() order by c.accepted_at limit 1
 $$;
-revoke all on function public.living_i_consent_immutable(), public.living_i_consent_columns(), public.living_accept_terms(text, text), public.living_record_consent(text), public.living_my_current_consent() from public, anon, authenticated, service_role;
-grant execute on function public.living_accept_terms(text, text), public.living_record_consent(text), public.living_my_current_consent() to authenticated;
+-- ═══ 5. the level of this database ═══
+-- The application asks for it before it does anything for a signed-in person, so that it never runs on a database without the corrections it relies on (the functions of an older database have the
+-- same names). A later package that the application depends on replaces this function with the next number.
+create function public.living_database_level() returns integer language sql stable set search_path = '' as $$ select 1 $$;
+comment on function public.living_database_level() is '1: every package up to 7r is installed';
+
+revoke all on function public.living_database_level(), public.living_i_consent_immutable(), public.living_i_consent_columns(), public.living_accept_terms(text, text), public.living_record_consent(text), public.living_my_current_consent() from public, anon, authenticated, service_role;
+grant execute on function public.living_accept_terms(text, text), public.living_record_consent(text), public.living_my_current_consent(), public.living_database_level() to authenticated;
 
 do $$
 begin

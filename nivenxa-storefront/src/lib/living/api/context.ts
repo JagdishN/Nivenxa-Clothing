@@ -8,9 +8,17 @@ import type { Apartment, Flat } from '../types'
 import { toDashboard, toLedgerResponse, toMe, toPaymentHistory } from './mappers'
 import type { DashboardResponse, FlatLedgerResponse, MeResponse, PaymentHistoryResponse } from '@nivenxa/contracts'
 import { getApartmentToday } from '@/lib/living/today'
+import { databaseLevelProblemCached } from '@/lib/living/databaseLevel'
 
 /** Living's authentication: the platform abstraction with Living's cookie client for web callers. */
-export const authenticateLiving = (request: Request): Promise<AuthResult> => authenticateRequest(request, { cookieClient: createLivingServerClient })
+export async function authenticateLiving(request: Request): Promise<AuthResult> {
+  const auth = await authenticateRequest(request, { cookieClient: createLivingServerClient })
+  if (!auth.ok) return auth
+  const problem = await databaseLevelProblemCached(auth.identity.supabase)   // never work on a database that lacks the corrections this application relies on
+  if (problem === 'too_old') return { ok: false, error: { code: 'precondition_failed', reason: 'database_update_needed', message: 'Nivenxa Living is being updated. Nothing was changed. Please try again later.' } }
+  if (problem) return { ok: false, error: { code: 'internal', reason: 'database_unavailable', message: 'The records could not be read right now. Nothing was changed. Please try again.' } }
+  return auth
+}
 
 /** JSON answer with the stable contract envelope. Never cached; the answer depends on who asks. */
 export function apiJson<T>(status: number, body: ApiResponse<T>): Response {

@@ -1,5 +1,6 @@
 'use server'
 import { redirect } from 'next/navigation'
+import { requireDatabaseLevel } from '@/lib/living/databaseLevel'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
 import { tryRecordLivingConsent } from '@/lib/living/consentActions'
 import { setLivingFlash, setLivingNotice } from '@/lib/living/flash'
@@ -25,6 +26,7 @@ export async function createApartmentAction(_prev: FormState, fd: FormData): Pro
   const { value, errors } = validateCreate(Object.fromEntries(fd.entries()))
   if (Object.keys(errors).length) return { errors: Object.fromEntries(Object.entries(errors).map(([k, v]) => [k, t(v as keyof typeof START)])), message: t('fixBelow'), values: keep(fd) }
   const supabase = await createLivingServerClient()
+  await requireDatabaseLevel(supabase)
   const args = { p_name: value.name, p_address: value.address, p_admin_contact: value.contact, p_flat_split: value.split, p_flat_count: value.flatCount }
   const atomic = await supabase.rpc('living_register_apartment', { ...args, p_blocks: value.blocks })
   if (!atomic.error) {
@@ -67,6 +69,7 @@ export async function joinApartmentAction(_prev: FormState, fd: FormData): Promi
   if (!flat) errors.flat_no = t('flatNo')
   if (Object.keys(errors).length) return { errors, message: t('fixBelow'), values: keep(fd) }
   const supabase = await createLivingServerClient()
+  await requireDatabaseLevel(supabase)
   const { data, error } = await supabase.rpc('living_join_apartment', { p_join_code: code, p_flat_no: flat })
   if (error) return { message: error.message, values: keep(fd) }
   const status = (data as { status?: string } | null)?.status

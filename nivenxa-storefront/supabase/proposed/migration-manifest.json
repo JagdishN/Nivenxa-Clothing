@@ -449,7 +449,7 @@
     {
       "key": "7r",
       "file": "20261231999930_living_consent_history.sql",
-      "sha256": "8097b62944ccd275d112f1428444219d711864a4f3509713b6e7e06354e74255",
+      "sha256": "4420aec202f7b44833a7f9699ea29b1c6583e15c781b74dba20f4005ed17bfcb",
       "requires": [
         "7q"
       ],
