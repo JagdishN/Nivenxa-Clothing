@@ -46,7 +46,9 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   const text = async () => { await p.waitForTimeout(1500); await p.waitForLoadState('networkidle').catch(() => undefined); return p.locator('body').innerText() }
   /** while one privilege is missing for signed-in people (the database answers 42501), do something; the privilege always comes back */
   const without = async (priv, table, fn) => { await q(`revoke ${priv} on public.${table} from authenticated`); try { return await fn() } finally { await q(`grant ${priv} on public.${table} to authenticated`) } }
-  const yes = async (label) => { await p.locator('dialog[open]').getByRole('button', { name: label, exact: true }).click(); return text() }
+  // presses a button that changes something and reads the screen only after the server has answered (with a result OR a refusal). Without this, "nothing was saved" could be checked before anything had been tried
+  const answered = async (button) => { const a = p.waitForResponse((r) => r.request().method() === 'POST' && r.url().startsWith(BASE + '/living/')); await button.click(); await a; return text() }
+  const yes = (label) => answered(p.locator('dialog[open]').getByRole('button', { name: label, exact: true }))
   const SAVED = /published\b.*(notified|visible)|Saved|deleted\.|Statement published/i
 
   let t = await go('/living/maintenance')
@@ -61,12 +63,12 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   check('RE-02: no resident line, expense counter or ledger row was written by the refused attempts', (await n(`public.living_payments where apartment_id = $1 and method = 'advance'`, [A])) === 0)
 
   // RE-04: statement
-  await go('/living/statements'); t = await without('select', 'living_payments', async () => { await p.getByRole('button', { name: /Publish/ }).first().click(); return text() })
+  await go('/living/statements'); t = await without('select', 'living_payments', () => answered(p.getByRole('button', { name: /Publish/ }).first()))
   check('RE-04 PUBLISHING A STATEMENT while the payments cannot be read: no statement with false totals is stored', (await n('public.living_financial_statements where apartment_id = $1', [A])) === 0 && !SAVED.test(t), t)
   t = await without('select', 'living_expenses', () => go('/living/statements'))
   check('RE-04 THE STATEMENTS PAGE does not show totals worked out without the expenses', !/Closing balance/i.test(t), t)
   await p.screenshot({ path: path.join(out, 'statements-unavailable.png') })
-  await go('/living/statements'); await p.getByRole('button', { name: /Publish/ }).first().click(); t = await text()
+  await go('/living/statements'); t = await answered(p.getByRole('button', { name: /Publish/ }).first())
   const st = await q('select opening_balance::float o, collections::float c, closing_balance::float z, maintenance_month_id m from public.living_financial_statements where apartment_id = $1', [A])
   check('once the database answers again, the statement is published with the right totals', st.length === 1 && st[0].c === (st[0].m === P1 ? 1500 : 0) && st[0].o + st[0].c >= st[0].z, JSON.stringify(st) + t)
 
@@ -97,7 +99,7 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   await shown().fill(String(typed + 5)); t = await without('update', 'living_water_readings', async () => { await p.getByRole('button', { name: 'Save', exact: true }).first().click(); await p.getByText(/allowed|denied|permission|readings saved/i).first().waitFor({ timeout: 30000 }).catch(() => undefined); return text() })
   const all = async () => JSON.stringify(await q('select month::text, flat_id, current_reading::float from public.living_water_readings where apartment_id = $1 order by 1, 2', [A]))
   check('RE-17 SAVING READINGS while the database refuses the change: the reading stays and the screen does not say "saved"', (await cur()) === before && !(await all()).includes(String(typed + 5)) && !/readings saved/i.test(t) && /allowed|denied|permission/i.test(t), t)
-  await go('/living/water'); await shown().fill(String(typed + 5)); await p.getByRole('button', { name: 'Save', exact: true }).first().click(); t = await text()
+  await go('/living/water'); await shown().fill(String(typed + 5)); t = await answered(p.getByRole('button', { name: 'Save', exact: true }).first())
   check('once the database answers again, the typed reading is saved', (await all()).includes(String(typed + 5)), t)
   { const toast = () => p.locator('[role=status]').filter({ hasText: /Saved\./ }).count(); const seen = await toast() || /Saved\./.test(t); await p.waitForTimeout(5500); await p.getByRole('link', { name: 'Payments', exact: true }).first().click(); await p.waitForURL('**/living/payments**', { timeout: 60000 }); await p.waitForTimeout(800)
     check('RE-17 the person is told "Saved." once, and the message does not come back on the next page', !!seen && (await toast()) === 0, t) }
@@ -106,7 +108,7 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   await go('/living/maintenance'); { const b = p.getByRole('button', { name: /^Publish/ }).first(); const l = (await b.innerText()).trim(); await b.click(); t = await yes(l) }
   check('once the database answers again, the month is published', (await q('select status from public.living_maintenance_months where id = $1', [P2]))[0].status === 'published', t)
   const start = async () => { await go('/living/maintenance'); const tab = p.getByRole('tab', { name: /period/i }); if (await tab.count()) await tab.first().click(); await p.locator('input[name="period_start"]').last().fill(day(0, 1)); await p.locator('input[name="period_end"]').last().fill(last(0)); await p.getByRole('button', { name: /^Start (a )?(new )?period/i }).last().click(); await p.waitForTimeout(800) }
-  const anyway = async () => { const d = p.locator('dialog[open]'); if (await d.count()) await d.getByRole('button').last().click(); return text() }
+  const anyway = async () => { const d = p.locator('dialog[open]'); return (await d.count()) ? answered(d.getByRole('button').last()) : text() }
   await start(); t = await without('select', 'living_flat_ledger', anyway)
   check('RE-05 STARTING A MONTH while the dues cannot be read: no month is created with the dues lost', (await n('public.living_maintenance_months where apartment_id = $1', [A])) === 2, t)
   await start(); t = await without('insert', 'living_flat_ledger', anyway)
