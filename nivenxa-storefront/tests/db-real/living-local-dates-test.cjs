@@ -189,6 +189,42 @@ const SETTING = `insert into public.fnd_apartment_settings (apartment_id, effect
     rec(`THE PAYER IS CHANGED without a date at ${iso}: from ${want}`, r2.ok && pay2?.b === 'other' && D(pay2.d) === want, J({ r2, pay2 }))
   })
 
+  // ── functions 7q changed that no other suite calls after 7q: each one works on the full set of packages, at 00:40 in India (the day before by UTC) ──
+  await at_('2027-03-10T19:10:00Z', async () => {
+    const DAY = '2027-03-11', one = async (sql, p) => D(Object.values((await S(sql, p))[0] ?? {})[0]), ok = (name, r, more = true) => rec(`AFTER 7q WORKS: ${name}`, r.ok && more, J({ r, more }))
+    const mem = async (u) => one('select id from public.fnd_memberships where apartment_id = $1 and user_id = $2', [A, u])
+    const code = 'JINDIA'; await c.query('update public.living_apartments set join_code = $1 where id = $2', [code, A])
+    let r = await E(U.stranger, `public.biz_request_membership($1,$2,'tenant')`, [code, FL[102]]); r = r.ok ? await E(U.admin1, `public.biz_decide_join_request($1,true,'welcome')`, [r.r]) : r
+    ok('a join request is approved; the membership starts today', r, await one('select lower(valid_during) from public.fnd_memberships where id = $1', [r.r?.membership_id]) === DAY)
+    r = await E(U.founder, `public.fnd_accept_invitation('no such token')`); rec('AFTER 7q WORKS: an unknown invitation is refused for the right reason', !r.ok && /not valid/.test(r.m), J(r))
+    r = await E(U.admin1, `public.fnd_invite($1,'founder@example.invalid',$2,'family',null)`, [A, FL[102]])
+    if (r.ok) { const token = typeof r.r === 'string' ? r.r : r.r.token; r = await E(U.founder, `public.fnd_accept_invitation($1)`, [token]) }
+    ok('an invitation is accepted; the membership starts today', r, await one('select lower(valid_during) from public.fnd_memberships where id = $1', [r.r?.membership_id]) === DAY)
+    const guest = await mem(U.founder)
+    r = await E(U.admin1, `public.biz_add_flat_relationship($1,$2,$3,'tenant')`, [A, FL[101], guest]); ok('a person is linked to a flat with no date: from today', r, await one('select lower(valid_during) from public.fnd_flat_relationships where id = $1', [r.r]) === DAY)
+    const ex = await one(`insert into public.biz_expected_residents (apartment_id, flat_id, full_name, email, relationship, responsible, created_by) values ($1,$2,'Expected person','x@example.invalid','tenant',true,$3) returning id`, [A, FL[102], U.admin1])
+    r = await E(U.admin1, `public.biz_expected_resident_link($1,$2)`, [ex, guest]); ok('an expected resident is linked and becomes the payer, with no date: from today', r, await one('select lower(valid_during) from public.fnd_flat_responsibility where id = $1', [r.r?.responsibility_id]) === DAY)
+    const leaver = await mem(U.owner2); await c.query(`select public.biz_i_do_revoke_membership($1,'moved out',$2)`, [leaver, U.admin1]); rec('AFTER 7q WORKS: a membership is revoked; it ends today', await one('select upper(valid_during) from public.fnd_memberships where id = $1', [leaver]) === DAY)
+    const spend = async () => { const x = await E(U.treas, `public.biz_create_expense($1,'MAINTENANCE_REPAIR',null,'Cleaner','cleaning',900,$2,$2,'operating','bank')`, [A, DAY]); if (!x.ok) return x; await E(U.treas, `public.biz_decide_recovery($1,'none')`, [x.r]); for (const f of ['biz_submit_expense', 'biz_approve_expense', 'biz_recognise_expense']) { const y = await E(U.treas, `public.${f}($1)`, [x.r]); if (!y.ok && (await one('select status from public.biz_expenses where id = $1', [x.r])) !== 'recognised') return { ...y, at: f } } return x }
+    const e1 = await spend(), e2 = await spend(); ok('two expenses dated today are recorded', e1, e2.ok)
+    r = await E(U.treas, `public.biz_void_expense($1,'entered twice')`, [e1.r]); ok('an expense is voided with no date: today', r, await one('select txn_date from public.fnd_ledger_transactions where id = $1', [r.r?.txn_id]) === DAY)
+    r = await E(U.treas, `public.biz_correct_expense($1,'wrong amount',800)`, [e2.r]); ok('an expense is corrected: the correction is dated today', r, await one('select txn_date from public.fnd_ledger_transactions where id = $1', [r.r?.void_txn_id]) === DAY)
+    r = await E(U.treas, `public.biz_expense_cycle_for($1,$2)`, [A, DAY]); ok('the billing month offered for an expense is this month', r, r.r?.default_month === '2027-03-01' && r.r?.default_is_current_month === true)
+    const bound = (await c.query(`select * from public.fnd_i_role_bound($1,'2027-03-12')`, [A])).rows[0]; rec('AFTER 7q WORKS: a role that starts tomorrow starts at midnight in India', bound.at?.toISOString() === '2027-03-11T18:30:00.000Z' && bound.tz === 'Asia/Kolkata', J(bound))
+    const sch = await one(`insert into public.biz_recovery_schedules (apartment_id, expense_id, total_amount, allocation_method, created_by) select apartment_id, id, 900, 'equal', $2 from public.biz_expenses where id = $1 returning id`, [e1.r, U.treas])
+    r = await E(U.treas, `public.biz_reschedule_recovery($1,$2::jsonb,'committee deferred it')`, [sch, J([{ cycle_month: '2027-04-01', amount: 400 }, { cycle_month: '2027-05-01', amount: 500 }])]); ok('a recovery is rescheduled', r, r.r === 2)
+    r = await E(U.admin1, `public.biz_propose_late_charge_policy($1,'2027-03-01',true,'percentage',2,'monthly',5,100,false,false,'meeting of 1 March')`, [A])
+    await c.query(`update public.biz_late_charge_policies set status = 'waiting', decided_by = null, decided_at = null where id = $1`, [r.r?.policy_id])
+    r = await E(U.treas, `public.biz_decide_late_charge_policy($1,true,'agreed')`, [r.r?.policy_id]); ok('a late-charge rule from this month is approved by a second person', r, r.r === 'active')
+    const cm = await F(U.treas, `public.biz_water_add_meter($1,'common',null,null,'SN-C','2026-01-01')`, [A])
+    r = await E(U.treas, `public.biz_utility_fault_report($1,$2,'pointer stuck')`, [cm, DAY]); ok('a broken common meter is reported today', r); const uf = r.r
+    r = await E(U.treas, `public.biz_utility_fault_report($1,'2027-03-12','pointer stuck')`, [cm]); rec('AFTER 7q WORKS: a report dated tomorrow is refused', !r.ok && /not in the future/.test(r.m), J(r))
+    r = await E(U.treas, `public.biz_utility_fault_confirm($1,50,'from the tanker deliveries')`, [uf]); ok('the estimate is confirmed today', r, await one('select confirmed_on from public.biz_utility_meter_faults where id = $1', [uf]) === DAY)
+    await F(U.treas, `public.biz_water_enter_reading($1,'2027-02-01',20,'2027-02-28',0,false,null)`, [cm])
+    r = await E(U.treas, `public.biz_utility_fault_apply_estimate($1,'2027-03-01')`, [uf]); ok('the estimate becomes a reading dated today', r, await one('select reading_date from public.biz_water_readings where id = $1', [r.r]) === DAY)
+    r = await E(U.admin1, `public.biz_request_governance_recovery_exceptional($1,'nobody else can approve here','the standard route is not possible')`, [A]); rec('AFTER 7q WORKS: the exceptional recovery is refused for its own reason when it is not needed', !r.ok && /only for an apartment that needs two people/.test(r.m), J(r))
+  })
+
   // ── no zone, and an invalid zone ──
   const NOZONE = /has no time zone yet: complete its regional settings first/, BAD = /time zone recorded for this apartment is not valid/
   await at_('2026-12-20T18:45:00Z', async () => {
