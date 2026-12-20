@@ -5,7 +5,8 @@ import { readView, type HandlerResult } from './finance'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
 import { buildDuesAgeing, DUE_BAND_EN, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 import { REPORT } from '@/app/living/_ui/text/report'
-import { getApartmentToday } from '@/lib/living/today'
+import { getApartmentToday, NOT_A_MEMBER } from '@/lib/living/today'
+import { LivingReadError } from '@/lib/living/readOrFail'
 
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
@@ -49,7 +50,7 @@ export async function regionalFor(supabase: SupabaseClient, apartmentId: string)
 export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null; receipt?: string | null; metric?: string | null; block?: string | null; category?: string | null; status?: string | null }): Promise<HandlerResult<ExportDoc>> {
   if (!isUuid(apartmentId)) return bad('validation_failed', 'A valid apartment id is required.')
   let stamp: string   // the apartment's own day
-  try { stamp = await getApartmentToday(supabase, apartmentId) } catch { return bad('internal', 'The date of the apartment could not be read. Please try again.') }
+  try { stamp = await getApartmentToday(supabase, apartmentId) } catch (e) { return e instanceof LivingReadError && e.code === NOT_A_MEMBER ? bad('not_found', 'That was not found.') : bad('internal', 'The date of the apartment could not be read. Please try again.') }
   if (kind === 'flat-ledger') {
     if (!q.flat || !isUuid(q.flat)) return bad('validation_failed', 'A flat is required.')
     const pv = await readView(supabase, 'flatPosition', apartmentId, { flat_id: q.flat })
