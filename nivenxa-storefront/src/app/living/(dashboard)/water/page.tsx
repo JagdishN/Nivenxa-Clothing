@@ -13,6 +13,7 @@ import {
   getEffectiveTankerRates,
   getFlats,
   getIncomingGap,
+  getRatesForSupply,
   getReadingHistory,
   getReadingMonths,
   getTotalConsumptionForMonth,
@@ -180,7 +181,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
   const viewMonth = resolvedSearchParams.month ?? month
   const isViewingCurrentMonth = viewMonth === month
 
-  const [flats, supplyCost, tankerRates, combinedRate, incomingGap, slab, totalConsumption, readingMonths] = await Promise.all([
+  const [flats, supplyCost, ratesInForce, combinedRate, incomingGap, slab, totalConsumption, readingMonths] = await Promise.all([
     getFlats(supabase, apartment.id),
     getWaterSupplyCost(supabase, apartment.id, month),
     getEffectiveTankerRates(supabase, apartment.id, month),
@@ -190,6 +191,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
     getTotalConsumptionForMonth(supabase, apartment.id, month),
     getReadingMonths(supabase, apartment.id),
   ])
+  const tankerRates = supplyCost && ratesInForce ? await getRatesForSupply(supabase, apartment.id, month, supplyCost) : ratesInForce   // null: no rates, or tankers counted in a group nobody gave a rate for
   const purchasedLiters = supplyCost ? tankerAndMajeeraLiters(supplyCost, daysInMonth(month)) : 0
   const reconciliationGap = purchasedLiters - totalConsumption
   const readings = new Map<string, WaterReading>()

@@ -128,6 +128,16 @@
       "sha256": "d2f1e1832bd01f0a22785ec55cc713d48dff70e48753253fc3f9476640eff96a"
     },
     {
+      "key": "recovery-reenable:bill-basis-tanker-rates",
+      "file": "proposed/bill-basis-tanker-rates-forward-recovery-reenable.sql",
+      "sha256": "552ec7e30e9612d38ee1e25d627e287f5bf0d090cbb3566f328c8d690a6a41ad"
+    },
+    {
+      "key": "recovery:bill-basis-tanker-rates",
+      "file": "proposed/bill-basis-tanker-rates-forward-recovery.sql",
+      "sha256": "2e599e3614d5d20c067bed982f17de88ec20da8937e3641d88d509efd26875b3"
+    },
+    {
       "key": "recovery-reenable:billing-timing-completion",
       "file": "proposed/billing-timing-completion-forward-recovery-reenable.sql",
       "sha256": "4b52a33053a55ef2d5ce2e572bb46de3ca2898f71ea0d71625c08f4fd3b85f2b"

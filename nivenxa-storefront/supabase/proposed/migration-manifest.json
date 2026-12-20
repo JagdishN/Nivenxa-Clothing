@@ -454,6 +454,15 @@
         "7q"
       ],
       "released": false
+    },
+    {
+      "key": "7s",
+      "file": "20261231999940_living_bill_basis_and_tanker_rates.sql",
+      "sha256": "9bbe515b71c84275e7bc86d3f66c67016f3c2d7fa9dc3da7488edab72196d48f",
+      "requires": [
+        "7r"
+      ],
+      "released": false
     }
   ]
 }

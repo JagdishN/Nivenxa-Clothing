@@ -13,76 +13,53 @@ import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import styles from './Tankers.module.scss'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
+import { getTankerRateStates } from '@/lib/living/queries'
+import { readAll, WITH_TOTAL, writeProblem } from '@/lib/living/readOrFail'
+import type { TankerRates } from '@/lib/living/types'
 
-/** Fetches the row for `effectiveFrom` if one already exists, so a save from one tab never blanks the other tab's fields. */
-async function getExistingRate(supabase: Awaited<ReturnType<typeof requireMembership>>['supabase'], apartmentId: string, effectiveFrom: string) {
-  const { data } = await supabase
-    .from('living_tanker_rates')
-    .select('*')
-    .eq('apartment_id', apartmentId)
-    .eq('effective_from', effectiveFrom)
-    .maybeSingle()
-  return data
+type Group = 'private' | 'government'
+const FIELDS: Record<Group, string[]> = { private: ['rate_small_5000l', 'rate_large_10000l', 'rate_xlarge_25000l'], government: ['rate_govt_small_5000l', 'rate_govt_large_10000l'] }
+
+/**
+ * Saves the rates of ONE form. The figures go to the database as they were typed: it refuses an empty or unreadable one, keeps the other form's rates (or carries them on to a new date) in the same
+ * transaction, and knows the difference between 0 and "never entered" (package 7s, RV-02). Nothing about the other form is read or sent here.
+ */
+async function saveRates(group: Group, formData: FormData) {
+  const { supabase, apartment } = await requireMembership(['admin'])
+  const lang = await getLang(), t = translator(LSET, lang)
+  const effectiveFrom = String(formData.get('effective_from') ?? '')
+  const { data, error } = await supabase.rpc('living_save_tanker_rates', {
+    p_apartment: apartment.id,
+    p_effective_from: effectiveFrom || null,
+    p_group: group,
+    p_rates: Object.fromEntries(FIELDS[group].map((f) => [f, String(formData.get(f) ?? '').trim()])),
+  })
+  const other = (data as { other_group?: string } | null)?.other_group
+  if (error || !other) {
+    await setLivingError(error?.code ? dbErrorText(error.message, lang) : t('saveUnknown'))
+    redirect('/living/settings/tankers')
+  }
+  const rest = group === 'private' ? (other === 'not_set' ? 'governmentNotSet' : 'governmentKept') : other === 'not_set' ? 'privateNotSet' : 'privateKept'
+  await setLivingNotice(`${t('savedFrom', { date: effectiveFrom })} ${t(rest)}`)
+  redirect('/living/settings/tankers')
 }
 
 async function savePrivateRatesAction(formData: FormData) {
   'use server'
-  const { supabase, apartment } = await requireMembership(['admin'])
-  const effectiveFrom = String(formData.get('effective_from'))
-  const existing = await getExistingRate(supabase, apartment.id, effectiveFrom)
-
-  const { error } = await supabase.from('living_tanker_rates').upsert(
-    {
-      apartment_id: apartment.id,
-      effective_from: effectiveFrom,
-      rate_small_5000l: Number(formData.get('rate_small_5000l') ?? 0),
-      rate_large_10000l: Number(formData.get('rate_large_10000l') ?? 0),
-      rate_xlarge_25000l: Number(formData.get('rate_xlarge_25000l') ?? 0),
-      rate_govt_small_5000l: existing?.rate_govt_small_5000l ?? 0,
-      rate_govt_large_10000l: existing?.rate_govt_large_10000l ?? 0,
-    },
-    { onConflict: 'apartment_id,effective_from' }
-  )
-  if (error) {
-    await setLivingError(dbErrorText(error.message, await getLang()))
-    redirect('/living/settings/tankers')
-  }
-  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: effectiveFrom }))
-  redirect('/living/settings/tankers')
+  await saveRates('private', formData)
 }
 
 async function saveGovtRatesAction(formData: FormData) {
   'use server'
-  const { supabase, apartment } = await requireMembership(['admin'])
-  const effectiveFrom = String(formData.get('effective_from'))
-  const existing = await getExistingRate(supabase, apartment.id, effectiveFrom)
-
-  const { error } = await supabase.from('living_tanker_rates').upsert(
-    {
-      apartment_id: apartment.id,
-      effective_from: effectiveFrom,
-      rate_small_5000l: existing?.rate_small_5000l ?? 0,
-      rate_large_10000l: existing?.rate_large_10000l ?? 0,
-      rate_xlarge_25000l: existing?.rate_xlarge_25000l ?? 0,
-      rate_govt_small_5000l: Number(formData.get('rate_govt_small_5000l') ?? 0),
-      rate_govt_large_10000l: Number(formData.get('rate_govt_large_10000l') ?? 0),
-    },
-    { onConflict: 'apartment_id,effective_from' }
-  )
-  if (error) {
-    await setLivingError(dbErrorText(error.message, await getLang()))
-    redirect('/living/settings/tankers')
-  }
-  await setLivingNotice(translator(LSET, await getLang())('savedFrom', { date: effectiveFrom }))
-  redirect('/living/settings/tankers')
+  await saveRates('government', formData)
 }
 
 async function deleteRateAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin'])
-  const { error } = await supabase.from('living_tanker_rates').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, await getLang()))
+  const problem = writeProblem(await supabase.from('living_tanker_rates').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, await getLang()))
     redirect('/living/settings/tankers')
   }
   await setLivingNotice(translator(LSET, await getLang())('removed'))
@@ -94,13 +71,14 @@ export default async function LivingTankerSettingsPage() {
   const t = translator(LSET, lang)
   const month = monthOf(await getApartmentToday(supabase, apartment.id))
 
-  const { data: rates } = await supabase
-    .from('living_tanker_rates')
-    .select('*')
-    .eq('apartment_id', apartment.id)
-    .order('effective_from', { ascending: false })
-
-  const latest = rates?.[0]
+  // both reads answer completely or the page stops: a form is never filled with zeros because the rates could not be read
+  const [rates, states] = await Promise.all([
+    readAll<TankerRates>('the tanker rates', () => supabase.from('living_tanker_rates').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('effective_from', { ascending: false }).order('id')),
+    getTankerRateStates(supabase, apartment.id),
+  ])
+  const latest = rates[0]
+  const isSet = (id: string, group: Group) => (group === 'private' ? states.get(id)?.private_state : states.get(id)?.government_state) !== 'not_set'
+  const shown = (group: Group, value: number | undefined) => (latest && value !== undefined && isSet(latest.id, group) ? value : '')      // empty until somebody enters it
 
   return (
     <>
@@ -130,6 +108,7 @@ export default async function LivingTankerSettingsPage() {
                   </div>
 
                   <h2 className={styles.subheading}>{t('privateRates')}</h2>
+                  <p className={theme.muted}>{t('zeroMeansFree')}</p>
                   <div className={styles.rateGrid}>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_small_5000l">
@@ -144,7 +123,8 @@ export default async function LivingTankerSettingsPage() {
                           type="number"
                           step="0.01"
                           className={theme.input}
-                          defaultValue={latest?.rate_small_5000l ?? 0}
+                          min="0"
+                          defaultValue={shown('private', latest?.rate_small_5000l)}
                           required
                         />
                       </div>
@@ -162,7 +142,8 @@ export default async function LivingTankerSettingsPage() {
                           type="number"
                           step="0.01"
                           className={theme.input}
-                          defaultValue={latest?.rate_large_10000l ?? 0}
+                          min="0"
+                          defaultValue={shown('private', latest?.rate_large_10000l)}
                           required
                         />
                       </div>
@@ -180,7 +161,8 @@ export default async function LivingTankerSettingsPage() {
                           type="number"
                           step="0.01"
                           className={theme.input}
-                          defaultValue={latest?.rate_xlarge_25000l ?? 0}
+                          min="0"
+                          defaultValue={shown('private', latest?.rate_xlarge_25000l)}
                           required
                         />
                       </div>
@@ -211,6 +193,7 @@ export default async function LivingTankerSettingsPage() {
                   </div>
 
                   <h2 className={styles.subheading}>{t('govtRates')}</h2>
+                  <p className={theme.muted}>{t('zeroMeansFree')}</p>
                   <div className={styles.rateGrid}>
                     <div className={styles.rateField}>
                       <label className={styles.rateLabel} htmlFor="rate_govt_small_5000l">
@@ -225,7 +208,8 @@ export default async function LivingTankerSettingsPage() {
                           type="number"
                           step="0.01"
                           className={theme.input}
-                          defaultValue={latest?.rate_govt_small_5000l ?? 0}
+                          min="0"
+                          defaultValue={shown('government', latest?.rate_govt_small_5000l)}
                           required
                         />
                       </div>
@@ -243,7 +227,8 @@ export default async function LivingTankerSettingsPage() {
                           type="number"
                           step="0.01"
                           className={theme.input}
-                          defaultValue={latest?.rate_govt_large_10000l ?? 0}
+                          min="0"
+                          defaultValue={shown('government', latest?.rate_govt_large_10000l)}
                           required
                         />
                       </div>
@@ -260,11 +245,11 @@ export default async function LivingTankerSettingsPage() {
           {
             id: 'history',
             label: t('tabRateHistory'),
-            badge: rates?.length ?? 0,
+            badge: rates.length,
             content: (
               <div className={theme.card}>
                 <h2 className={homeStyles.sectionTitle}>{t('historyHeading')}</h2>
-                {rates && rates.length > 0 ? (
+                {rates.length > 0 ? (
                   <div className={theme.tableScroll}>
                     <table className={theme.table}>
                       <thead>
@@ -282,11 +267,11 @@ export default async function LivingTankerSettingsPage() {
                         {rates.map((r) => (
                           <tr key={r.id}>
                             <td>{formatMonthLabel(r.effective_from, lang)}</td>
-                            <td className={theme.num}>{formatCurrency(r.rate_small_5000l)}</td>
-                            <td className={theme.num}>{formatCurrency(r.rate_large_10000l)}</td>
-                            <td className={theme.num}>{formatCurrency(r.rate_xlarge_25000l)}</td>
-                            <td className={theme.num}>{formatCurrency(r.rate_govt_small_5000l)}</td>
-                            <td className={theme.num}>{formatCurrency(r.rate_govt_large_10000l)}</td>
+                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_small_5000l) : t('notSet')}</td>
+                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_large_10000l) : t('notSet')}</td>
+                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_xlarge_25000l) : t('notSet')}</td>
+                            <td className={theme.num}>{isSet(r.id, 'government') ? formatCurrency(r.rate_govt_small_5000l) : t('notSet')}</td>
+                            <td className={theme.num}>{isSet(r.id, 'government') ? formatCurrency(r.rate_govt_large_10000l) : t('notSet')}</td>
                             <td>
                               <ConfirmSubmitButton
                                 formAction={deleteRateAction.bind(null, r.id)}

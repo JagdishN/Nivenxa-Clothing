@@ -72,7 +72,7 @@ const legacyPay = (ap, month, flat, note) => own(`insert into public.living_paym
   for (const [id, ap, u] of [[MO.bNov, B, U.b1], [MO.dNov, D, U.d1]]) await c.query(`insert into public.living_maintenance_months (id, apartment_id, month, line_items, status, created_by, period_end) values ($1,$2,'2026-11-01','[{"label":"Guard","amount":3000}]','published',$3,'2026-11-30')`, [id, ap, u])
   for (const m of MIGRATIONS) await c.query(readMigration(m))
   for (const [u, ap] of [[U.a1, A], [U.b1, B], [U.c1, C], [U.d1, D], [U.e1, E], [U.g1, G]]) await run(c, u, async () => { await c.query('select public.fnd_backfill_from_legacy($1)', [ap]) }, true)
-  for (const p of manifest.ordered()) { if (['1', '2', '3', '4', '5', '7k', '7l', '7m', '7n', '7o', '7p', '7q', '7r'].includes(p.key)) continue; if (p.key === '6b') await c.query(STUB); await c.query(readMigration(p.file)) }
+  for (const p of manifest.ordered()) { if (['1', '2', '3', '4', '5', '7k', '7l', '7m', '7n', '7o', '7p', '7q', '7r', '7s'].includes(p.key)) continue; if (p.key === '6b') await c.query(STUB); await c.query(readMigration(p.file)) }
   // D set up its regional settings and accounts before this package, and never migrated its earlier records
   await run(c, U.d1, async () => { await c.query(`select public.fnd_apply_regional_template($1,'IN','2026-01-01')`, [D]); await c.query('select public.fnd_init_apartment($1)', [D]) }, true)
   await c.query(`grant select, insert, update, delete on public.living_payments to authenticated`)

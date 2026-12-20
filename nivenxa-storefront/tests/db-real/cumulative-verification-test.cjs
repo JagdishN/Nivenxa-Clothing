@@ -151,6 +151,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7r')))
       const rows_7r = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7r: cumulative verification passes; check 540 (consent history) passes', overall(rows_7r) === 'PASS' && rows_7r.find((r) => r.seq === 540).status === 'PASS', failing(rows_7r))
+      await c.query(readMigration(pkf('7s')))
+      const rows_7s = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7s: cumulative verification passes; check 550 (bill basis and tanker rates) passes', overall(rows_7s) === 'PASS' && rows_7s.find((r) => r.seq === 550).status === 'PASS', failing(rows_7s))
       last = c
     } else await c.end()
   }
@@ -162,6 +165,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a clock that is not the real one', `create or replace function public.fnd_now() returns timestamptz language sql stable as $x$ select '2026-01-01 00:00+00'::timestamptz $x$`)
   await t('the emergency switch of the consent history left on', readMigration('consent-history-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
   await t('the protection of recorded consents switched off', 'alter table public.living_consents disable trigger living_consents_immutable')
+  await t('the emergency switch of the tanker rates left on', readMigration('bill-basis-tanker-rates-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('a write right on the kept divisions of past months', 'grant update on public.living_period_bill_basis to authenticated')
+  await t('a publication that no longer needs the tanker rates', 'alter table public.living_maintenance_months disable trigger living_records_rates')
   await t('a write right on the consent history', 'grant insert on public.living_consents to authenticated')
   await t('a changed checksum of a legal text', `alter table public.living_legal_documents disable trigger user; update public.living_legal_documents set sha256 = repeat('0', 64) where document = 'terms_of_use'; alter table public.living_legal_documents enable trigger user`)
   await t('the consent columns of a membership no longer guarded', 'drop trigger living_memberships_consent on public.living_memberships')

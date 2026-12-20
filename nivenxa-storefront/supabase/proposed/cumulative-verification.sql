@@ -397,6 +397,20 @@ checks(seq, name, status, detail) as (
     and (select prosrc from pg_proc where oid = to_regprocedure('public.living_accept_terms(text,text)')) like '%is not the current version of the terms%'
     and exists (select 1 from pg_trigger where tgname = 'living_memberships_consent' and tgenabled = 'O'))
      and (public.living_database_level() >= 1 and has_function_privilege('authenticated', 'public.living_database_level()', 'EXECUTE') and not has_function_privilege('anon', 'public.living_database_level()', 'EXECUTE'))$q$, false, false, '')::text like '%<row%' then 'PASS' else 'FAIL' end, ''
+  union all
+  select 550, 'bill basis and tanker rates package (7s), when installed: past months keep their split settings, the five guards are on, the new tables are read by members and written by nobody, rates are saved by one checked function', case when to_regclass('public.living_period_bill_basis') is null then 'INFO'
+    when query_to_xml('select 1 where '||$q$(not exists (select 1 from public.living_maintenance_months m where m.status = 'published' and (exists (select 1 from public.living_financial_statements s where s.maintenance_month_id = m.id) or exists (select 1 from public.living_maintenance_months n where n.apartment_id = m.apartment_id and n.month > m.month))
+    and not exists (select 1 from public.living_period_bill_basis b where b.maintenance_month_id = m.id and b.apartment_id = m.apartment_id)))
+     and ((select count(*) from pg_trigger t where t.tgenabled = 'O' and not t.tgisinternal and (t.tgname, t.tgrelid) in (('living_bill_basis', 'public.living_maintenance_months'::regclass), ('living_bill_basis', 'public.living_financial_statements'::regclass), ('living_records_rates', 'public.living_maintenance_months'::regclass),
+    ('living_records_guard', 'public.living_tanker_rates'::regclass), ('living_tanker_rates_by_function', 'public.living_tanker_rates'::regclass))) = 5)
+     and ((select count(*) from pg_class c where c.oid in ('public.living_period_bill_basis'::regclass, 'public.living_tanker_rate_states'::regclass) and c.relrowsecurity) = 2
+    and (select count(*) from pg_policies where schemaname = 'public' and tablename in ('living_period_bill_basis', 'living_tanker_rate_states')) = 2
+    and not exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['public.living_period_bill_basis', 'public.living_tanker_rate_states']) t, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) p where has_table_privilege(r, t, p))
+    and not has_table_privilege('anon', 'public.living_period_bill_basis', 'SELECT') and not has_table_privilege('anon', 'public.living_tanker_rate_states', 'SELECT'))
+     and (has_function_privilege('authenticated', 'public.living_save_tanker_rates(uuid,date,text,jsonb)', 'EXECUTE') and not has_function_privilege('anon', 'public.living_save_tanker_rates(uuid,date,text,jsonb)', 'EXECUTE')
+    and (select prosecdef and proconfig = array['search_path=""'] and prosrc like '%enter every rate of this form%' and prosrc like '%m.role = ''admin''%' from pg_proc where oid = 'public.living_save_tanker_rates(uuid,date,text,jsonb)'::regprocedure)
+    and not exists (select 1 from pg_proc p where p.oid in ('public.living_i_keep_bill_basis(uuid,text)'::regprocedure, 'public.living_i_bill_basis()'::regprocedure, 'public.living_i_tanker_rate_on(uuid,date)'::regprocedure, 'public.living_i_tanker_rates_by_function()'::regprocedure, 'public.living_i_tanker_closed_guard()'::regprocedure, 'public.living_i_publish_needs_rates()'::regprocedure) and has_function_privilege('authenticated', p.oid, 'EXECUTE')))
+     and (public.living_database_level() >= 2 and has_function_privilege('authenticated', 'public.living_database_level()', 'EXECUTE') and not has_function_privilege('anon', 'public.living_database_level()', 'EXECUTE'))$q$, false, false, '')::text like '%<row%' then 'PASS' else 'FAIL' end, ''
 )
 select 0 as seq, 'OVERALL: cumulative verification' as check_name, case when exists (select 1 from checks where status = 'FAIL') then 'FAIL' else 'PASS' end as status, '' as detail
 union all select seq, name, status, detail from checks order by seq;

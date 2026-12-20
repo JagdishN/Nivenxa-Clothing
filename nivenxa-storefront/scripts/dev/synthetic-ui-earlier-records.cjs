@@ -104,9 +104,39 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   { const toast = () => p.locator('[role=status]').filter({ hasText: /Saved\./ }).count(); const seen = await toast() || /Saved\./.test(t); await p.waitForTimeout(5500); await p.getByRole('link', { name: 'Payments', exact: true }).first().click(); await p.waitForURL('**/living/payments**', { timeout: 60000 }); await p.waitForTimeout(800)
     check('RE-17 the person is told "Saved." once, and the message does not come back on the next page', !!seen && (await toast()) === 0, t) }
 
+  // RV-02: tanker rates. Not set, 0 and "could not be read" are three different things
+  const rates = async () => JSON.stringify(await q('select r.effective_from::text d, r.rate_small_5000l::float s, r.rate_large_10000l::float l, r.rate_xlarge_25000l::float x, r.rate_govt_small_5000l::float gs, r.rate_govt_large_10000l::float gl, t.private_state p, t.government_state g from public.living_tanker_rates r left join public.living_tanker_rate_states t on t.rate_id = r.id where r.apartment_id = $1 order by 1', [A]))
+  const fill = async (o) => { for (const [k, v] of Object.entries(o)) await p.locator('#' + k).fill(v) }, PRIV = { rate_small_5000l: '500', rate_large_10000l: '900', rate_xlarge_25000l: '2000' }, GOVT = { rate_govt_small_5000l: '300', rate_govt_large_10000l: '0' }
+  const saveRates = () => answered(p.locator('form').filter({ has: p.locator('input[name^="rate_"]') }).filter({ visible: true }).getByRole('button').last()), govtTab = () => p.getByRole('tab', { name: /government/i }).click()
+  await go('/living/settings/tankers'); { const v = await p.locator('#rate_small_5000l').inputValue(); await govtTab(); check('RV-02 RATES THAT WERE NEVER ENTERED are empty fields, not 0', v === '' && (await p.locator('#rate_govt_small_5000l').inputValue()) === '') } await go('/living/settings/tankers')
+  await fill({ ...PRIV, rate_large_10000l: '' }); await p.locator('#rate_large_10000l').evaluate((e) => e.closest('form').setAttribute('novalidate', '')); t = await saveRates()
+  check('RV-02 AN EMPTY RATE is refused by the server (the browser check switched off): nothing is stored', (await rates()) === '[]' && !SAVED.test(t) && /every rate/i.test(t), t)
+  await go('/living/settings/tankers'); await p.locator('#effective_from').fill(day(-1, 1)); await fill(PRIV); await q('revoke execute on function public.living_save_tanker_rates(uuid, date, text, jsonb) from authenticated')
+  try { t = await saveRates() } finally { await q('grant execute on function public.living_save_tanker_rates(uuid, date, text, jsonb) to authenticated') }
+  check('RV-02 A REFUSED SAVE is not reported as saved; nothing is stored', (await rates()) === '[]' && !SAVED.test(t), t)
+  await go('/living/settings/tankers'); await p.locator('#effective_from').fill(day(-1, 1)); await fill(PRIV); t = await saveRates()
+  check('RV-02 the private rates are saved; the government rates are "not set"', /Saved/i.test(t) && JSON.parse(await rates()).length === 1 && JSON.parse(await rates())[0].s === 500 && JSON.parse(await rates())[0].g === 'not_set', (await rates()) + t)
+  t = await go('/living/settings/tankers'); await p.getByRole('tab', { name: /history/i }).click(); check('RV-02 the history says "Not set" for them, not 0', /Not set/.test(await text()))
+  await go('/living/settings/tankers'); await govtTab(); await p.locator('#effective_from_govt').fill(day(0, 1)); await fill(GOVT); t = await without('select', 'living_tanker_rates', saveRates)
+  const two = JSON.parse(await rates()); check('RV-02 GOVERNMENT RATES SAVED FROM A NEW DATE while the rates cannot be read by the page: the private rates go on (500, not 0), and the entered 0 is an entered 0', two.length === 2 && two[1].s === 500 && two[1].x === 2000 && two[1].gs === 300 && two[1].gl === 0 && two[1].p === 'carried' && two[1].g === 'entered', JSON.stringify(two) + t)
+  for (const tb of ['living_tanker_rates', 'living_tanker_rate_states']) { t = await without('select', tb, () => go('/living/settings/tankers')); check('RV-02 THE SETTINGS PAGE while ' + tb + ' cannot be read: no form (a form with zeros could be saved)', (await p.locator('#rate_small_5000l').count()) === 0, t) }
+  { const r = await c.request.post(BASE + '/living/settings/tankers', { data: {} }); check('RV-02 a request that is not the form changes nothing', JSON.parse(await rates()).length === 2, r.status()) }
+
+  // the month that is over gets one counted tanker: without rates it could not be published, with them it has a water charge
+  await q('update public.living_water_supply_costs set small_tanker_count = 1 where apartment_id = $1 and month = $2', [A, day(-1, 1)])
+
   // RE-02 / RE-05: the normal road still works, then starting the next month
   await go('/living/maintenance'); { const b = p.getByRole('button', { name: /^Publish/ }).first(); const l = (await b.innerText()).trim(); await b.click(); t = await yes(l) }
   check('once the database answers again, the month is published', (await q('select status from public.living_maintenance_months where id = $1', [P2]))[0].status === 'published', t)
+  // RV-01: the month is over, the next one is not started: every screen and the export use THIS month's water (the current calendar month has other readings and no water cost)
+  const ExcelJS = require('exceljs'), money = (x) => [...x.matchAll(/₹\s?([\d,]+(?:\.\d+)?)/g)].map((m) => Number(m[1].replace(/,/g, '')))
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await (await c.request.get(BASE + '/api/living/bills/export')).body()); const bills = {}; let head = null
+  wb.worksheets[0].eachRow((r) => { const v = r.values.slice(1).map((x) => (x && typeof x === 'object' && 'result' in x ? x.result : x)); if (!head && v.some((x) => /balance/i.test(String(x)))) head = v.map(String); else if (head) bills[String(v[0])] = { water: Number(v[head.findIndex((h) => /water/i.test(h))]), balance: Number(v[head.findIndex((h) => /balance/i.test(h))]) } })
+  check('RV-01 THE EXPORT has a water charge for each flat of the month that is over', ['E1', 'E2', 'E3'].every((f) => bills[f] && bills[f].water > 0), JSON.stringify(bills))
+  for (const [i, f] of ['E1', 'E2', 'E3'].entries()) { t = await go('/living/billing/ledgers/' + F[i]); check(`RV-01 THE LEDGER OF ${f} contains the balance of its bill (${bills[f]?.balance})`, money(t).some((m) => Math.abs(m - bills[f]?.balance) < 0.011), t.slice(0, 1500)) }
+  t = await go('/living/statements'); check(`RV-01 THE STATEMENT shows the same outstanding dues as the bills together (${bills.Total?.balance})`, money(t).some((m) => Math.abs(m - bills.Total?.balance) < 0.011), t.slice(0, 1500))
+  { const o1 = await open(OWNER); for (const to of ['/living/bill', '/living/my-account']) { await o1.p.goto(BASE + to, { waitUntil: 'networkidle' }); await settled(o1.p); const x = await o1.p.locator('body').innerText(); check(`RV-01 THE RESIDENT OF E1 sees the same balance on ${to}`, money(x).some((m) => Math.abs(m - bills.E1?.balance) < 0.011), x.slice(0, 1500)) } await o1.c.close() }
+
   const start = async () => { await go('/living/maintenance'); const tab = p.getByRole('tab', { name: /period/i }); if (await tab.count()) await tab.first().click(); await p.locator('input[name="period_start"]').last().fill(day(0, 1)); await p.locator('input[name="period_end"]').last().fill(last(0)); await p.getByRole('button', { name: /^Start (a )?(new )?period/i }).last().click(); await p.waitForTimeout(800) }
   const anyway = async () => { const d = p.locator('dialog[open]'); return (await d.count()) ? answered(d.getByRole('button').last()) : text() }
   await start(); t = await without('select', 'living_flat_ledger', anyway)

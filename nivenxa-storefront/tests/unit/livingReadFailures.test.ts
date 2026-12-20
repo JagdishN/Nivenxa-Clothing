@@ -33,6 +33,8 @@ function records(): Record<string, Row[]> {
     living_water_supply_costs: [cost('2026-08-01', null), cost('2026-09-01', null), cost('2026-10-01', null)],
     living_tanker_rates: [{ id: 't', apartment_id: 'apt', effective_from: '2026-01-01', rate_small_5000l: 500, rate_large_10000l: 0, rate_xlarge_25000l: 0, rate_govt_small_5000l: 0, rate_govt_large_10000l: 0 }],
     living_slab_configs: [{ id: 'slab', apartment_id: 'apt', effective_from: '2026-01-01', water_billing_method: 'slab', slab_calculation_method: 'progressive', slabs: [{ from_liters: 0, to_liters: null, rate_multiplier: 2 }] }],
+    living_period_bill_basis: [],
+    living_tanker_rate_states: [],
     living_water_bill_snapshots: [],
     living_flat_ledger: [{ id: 'l1', apartment_id: 'apt', maintenance_month_id: 'sep', flat_id: 'f101', advance_payment: 900, late_fee: 0, previous_due: 0 }, { id: 'l2', apartment_id: 'apt', maintenance_month_id: 'sep', flat_id: 'f102', advance_payment: 0, late_fee: 0, previous_due: 700 }],
     living_payments: [pay('p1', 'sep', 'f101', 5000), pay('p2', 'sep', 'f102', 100), pay('p3', 'sep', 'f101', 1, 'advance')],
@@ -121,23 +123,23 @@ test('RE-02 publishing: any failed check stops before the database is asked to p
 test('RE-03 water: no figure is worked out, stored or frozen from a failed read', async () => {
   const c = client(); const gap = await Q.getIncomingGap(c.supabase, 'apt', '2026-10-01')
   assert.ok(gap !== 0); assert.equal(c.db.living_water_supply_costs[1].carried_gap, gap)
-  await refuses('carried cost', ['living_water_supply_costs', 'living_tanker_rates', 'living_water_readings'], (s) => Q.getIncomingGap(s, 'apt', '2026-10-01'))
+  await refuses('carried cost', ['living_water_supply_costs', 'living_tanker_rates', 'living_tanker_rate_states', 'living_water_readings'], (s) => Q.getIncomingGap(s, 'apt', '2026-10-01'))
   await refuses('consumption', ['living_water_readings'], (s) => Q.getTotalConsumptionForMonth(s, 'apt', '2026-09-01'))
-  await refuses('rate', ['living_water_supply_costs', 'living_tanker_rates', 'living_water_readings'], (s) => Q.getCombinedWaterRate(s, 'apt', '2026-10-01'))
+  await refuses('rate', ['living_water_supply_costs', 'living_tanker_rates', 'living_tanker_rate_states', 'living_water_readings'], (s) => Q.getCombinedWaterRate(s, 'apt', '2026-10-01'))
   const m = client(); await Q.getMeteredWaterCharge(m.supabase, A, flat('101'), '2026-09-01')
   assert.ok(m.writes.some((w) => w.table === 'living_water_bill_snapshots' && (w.values as Row).billing_method === 'slab'), 'the undisturbed run stores the slab charge')
-  await refuses('past month charge', ['living_water_readings', 'living_water_bill_snapshots', 'living_slab_configs', 'living_water_supply_costs', 'living_tanker_rates'], (s) => Q.getMeteredWaterCharge(s, A, flat('101'), '2026-09-01'))
+  await refuses('past month charge', ['living_water_readings', 'living_water_bill_snapshots', 'living_slab_configs', 'living_water_supply_costs', 'living_tanker_rates', 'living_tanker_rate_states'], (s) => Q.getMeteredWaterCharge(s, A, flat('101'), '2026-09-01'))
 })
 
 test('RE-04 statements: no totals from a failed read', async () => {
   const [st] = await Q.computeFinancialStatements(client().supabase, A)
   assert.deepEqual([st.openingBalance, st.collections, st.expenses, st.closingBalance], [1000, 5100, 1000, 5000])
-  await refuses('statement', ['living_maintenance_months', 'living_flats', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_flat_ledger', 'living_water_readings'], (s) => Q.computeFinancialStatements(s, A))
+  await refuses('statement', ['living_maintenance_months', 'living_flats', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_flat_ledger', 'living_water_readings', 'living_period_bill_basis', 'living_tanker_rate_states'], (s) => Q.computeFinancialStatements(s, A))
   await refuses('published statements', ['living_financial_statements'], (s) => Q.getPublishedStatements(s, 'apt'))
 })
 
 test('RE-05 starting a month: dues, advances and instalments come complete or not at all', async () => {
-  const tables = ['living_flats', 'living_flat_ledger', 'living_payments', 'living_reimbursement_settlements', 'living_water_readings']
+  const tables = ['living_flats', 'living_flat_ledger', 'living_payments', 'living_reimbursement_settlements', 'living_water_readings', 'living_period_bill_basis']
   await refuses('previous due', tables, (s) => Q.getPreviousDueSuggestion(s, A, flat('102'), period('sep')))
   await refuses('advance left', tables, (s) => Q.getAdvanceCarryForwardSuggestion(s, A, flat('101'), period('sep')))
   await refuses('instalments', ['living_expenses'], (s) => getCarryForwardExpenses(s, 'apt'))
@@ -212,4 +214,18 @@ test('RE-17 publishing: a lost answer is looked up, a line that could not be ref
   assert.ok(r.ok); if (r.ok) assert.deepEqual(r.value.advanceLinesNotRefreshed, ['101', '102', '103'])
   const guard = client(undefined, () => ({ data: null, error: { code: '55000', message: 'water readings are missing or incomplete for: 102, 103' } })); r = await publishCurrentPeriod({ supabase: guard.supabase, apartment: A, userId: 'u' })
   assert.ok(!r.ok && r.error.reason === 'water_readings_missing'); if (!r.ok) assert.deepEqual(r.error.details?.flats, ['102', '103'])
+})
+
+test('RV-02: a rate that was never entered, a rate of 0 and a rate that could not be read are three different answers', async () => {
+  const supply = (over: Row) => ({ ...records().living_water_supply_costs[1], ...over }) as unknown as Parameters<typeof Q.getRatesForSupply>[3]
+  const state = (p: string, g: string) => [{ rate_id: 't', apartment_id: 'apt', private_state: p, government_state: g }]
+  const ask = (states: Row[], over: Row = {}) => { const c = client(); c.db.living_tanker_rate_states = states; return Q.getRatesForSupply(c.supabase, 'apt', '2026-09-01', supply(over)) }
+  assert.equal(await ask(state('not_set', 'entered')), null, 'private tankers are counted and have no rate')
+  assert.ok(await ask(state('entered', 'not_set')), 'the missing group has no tankers')
+  assert.equal(await ask(state('entered', 'not_set'), { govt_small_tanker_count: 1 }), null, 'a government tanker is counted and has no rate')
+  const zero = client(); zero.db.living_tanker_rates[0].rate_small_5000l = 0; zero.db.living_tanker_rate_states = state('entered', 'entered')
+  assert.equal((await Q.getRatesForSupply(zero.supabase, 'apt', '2026-09-01', supply({})))?.rate_small_5000l, 0, 'an entered 0 is a rate')
+  await refuses('rates for the tankers', ['living_tanker_rates', 'living_tanker_rate_states'], (s) => Q.getRatesForSupply(s, 'apt', '2026-09-01', supply({})))
+  const none = client(); none.db.living_tanker_rate_states = state('not_set', 'entered'); await Q.getIncomingGap(none.supabase, 'apt', '2026-10-01')
+  assert.ok(!none.writes.some((w) => w.table === 'living_water_supply_costs'), 'no carried cost is stored from a month without rates')
 })

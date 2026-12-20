@@ -23,7 +23,7 @@ test('a bad answer is asked again every time; a good one is kept for five minute
   try {
     const t0 = Date.now() + 1e9; calls = 0
     assert.equal(await databaseLevelProblemCached(db(null, 'PGRST202'), t0), 'too_old'); assert.equal(await databaseLevelProblemCached(db(null, '08006'), t0), 'unknown'); assert.equal(calls, 2)
-    assert.equal(await databaseLevelProblemCached(db(1), t0), null); assert.equal(await databaseLevelProblemCached(db(null, 'PGRST202'), t0 + 299_000), null); assert.equal(calls, 3)
+    assert.equal(await databaseLevelProblemCached(db(REQUIRED_DATABASE_LEVEL), t0), null); assert.equal(await databaseLevelProblemCached(db(null, 'PGRST202'), t0 + 299_000), null); assert.equal(calls, 3)
     assert.equal(await databaseLevelProblemCached(db(null, 'PGRST202'), t0 + 301_000), 'too_old')
   } finally { console.error = log }
 })
@@ -35,6 +35,6 @@ test('every way in asks: the membership of every page and action, every API rout
   for (const f of routes(join(root, 'src', 'app', 'api', 'v1', 'living'))) assert.match(readFileSync(f, 'utf8'), /authenticateLiving\(/, f)
 })
 test('the level the application needs is the one the database package sets', () => {
-  const m = /function public\.living_database_level\(\) returns integer[^$]*\$\$ select (\d+) \$\$/.exec(read('supabase', 'proposed', '20261231999930_living_consent_history.sql'))
+  const m = /function public\.living_database_level\(\) returns integer[^$]*\$\$ select (\d+) \$\$/.exec(read('supabase', 'proposed', '20261231999940_living_bill_basis_and_tanker_rates.sql'))
   assert.equal(Number(m?.[1]), REQUIRED_DATABASE_LEVEL)
 })

@@ -11,7 +11,7 @@ import {
   getApartmentReimbursementsDue,
   getCategoryUsageCounts,
   getCurrentMaintenancePeriod,
-  getEffectiveTankerRates,
+  getRatesForSupply,
   getExistingSourceRefs,
   getExpenseCategories,
   getExpensesForPeriod,
@@ -202,11 +202,11 @@ interface SyncCandidate {
 /** Shared by the page render (preview list) and the sync action itself (what actually gets inserted) so they can't drift. */
 async function computeSyncCandidates(supabase: SupabaseClient, apartment: Apartment, current: { id: string; line_items: { description: string; amount: number }[] }): Promise<SyncCandidate[]> {
   const month = monthOf(await getApartmentToday(supabase, apartment.id))
-  const [existingRefs, supplyCost, tankerRates] = await Promise.all([
+  const [existingRefs, supplyCost] = await Promise.all([
     getExistingSourceRefs(supabase, current.id),
     getWaterSupplyCost(supabase, apartment.id, month),
-    getEffectiveTankerRates(supabase, apartment.id, month),
   ])
+  const tankerRates = supplyCost ? await getRatesForSupply(supabase, apartment.id, month, supplyCost) : null   // null: tankers are counted without a rate, so there is no amount to record yet
 
   const rows: SyncCandidate[] = []
   for (const item of current.line_items) {
@@ -455,9 +455,8 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   // (which DOES include Water Tankers/Majeera Water once synced) made Difference misleading. Fold
   // this month's water supply cost in too so the comparison is apples to apples.
   const month = monthOf(todayIso)
-  const [supplyCost, tankerRates] = current
-    ? await Promise.all([getWaterSupplyCost(supabase, apartment.id, month), getEffectiveTankerRates(supabase, apartment.id, month)])
-    : [null, null]
+  const supplyCost = current ? await getWaterSupplyCost(supabase, apartment.id, month) : null
+  const tankerRates = supplyCost ? await getRatesForSupply(supabase, apartment.id, month, supplyCost) : null
   const totalWaterBilled = supplyCost ? (tankerRates ? tankerCostTotal(supplyCost, tankerRates) : 0) + majeeraCostTotal(supplyCost) : 0
   const totalBilled = totalMaintenanceBilled + totalWaterBilled
   const diff = round2(totalBilled - totalExpenses)
