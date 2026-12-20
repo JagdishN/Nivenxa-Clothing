@@ -11,7 +11,7 @@ if (!/^http:\/\/localhost:310[14]$/.test(BASE)) { console.error('Only the automa
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 let failed = 0; const results = []
 const check = (name, ok, detail = '') => { if (!ok) failed++; results.push({ name, ok: !!ok }); console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + (typeof detail === 'string' ? detail : JSON.stringify(detail)).replace(/\s+/g, ' ').slice(0, 1200))) }
-const ADMIN = 'f2000000-0000-4000-8000-0000000000f2', A = 'f0000000-0000-4000-8000-0000000000fc', F = [1, 2, 3].map((n) => `fc${n}00000-0000-4000-8000-0000000000f${n}`)
+const ADMIN = 'f1000000-0000-4000-8000-0000000000f1', A = 'f0000000-0000-4000-8000-0000000000fc', F = [1, 2, 3].map((n) => `fc${n}00000-0000-4000-8000-0000000000f${n}`)
 const HEIGHTS = { admin: '10000000-0000-4000-8000-000000000001', id: 'a0000000-0000-4000-8000-00000000000a' }, GARDENS = 'c0000000-0000-4000-8000-00000000000c'
 const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })()
 
@@ -47,7 +47,8 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
   const yes = (label, x = p) => act(x.locator('dialog[open]').getByRole('button', { name: label, exact: true }), x)
   const without = async (priv, table, fn) => { await q(`revoke ${priv} on public.${table} from authenticated`); try { return await fn() } finally { await q(`grant ${priv} on public.${table} to authenticated`) } }
   /** opens the tab of the page on which something is */
-  const reach = async (x, target) => { if (await target.isVisible()) return true; for (const b of await x.getByRole('tab').all()) { await b.click(); if (await target.isVisible()) return true } return false }
+  const reach = async (x, target) => { await x.waitForFunction(() => [...document.querySelectorAll('button')].every((e) => Object.keys(e).some((k) => k.startsWith('__reactProps$'))), null, { timeout: 60000 }).catch(() => undefined)   // a press before that is held back (RV-18)
+    if (await target.isVisible()) return true; for (const b of await x.getByRole('tab').all()) { await b.click(); if (await target.isVisible()) return true } return false }
   const money = (x) => [...x.matchAll(/(-|−)?\s?₹\s?(-?[\d,]+(?:\.\d+)?)/g)].map((m) => (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')))
   const near = (list, v) => list.some((m) => Math.abs(m - v) < 0.011)
 

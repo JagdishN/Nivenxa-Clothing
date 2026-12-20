@@ -46,8 +46,9 @@ const monthName = (offset) => { const d = new Date(); return new Date(Date.UTC(d
   pt = await t.text()
   check('Save shows a success toast only after the server answered, and the draft is listed', /Expense saved as a draft with 2 document\(s\)/.test(pt) && /Terrace waterproofing/.test(pt), pt.slice(0, 300))
   await t.page.screenshot({ path: path.join(out, `expense-saved-${published ? 'published' : 'open'}.png`), fullPage: true })
-  await t.page.getByRole('button', { name: 'Open Terrace waterproofing' }).click(); await t.page.waitForTimeout(500)
-  const detail = t.page.getByRole('dialog', { name: 'Terrace waterproofing' }); let dt = await detail.innerText()
+  await t.page.getByRole('button', { name: 'Open Terrace waterproofing' }).click()
+  const detail = t.page.getByRole('dialog', { name: 'Terrace waterproofing' }); await detail.getByText('photo.png').first().waitFor().catch(() => undefined)   // the panel opens first and then reads its content
+  let dt = await detail.innerText()
   const first = published ? monthName(1) : monthName(0)
   check('the detail shows the saved plan (4 equal instalments from the chosen cycle) and both documents', dt.includes('4 equal monthly instalments') && dt.includes(`starting ${first}`) && /invoice\.pdf/.test(dt) && /photo\.png/.test(dt), dt.slice(0, 400))
   const href = await detail.getByRole('link', { name: 'invoice.pdf' }).getAttribute('href')
