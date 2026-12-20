@@ -169,14 +169,24 @@ const SETTING = `insert into public.fnd_apartment_settings (apartment_id, effect
 
   // ── opening the records of an apartment of the earlier system whose members joined TODAY (the three calls of onboarding.ts, ensureFoundation), at every part of the day ──
   for (const iso of ['2026-12-20T00:10:00Z', '2026-12-20T06:35:00Z', '2026-12-20T11:59:00Z', '2026-12-20T12:01:00Z', '2026-12-20T18:45:00Z', '2026-12-20T23:50:00Z']) for (const zone of ['IN', 'US']) await at_(iso, async () => {
-    const id = ap('9'), u = U.late ?? '7d000000-0000-4000-8000-0000000000f9'
+    const id = ap('9'), u = '7d000000-0000-4000-8000-0000000000f9', fl = 'f9000000-0000-4000-8000-000000000009'
     await c.query(`insert into auth.users (id, email) values ($1, 'late@example.invalid') on conflict do nothing`, [u])
     await c.query(`insert into public.living_apartments (id, name, address, admin_contact, join_code, created_by) values ($1,'Opened today','x','x','LATE01',$2)`, [id, u])
-    await c.query(`insert into public.living_memberships (user_id, apartment_id, role, created_at) values ($1,$2,'admin',$3)`, [u, id, iso])
+    await c.query(`insert into public.living_flats (id, apartment_id, flat_no, sq_ft) values ($1,$2,'901',1000)`, [fl, id]); await c.query(`insert into public.living_memberships (user_id, apartment_id, role, flat_id, created_at) values ($1,$2,'admin',$3,$4)`, [u, id, fl, iso])
     if (zone === 'US') await c.query(`update public.fnd_regional_templates set timezone = 'America/Los_Angeles' where code = 'IN'`)   // a zone behind UTC, through the same calls; rolled back
     const r = []; for (const f of [`public.fnd_backfill_from_legacy($1)`, `public.fnd_apply_regional_template($1,'IN')`, `public.fnd_init_apartment($1)`]) r.push(await E(u, f, [id]))
     const held = await F(u, 'public.fnd_is_admin($1)', [id]), mem = await F(u, 'public.fnd_is_member($1)', [id]), d = D((await S('select lower(valid_during) d from public.fnd_memberships where apartment_id = $1', [id]))[0]?.d)
-    rec(`OPENING THE RECORDS on the day the apartment was created works at ${iso} (${zone === 'IN' ? 'India' : 'a zone behind UTC'}), and the administrator is a member at once`, r.every((x) => x.ok) && held === true && mem === true, J({ r: r.map((x) => x.m ?? 'ok'), held, mem, d }))
+    rec(`OPENING THE RECORDS on the day the apartment was created works at ${iso} (${zone === 'IN' ? 'India' : 'a zone behind UTC'}), the administrator is a member at once and their flat has its payer`, r.every((x) => x.ok) && held === true && mem === true && num(r[0].r?.responsibility) === 1, J({ r: r.map((x) => x.m ?? x.r), held, mem, d }))
+  })
+
+  // ── a flat changes hands, and the payer is changed, with no date given: it happens on the apartment's own day ──
+  for (const [iso, want] of [['2027-03-10T18:29:00Z', '2027-03-10'], ['2027-03-10T18:31:00Z', '2027-03-11']]) await at_(iso, async () => {
+    const mem = async (u) => (await S('select id from public.fnd_memberships where apartment_id = $1 and user_id = $2', [A, u]))[0].id, o1 = await mem(U.owner1), o2 = await mem(U.owner2)
+    const r = await E(U.admin1, `public.biz_transition_flat($1,$2,$3,'owner','owner')`, [FL[101], o1, o2])
+    const pay = (await S('select membership_id m, lower(valid_during) d from public.fnd_flat_responsibility where flat_id = $1 and upper_inf(valid_during)', [FL[101]]))[0]
+    rec(`A FLAT CHANGES HANDS without a date at ${iso}: the new payer starts on ${want}`, r.ok && pay?.m === o2 && D(pay.d) === want, J({ r, pay }))
+    const r2 = await E(U.admin1, `public.biz_set_responsible($1,$2,'other')`, [FL[102], o2]), pay2 = (await S('select basis b, lower(valid_during) d from public.fnd_flat_responsibility where flat_id = $1 and upper_inf(valid_during)', [FL[102]]))[0]
+    rec(`THE PAYER IS CHANGED without a date at ${iso}: from ${want}`, r2.ok && pay2?.b === 'other' && D(pay2.d) === want, J({ r2, pay2 }))
   })
 
   // ── no zone, and an invalid zone ──

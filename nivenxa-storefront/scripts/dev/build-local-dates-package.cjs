@@ -327,7 +327,9 @@ create function public.fnd_i_trg_local_day() returns trigger language plpgsql se
 declare v date;
 begin
   if new.valid_during is null then v := public.fnd_i_start_day(new.apartment_id); new.valid_during := daterange(v, null, '[)'); end if;
-  if tg_argv[0] = 'recorded_on' and new.recorded_on is null then new.recorded_on := coalesce(v, public.fnd_i_start_day(new.apartment_id)); end if;
+  if tg_argv[0] = 'recorded_on' then   -- on its own: the responsibility table has no such column, and one condition naming it would be refused there
+    if new.recorded_on is null then new.recorded_on := coalesce(v, public.fnd_i_start_day(new.apartment_id)); end if;
+  end if;
   return new;
 end $$;
 revoke all on function public.fnd_i_trg_local_day() from public, anon, authenticated;
