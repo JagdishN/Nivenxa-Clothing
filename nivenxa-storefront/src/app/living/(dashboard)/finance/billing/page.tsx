@@ -18,6 +18,7 @@ import { LOCALE, translator } from '@/app/living/_ui/i18n'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Unified Monthly Billing workspace: five steps, any order for the first three, real dependencies for the last two. Every figure and every readiness item comes from the database (biz_billing_workspace and the
 // consolidated preview view); this page shows them and offers the action that resolves each item in place. Maintenance and water remain separate financial modules underneath.
@@ -45,7 +46,8 @@ function stepState(st: Step, t: TB): { tone: Tone; text: string } {
 export default async function MonthlyBillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
   const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
-  const month = monthParam(sp.month)
+  const today = await getApartmentToday(supabase, apartment.id)
+  const month = monthParam(sp.month, today)
   const lang = await getLang(), t = translator(BILLING, lang), c = translator(COMMON, lang)
   const monthLabel = (m: string) => new Date(m + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const r = await runOperation(supabase, 'apartment', apartment.id, 'billing/workspace', { month }, null)
@@ -105,7 +107,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     content = <div>
       <h2>{t('mrTitle', { month: monthLabel(month) })}</h2>
       <h3>{t('itemsTitle')}</h3>{issues(st.items)}
-      <BulkReadings key={month} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
+      <BulkReadings key={month} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
       <p className={s.sub}>{t('faultNote')} <Link href={`/living/finance/water?tab=faults&month=${monthKey(month)}`}>{t('meterFaults')}</Link></p>
       <StepMark apartmentId={apartment.id} month={month} step="meter_readings" marked={st.marked} stale={st.stale} blockers={st.blockers} />
     </div>

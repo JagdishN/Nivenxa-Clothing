@@ -10,7 +10,7 @@
 with cfg as (select a.id as apartment_id, a.name, s.id as setting_id, cur.minor_unit_digits as dg,
                     (select min(x.effective_from) from public.fnd_apartment_settings x where x.apartment_id = a.id) as first_from
                from public.living_apartments a
-               left join lateral public.fnd_settings_on(a.id, current_date) s on true
+               left join lateral (select x.* from public.fnd_apartment_settings x where x.apartment_id = a.id and x.effective_from <= (now() at time zone x.timezone)::date order by x.effective_from desc limit 1) s on true
                left join public.fnd_currencies cur on cur.code = s.currency_code),
 d as (select apartment_id, dg from cfg where setting_id is not null and dg is not null),
 acct as (select e.apartment_id, e.flat_id, ac.code, fu.kind as fund_kind, case e.side when 'debit' then e.amount else -e.amount end as signed, e.txn_id from public.fnd_ledger_entries e join public.fnd_ledger_accounts ac on ac.id = e.account_id join public.fnd_funds fu on fu.id = e.fund_id),

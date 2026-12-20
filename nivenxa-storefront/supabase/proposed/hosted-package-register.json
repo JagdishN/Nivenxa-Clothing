@@ -303,6 +303,16 @@
       "sha256": "46a822422542939f8030a1f221bb58a5d28b889bb6d8c653fe87d1495bdc3922"
     },
     {
+      "key": "recovery-reenable:local-dates",
+      "file": "proposed/local-dates-forward-recovery-reenable.sql",
+      "sha256": "bf7ddee4c07498ef577479ce3b97a27f767484656bcdae3284ffb94e9fc815e6"
+    },
+    {
+      "key": "recovery:local-dates",
+      "file": "proposed/local-dates-forward-recovery.sql",
+      "sha256": "f8e9fbf490546bf93fa40ad26f7d0a92ff7fcc2d89352a40e1858c6cb2f0884d"
+    },
+    {
       "key": "recovery-reenable:maintenance-policies",
       "file": "proposed/maintenance-policies-forward-recovery-reenable.sql",
       "sha256": "304077574cf46c2e21a6db6c7519b9695ffdacc7bbbd9df6e554848bc513c245"

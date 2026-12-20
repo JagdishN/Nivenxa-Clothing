@@ -5,7 +5,7 @@ import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { maintenanceGrandTotal, majeeraCostTotal, round2, tankerCostTotal } from '@/lib/living/billing'
-import { formatActivityTimestamp, formatCurrency, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { formatActivityTimestamp, formatCurrency, formatPeriodLabel } from '@/lib/living/format'
 import {
   countExpensesUsingCategory,
   getApartmentReimbursementsDue,
@@ -36,6 +36,7 @@ import RecordExpenseForm from './RecordExpenseForm'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 const RECEIPT_BUCKET = 'expense-receipts'
@@ -200,7 +201,7 @@ interface SyncCandidate {
 
 /** Shared by the page render (preview list) and the sync action itself (what actually gets inserted) so they can't drift. */
 async function computeSyncCandidates(supabase: SupabaseClient, apartment: Apartment, current: { id: string; line_items: { description: string; amount: number }[] }): Promise<SyncCandidate[]> {
-  const month = monthKeyFor(new Date())
+  const month = monthOf(await getApartmentToday(supabase, apartment.id))
   const [existingRefs, supplyCost, tankerRates] = await Promise.all([
     getExistingSourceRefs(supabase, current.id),
     getWaterSupplyCost(supabase, apartment.id, month),
@@ -438,7 +439,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   const expenses = current ? await getExpensesForPeriod(supabase, current.id) : []
   const totalExpenses = sumExpenses(expenses)
   const totalMaintenanceBilled = current ? maintenanceGrandTotal(current.line_items) : 0
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = await getApartmentToday(supabase, apartment.id)
   const flatsById = new Map(flats.map((f) => [f.id, f]))
 
   const qLower = q.toLowerCase()
@@ -453,7 +454,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   // page (living_water_supply_costs) — so comparing Maintenance billed alone against Actual expenses
   // (which DOES include Water Tankers/Majeera Water once synced) made Difference misleading. Fold
   // this month's water supply cost in too so the comparison is apples to apples.
-  const month = monthKeyFor(new Date())
+  const month = monthOf(todayIso)
   const [supplyCost, tankerRates] = current
     ? await Promise.all([getWaterSupplyCost(supabase, apartment.id, month), getEffectiveTankerRates(supabase, apartment.id, month)])
     : [null, null]

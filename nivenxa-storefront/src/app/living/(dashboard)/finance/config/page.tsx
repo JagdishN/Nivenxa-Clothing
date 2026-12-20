@@ -7,7 +7,7 @@ import { EXPENSE_CATEGORY } from '@/app/living/_ui/text/messages'
 import OpForm, { type OpField } from '../OpForm'
 import ChangeRequests from '../ChangeRequests'
 import { Tabs } from '../shared'
-import { moneyCtx, num, str, todayIST, type Row } from '../_money/kit'
+import { moneyCtx, num, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -23,7 +23,7 @@ const KINDS: Record<(typeof TABS)[number], string[]> = { billing: ['billing_conf
 
 export default async function ConfigPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { isManager, get, A, lang, money, apartment } = await moneyCtx()
+  const { isManager, get, A, lang, money, apartment, today } = await moneyCtx()
   const t = translator(CONFIG, lang), tc = translator(EXPENSE_CATEGORY, lang)
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tab = (TABS as readonly string[]).includes(str(sp.tab)) ? (str(sp.tab) as (typeof TABS)[number]) : 'billing'
@@ -102,7 +102,7 @@ export default async function ConfigPage({ searchParams }: { searchParams: Promi
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={t('title')} sub={t('lead')} />
-      <Tabs base={BASE} month={todayIST().slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
+      <Tabs base={BASE} month={today.slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
       {body}
       <ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={KINDS[tab]} />
     </div>

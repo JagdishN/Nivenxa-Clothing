@@ -12,6 +12,7 @@ import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 async function addMeetingAction(formData: FormData) {
   'use server'
@@ -49,15 +50,16 @@ async function deleteMeetingAction(id: string) {
   redirect('/living/meetings')
 }
 
-function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }, t: (k: 'momAvailable' | 'awaitingMom' | 'upcoming') => string): { label: string; pillClass: string } {
+function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }, today: string, t: (k: 'momAvailable' | 'awaitingMom' | 'upcoming') => string): { label: string; pillClass: string } {
   if (meeting.mom_published_at) return { label: t('momAvailable'), pillClass: theme.pillOk }
-  const isPast = new Date(meeting.meeting_date) < new Date(new Date().toDateString())
+  const isPast = meeting.meeting_date.slice(0, 10) < today   // the apartment's own day
   return isPast ? { label: t('awaitingMom'), pillClass: theme.pillBrass } : { label: t('upcoming'), pillClass: theme.pill }
 }
 
 export default async function LivingMeetingsPage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
   const t = translator(COMM, lang)
+  const today = await getApartmentToday(supabase, apartment.id)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
   const meetings = await getMeetings(supabase, apartment.id)
 
@@ -101,7 +103,7 @@ export default async function LivingMeetingsPage() {
 
       <div className={homeStyles.rowList}>
         {meetings.map((meeting) => {
-          const status = meetingStatus(meeting, t)
+          const status = meetingStatus(meeting, today, t)
           return (
             <div key={meeting.id} className={homeStyles.row}>
               <span>

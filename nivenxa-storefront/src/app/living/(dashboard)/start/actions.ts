@@ -2,9 +2,10 @@
 import { revalidatePath } from 'next/cache'
 import { requireMembership } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
-import { ensureFoundation, flatNumbers, localToday, validateInitialSettings, type InitialSettingsField } from '@/lib/living/onboarding'
+import { ensureFoundation, flatNumbers, validateInitialSettings, type InitialSettingsField } from '@/lib/living/onboarding'
 import { START } from '../../_ui/text/start'
 import { translator } from '../../_ui/i18n'
+import { getApartmentToday } from '@/lib/living/today'
 
 export interface StepState { ok?: boolean; message?: string; skipped?: string[] }
 
@@ -17,11 +18,10 @@ export interface RecordsState extends StepState { errors?: Partial<Record<Initia
 export async function finishRecordsAction(_p: RecordsState, fd: FormData): Promise<RecordsState> {
   const { supabase, apartment } = await requireMembership(['admin'])
   const t = translator(START, await getLang())
-  const [{ data: tpl }, { data: opening }] = await Promise.all([
-    supabase.from('fnd_regional_templates').select('timezone').eq('code', 'IN').maybeSingle(),
+  const [today, { data: opening }] = await Promise.all([
+    getApartmentToday(supabase, apartment.id),
     supabase.from('biz_v_opening_batches').select('cutover_date, status').eq('apartment_id', apartment.id).neq('status', 'cancelled').maybeSingle(),
   ])
-  const today = localToday((tpl as { timezone?: string } | null)?.timezone ?? 'Asia/Kolkata')
   const { value, errors } = validateInitialSettings(Object.fromEntries(fd.entries()), { today, openingCutover: (opening as { cutover_date?: string } | null)?.cutover_date?.slice(0, 10) ?? null })
   if (Object.keys(errors).length) return { ok: false, message: t('errCheckFields'), errors }
   const r = await ensureFoundation(supabase, apartment.id, value)

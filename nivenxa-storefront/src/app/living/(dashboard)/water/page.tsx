@@ -35,6 +35,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { LW } from '@/app/living/_ui/text/legacyWater'
 import Tabs from '../Tabs'
 import ReadingsTable from './ReadingsTable'
+import { getApartmentToday } from '@/lib/living/today'
 
 async function ensureReadingsAction() {
   'use server'
@@ -67,7 +68,7 @@ async function saveReadingsAction(formData: FormData) {
     redirect('/living/water')
   }
   const flats = await getFlats(supabase, apartment.id)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = await getApartmentToday(supabase, apartment.id)
 
   const rows: Record<string, unknown>[] = []
   for (const flat of flats) {

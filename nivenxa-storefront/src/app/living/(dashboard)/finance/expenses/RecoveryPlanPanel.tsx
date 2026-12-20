@@ -16,7 +16,7 @@ type Next = { kind: 'plan'; plan: { firstCycle: string; months: number } } | { k
 
 /** Recovery plan of one expense: shows the saved plan, lets a manager set one (cycle, spread), and creates the schedule from it once the expense is recognised. The database re-checks publication at every step; if a cycle was
  *  published meanwhile the user is asked before recovery moves to the next open cycle. */
-export default function RecoveryPlanPanel({ apartmentId, expenseId, expenseDate, plan, status, decision, scheduleMissing }: { apartmentId: string; expenseId: string; expenseDate: string; plan: PlanRow | null; status: string; decision: string; scheduleMissing: boolean }) {
+export default function RecoveryPlanPanel({ today, apartmentId, expenseId, expenseDate, plan, status, decision, scheduleMissing }: { today: string; apartmentId: string; expenseId: string; expenseDate: string; plan: PlanRow | null; status: string; decision: string; scheduleMissing: boolean }) {
   const router = useRouter(); const { notify } = useToast(); const t = useT(EXPENSE), lang = useLang(), errText = useErrorText()
   const ml = (m: string) => monthLabel(m, lang)
   const [rc, setRc] = useState<RecoveryValue>(DEFAULT_RECOVERY), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [pending, setPending] = useState<Next | null>(null), [shiftMonth, setShiftMonth] = useState('')
@@ -45,7 +45,7 @@ export default function RecoveryPlanPanel({ apartmentId, expenseId, expenseDate,
       {plan ? <p>{plan.months === 1 ? t('planOne', { m: ml(plan.first_cycle) }) : t('planMany', { n: plan.months, m: ml(plan.first_cycle) })} <StatusBadge tone={scheduleMissing ? 'warn' : 'ok'}>{scheduleMissing ? t('scheduleMissing') : t('planned')}</StatusBadge></p> : <p className={s.sub}>{t('noPlan')}</p>}
       {!plan && cycle ? (
         <>
-          <RecoveryChoice idPrefix={`plan-${expenseId}`} cycle={cycle} value={rc} onChange={setRc} error={err} />
+          <RecoveryChoice today={today} idPrefix={`plan-${expenseId}`} cycle={cycle} value={rc} onChange={setRc} error={err} />
           <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={() => { const p = resolvePlan(cycle, rc, lang); if (!p.ok) { setErr(p.message); return } void run({ kind: 'plan', plan: p }, false) }}>{t('savePlan')}</button></div><p className={s.sub}>{t('planEffect')}</p>
         </>) : null}
       {plan && status === 'recognised' && scheduleMissing ? <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={() => void run({ kind: 'schedule' }, false)}>{t('makeSchedule')}</button><span className={s.sub}>{t('schedNote')}</span></div> : null}

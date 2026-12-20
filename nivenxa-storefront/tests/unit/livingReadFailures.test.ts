@@ -86,7 +86,7 @@ function client(fault: (table: string, op: string, nth: number) => Fault | undef
     })
     return q
   }
-  const supabase = { from, rpc: async (name: string) => { rpcs.push(name); return rpc ? rpc(name) : { data: { result: 'published', consumed: [], skipped_voided: [] }, error: null } } } as unknown as SupabaseClient
+  const supabase = { from, rpc: async (name: string) => { if (name === 'living_apartment_today') return { data: new Date().toLocaleDateString('en-CA'), error: null }; rpcs.push(name); return rpc ? rpc(name) : { data: { result: 'published', consumed: [], skipped_voided: [] }, error: null } } } as unknown as SupabaseClient
   return { supabase, db, writes, rpcs }
 }
 const flat = (n: string) => ({ ...records().living_flats.find((f) => f.id === 'f' + n), owner_name: null, owner_contact: null }) as unknown as Flat

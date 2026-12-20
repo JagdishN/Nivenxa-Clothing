@@ -4,7 +4,7 @@ import { currentFinanceMode } from '@/lib/living/lifecycle'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice, setLivingWarning } from '@/lib/living/flash'
-import { formatCurrency, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { formatCurrency, formatPeriodLabel } from '@/lib/living/format'
 import { maintenanceGrandTotal, round2, splitMaintenance } from '@/lib/living/billing'
 import { buildRecoveryLines } from '@/lib/living/recovery/instalments'
 import { getCarryForwardExpenses } from '@/lib/living/recovery/openExpenses'
@@ -25,6 +25,7 @@ import Tabs from '../Tabs'
 import EditPeriodForm from './EditPeriodForm'
 import PublishButton from './PublishButton'
 import StartPeriodForm from './StartPeriodForm'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 // "Common Water Bill" (the shared/common meter's own charge) and "Majeera
 // water pipeline repairing" (a one-off repair line item) are real
@@ -430,7 +431,7 @@ export default async function LivingMaintenancePage() {
   if ((await currentFinanceMode()) === 'new') redirect('/living/finance/maintenance')
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const t = translator(LMT, lang)
-  const thisMonth = monthKeyFor(new Date())
+  const today = await getApartmentToday(supabase, apartment.id), thisMonth = monthOf(today)
   const [maintenanceMonth, allFlats] = await Promise.all([getCurrentMaintenancePeriod(supabase, apartment.id), getFlats(supabase, apartment.id)])
   const flats = getBillableFlats(allFlats)
   const isFinalized = maintenanceMonth ? await isPeriodFinancialStatementLocked(supabase, apartment.id, maintenanceMonth.id) : false
@@ -466,7 +467,7 @@ export default async function LivingMaintenancePage() {
           // would look unpaid again even though the original entered amount
           // already fully covered it). This column exists so that doesn't have
           // to be worked out by hand.
-          bill: await computeBillForFlat(supabase, apartment, flat, getRelevantWaterMonth(maintenanceMonth, thisMonth), { allFlats, maintenanceMonth }),
+          bill: await computeBillForFlat(supabase, apartment, flat, getRelevantWaterMonth(maintenanceMonth, today), { allFlats, maintenanceMonth }),
         }))
       )
     : []

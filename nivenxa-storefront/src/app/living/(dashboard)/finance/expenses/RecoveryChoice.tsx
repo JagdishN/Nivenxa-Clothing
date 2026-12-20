@@ -16,10 +16,10 @@ export async function loadCycle(apartmentId: string, expenseDate: string): Promi
   return r.ok ? { ok: true, data: r.data } : { ok: false, message: r.message }
 }
 
-export default function RecoveryChoice({ cycle, value, onChange, error, idPrefix = 'rc' }: { cycle: CycleInfo; value: RecoveryValue; onChange: (v: RecoveryValue) => void; error?: string | null; idPrefix?: string }) {
+export default function RecoveryChoice({ today, cycle, value, onChange, error, idPrefix = 'rc' }: { today: string; cycle: CycleInfo; value: RecoveryValue; onChange: (v: RecoveryValue) => void; error?: string | null; idPrefix?: string }) {
   const set = (p: Partial<RecoveryValue>) => onChange({ ...value, ...p })
   const t = useT(EXPENSE), lang = useLang()
-  const before = beforeBillingNote(cycle, lang), notice = cycleNotice(cycle, new Date(), lang)
+  const before = beforeBillingNote(cycle, lang), notice = cycleNotice(cycle, today, lang)
   return (
     <div>
       {before ? <p className={s.infoBox} role="note">{before}</p> : null}

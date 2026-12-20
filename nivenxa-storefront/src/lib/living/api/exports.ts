@@ -5,6 +5,7 @@ import { readView, type HandlerResult } from './finance'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
 import { buildDuesAgeing, DUE_BAND_EN, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 import { REPORT } from '@/app/living/_ui/text/report'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Financial exports (Excel, CSV, PDF). The data is read ONLY through the caller's own client from the same database views the screens use, so what a person can export is exactly what the database lets them see
 // (a resident exports their own flat's ledger and nothing else; the dashboard is management only). Nothing is calculated here except display formatting. No file is stored.
@@ -21,7 +22,7 @@ export interface ExportFile { bytes: Uint8Array; contentType: string; filename: 
 
 type Row = Record<string, string | number | boolean | null | unknown>
 const num = (x: unknown) => Number(x ?? 0)
-const bad = (code: 'not_found' | 'validation_failed', message: string): HandlerResult<never> => ({ ok: false, error: { code, reason: code === 'not_found' ? 'not_found' : 'invalid_request', message } })
+const bad = (code: 'not_found' | 'validation_failed' | 'internal', message: string): HandlerResult<never> => ({ ok: false, error: { code, reason: code === 'not_found' ? 'not_found' : code === 'internal' ? 'date_not_read' : 'invalid_request', message } })
 const TYPE: Record<string, string> = {
   maintenance_charge: 'Maintenance bill', water_charge: 'Water bill', recovery_charge: 'Expense recovery instalment', opening_balance: 'Opening balance', adjustment_debit: 'Adjustment (charge)', adjustment_credit: 'Adjustment (credit)',
   payment: 'Payment received', advance_applied: 'Advance applied to bills', reimbursement_applied: 'Reimbursement applied to bills', reversal: 'Reversal',
@@ -47,7 +48,8 @@ export async function regionalFor(supabase: SupabaseClient, apartmentId: string)
 
 export async function buildExport(supabase: SupabaseClient, apartmentId: string, apartmentName: string, kind: ExportKind, q: { flat?: string | null; month?: string | null; from?: string | null; to?: string | null; granularity?: string | null; account?: string | null; receipt?: string | null; metric?: string | null; block?: string | null; category?: string | null; status?: string | null }): Promise<HandlerResult<ExportDoc>> {
   if (!isUuid(apartmentId)) return bad('validation_failed', 'A valid apartment id is required.')
-  const stamp = new Date().toISOString().slice(0, 10)
+  let stamp: string   // the apartment's own day
+  try { stamp = await getApartmentToday(supabase, apartmentId) } catch { return bad('internal', 'The date of the apartment could not be read. Please try again.') }
   if (kind === 'flat-ledger') {
     if (!q.flat || !isUuid(q.flat)) return bad('validation_failed', 'A flat is required.')
     const pv = await readView(supabase, 'flatPosition', apartmentId, { flat_id: q.flat })
@@ -291,7 +293,7 @@ export function toPdf(doc: ExportDoc, regional: Regional): Uint8Array {
     y -= 14
   }
   const total = pages.length
-  pages.forEach((p, n) => { p.push(`BT /F1 7 Tf ${M} 20 Td (${pdfText(`Page ${n + 1} of ${total}  -  generated ${new Date().toISOString().slice(0, 10)}  -  NIVENXA Living`)}) Tj ET`) })
+  pages.forEach((p, n) => { p.push(`BT /F1 7 Tf ${M} 20 Td (${pdfText(`Page ${n + 1} of ${total}  -  generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC  -  NIVENXA Living`)}) Tj ET`) })
   const objs: string[] = []
   objs[1] = '<< /Type /Catalog /Pages 2 0 R >>'
   objs[2] = `<< /Type /Pages /Kids [${pages.map((_, n) => `${5 + n * 2} 0 R`).join(' ')}] /Count ${total} >>`

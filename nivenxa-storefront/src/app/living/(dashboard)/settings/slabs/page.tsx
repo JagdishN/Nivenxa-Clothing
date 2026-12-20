@@ -12,6 +12,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import BillingMethodEditor, { type TierRow } from './BillingMethodEditor'
+import { getApartmentToday } from '@/lib/living/today'
 
 async function saveSlabAction(formData: FormData) {
   'use server'
@@ -89,6 +90,7 @@ export default async function LivingSlabSettingsPage() {
     .order('effective_from', { ascending: false })
 
   const latest = configs?.[0]
+  const today = await getApartmentToday(supabase, apartment.id)
 
   return (
     <>
@@ -106,7 +108,7 @@ export default async function LivingSlabSettingsPage() {
             label: t('tabMethod'),
             content: (
               <BillingMethodEditor
-                effectiveFrom={latest?.effective_from ?? new Date().toISOString().slice(0, 10)}
+                effectiveFrom={latest?.effective_from ?? today}
                 initialMethod={latest?.water_billing_method ?? 'standard'}
                 initialSlabMethod={latest?.slab_calculation_method ?? 'progressive'}
                 initialTiers={(latest?.slabs as TierRow[] | null) ?? []}
@@ -129,7 +131,7 @@ export default async function LivingSlabSettingsPage() {
                       name="effective_from"
                       type="date"
                       className={theme.input}
-                      defaultValue={latest?.effective_from ?? new Date().toISOString().slice(0, 10)}
+                      defaultValue={latest?.effective_from ?? today}
                       required
                     />
                   </div>

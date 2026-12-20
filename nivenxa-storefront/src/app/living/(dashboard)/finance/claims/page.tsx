@@ -3,7 +3,7 @@ import { readView } from '@/lib/living/api/finance'
 import { ErrorState, PageHeader } from '@/app/living/_ui/ui'
 import { translator } from '@/app/living/_ui/i18n'
 import { CLAIMS } from '@/app/living/_ui/text/claims'
-import { moneyCtx, todayIST } from '../_money/kit'
+import { moneyCtx } from '../_money/kit'
 import type { DocumentRow } from '../expenses/ExpenseDocuments'
 import ClaimsWorkspace, { type ClaimRow, type ClaimEventRow, type SettlementRow } from './ClaimsWorkspace'
 import s from '@/app/living/_ui/ui.module.scss'
@@ -15,7 +15,7 @@ import theme from '../../../LivingTheme.module.scss'
 export const dynamic = 'force-dynamic'
 
 export default async function MyClaimsPage() {
-  const { supabase, apartment, membership, lang, flats, isManager } = await moneyCtx()
+  const { supabase, apartment, membership, lang, flats, isManager, today } = await moneyCtx()
   const t = translator(CLAIMS, lang)
   const [claims, settlements, events, docs] = await Promise.all([
     readView(supabase, 'myExpenseClaims', apartment.id, {}, { all: true, order: 'created_at' }),
@@ -32,7 +32,7 @@ export default async function MyClaimsPage() {
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={t('title')} sub={t('lead')} />
       {!claims.ok ? <ErrorState title={t('notAvailable')} /> : (
-        <ClaimsWorkspace today={todayIST()} apartmentId={apartment.id} flats={myFlats} categories={(cats ?? []) as { code: string; name: string }[]}
+        <ClaimsWorkspace today={today} apartmentId={apartment.id} flats={myFlats} categories={(cats ?? []) as { code: string; name: string }[]}
           claims={([...claims.value] as ClaimRow[]).reverse()} settlements={(settlements.ok ? settlements.value : []) as SettlementRow[]}
           events={(events.ok ? events.value : []) as ClaimEventRow[]} documents={(docs.ok ? docs.value : []) as DocumentRow[]} />
       )}

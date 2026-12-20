@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
-import { formatActivityTimestamp, formatCurrency, formatCurrencyCompact, formatMonthLabel, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { formatActivityTimestamp, formatCurrency, formatCurrencyCompact, formatMonthLabel, formatPeriodLabel } from '@/lib/living/format'
 import {
   computeBillForFlat,
   getAllPaymentsForFlat,
@@ -34,6 +34,7 @@ import type { Lang } from '@/lib/living/i18n'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
 import ownerStyles from './OwnerHome.module.scss'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 function activityTitle(entry: ActivityEntry, t: T<typeof LEDGER>): string {
   if (entry.kind === 'payment') return t('paymentReceivedFlat', { flat: entry.flatNo })
@@ -42,7 +43,7 @@ function activityTitle(entry: ActivityEntry, t: T<typeof LEDGER>): string {
 
 export default async function LivingAppHomePage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
-  const month = monthKeyFor(new Date())
+  const today = await getApartmentToday(supabase, apartment.id), month = monthOf(today)
   const t = translator(LH, lang), tm = translator(LM, lang)
 
   if (membership.role === 'owner') {
@@ -54,7 +55,7 @@ export default async function LivingAppHomePage() {
     }
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     const ownerCurrentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-    const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, month)
+    const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, today)
 
     return (
       <>
@@ -86,7 +87,7 @@ export default async function LivingAppHomePage() {
 
   const billableFlats = getBillableFlats(flats)
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const billMonth = getRelevantWaterMonth(currentPeriod, month)
+  const billMonth = getRelevantWaterMonth(currentPeriod, today)
   const [bills, periodExpenses] = await Promise.all([
     Promise.all(
       billableFlats.map((flat) => computeBillForFlat(supabase, apartment, flat, billMonth, { allFlats: flats, maintenanceMonth: currentPeriod }))

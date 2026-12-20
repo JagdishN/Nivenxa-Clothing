@@ -6,7 +6,7 @@ import { getLang } from '@/lib/living/i18n'
 import { monthParam } from '../finance/shared'
 import BillsList from './BillsList'
 import { FILTERS, type Filter } from '@/lib/living/billsView'
-import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel } from '@/lib/living/format'
 import { computeBillForFlat, getApartmentReimbursementsDue, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentStatus } from '@/lib/living/types'
 import { translator } from '@/app/living/_ui/i18n'
@@ -14,6 +14,7 @@ import { LH } from '@/app/living/_ui/text/legacyHome'
 import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 type QuickFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'advance' | 'reimbursement_due'
 
@@ -54,7 +55,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
   if ((await currentFinanceMode()) === 'new') {
     const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
     const show = String(sp.show ?? sp.tab ?? 'all') as Filter
-    return <BillsList supabase={supabase} apartmentId={apartment.id} month={monthParam(sp.month)} filter={FILTERS.includes(show) ? show : 'all'} q={String(sp.q ?? '').trim().slice(0, 20)} lang={await getLang()} />
+    return <BillsList supabase={supabase} apartmentId={apartment.id} month={monthParam(sp.month, await getApartmentToday(supabase, apartment.id))} filter={FILTERS.includes(show) ? show : 'all'} q={String(sp.q ?? '').trim().slice(0, 20)} lang={await getLang()} />
   }
   const q = (qParam ?? '').trim()
   const validFilters: QuickFilter[] = ['unpaid', 'partial', 'paid', 'advance', 'reimbursement_due']
@@ -64,7 +65,7 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
   const t = translator(LH, lang), tm = translator(LM, lang)
   const [allFlats, maintenanceMonth] = await Promise.all([getFlats(supabase, apartment.id), getCurrentMaintenancePeriod(supabase, apartment.id)])
   const flats = getBillableFlats(allFlats)
-  const month = getRelevantWaterMonth(maintenanceMonth, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(maintenanceMonth, await getApartmentToday(supabase, apartment.id))
 
   const [bills, reimbursementsDue] = await Promise.all([
     Promise.all(flats.map((flat) => computeBillForFlat(supabase, apartment, flat, month, { allFlats, maintenanceMonth }))),

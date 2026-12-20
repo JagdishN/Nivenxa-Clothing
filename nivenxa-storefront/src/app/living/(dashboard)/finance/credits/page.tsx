@@ -3,7 +3,7 @@ import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from '../OpForm'
 import { Tabs, monthParam } from '../shared'
 import TransferAdvance from './TransferAdvance'
-import { moneyCtx, num, statusText, statusTone, accountOptions, todayIST, type Row, type TM } from '../_money/kit'
+import { moneyCtx, num, statusText, statusTone, accountOptions, type Row, type TM } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -28,10 +28,10 @@ function Breakdown({ rows, head, t }: { rows: Row[]; head: 'advance' | 'reimburs
 
 export default async function CreditsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { apartment, isManager, lang, t, get, flats, A, money } = await moneyCtx()
+  const { apartment, isManager, lang, t, get, flats, A, money, today } = await moneyCtx()
   const tabs = [{ id: 'advances', label: t('tabAdvances') }, { id: 'owed', label: t('tabOwedTo') }, { id: 'transfers', label: t('tabTransfers') }]
   const tab = tabs.some((x) => x.id === sp.tab) ? String(sp.tab) : tabs[0].id
-  const month = monthParam(sp.month), today = todayIST()
+  const month = monthParam(sp.month, today)
   const flatOpts = flats.map((f) => ({ value: f.id, label: f.flat_no }))
   const breakdown = tab === 'transfers' ? null : await get('creditBreakdown')
   const has = (x: Row) => num(x.received) + num(x.transferred_in) + num(x.remaining) + num(x.automatic) + num(x.settled_by_hand) + num(x.refunded) !== 0

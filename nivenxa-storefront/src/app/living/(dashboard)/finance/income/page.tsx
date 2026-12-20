@@ -5,7 +5,7 @@ import { DataTable, EmptyState, ErrorState, Money, PageHeader, PermissionState, 
 import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from '../OpForm'
 import { Tabs, monthParam } from '../shared'
-import { Pager, moneyCtx, pageParam, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, str, todayIST, type Row } from '../_money/kit'
+import { Pager, moneyCtx, pageParam, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -18,11 +18,11 @@ const SIZE = 25
 
 export default async function IncomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, isManager, lang, t, c, get, flats, A, money } = await moneyCtx()
+  const { supabase, apartment, isManager, lang, t, c, get, flats, A, money, today } = await moneyCtx()
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('inTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tabs = [{ id: 'entries', label: t('tabEntries') }, { id: 'funds', label: t('tabFunds') }, { id: 'categories', label: t('tabCategories') }]
   const tab = tabs.some((x) => x.id === sp.tab) ? String(sp.tab) : tabs[0].id
-  const month = monthParam(sp.month), today = todayIST(), page = pageParam(sp.page)
+  const month = monthParam(sp.month, today), page = pageParam(sp.page)
   const kind = ['income', 'transfer'].includes(str(sp.kind)) ? str(sp.kind) : ''
   const [funds, cats] = await Promise.all([get('funds'), get('incomeCategories')])
   const fundOpts = (funds ?? []).map((f) => ({ value: String(f.code), label: fundName(String(f.code), String(f.name), lang) }))

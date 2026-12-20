@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { round2 } from '@/lib/living/billing'
-import { formatBalanceMeaning, formatCurrency, formatMonthLabel, monthKeyFor } from '@/lib/living/format'
+import { formatBalanceMeaning, formatCurrency, formatMonthLabel } from '@/lib/living/format'
 import { computeBillForFlat, getApartmentReimbursementsDue, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth } from '@/lib/living/queries'
 import { getLang } from '@/lib/living/i18n'
 import { translator } from '@/app/living/_ui/i18n'
@@ -10,6 +10,7 @@ import { LM } from '@/app/living/_ui/text/legacyMoney'
 import MaterialIcon from '../../../MaterialIcon'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 /** Zero is noise in a 30-row table — render it as a plain dash instead of ₹0.00. */
 function Amount({ value, variant }: { value: number; variant?: 'warn' | 'credit' }): ReactNode {
@@ -31,7 +32,7 @@ export default async function LivingLedgersPage({ searchParams }: { searchParams
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const t = translator(LM, lang)
   const [allFlats, maintenanceMonth] = await Promise.all([getFlats(supabase, apartment.id), getCurrentMaintenancePeriod(supabase, apartment.id)])
-  const month = getRelevantWaterMonth(maintenanceMonth, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(maintenanceMonth, await getApartmentToday(supabase, apartment.id))
   const flats = getBillableFlats(allFlats)
   const reimbursementsDue = await getApartmentReimbursementsDue(supabase, apartment.id, allFlats)
   const reimbursementByFlat = new Map(reimbursementsDue.byFlat.map((r) => [r.flat.id, r.remaining]))

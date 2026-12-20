@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ApiError } from '@nivenxa/contracts'
 import type { PublishPeriodResponse, PublishPeriodReason } from '@nivenxa/contracts'
-import { monthKeyFor } from '../format'
 import { getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth, getMaintenanceMonth, getWaterReading, isPeriodFinancialStatementLocked, refreshAdvanceLines } from '../queries'
 import type { Apartment, Flat, MaintenanceMonth } from '../types'
+import { getApartmentToday } from '@/lib/living/today'
 
 // BACKEND SERVICE (framework-independent): publishing the apartment's current maintenance period. The Next.js server action and the versioned API endpoint
 // (/api/v1/living/maintenance/current/publish) both call THIS function, so web and mobile share one authoritative implementation. It knows nothing about
@@ -32,15 +32,15 @@ export interface PublishDeps {
   getWaterReading: typeof getWaterReading
   getMaintenanceMonth: typeof getMaintenanceMonth
   refreshAdvanceLines: typeof refreshAdvanceLines
-  now: () => Date
+  getApartmentToday: typeof getApartmentToday
 }
-const realDeps: PublishDeps = { getCurrentMaintenancePeriod, isPeriodFinancialStatementLocked, getFlats, getWaterReading, getMaintenanceMonth, refreshAdvanceLines, now: () => new Date() }
+const realDeps: PublishDeps = { getCurrentMaintenancePeriod, isPeriodFinancialStatementLocked, getFlats, getWaterReading, getMaintenanceMonth, refreshAdvanceLines, getApartmentToday }
 
 const NOT_READ = 'Could not read everything needed to check this period, so it was not published. Nothing was changed. Please try again.'
 const UNKNOWN = 'It could not be confirmed whether the period was published. Open the page again and check before you try once more.'
 
 export async function publishCurrentPeriod({ supabase, apartment, userId }: PublishContext, deps: PublishDeps = realDeps): Promise<PublishResult> {
-  const { getCurrentMaintenancePeriod, isPeriodFinancialStatementLocked, getFlats, getWaterReading, getMaintenanceMonth, refreshAdvanceLines } = deps
+  const { getCurrentMaintenancePeriod, isPeriodFinancialStatementLocked, getFlats, getWaterReading, getMaintenanceMonth, refreshAdvanceLines, getApartmentToday } = deps
   let current: MaintenanceMonth | null, billableFlats: Flat[]
   const missing: string[] = []
   // Every check below needs a complete answer: a read that fails throws (readOrFail.ts) and nothing is published (RE-02).
@@ -53,7 +53,7 @@ export async function publishCurrentPeriod({ supabase, apartment, userId }: Publ
 
     // Each billable flat's own water charge is part of the bill residents see the moment this publishes. A flat with no reading, or only a previous reading and no
     // current one, would publish an incomplete bill, so it is blocked. Checked against THIS period's own relevant month (see getRelevantWaterMonth), not today.
-    const relevantMonth = getRelevantWaterMonth(current, monthKeyFor(deps.now()))
+    const relevantMonth = getRelevantWaterMonth(current, await getApartmentToday(supabase, apartment.id))
     billableFlats = getBillableFlats(await getFlats(supabase, apartment.id))
     for (const flat of billableFlats) {
       const reading = await getWaterReading(supabase, flat.id, relevantMonth)

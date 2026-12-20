@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { formatReceiptNumber } from '@/lib/living/billing'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatCurrency, formatPaymentMethod, formatPaymentStatus, monthKeyFor } from '@/lib/living/format'
+import { formatCurrency, formatPaymentMethod, formatPaymentStatus } from '@/lib/living/format'
 import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getPaymentsForPeriod, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentMethod, PaymentStatus } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
@@ -16,6 +16,7 @@ import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import Tabs from '../Tabs'
+import { getApartmentToday } from '@/lib/living/today'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 
@@ -120,7 +121,8 @@ export default async function LivingPaymentsPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const t = translator(LM, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const month = getRelevantWaterMonth(current, monthKeyFor(new Date()))
+  const todayIso = await getApartmentToday(supabase, apartment.id)
+  const month = getRelevantWaterMonth(current, todayIso)
   const allFlats = await getFlats(supabase, apartment.id)
   const flats = getBillableFlats(allFlats)
 
@@ -134,8 +136,6 @@ export default async function LivingPaymentsPage() {
     : []
   const payments = current ? await getPaymentsForPeriod(supabase, current.id) : []
   const flatById = new Map(flats.map((f) => [f.id, f]))
-
-  const todayIso = new Date().toISOString().slice(0, 10)
 
   return (
     <>

@@ -436,6 +436,15 @@
         "7o"
       ],
       "released": false
+    },
+    {
+      "key": "7q",
+      "file": "20261231999920_living_apartment_local_dates.sql",
+      "sha256": "9d70acbf39048cdc4433643eb45e56edc27934770aa7d3d5bdd3adcc360c9256",
+      "requires": [
+        "7p"
+      ],
+      "released": false
     }
   ]
 }

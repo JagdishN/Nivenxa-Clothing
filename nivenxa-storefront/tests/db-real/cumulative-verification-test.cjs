@@ -145,6 +145,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7p')))
       const rows_7p = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7p: cumulative verification passes; check 520 (payment reversal) passes', overall(rows_7p) === 'PASS' && rows_7p.find((r) => r.seq === 520).status === 'PASS', failing(rows_7p))
+      await c.query(readMigration(pkf('7q')))
+      const rows_7q = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7q: cumulative verification passes; check 530 (apartment-local dates) passes', overall(rows_7q) === 'PASS' && rows_7q.find((r) => r.seq === 530).status === 'PASS', failing(rows_7q))
       last = c
     } else await c.end()
   }
@@ -152,6 +155,11 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   const t = async (label, stmt) => { await last.query('begin'); try { await last.query(stmt); rec(`TAMPER: ${label} is detected`, overall((await last.query(cum)).rows) === 'FAIL', 'not detected') } catch (e) { rec(`TAMPER: ${label} (statement failed: ${e.message.slice(0, 60)})`, false, e.message) } await last.query('rollback') }
   await t('a payment reversal that forgets the reallocations', `do $x$ declare d text := pg_get_functiondef('public.biz_i_reverse_resident_payment_exec(uuid,text,text,date)'::regprocedure); begin execute replace(d, 'v_moves := public.biz_i_reverse_payment_moves(p.id, p_date, p_reason);', 'v_moves := 0;'); end $x$`)
   await t('a client-callable reversal helper', 'grant execute on function public.biz_i_reverse_payment_moves(uuid, date, text) to authenticated')
+  await t('a function that reads the UTC day again', `do $x$ declare d text := pg_get_functiondef('public.biz_water_bulk_readings(uuid,date,jsonb,boolean,boolean)'::regprocedure); begin execute replace(d, 'public.fnd_local_today(p_apartment)', 'current_date'); end $x$`)
+  await t('a clock that is not the real one', `create or replace function public.fnd_now() returns timestamptz language sql stable as $x$ select '2026-01-01 00:00+00'::timestamptz $x$`)
+  await t('the emergency switch to the UTC day left on', readMigration('local-dates-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('a client-callable fnd_local_today', 'grant execute on function public.fnd_local_today(uuid) to authenticated')
+  await t('a membership without the day trigger', 'alter table public.fnd_memberships disable trigger a_fnd_local_day')
   await t('a missing guard on the published statements', 'drop trigger living_records_guard on public.living_financial_statements')
   await t('a switched-off guard on the expenses', 'alter table public.living_expenses disable trigger living_records_guard')
   await t('the one-answer rule switched off', 'create or replace function public.fnd_i_known(p_apartment uuid) returns void language plpgsql stable security definer set search_path = \'\' as $x$ begin return; end $x$')

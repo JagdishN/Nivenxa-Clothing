@@ -1,13 +1,14 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
-import { localToday, readSetup, setupChecks, type SetupCheck } from '@/lib/living/onboarding'
+import { readSetup, setupChecks, type SetupCheck } from '@/lib/living/onboarding'
 import { PageHeader, PermissionState, StatusBadge } from '../../_ui/ui'
 import { START } from '../../_ui/text/start'
 import { translator } from '../../_ui/i18n'
 import { AddBlock, AddFlats, FinishRecords } from './SetupTools'
 import s from '../../_ui/ui.module.scss'
 import g from './Start.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,12 +28,12 @@ export default async function GettingStartedPage() {
   const check = Object.fromEntries(setupChecks(st, bills, apartment.flat_split).map((c) => [c.key, c])) as Record<SetupCheck['key'], SetupCheck>
   const records = check.records.done
   // R50: only an apartment without settings sees the choice; its local date comes from the regional template, and existing opening balances fix the first month
-  const [tz, opening] = !records && admin ? await Promise.all([
-    supabase.from('fnd_regional_templates').select('timezone').eq('code', 'IN').maybeSingle().then((r) => (r.data as { timezone?: string } | null)?.timezone ?? 'Asia/Kolkata'),
+  const [today, opening] = !records && admin ? await Promise.all([
+    getApartmentToday(supabase, apartment.id),
     supabase.from('biz_v_opening_batches').select('cutover_date').eq('apartment_id', apartment.id).neq('status', 'cancelled').maybeSingle().then((r) => (r.data as { cutover_date?: string } | null)?.cutover_date?.slice(0, 10) ?? null),
-  ]) : ['Asia/Kolkata', null]
+  ]) : ['', null]
   const steps: { key: string; title: string; hint: string; done: boolean; optional?: boolean; href?: string; tool?: React.ReactNode }[] = [
-    { key: 'records', title: t('sRecords'), hint: t('sRecordsHint'), done: records, tool: !records && admin ? <FinishRecords lang={lang} today={localToday(tz)} openingCutover={opening} /> : undefined },
+    { key: 'records', title: t('sRecords'), hint: t('sRecordsHint'), done: records, tool: !records && admin ? <FinishRecords lang={lang} today={today} openingCutover={opening} /> : undefined },
     { key: 'blocks', title: t('sBlocks'), hint: t('sBlocksHint', { n: n(st?.blocks) }), done: check.blocks.done, optional: true, tool: records && admin ? <AddBlock lang={lang} /> : undefined },
     { key: 'flats', title: t('sFlats'), hint: t('sFlatsHint', { n: n(st?.flats) }), done: check.flats.done, tool: records && admin ? <AddFlats lang={lang} blocks={blocks} /> : undefined },
     { key: 'area', title: t('sArea'), hint: t('sAreaHint', { n: n(st?.flats_without_area) }), done: check.area.done, optional: check.area.optional, href: '/living/setup' },

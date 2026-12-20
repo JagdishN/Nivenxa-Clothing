@@ -16,9 +16,9 @@ import { MetersTab, TariffTab } from './WaterSetup'
 import BulkReadings from './BulkReadings'
 import MeterFaults from './MeterFaults'
 import UtilityFaults from './UtilityFaults'
-import { todayIST } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Water workspace. Routine monthly work (this month's billing, readings, supply and cost, history) is in the first tab row; settings that are entered once or rarely
 // (sources and the billing rule, tariffs, flats and meters, approvals) and meter faults are in a second, separately labelled row, so the monthly work never sits among configuration forms.
@@ -33,8 +33,9 @@ const KINDS = ['municipal', 'public_tanker', 'private_tanker', 'borewell', 'othe
 export default async function WaterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
   const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
+  const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(); const t = translator(WATER, lang)
-  const month = monthParam(sp.month)
+  const month = monthParam(sp.month, today)
   const tab = ([...ROUTINE, ...SETTINGS] as readonly string[]).includes(String(sp.tab)) ? String(sp.tab) : 'billing'
   const rd = await readiness(supabase, 'water', apartment.id, month)
   const get = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const r = await readView(supabase, v, apartment.id, f, o); return r.ok ? (r.value as Row[]) : null }
@@ -84,7 +85,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
       </div> : null}
 
       {tab === 'readings' ? <div>
-        <BulkReadings key={month} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
+        <BulkReadings key={month} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />
         <Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} lang={lang} />
         <div className={s.toolbar}><Drawer quiet label={t('enterOne')}>
           <OpForm path={`${A}/enter-reading`} submit={t('saveReading')} fixed={{ month }} effect={t('oneEffect', { month: monthName })} fields={[
@@ -139,8 +140,8 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
 
       {tab === 'tariff' ? <TariffTab apartmentId={apartment.id} month={month} tariffs={tariffs} supplyModes={supplyModes} config={wconfig} lang={lang} /> : null}
       {tab === 'meters' ? <MetersTab apartmentId={apartment.id} flats={flats} meters={meters ?? []} modes={flatModes} exceptions={exceptions} sources={srcOpts} lang={lang} /> : null}
-      {tab === 'faults' ? <MeterFaults lang={lang} apartmentId={apartment.id} today={todayIST()} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} /> : null}
-      {tab === 'faults' ? <UtilityFaults lang={lang} apartmentId={apartment.id} today={todayIST()} month={month} meters={meters ?? []} faults={uFaults ?? []} /> : null}
+      {tab === 'faults' ? <MeterFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} /> : null}
+      {tab === 'faults' ? <UtilityFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={uFaults ?? []} /> : null}
       {tab === 'approvals' ? <div><h2>{t('approvalsTitle')}</h2><ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={['water_tariff', 'water_supply_mode', 'flat_water_mode', 'water_rule', 'water_basis']} /></div> : null}
     </div>
   )

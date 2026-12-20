@@ -165,7 +165,7 @@ function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, paym
           <div className={s.actions}>
             <button type="button" className={s.btn} disabled={busy || !(Number(amount) > 0) || Number(amount) > owed(r)} onClick={async (e) => { if (!confirmPay) { setConfirmPay(true); return } if (!isDeliberate(e)) return; if (await act(r.expense_id, 'pay', { amount: Number(amount) })) { setAmount(''); setConfirmPay(false) } }}>{confirmPay ? c('confirmGo') : t('recordPayBtn')}</button>
             {confirmPay ? <button type="button" className={s.btnQuiet} onClick={() => setConfirmPay(false)}>{c('goBack')}</button> : null}</div></div>) : null}
-      <RecoveryPlanPanel apartmentId={apartmentId} expenseId={r.expense_id} expenseDate={r.expense_date} plan={plan} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
+      <RecoveryPlanPanel today={today} apartmentId={apartmentId} expenseId={r.expense_id} expenseDate={r.expense_date} plan={plan} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
       <ExpenseDocuments apartmentId={apartmentId} expenseId={r.expense_id} docs={docs} canEdit={r.status !== 'rejected' && r.status !== 'voided'} />
       {corrections.map((x) => <p key={x.replacement_expense_id} className={s.sub}>{x.original_expense_id === r.expense_id ? t('correctedNote') : t('replacesNote')} {t('reasonWas', { reason: x.reason, date: x.corrected_at.slice(0, 10) })}</p>)}
       {r.status === 'recognised' ? <div className={s.actions}><ExpenseCorrection apartmentId={apartmentId} expenseId={r.expense_id} amount={num(r.amount)} description={r.description} /></div> : null}

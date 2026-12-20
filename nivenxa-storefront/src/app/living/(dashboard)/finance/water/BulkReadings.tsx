@@ -26,11 +26,11 @@ interface Report { rows: Checked[]; ok: number; warnings: number; errors: number
 const PAGE = 25
 
 /** Bulk meter-reading entry. Every meter in service is a row: type or paste the closing readings (Excel and CSV paste, or upload a sheet), check them (the database validates every row and flags the odd ones), review the exceptions, and enter the whole batch at once. Nothing is entered until the batch is confirmed. */
-export default function BulkReadings({ apartmentId, month, meters, photos: photos0 = [], items: items0 = [], draft: draft0 = null }: { apartmentId: string; month: string; meters: MeterLine[]; photos?: PhotoLine[]; items?: PhotoItem[]; draft?: DraftInit | null }) {
+export default function BulkReadings({ today: today0, apartmentId, month, meters, photos: photos0 = [], items: items0 = [], draft: draft0 = null }: { today: string; apartmentId: string; month: string; meters: MeterLine[]; photos?: PhotoLine[]; items?: PhotoItem[]; draft?: DraftInit | null }) {
   const router = useRouter(); const { notify } = useToast(); const t = useT(WATER), lang = useLang(), errText = useErrorText()
   const rc = (m: string) => readingCheckText(m, t)
   const probText = (m: string) => { const x = m.match(/^Only the first (\d+) rows were read\.$/); return x ? t('onlyFirst', { n: x[1] }) : m }
-  const [today] = useState(() => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10))
+  const [today] = useState(today0)   // the apartment's day when the page was opened; the database checks every date again
   const DRAFT = `nx-bulk-readings:${apartmentId}:${month.slice(0, 7)}`
   // what the database holds, then the SHARED DRAFT (server-side, resumable on any authorised device) on top of it: a draft row is applied only onto the SAME reading it was typed over, so a draft can never overwrite a newer confirmed reading
   const init = useMemo(() => {

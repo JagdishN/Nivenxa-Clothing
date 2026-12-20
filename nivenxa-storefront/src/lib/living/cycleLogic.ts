@@ -37,10 +37,10 @@ export function resolvePlan(cycle: CycleInfo, v: RecoveryValue, lang: L = 'en'):
 }
 
 /** The information line shown INSTEAD of the current/next choice when the cycle for the expense period is already published; null when the choice is offered. */
-export function cycleNotice(c: CycleInfo, today: Date = new Date(), lang: L = 'en'): string | null {
+export function cycleNotice(c: CycleInfo, today: string, lang: L = 'en'): string | null {
   if (c.choice !== 'next_only') return null
   const target = monthLabel(c.default_month, lang)
-  const thisMonth = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}`
+  const thisMonth = today.slice(0, 7)   // the apartment's own day
   return c.natural_month.slice(0, 7) === thisMonth
     ? w('nextCurrent', lang, { t: target })
     : w('nextOther', lang, { t: target, m: monthLabel(c.natural_month, lang) })

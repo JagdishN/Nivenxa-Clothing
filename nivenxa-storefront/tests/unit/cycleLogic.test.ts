@@ -4,7 +4,7 @@ import { validateOperation } from '@nivenxa/validation'
 import { resolvePlan, cycleNotice, beforeBillingNote, currentLabel, monthLabel, DEFAULT_RECOVERY, type CycleInfo } from '../../src/lib/living/cycleLogic'
 
 const base: CycleInfo = { expense_month: '2026-12-01', billing_started: true, billing_start: '2026-10-01', natural_month: '2026-12-01', natural_published: false, default_month: '2026-12-01', next_month: '2027-01-01', choice: 'current_next', default_is_current_month: true, before_billing_start: false }
-const TODAY = new Date(Date.UTC(2026, 11, 8))
+const TODAY = '2026-12-08'
 
 test('open cycle: current goes to the default month, next to the following month; spread needs 2 to 24 whole months', () => {
   assert.deepEqual(resolvePlan(base, DEFAULT_RECOVERY), { ok: true, firstCycle: '2026-12-01', months: 1 })

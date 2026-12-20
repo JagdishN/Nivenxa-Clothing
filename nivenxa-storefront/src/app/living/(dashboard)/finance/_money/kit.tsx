@@ -9,6 +9,7 @@ import { COMMON } from '@/app/living/_ui/text/common'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import type { Tone } from '@/app/living/_ui/ui'
 import s from '@/app/living/_ui/ui.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Shared server helpers for the money screens. They read records and lay them out; every amount, balance and rule comes from the database.
 export type Row = Record<string, string | number | boolean | null>
@@ -23,13 +24,11 @@ export async function moneyCtx() {
     const r = await readView(ctx.supabase, v, ctx.apartment.id, filters, order ? { all: true, order } : {})
     return r.ok ? (r.value as Row[]) : null
   }
-  const flatList = await getFlatNumbers(ctx.supabase, ctx.apartment.id, ctx.switched)
-  return { ...ctx, lang, isManager, get, flats: flatList, t: translator(MONEY, lang), c: translator(COMMON, lang), A: `apartments/${ctx.apartment.id}/ops`, money: (n: unknown) => formatCurrency(Number(n ?? 0)) }
+  const [flatList, today] = await Promise.all([getFlatNumbers(ctx.supabase, ctx.apartment.id, ctx.switched), getApartmentToday(ctx.supabase, ctx.apartment.id)])
+  return { ...ctx, today, lang, isManager, get, flats: flatList, t: translator(MONEY, lang), c: translator(COMMON, lang), A: `apartments/${ctx.apartment.id}/ops`, money: (n: unknown) => formatCurrency(Number(n ?? 0)) }
 }
 
 export const num = (v: unknown) => Number(v ?? 0) || 0
-/** Today in India (the apartments' time zone), as YYYY-MM-DD. */
-export const todayIST = () => new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10)
 export const pageParam = (raw: string | string[] | undefined) => { const n = Number(Array.isArray(raw) ? raw[0] : raw); return Number.isInteger(n) && n > 0 && n < 10000 ? n - 1 : 0 }
 export const str = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? ''
 

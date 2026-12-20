@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cache } from 'react'
 import { brokenMeterCharge, combinedWaterRatePer1000L, maintenanceGrandTotal, paymentStatus, riseStreak, round2, slabWaterCharge, splitMaintenance, tankerAndMajeeraLiters, waterSupplyCostTotal } from './billing'
-import { daysInMonth, monthBefore, monthKeyFor } from './format'
+import { daysInMonth, monthBefore } from './format'
 import { keepForLater, LivingReadError, LivingWriteError, mustWrite, readAll, readCount, readOne, WITH_TOTAL } from './readOrFail'
 import type { AdvanceTransfer, Apartment, Bill, EventCategory, EventCollection, EventExpense, Expense, ExpenseCategory, Flat, FlatClaim, FlatLedgerEntry, InventoryCategory, InventoryUnit, LivingEvent, MaintenanceMonth, Meeting, Notice, Payment, PaymentMethod, PublishedStatement, ReimbursementSettlement, ResidentRequest, ServiceType, SlabCalculationMethod, SlabConfig, TankerRates, WaterBillingMethod, WaterBillSnapshot, WaterReading, WaterSupplyCost, WaterTierBreakdownEntry } from './types'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 /**
  * The slab config in force for a given month — the most recent one whose
@@ -160,9 +161,9 @@ export async function getCommonWaterChargeForPeriod(supabase: SupabaseClient, ap
   const commonFlats = flats.filter((f) => f.excluded_from_billing)
   if (commonFlats.length === 0) return null
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = await getApartmentToday(supabase, apartment.id)
   if (period.period_end >= today) {
-    return getCommonWaterCharge(supabase, apartment, monthKeyFor(new Date()))
+    return getCommonWaterCharge(supabase, apartment, monthOf(today))
   }
 
   let total = 0
@@ -194,15 +195,14 @@ export async function getCommonWaterChargeForPeriod(supabase: SupabaseClient, ap
  * period whose range has already ended — the normal case, most periods are
  * reviewed only once the month they cover is over, not a sign of neglect —
  * uses the period's own start month instead. Without this, any page that
- * blindly passed monthKeyFor(new Date()) as the water month would silently
+ * blindly passed today's month as the water month would silently
  * show every flat's water charge as 0 the moment "today" moved past the
  * current period's own end date with no new cycle started — confirmed to
  * have broken the Bills page and Maintenance's own Ledger tab this way.
  */
-export function getRelevantWaterMonth(period: MaintenanceMonth | null, todayMonth: string): string {
-  if (!period) return todayMonth
-  const today = new Date().toISOString().slice(0, 10)
-  return period.period_end >= today ? todayMonth : period.month
+/** `today` is the apartment's own day (getApartmentToday). */
+export function getRelevantWaterMonth(period: MaintenanceMonth | null, today: string): string {
+  return !period || period.period_end >= today ? monthOf(today) : period.month
 }
 
 /**
@@ -214,7 +214,7 @@ export function getRelevantWaterMonth(period: MaintenanceMonth | null, todayMont
  */
 export async function getBillingWaterMonth(supabase: SupabaseClient, apartmentId: string): Promise<string> {
   const period = await getCurrentMaintenancePeriod(supabase, apartmentId)
-  return getRelevantWaterMonth(period, monthKeyFor(new Date()))
+  return getRelevantWaterMonth(period, await getApartmentToday(supabase, apartmentId))
 }
 
 /** One specific period, by its own start date — used when the Admin is editing a period they already know the identity of. */
@@ -426,7 +426,7 @@ async function getOrComputeWaterCharge(
   }
 
   const computed = await computeWaterChargeForMonth(supabase, apartmentId, consumptionLiters, month)
-  const isPastMonth = month < monthKeyFor(new Date())
+  const isPastMonth = month < monthOf(await getApartmentToday(supabase, apartmentId))
   // A rate of 0 means the month's Supply Costs / tanker rates haven't been
   // entered yet (getCombinedWaterRate returns 0 when either is missing) — not
   // a real ₹0 rate. Freezing that into a permanent snapshot would keep every
@@ -1016,7 +1016,7 @@ export async function getFlatLedgerHistory(supabase: SupabaseClient, apartment: 
   if (periods.length === 0) return { openingBalance: 0, transactions: [], closingBalance: 0 }
 
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const todayMonth = monthKeyFor(new Date())
+  const todayMonth = monthOf(await getApartmentToday(supabase, apartment.id))
   const waterMonthFor = (period: MaintenanceMonth) => (currentPeriod && period.id === currentPeriod.id ? todayMonth : period.month)
 
   // Each period's bill + payments are independent of every other period — fetch them
@@ -1129,7 +1129,7 @@ export interface FlatBillHistoryEntry {
 export async function getBillHistoryForFlat(supabase: SupabaseClient, apartment: Apartment, flat: Flat): Promise<FlatBillHistoryEntry[]> {
   const periods = await getPublishedMaintenancePeriods(supabase, apartment.id)
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const todayMonth = monthKeyFor(new Date())
+  const todayMonth = monthOf(await getApartmentToday(supabase, apartment.id))
   const waterMonthFor = (period: MaintenanceMonth) => (currentPeriod && period.id === currentPeriod.id ? todayMonth : period.month)
 
   const entries = await Promise.all(
@@ -1649,7 +1649,7 @@ export async function computeFinancialStatements(supabase: SupabaseClient, apart
 
   const flats = getBillableFlats(await getFlats(supabase, apartment.id))
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const todayMonth = monthKeyFor(new Date())
+  const todayMonth = monthOf(await getApartmentToday(supabase, apartment.id))
   const waterMonthFor = (period: MaintenanceMonth) => (currentPeriod && period.id === currentPeriod.id ? todayMonth : period.month)
 
   let runningBalance = apartment.opening_cash_balance ?? 0

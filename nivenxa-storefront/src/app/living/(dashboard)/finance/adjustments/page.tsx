@@ -11,6 +11,7 @@ import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { monthParam } from '../shared'
 import s from '@/app/living/_ui/ui.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Automatic adjustments (package 7e): whether publication applies advances and money owed to residents to their bills, and every adjustment made. The setting and its
 // approval, the exclusions and the history all live in the database (biz_v_adjustment_settings, biz_v_bill_adjustments, biz_propose/decide_adjustment_policy,
@@ -19,6 +20,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function AdjustmentsPage() {
   const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
+  const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(), t = translator(BILLING, lang)
   const monthName = (m: unknown) => new Date(`${String(m).slice(0, 7)}-01T00:00:00`).toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' })
   const [sv, hv, flatRows] = await Promise.all([
@@ -29,7 +31,7 @@ export default async function AdjustmentsPage() {
   if (!sv.ok || !hv.ok) return <div className={s.root}><PageHeader title={t('adjTitle')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const settings = sv.value as Row[]
   const order = (p: unknown) => (p === 'advance_first' ? t('orderAdvFirst') : t('orderReimbFirst'))
-  const thisMonth = monthParam(undefined).slice(0, 7) // the current month in India Standard Time
+  const thisMonth = monthParam(undefined, today).slice(0, 7) // the current month of the apartment
   // The setting in force is the approved one with the latest start on or before this month; approved ones starting later are shown as coming.
   const active = settings.filter((x) => x.status === 'active').sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)))
   const current = active.find((x) => String(x.effective_from).slice(0, 7) <= thisMonth) ?? null

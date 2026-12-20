@@ -21,7 +21,7 @@ function setup(o: { current?: MaintenanceMonth | null; locked?: boolean; reading
     getWaterReading: async (_s: unknown, flatId: string) => (o.readings ? (o.readings[flatId] ?? null) : { previous_reading: 1, current_reading: 2 }),
     getMaintenanceMonth: async () => period,
     refreshAdvanceLines: async (_s: unknown, _a: unknown, flats: Flat[]) => { for (const f of flats) log.push('sync:' + f.flat_no); return [] },
-    now: () => new Date('2026-03-20T00:00:00Z'),
+    getApartmentToday: async () => '2026-03-20',
   } as unknown as PublishDeps
   return { supabase, deps, log }
 }

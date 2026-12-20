@@ -12,6 +12,7 @@ import { LOCALE, translator } from '../../_ui/i18n'
 import { monthParam } from '../finance/shared'
 import s from '../../_ui/ui.module.scss'
 import d from './Dashboard.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // The administrator's and treasurer's overview when the financial module is on. It answers four questions in order: what needs attention, what to do next,
 // how this month's collection is going, and where the money stands. Every amount comes from biz_v_apartment_dashboard, the billing workspace and
@@ -21,7 +22,7 @@ type Apartment = Awaited<ReturnType<typeof requireMembership>>['apartment']
 
 export default async function ManagerHome({ supabase, apartment, lang }: { supabase: Supabase; apartment: Apartment; lang: Lang }) {
   const t = translator(HOME, lang), loc = LOCALE[lang]
-  const month = monthParam(undefined)
+  const month = monthParam(undefined, await getApartmentToday(supabase, apartment.id))
   const [dv, wsr, setup, recent] = await Promise.all([
     readView(supabase, 'apartmentDashboard', apartment.id),
     runOperation(supabase, 'apartment', apartment.id, 'billing/workspace', { month }, null),

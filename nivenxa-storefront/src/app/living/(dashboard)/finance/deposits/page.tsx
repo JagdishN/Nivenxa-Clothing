@@ -1,7 +1,7 @@
 import { DataTable, EmptyState, ErrorState, Money, PageHeader, PermissionState, StatCard, StatusBadge } from '@/app/living/_ui/ui'
 import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from '../OpForm'
-import { moneyCtx, num, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, todayIST, type Row } from '../_money/kit'
+import { moneyCtx, num, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -10,10 +10,9 @@ import theme from '../../../LivingTheme.module.scss'
 export const dynamic = 'force-dynamic'
 
 export default async function DepositsPage() {
-  const { isManager, t, get, flats, A, money } = await moneyCtx()
+  const { isManager, t, get, flats, A, money, today } = await moneyCtx()
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('dpTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const [deposits, entries, purposes] = await Promise.all([get('deposits'), get('depositEntries'), get('depositPurposes')])
-  const today = todayIST()
   const sum = (k: string) => (deposits ?? []).reduce((a, x) => a + num(x[k]), 0)
   const purposeOpts = (purposes ?? []).filter((p) => p.active !== false).map((p) => ({ value: String(p.code), label: String(p.name) }))
   const entryKind = (k: unknown) => (['receive', 'collect', 'deposit_received'].includes(String(k)) ? t('de_receive') : ['refund', 'deposit_refund'].includes(String(k)) ? t('de_refund') : ['deduct', 'deposit_deduction'].includes(String(k)) ? t('de_deduct') : String(k ?? ''))

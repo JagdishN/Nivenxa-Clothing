@@ -13,9 +13,9 @@ import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import ImportPanel from '../ImportPanel'
 import BankLineActions from '../BankLineActions'
-import { todayIST } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Bank reconciliation. Every statement line is in one of the states the database decides (biz_v_bank_lines.match_status): matched, partly matched or not matched.
 // "Needs review" collects what is waiting for a person: an imported statement not yet confirmed (with its errors and duplicates) and recorded payments a statement only partly supports.
@@ -31,6 +31,7 @@ const BASE = '/living/finance/bank'
 export default async function BankPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
   const { supabase, apartment, membership } = await requireMembership()
+  const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(); const t = translator(BANK, lang)
   const admin = membership.role === 'admin'
   const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} />{body}</div>
@@ -55,7 +56,6 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const stagedSt = statements.filter((x) => x.status === 'staged')
   const staged = await Promise.all(stagedSt.map(async (x) => ({ x, rows: await rd(supabase, 'bankStageRows', apartment.id, { statement_id: String(x.statement_id) }, { all: true, order: 'row_no' }) })))
   const flats = flatRows.map((f) => ({ value: String(f.flat_id), label: `${f.flat_no}` }))
-  const today = todayIST()
   const by = (st: string) => lines.filter((l) => l.match_status === st)
   const sum = (xs: Row[], k: string) => xs.reduce((a, x) => a + num(x[k]), 0)
   const partlySeen = book.filter((b) => b.statement_status === 'partly_seen')

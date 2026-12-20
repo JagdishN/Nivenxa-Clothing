@@ -14,6 +14,7 @@ import MaterialIcon from '../../../MaterialIcon'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
 import Tabs from '../../Tabs'
+import { getApartmentToday } from '@/lib/living/today'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 
@@ -198,7 +199,7 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
   const spent = sumEventExpenses(expenses)
   const billableFlats = getBillableFlats(flats)
   const flatById = new Map(flats.map((f) => [f.id, f]))
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = await getApartmentToday(supabase, apartment.id)
   const boundRecordCollectionsForFlats = recordCollectionsForFlatsAction.bind(null, event.id)
   const boundRecordCollection = recordCollectionAction.bind(null, event.id)
   const boundRecordExpense = recordExpenseAction.bind(null, event.id)

@@ -5,7 +5,7 @@ import { LATE, lateReasonText } from '@/app/living/_ui/text/late'
 import { runOperation } from '@/lib/living/api/operations'
 import OpForm from '../OpForm'
 import { Tabs } from '../shared'
-import { moneyCtx, num, str, todayIST, type Row } from '../_money/kit'
+import { moneyCtx, num, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -20,7 +20,7 @@ const TONE: Record<string, Tone> = { waiting: 'warn', active: 'ok', rejected: 'b
 
 export default async function LateChargesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { isManager, get, A, lang, money, supabase, apartment } = await moneyCtx()
+  const { isManager, get, A, lang, money, supabase, apartment, today } = await moneyCtx()
   const t = translator(LATE, lang)
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tabs = (['charges', 'prepare', 'policy', 'disputes', 'corrections'] as const).map((id) => ({ id, label: t(`tab${id[0].toUpperCase()}${id.slice(1)}` as keyof typeof LATE) }))
@@ -33,7 +33,7 @@ export default async function LateChargesPage({ searchParams }: { searchParams: 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
       <PageHeader title={t('title')} sub={t('lead')} />
-      <Tabs base={BASE} month={todayIST().slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
+      <Tabs base={BASE} month={today.slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
       {tab === 'charges' ? await Charges() : tab === 'prepare' ? await Prepare() : tab === 'policy' ? Policy() : tab === 'disputes' ? await Disputes() : await Corrections()}
     </div>
   )

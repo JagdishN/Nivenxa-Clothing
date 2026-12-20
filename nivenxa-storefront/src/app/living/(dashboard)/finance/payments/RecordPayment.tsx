@@ -19,12 +19,12 @@ type Choice = 'other_dues' | 'late_charges' | 'advance' | 'unapplied'
 const CONFIRMATIONS = [['manager_confirmed_bank_statement', 'c_bank'], ['manager_confirmed_cash_receipt', 'c_cash'], ['manager_confirmed_cheque_cleared', 'c_cheque']] as const
 
 /** Records a payment a manager has CONFIRMED. A payment is never confirmed by opening a payment app or by a screenshot: the confirmation choices are the only evidence the system accepts. */
-export default function RecordPayment({ apartmentId, flats, bills }: { apartmentId: string; flats: { id: string; flat_no: string }[]; bills: OpenBill[] }) {
+export default function RecordPayment({ today, apartmentId, flats, bills }: { today: string; apartmentId: string; flats: { id: string; flat_no: string }[]; bills: OpenBill[] }) {
   const router = useRouter(); const t = useT(MONEY), c = useT(COMMON), errText = useErrorText()
   const [confirming, setConfirming] = useState(false)
   const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [flat, setFlat] = useState(''), [mode, setMode] = useState<'auto' | 'select'>('auto'), [amount, setAmount] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10)), [into, setInto] = useState('BANK'), [method, setMethod] = useState('bank_transfer'), [confirmation, setConfirmation] = useState('manager_confirmed_bank_statement'), [reference, setReference] = useState('')
+  const [date, setDate] = useState(today), [into, setInto] = useState('BANK'), [method, setMethod] = useState('bank_transfer'), [confirmation, setConfirmation] = useState('manager_confirmed_bank_statement'), [reference, setReference] = useState('')
   const [pick, setPick] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [key] = useState(newIdempotencyKey)

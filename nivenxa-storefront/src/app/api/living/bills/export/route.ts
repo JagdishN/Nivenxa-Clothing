@@ -4,6 +4,7 @@ import { getLivingMembership } from '@/lib/living/auth'
 import { formatPaymentMethod, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
 import { maintenanceGrandTotal } from '@/lib/living/billing'
 import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getPaymentsForPeriod, getRelevantWaterMonth, getWaterReading } from '@/lib/living/queries'
+import { getApartmentToday } from '@/lib/living/today'
 
 const CURRENCY_FORMAT = '#,##0.00'
 
@@ -28,7 +29,7 @@ export async function GET() {
   // this, every flat's Water column (and the whole Water Meters sheet) would
   // silently come back empty whenever the current period has already ended
   // and no new one's been started yet, same bug already found on 7 other pages.
-  const month = getRelevantWaterMonth(maintenancePeriod, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(maintenancePeriod, await getApartmentToday(supabase, apartment.id))
 
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'Nivenxa Living'

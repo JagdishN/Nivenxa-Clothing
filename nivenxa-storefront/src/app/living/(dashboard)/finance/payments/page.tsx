@@ -6,7 +6,7 @@ import OpForm from '../OpForm'
 import { Tabs, monthParam } from '../shared'
 import RecordPayment, { type OpenBill } from './RecordPayment'
 import ApplyHeld, { type HeldBill } from './ApplyHeld'
-import { Pager, moneyCtx, num, pageParam, statusText, statusTone, methodText, str, todayIST, type Row } from '../_money/kit'
+import { Pager, moneyCtx, num, pageParam, statusText, statusTone, methodText, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 
@@ -18,21 +18,20 @@ const SIZE = 25
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, isManager, lang, t, get, flats, A, money } = await moneyCtx()
+  const { supabase, apartment, isManager, lang, t, get, flats, A, money, today } = await moneyCtx()
   const tabs = isManager
     ? [{ id: 'record', label: t('tabRecord') }, { id: 'history', label: t('tabHistory') }, { id: 'settled', label: t('tabSettled') }, { id: 'unapplied', label: t('tabUnapplied') }]
     : [{ id: 'history', label: t('tabMine') }, { id: 'settled', label: t('tabSettled') }]
   const tab = tabs.some((x) => x.id === sp.tab) ? String(sp.tab) : tabs[0].id
-  const month = monthParam(sp.month)
+  const month = monthParam(sp.month, today)
   const page = pageParam(sp.page), flatId = flats.some((f) => f.id === str(sp.flat)) ? str(sp.flat) : ''
   const flatNo = (id: unknown) => flats.find((f) => f.id === id)?.flat_no ?? ''
-  const today = todayIST()
   const filters: Record<string, string> = flatId ? { flat_id: flatId } : {}
 
   let body: React.ReactNode = null
   if (tab === 'record' && isManager) {
     const bills = await get('bills')
-    body = bills === null ? <ErrorState title={t('notAvailable')} /> : <RecordPayment apartmentId={apartment.id} flats={flats} bills={bills as unknown as OpenBill[]} />
+    body = bills === null ? <ErrorState title={t('notAvailable')} /> : <RecordPayment today={today} apartmentId={apartment.id} flats={flats} bills={bills as unknown as OpenBill[]} />
   } else if (tab === 'history' || tab === 'settled') {
     const r = tab === 'history'
       ? await readViewPage(supabase, 'paymentHistory', apartment.id, { order: 'paid_date', page, size: SIZE, filters })

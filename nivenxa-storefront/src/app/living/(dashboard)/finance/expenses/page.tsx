@@ -3,7 +3,7 @@ import { readView, readViewPage } from '@/lib/living/api/finance'
 import { ErrorState, Money, PageHeader, StatCard } from '@/app/living/_ui/ui'
 import { translator } from '@/app/living/_ui/i18n'
 import { EXPENSE } from '@/app/living/_ui/text/expenses'
-import { Pager, moneyCtx, pageParam, str, todayIST } from '../_money/kit'
+import { Pager, moneyCtx, pageParam, str } from '../_money/kit'
 import type { PlanRow } from './RecoveryPlanPanel'
 import type { DocumentRow } from './ExpenseDocuments'
 import type { ClaimReviewRow } from './ClaimReview'
@@ -21,7 +21,7 @@ const STATUSES = ['draft', 'submitted', 'returned', 'approved', 'recognised', 'r
 
 export default async function LedgerExpensesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, membership, isManager, lang, t: tm, flats } = await moneyCtx()
+  const { supabase, apartment, membership, isManager, lang, t: tm, flats, today } = await moneyCtx()
   const t = translator(EXPENSE, lang)
   const view = isManager ? 'expenseManagement' : 'expenditure'
   const page = pageParam(sp.page)
@@ -65,7 +65,7 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
           {isManager ? <div className={s.field}><label htmlFor="e-st">{t('statusFilter')}</label><select id="e-st" name="status" className={s.select} defaultValue={status}><option value="">{t('allStatuses')}</option>{STATUSES.map((k) => <option key={k} value={k}>{t(`s_${k}`)}</option>)}</select></div> : null}
           <button type="submit" className={s.btnQuiet}>{t('show')}</button>{filtered ? <Link className={s.btnQuiet} href={clearHref}>{t('clear')}</Link> : null}
         </form>
-        <ExpenseWorkspace today={todayIST()} apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={list.value.rows as ExpenseRow[]} pinned={pinned} filtered={filtered}
+        <ExpenseWorkspace today={today} apartmentId={apartment.id} isManager={isManager} isAdmin={membership.role === 'admin'} rows={list.value.rows as ExpenseRow[]} pinned={pinned} filtered={filtered}
           policies={policies as unknown as PolicyRow[]} approvals={approvals as unknown as ApprovalRow[]}
           lookups={{ claimReviews: claimReviews as unknown as ClaimReviewRow[], plans: plans as unknown as PlanRow[], documents: documents as unknown as DocumentRow[], corrections: corrections as unknown as CorrectionRow[], categories: (cats ?? []) as unknown as CategoryRow[], vendors: (vendors ?? []) as unknown as { id: string; name: string }[], flats, payments: payments as unknown as PaymentRow[], schedules: schedules as unknown as ScheduleRow[], instalments: instalments as unknown as InstalmentRow[] }} />
         <Pager base={BASE} params={{ status, q }} page={page} more={list.value.more} t={tm} />

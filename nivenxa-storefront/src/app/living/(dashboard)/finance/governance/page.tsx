@@ -4,7 +4,7 @@ import { translator, type T } from '@/app/living/_ui/i18n'
 import { GOV } from '@/app/living/_ui/text/govern'
 import OpForm from '../OpForm'
 import { Tabs } from '../shared'
-import { moneyCtx, statusTone, str, todayIST, type Row } from '../_money/kit'
+import { moneyCtx, statusTone, str, type Row } from '../_money/kit'
 import { roleInstantText } from '@/lib/living/roleExpiry'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
@@ -21,9 +21,9 @@ const day = (v: unknown) => String(v ?? '').slice(0, 10)
 
 export default async function GovernancePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { isManager, get, A, lang, money } = await moneyCtx()
+  const { isManager, get, A, lang, money, today } = await moneyCtx()
   const t = translator(GOV, lang)
-  const month = todayIST().slice(0, 8) + '01'
+  const month = today.slice(0, 8) + '01'
   const tabs = isManager ? [{ id: 'people', label: t('tabPeople') }, { id: 'requests', label: t('tabRequests') }, { id: 'policy', label: t('tabPolicy') }, { id: 'recovery', label: t('tabRecovery') }] : [{ id: 'recovery', label: t('tabRecovery') }]
   const tab = tabs.some((x) => x.id === str(sp.tab)) ? str(sp.tab) : tabs[0].id
   const roleText = (r: unknown) => k(t, 'r_', r)

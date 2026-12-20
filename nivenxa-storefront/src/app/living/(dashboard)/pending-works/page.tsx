@@ -12,6 +12,7 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
+import { getApartmentToday } from '@/lib/living/today'
 
 async function addPendingItemAction(formData: FormData) {
   'use server'
@@ -33,7 +34,7 @@ async function addPendingItemAction(formData: FormData) {
     description,
     amount,
     reason: reason || null,
-    raised_at: raisedAt || new Date().toISOString().slice(0, 10),
+    raised_at: raisedAt || (await getApartmentToday(supabase, apartment.id)),
     created_by: userId,
   })
   if (error) {
@@ -96,6 +97,7 @@ async function deletePendingItemAction(id: string) {
 export default async function LivingPendingWorksPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const t = translator(COMM, lang)
+  const today = await getApartmentToday(supabase, apartment.id)
   const { data } = await supabase
     .from('living_pending_items')
     .select('*')
@@ -155,7 +157,7 @@ export default async function LivingPendingWorksPage() {
                       <label className={theme.label} htmlFor="raised_at">
                         {t('date')}
                       </label>
-                      <input id="raised_at" name="raised_at" type="date" className={theme.input} defaultValue={new Date().toISOString().slice(0, 10)} />
+                      <input id="raised_at" name="raised_at" type="date" className={theme.input} defaultValue={today} />
                     </div>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '12rem' }}>
                       <label className={theme.label} htmlFor="reason">

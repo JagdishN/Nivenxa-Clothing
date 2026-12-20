@@ -6,7 +6,7 @@ import { REPORT } from '@/app/living/_ui/text/report'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
 import { runOperation } from '@/lib/living/api/operations'
 import { regionalFor } from '@/lib/living/api/exports'
-import { moneyCtx, num, pageParam, str, todayIST, Pager, type Row } from '../_money/kit'
+import { moneyCtx, num, pageParam, str, Pager, type Row } from '../_money/kit'
 import { BarList, ColumnChart, LineChart } from './Charts'
 import { buildDuesAgeing, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgeing'
 import s from '@/app/living/_ui/ui.module.scss'
@@ -34,12 +34,12 @@ const has = <D extends object>(d: D, k: string): k is Extract<keyof D, string> =
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { isManager, get, lang, supabase, apartment, t: tm } = await moneyCtx()
+  const { isManager, get, lang, supabase, apartment, t: tm, today } = await moneyCtx()
   const t = translator(REPORT, lang), tf = translator(FUND, lang), te = translator(EXPENSE_CATEGORY, lang), ti = translator(INCOME_CATEGORY, lang)
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
 
   // ── the range, from the address ──
-  const today = todayIST(), fyStart = `${Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 4 ? 1 : 0)}-04-01`
+  const fyStart = `${Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 4 ? 1 : 0)}-04-01`
   const g = (GRAN as readonly string[]).includes(str(sp.g)) ? str(sp.g) : 'monthly'
   const from = DATE.test(str(sp.from)) ? str(sp.from) : fyStart, to = DATE.test(str(sp.to)) ? str(sp.to) : today
   const cmp = str(sp.cmp) !== '0'

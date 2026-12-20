@@ -5,7 +5,7 @@ import { getLang } from '@/lib/living/i18n'
 import { monthParam } from '../finance/shared'
 import BillingSummary from './Summary'
 import { maintenanceGrandTotal } from '@/lib/living/billing'
-import { formatCurrency, formatMonthLabel, monthKeyFor } from '@/lib/living/format'
+import { formatCurrency, formatMonthLabel } from '@/lib/living/format'
 import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth, getWaterSupplyCost } from '@/lib/living/queries'
 import { translator } from '@/app/living/_ui/i18n'
 import { LH } from '@/app/living/_ui/text/legacyHome'
@@ -13,6 +13,7 @@ import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import styles from './BillingOverview.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 /**
  * "What is the status of this month's billing?" — distinct from the Bills
@@ -23,12 +24,12 @@ import styles from './BillingOverview.module.scss'
 export default async function LivingBillingOverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   // With the finance module the summary reads the published bills only (the older version below recalculates from the legacy tables).
-  if ((await currentFinanceMode()) === 'new') return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month)} lang={await getLang()} />
+  if ((await currentFinanceMode()) === 'new') return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month, await getApartmentToday(supabase, apartment.id))} lang={await getLang()} />
   const lang = await getLang()
   const t = translator(LH, lang), tm = translator(LM, lang)
   const tick = (done: boolean) => (done ? t('done') : t('notDone'))
   const [currentPeriod, flats] = await Promise.all([getCurrentMaintenancePeriod(supabase, apartment.id), getFlats(supabase, apartment.id)])
-  const month = getRelevantWaterMonth(currentPeriod, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(currentPeriod, await getApartmentToday(supabase, apartment.id))
   const waterSupplyCost = await getWaterSupplyCost(supabase, apartment.id, month)
   const billableFlats = getBillableFlats(flats)
   const bills = await Promise.all(

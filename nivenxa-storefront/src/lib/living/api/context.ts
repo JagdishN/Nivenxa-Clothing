@@ -4,10 +4,10 @@ import { authenticateRequest, type AuthResult, type VerifiedIdentity } from '@/p
 import { createLivingServerClient } from '../supabaseServer'
 import { authorizeFlatRead, type Decision, type FlatRow, type MembershipRow } from './access'
 import { flatContacts, getFlatWithContact, withContact, getCurrentMaintenancePeriod, getAllPaymentsForFlat, computeBillForFlat, getFlatLedgerHistory, getRelevantWaterMonth } from '../queries'
-import { monthKeyFor } from '../format'
 import type { Apartment, Flat } from '../types'
 import { toDashboard, toLedgerResponse, toMe, toPaymentHistory } from './mappers'
 import type { DashboardResponse, FlatLedgerResponse, MeResponse, PaymentHistoryResponse } from '@nivenxa/contracts'
+import { getApartmentToday } from '@/lib/living/today'
 
 /** Living's authentication: the platform abstraction with Living's cookie client for web callers. */
 export const authenticateLiving = (request: Request): Promise<AuthResult> => authenticateRequest(request, { cookieClient: createLivingServerClient })
@@ -55,7 +55,7 @@ export async function loadFlatAccess(identity: VerifiedIdentity, flatId: string)
 export async function getFlatDashboard({ identity, flat, apartment }: FlatAccess): Promise<DashboardResponse> {
   const { supabase } = identity
   const period = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const month = getRelevantWaterMonth(period, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(period, await getApartmentToday(supabase, apartment.id))
   const [bill, payments] = await Promise.all([computeBillForFlat(supabase, apartment, flat, month, { maintenanceMonth: period }), getAllPaymentsForFlat(supabase, apartment.id, flat.id)])
   return toDashboard(apartment, flat, period, bill, payments)
 }

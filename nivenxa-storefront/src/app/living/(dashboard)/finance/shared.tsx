@@ -11,12 +11,11 @@ import { readinessDetail, readinessText } from '@/lib/living/messages'
 import { formatCurrency } from '@/lib/living/format'
 
 // Helpers shared by the water and maintenance workspaces (server components).
-/** First day of the month from ?month=YYYY-MM (defaults to the current month in India Standard Time). */
-export function monthParam(raw: string | string[] | undefined): string {
+/** First day of the month from ?month=YYYY-MM (defaults to the month of `today`, the apartment's own day: getApartmentToday). */
+export function monthParam(raw: string | string[] | undefined, today: string): string {
   const v = Array.isArray(raw) ? raw[0] : raw
   if (v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return v + '-01'
-  const now = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 7)
-  return now + '-01'
+  return today.slice(0, 7) + '-01'
 }
 export const monthLabel = (m: string) => new Date(m + 'T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 export const monthKey = (m: string) => m.slice(0, 7)

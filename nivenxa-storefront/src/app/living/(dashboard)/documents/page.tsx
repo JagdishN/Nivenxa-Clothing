@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatMonthLabel, monthKeyFor } from '@/lib/living/format'
+import { formatMonthLabel } from '@/lib/living/format'
 import { getLang, type Lang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
@@ -12,6 +12,7 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 const BUCKET = 'living-documents'
 
@@ -21,7 +22,7 @@ async function uploadAction(formData: FormData) {
   const lang = await getLang(), t = translator(COMM, lang)
   const file = formData.get('file') as File | null
   const label = String(formData.get('label') ?? '').trim()
-  const month = String(formData.get('month') ?? monthKeyFor(new Date()))
+  const month = String(formData.get('month') ?? monthOf(await getApartmentToday(supabase, apartment.id)))
   if (!file || file.size === 0 || !label) {
     await setLivingError(t('needFileLabel'))
     redirect('/living/documents')
@@ -71,6 +72,7 @@ export default async function LivingDocumentsPage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
   const t = translator(COMM, lang)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
+  const thisMonth = monthOf(await getApartmentToday(supabase, apartment.id))
 
   const { data: docs } = await supabase
     .from('living_bill_documents')
@@ -122,7 +124,7 @@ export default async function LivingDocumentsPage() {
                       <label className={theme.label} htmlFor="month">
                         {t('month')}
                       </label>
-                      <input id="month" name="month" type="date" className={theme.input} defaultValue={monthKeyFor(new Date())} required />
+                      <input id="month" name="month" type="date" className={theme.input} defaultValue={thisMonth} required />
                     </div>
                     <div className={theme.field}>
                       <input type="file" name="file" aria-label={t('file')} required />

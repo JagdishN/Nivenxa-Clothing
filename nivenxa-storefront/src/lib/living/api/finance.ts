@@ -70,7 +70,7 @@ export async function expenseAction(supabase: SupabaseClient, expenseId: string,
     case 'reject': res = await rpc(supabase, 'biz_reject_expense', { p_expense: expenseId, p_reason: r.reason }); break
     case 'recognise': res = await rpc(supabase, 'biz_recognise_expense', { p_expense: expenseId }); break
     case 'void': res = await rpc(supabase, 'biz_void_expense', { p_expense: expenseId, p_reason: r.reason, ...(r.date ? { p_date: r.date } : {}) }); break
-    case 'pay': res = await rpc(supabase, 'biz_pay_expense', { p_expense: expenseId, p_key: idempotencyKey, p_date: r.date ?? new Date().toISOString().slice(0, 10), p_amount: r.amount, p_from: r.from ?? 'BANK' }); break
+    case 'pay': res = await rpc(supabase, 'biz_pay_expense', { p_expense: expenseId, p_key: idempotencyKey, p_date: r.date ?? null, p_amount: r.amount, p_from: r.from ?? 'BANK' }); break
     case 'schedule-recovery': { if (r.months === undefined && r.firstCycle === undefined) { const p = await rpc<string>(supabase, 'biz_create_planned_recovery_schedule', { p_expense: expenseId, p_confirm_shift: r.confirmShift ?? false }); if (!p.ok) return p; return { ok: true, value: { ok: true, scheduleId: p.value } } }
       const s = await rpc<string>(supabase, 'biz_create_recovery_schedule', { p_expense: expenseId, p_months: r.months ?? null, p_first_cycle: r.firstCycle ?? null, p_allocation: r.allocation ?? 'equal', p_exempt_flats: r.exemptFlatIds ?? [] }); if (!s.ok) return s; return { ok: true, value: { ok: true, scheduleId: s.value } } }
     case 'decide-recovery': res = await rpc(supabase, 'biz_decide_recovery', { p_expense: expenseId, p_decision: r.decision }); break

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel } from '@/lib/living/format'
 import { riseStreak } from '@/lib/living/billing'
 import { computeBillForFlat, getBillHistoryForFlat, getCurrentMaintenancePeriod, getEffectiveSlabConfig, getFlats, getReadingHistory, getRelevantWaterMonth, getReimbursementBalanceForFlat } from '@/lib/living/queries'
 import type { PaymentStatus } from '@/lib/living/types'
@@ -15,6 +15,7 @@ import { LM } from '@/app/living/_ui/text/legacyMoney'
 import { COMM } from '@/app/living/_ui/text/community'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 function disputeStatusPillClass(status: string): string {
   if (status === 'resolved') return theme.pillOk
@@ -77,7 +78,7 @@ export default async function LivingBillPage() {
   if ((await currentFinanceMode()) === 'new') redirect('/living/finance/my-bills')
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(['owner']), getLang()])
   const t = translator(LM, lang), tc = translator(COMM, lang)
-  const month = monthKeyFor(new Date())
+  const today = await getApartmentToday(supabase, apartment.id)
 
   if (!membership.flat_id) {
     return (
@@ -92,7 +93,7 @@ export default async function LivingBillPage() {
   if (!flat) redirect('/living/home')
 
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  const billMonth = getRelevantWaterMonth(currentPeriod, month)
+  const billMonth = getRelevantWaterMonth(currentPeriod, today)
   const [bill, history, slab, billHistory, reimbursementBalance] = await Promise.all([
     computeBillForFlat(supabase, apartment, flat, billMonth, { maintenanceMonth: currentPeriod }),
     getReadingHistory(supabase, flat.id, 6),

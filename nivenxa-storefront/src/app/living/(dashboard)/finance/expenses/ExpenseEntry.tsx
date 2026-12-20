@@ -143,7 +143,7 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
         </div>
         <span className={s.sub}>{t('onlyRecovered')}</span>
       </fieldset>
-      {who === 'recover' ? (cycle ? <RecoveryChoice cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : <p className={s.sub} role="status">{cycleErr ?? t('checkingCycles')}</p>) : null}
+      {who === 'recover' ? (cycle ? <RecoveryChoice today={today} cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : <p className={s.sub} role="status">{cycleErr ?? t('checkingCycles')}</p>) : null}
 
       <details style={{ marginBottom: '0.75rem' }}>
         <summary>{t('accounting')}</summary>

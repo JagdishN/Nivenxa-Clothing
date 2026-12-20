@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatCurrency, formatMonthLabel, monthKeyFor } from '@/lib/living/format'
+import { formatCurrency, formatMonthLabel } from '@/lib/living/format'
 import ConfirmSubmitButton from '../../ConfirmSubmitButton'
 import MaterialIcon from '../../../MaterialIcon'
 import theme from '../../../LivingTheme.module.scss'
@@ -12,6 +12,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import styles from './Tankers.module.scss'
+import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 /** Fetches the row for `effectiveFrom` if one already exists, so a save from one tab never blanks the other tab's fields. */
 async function getExistingRate(supabase: Awaited<ReturnType<typeof requireMembership>>['supabase'], apartmentId: string, effectiveFrom: string) {
@@ -91,7 +92,7 @@ async function deleteRateAction(id: string) {
 export default async function LivingTankerSettingsPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin']), getLang()])
   const t = translator(LSET, lang)
-  const month = monthKeyFor(new Date())
+  const month = monthOf(await getApartmentToday(supabase, apartment.id))
 
   const { data: rates } = await supabase
     .from('living_tanker_rates')

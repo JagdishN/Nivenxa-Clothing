@@ -9,6 +9,7 @@ import { HOME } from '@/app/living/_ui/text/home'
 import { LOCALE, translator } from '@/app/living/_ui/i18n'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
 
 // Apartment financial dashboard (management). Billed, collected and outstanding amounts, actual expenditure, cash, liabilities to vendors and residents, advances, recovery and funds are kept apart
 // on purpose: they are different things. Every number is read from the database view biz_v_apartment_dashboard (itself built from the ledger and the other financial views); this page computes nothing.
@@ -18,11 +19,12 @@ const num = (x: unknown) => Number(x ?? 0)
 
 export default async function DashboardPage() {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(), t = translator(HOME, lang)
   const dv = await readView(supabase, 'apartmentDashboard', apartment.id)
   const d = dv.ok ? (dv.value as Row[])[0] : undefined
   if (!dv.ok || !d) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('dashTitle')} /><ErrorState title={t('notReady')} hint={t('notReadyHint')} /></div>
-  const month = monthParam(undefined)
+  const month = monthParam(undefined, today)
   const wsr = await runOperation(supabase, 'apartment', apartment.id, 'billing/workspace', { month }, null)
   const ws = wsr.ok ? (wsr.value as { steps: { step: string; blockers: number }[]; can_publish: boolean; maintenance: { calculation: string } }) : null
   const blockers = ws ? ws.steps.reduce((a, x) => a + x.blockers, 0) : null
