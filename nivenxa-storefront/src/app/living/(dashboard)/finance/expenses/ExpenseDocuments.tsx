@@ -1,4 +1,5 @@
 'use client'
+import { useDayOf } from '@/app/living/_ui/ZoneContext'
 import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -15,7 +16,7 @@ const label = (path: string) => path.split('/').pop()!.slice(37)
 
 /** Supporting documents of one expense: download, attach more, remove (recorded with a reason; the stored object is kept for audit). Access is decided by the database and the storage policy. */
 export default function ExpenseDocuments({ apartmentId, expenseId, docs, canEdit }: { apartmentId: string; expenseId: string; docs: DocumentRow[]; canEdit: boolean }) {
-  const router = useRouter(); const { notify } = useToast(); const t = useT(EXPENSE), errText = useErrorText()
+  const router = useRouter(); const { notify } = useToast(); const on = useDayOf(), t = useT(EXPENSE), errText = useErrorText()
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [target, setTarget] = useState<DocumentRow | null>(null), [reason, setReason] = useState('')
   const dlg = useRef<HTMLDialogElement>(null)
   async function add(files: FileList | null) {
@@ -42,7 +43,7 @@ export default function ExpenseDocuments({ apartmentId, expenseId, docs, canEdit
         <ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{docs.map((d) => (
           <li key={d.document_id} className={s.fileRow}>
             <a href={`/api/v1/living/finance/apartments/${apartmentId}/expenses/${expenseId}/documents/${d.document_id}`} download>{label(d.storage_path)}</a>
-            <span className={s.sub}>{d.mime_type.replace('application/', '').replace('image/', '').toUpperCase()} · {Math.ceil(Number(d.bytes) / 1024)} KB · {d.added_at.slice(0, 10)}</span>
+            <span className={s.sub}>{d.mime_type.replace('application/', '').replace('image/', '').toUpperCase()} · {Math.ceil(Number(d.bytes) / 1024)} KB · {on(d.added_at)}</span>
             {canEdit ? <button type="button" className={s.btnQuiet} aria-haspopup="dialog" onClick={() => { setTarget(d); setReason(''); openModal(dlg.current) }} aria-label={t('removeName', { name: label(d.storage_path) })}>{t('remove')}</button> : null}
           </li>))}</ul>)}
       {canEdit ? <div className={s.field} style={{ marginTop: '0.5rem' }}><label htmlFor={`add-doc-${expenseId}`}>{t('attach')}</label><input id={`add-doc-${expenseId}`} className={s.input} type="file" multiple accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={(e) => { void add(e.target.files); e.target.value = '' }} /><span className={s.sub}>{t('docHint1')}</span></div> : null}

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 const opText = (t: TM, op: unknown) => { const k = `op_${String(op)}` as keyof typeof MONEY; return k in MONEY ? t(k) : t('op_other') }
 
 export default async function ApprovalsPage() {
-  const { isManager, t, get, A, money } = await moneyCtx()
+  const { isManager, t, get, A, money, on } = await moneyCtx()
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('apTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const [reqs, expenses, entries, transfers] = await Promise.all([get('financialRequests'), get('expenseManagement'), get('moneyEntries', { status: 'waiting' }), get('advanceTransfers', { status: 'waiting' })])
   const all = reqs ?? []
@@ -21,7 +21,7 @@ export default async function ApprovalsPage() {
   const cols = (decide: boolean) => [
     { key: 'w', label: t('colWhat'), render: (x: Row) => <>{opText(t, x.operation)}{x.details && typeof x.details === 'object' && (x.details as Record<string, unknown>).reason ? <div className={s.sub}>{String((x.details as Record<string, unknown>).reason)}</div> : null}</> },
     { key: 'a', label: t('amount'), numeric: true, render: (x: Row) => <Money value={x.amount} /> },
-    { key: 'b', label: t('colAsked'), render: (x: Row) => <>{String(x.requested_by_name ?? '')}<div className={s.sub}>{String(x.requested_at ?? '').slice(0, 10)}</div></> },
+    { key: 'b', label: t('colAsked'), render: (x: Row) => <>{String(x.requested_by_name ?? '')}<div className={s.sub}>{on(x.requested_at)}</div></> },
     { key: 's', label: t('status'), render: (x: Row) => <><StatusBadge tone={statusTone(x.status)}>{statusText(t, x.status)}</StatusBadge>{x.decided_by_name ? <div className={s.sub}>{t('colDecidedBy')}: {String(x.decided_by_name)}{x.decision_note ? ` · ${String(x.decision_note)}` : ''}</div> : null}</> },
     ...(decide ? [{ key: 'x', label: t('actions'), render: (x: Row) => <Drawer label={t('approveOrReject')} title={`${opText(t, x.operation)} · ${money(x.amount)}`}>
       <OpForm compact path={`${A}/financial-request/decide`} submit={t('approve')} fixed={{ requestId: x.request_id, approve: true }} effect={t('decideReqEffect', { what: opText(t, x.operation), amount: money(x.amount) })} fields={[{ name: 'note', label: t('note') }]} />

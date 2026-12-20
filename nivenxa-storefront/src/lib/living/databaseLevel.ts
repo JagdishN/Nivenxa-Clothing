@@ -4,7 +4,7 @@ import { LivingReadError } from './readOrFail'
 // This application relies on corrections that live in the DATABASE (for example: reversing a payment also undoes its reallocations, package 7p; "today" in the apartment, 7q; consent history, 7r).
 // An older database still has functions with the same names and the earlier behaviour, so a call would succeed and do the wrong thing. The application therefore asks the database for its level and
 // does nothing at all for a signed-in person while the level is too low. A package that the application starts to depend on raises living_database_level(); this number is raised with it.
-export const REQUIRED_DATABASE_LEVEL = 2   // 2: every package up to 7s
+export const REQUIRED_DATABASE_LEVEL = 3   // 3: every package up to 7t
 
 /** Why this database cannot be used, or null. `unknown`: the database gave no answer (not a statement about its level). */
 export async function databaseLevelProblem(supabase: SupabaseClient): Promise<'too_old' | 'unknown' | null> {

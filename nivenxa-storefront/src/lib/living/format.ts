@@ -1,5 +1,6 @@
 import type { PaymentMethod, PaymentStatus } from './types'
 import type { Lang } from './i18n-shared'
+import { dayInZone, nextDay } from './zoneDates'
 import { DATE_LOCALE, fmtWord } from './formatText'
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
@@ -14,17 +15,24 @@ export function formatCurrencyCompact(amount: number): string {
   return currencyFormatterCompact.format(amount)
 }
 
-/** "Today, 10:42 AM" / "Yesterday, 3:15 PM" / "12 Sep, 6:05 PM" — Recent Activity's timestamp, from a real created_at (not a user-editable date field). */
-export function formatActivityTimestamp(iso: string, lang: Lang = 'en'): string {
-  const d = new Date(iso)
-  const now = new Date()
-  const time = d.toLocaleTimeString(DATE_LOCALE[lang], { hour: 'numeric', minute: '2-digit', hour12: true })
-  const isSameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  if (isSameDay(d, now)) return fmtWord(lang, 'today', { time })
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
-  if (isSameDay(d, yesterday)) return fmtWord(lang, 'yesterday', { time })
-  return `${d.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short' })}, ${time}`
+/** "20 Dec 2026, 10:42 am" of a recorded instant, in the apartment's zone (region.ts). When the zone is not known the time is UTC and says so; the server's own zone is never used. */
+export function formatInstant(iso: string, zone: string | null, lang: Lang = 'en'): string {
+  const d = new Date(iso), timeZone = zone ?? 'UTC'
+  const text = `${d.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric', timeZone })}, ${d.toLocaleTimeString(DATE_LOCALE[lang], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone })}`
+  return zone ? text : `${text} UTC`
+}
+
+/**
+ * "Today, 10:42 AM" / "Yesterday, 3:15 PM" / "12 Sep, 6:05 PM" — Recent Activity's timestamp, from a real created_at. `today` is the apartment's day as the database gives it (getApartmentToday) and
+ * `zone` the apartment's zone, so "Today" means today in the apartment (RV-13).
+ */
+export function formatActivityTimestamp(iso: string, lang: Lang, zone: string | null, today: string): string {
+  if (!zone) return formatInstant(iso, null, lang)
+  const d = new Date(iso), day = dayInZone(d, zone)
+  const time = d.toLocaleTimeString(DATE_LOCALE[lang], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: zone })
+  if (day === today) return fmtWord(lang, 'today', { time })
+  if (nextDay(day) === today) return fmtWord(lang, 'yesterday', { time })
+  return `${d.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric', timeZone: zone })}, ${time}`
 }
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {

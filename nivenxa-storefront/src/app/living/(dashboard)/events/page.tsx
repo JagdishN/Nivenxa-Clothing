@@ -1,3 +1,4 @@
+import { writeError } from '@/lib/living/readOrFail'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -47,7 +48,7 @@ async function deleteEventAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
-  const { error } = await supabase.from('living_events').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_events').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     return
@@ -90,7 +91,7 @@ async function deleteEventCategoryAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
-  const { error } = await supabase.from('living_event_categories').delete().eq('id', id)
+  const error = writeError(await supabase.from('living_event_categories').delete().eq('id', id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     return

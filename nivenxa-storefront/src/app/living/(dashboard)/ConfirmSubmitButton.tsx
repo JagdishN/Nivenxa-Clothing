@@ -24,12 +24,17 @@ export default function ConfirmSubmitButton({
   confirmMessage,
   className,
   title,
+  confirmLabel,
+  pendingLabel,
   children,
 }: {
   formAction: (formData: FormData) => void
   confirmMessage: string
   className?: string
   title?: string
+  /** What the confirming button says when the action is not "Delete" (an undo, for example). */
+  confirmLabel?: string
+  pendingLabel?: string
   children: ReactNode
 }) {
   const t = translator(COMM, useLang())
@@ -40,7 +45,7 @@ export default function ConfirmSubmitButton({
       <button type="button" title={title} aria-label={title} className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {children}
       </button>
-      <ConfirmDialog open={open} message={confirmMessage} cancelLabel={t('cancel')} confirmLabel={t('delete')} pendingLabel={t('deleting')}
+      <ConfirmDialog open={open} message={confirmMessage} cancelLabel={t('cancel')} confirmLabel={confirmLabel ?? t('delete')} pendingLabel={pendingLabel ?? t('deleting')}
         onConfirm={async () => { await formAction(new FormData()) }} onClose={() => setOpen(false)} />
     </>
   )

@@ -5,8 +5,8 @@
 // when that apartment uses the new financial screens (lifecycle 'active'), because those read and act by the apartment named on each request and the database
 // checks the person's membership of THAT apartment. An apartment still on its earlier screens can be opened only as the home apartment.
 //
-// The choice is a cookie holding an apartment id. It is never trusted: an id that is not one of the person's current, switchable memberships is ignored and
-// the home apartment is used. Revoking a membership therefore takes effect on the next request.
+// The choice is a cookie holding an apartment id. It is never trusted: an id that is not one of the person's current, switchable memberships opens nothing, so revoking
+// a membership takes effect on the next request. It does not quietly become the home apartment either (RV-08): see unconfirmedChoice().
 import type { LivingRole } from './types'
 
 export const APARTMENT_COOKIE = 'living_apartment'
@@ -63,4 +63,14 @@ export function selectApartment(chosen: string | null | undefined, contexts: rea
   if (!isApartmentId(chosen)) return null
   const c = contexts.find((x) => x.apartment_id === chosen)
   return c && c.switchable && !c.home ? c : null
+}
+
+/**
+ * RV-08: the person chose an apartment, and it is not one they can open now (membership ended, not on the new screens any more, or an unreadable choice). Its name is known only while they still belong to it.
+ * null: nothing was chosen, or the choice can be followed.
+ */
+export function unconfirmedChoice(chosen: string | null | undefined, contexts: readonly SwitchableContext[]): { name: string | null } | null {
+  if (!chosen) return null
+  const c = contexts.find((x) => x.apartment_id === chosen)
+  return c?.switchable ? null : { name: c?.apartment_name || null }
 }

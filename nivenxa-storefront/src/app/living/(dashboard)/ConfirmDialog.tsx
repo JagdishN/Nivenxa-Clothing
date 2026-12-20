@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useTransition } from 'react'
 import { isDeliberate, openModal } from '../_ui/modal'
 import styles from './ConfirmDialog.module.scss'
 
@@ -21,14 +21,16 @@ export default function ConfirmDialog({ open, title, message, cancelLabel, confi
 }) {
   const d = useRef<HTMLDialogElement>(null)
   const running = useRef(false)
-  const [pending, setPending] = useState(false)
+  const [pending, start] = useTransition()
   const id = useId()
   useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) openModal(el); if (!open && el.open) el.close() }, [open])
 
-  async function confirm(e: React.MouseEvent) {
+  // In a transition, as Next.js asks for a server action that is started by a button. Called directly, the changed page arrived but was sometimes not drawn until something else on the screen changed
+  // (found in the production build, 20 Dec 2026): the person saw neither the result nor the message.
+  function confirm(e: React.MouseEvent) {
     if (running.current || !isDeliberate(e)) return
-    running.current = true; setPending(true)
-    try { await onConfirm() } finally { running.current = false; setPending(false); d.current?.close() }
+    running.current = true
+    start(async () => { try { await onConfirm() } finally { running.current = false; d.current?.close() } })
   }
 
   return (
@@ -41,7 +43,7 @@ export default function ConfirmDialog({ open, title, message, cancelLabel, confi
         <p id={`${id}-m`} className={styles.message}>{message}</p>
         <div className={styles.actions}>
           <button type="button" className={styles.cancel} data-initial-focus disabled={pending} onClick={() => d.current?.close()}>{cancelLabel}</button>
-          <button type="button" className={styles.confirm} aria-disabled={pending || undefined} onClick={(e) => void confirm(e)}>{pending ? pendingLabel : confirmLabel}</button>
+          <button type="button" className={styles.confirm} aria-disabled={pending || undefined} onClick={confirm}>{pending ? pendingLabel : confirmLabel}</button>
         </div>
       </div>
     </dialog>

@@ -6,7 +6,7 @@ import { monthParam } from '../finance/shared'
 import BillingSummary from './Summary'
 import { maintenanceGrandTotal } from '@/lib/living/billing'
 import { formatCurrency, formatMonthLabel } from '@/lib/living/format'
-import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth, getWaterSupplyCost } from '@/lib/living/queries'
+import { computeBillForFlat, duesAndAdvances, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth, getWaterSupplyCost } from '@/lib/living/queries'
 import { translator } from '@/app/living/_ui/i18n'
 import { LH } from '@/app/living/_ui/text/legacyHome'
 import { LM } from '@/app/living/_ui/text/legacyMoney'
@@ -47,7 +47,7 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
   // (a negative balance_remaining) is that flat's credit, not money that
   // offsets some other flat's unpaid balance. Netting the raw sum let one
   // flat's advance hide another flat's real unpaid balance.
-  const outstanding = bills.reduce((sum, b) => sum + Math.max(0, b.balance_remaining), 0)
+  const { owed: outstanding, advances } = duesAndAdvances(bills)
   const flatsPaidCount = bills.filter((b) => b.payment_status === 'paid').length
   const collectionsComplete = billableFlats.length > 0 && flatsPaidCount === billableFlats.length
   const collectionsStarted = flatsPaidCount > 0
@@ -112,6 +112,7 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
         <div className={`${homeStyles.statValue} ${outstanding > 0 ? theme.warnText : ''}`} style={{ fontSize: '2.2rem' }}>
           {formatCurrency(outstanding)}
         </div>
+        {advances > 0 && <p className={theme.muted} style={{ margin: '0.4rem 0 0' }}>{tm('advancesHeldLine', { amount: formatCurrency(advances) })}</p>}
       </div>
 
       <h2 className={homeStyles.sectionTitle}>{t('billingFor', { month: formatMonthLabel(month, lang) })}</h2>

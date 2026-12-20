@@ -1,3 +1,4 @@
+import { readAll, WITH_TOTAL, writeError } from '@/lib/living/readOrFail'
 import { redirect } from 'next/navigation'
 import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { requireMembership } from '@/lib/living/auth'
@@ -58,7 +59,7 @@ async function deleteAction(id: string, path: string) {
   const lang = await getLang(), t = translator(COMM, lang)
 
   // CR-07: the record goes first and the file only after it, so a refused delete never leaves a record pointing at a removed file
-  const { error } = await supabase.from('living_bill_documents').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_bill_documents').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/documents')
@@ -74,14 +75,10 @@ export default async function LivingDocumentsPage() {
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
   const thisMonth = monthOf(await getApartmentToday(supabase, apartment.id))
 
-  const { data: docs } = await supabase
-    .from('living_bill_documents')
-    .select('*')
-    .eq('apartment_id', apartment.id)
-    .order('created_at', { ascending: false })
+  const docs = await readAll<{ id: string; label: string; month: string; category: string | null; file_path: string }>('the documents', () => supabase.from('living_bill_documents').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('created_at', { ascending: false }).order('id'))
 
   const withUrls = await Promise.all(
-    (docs ?? []).map(async (doc) => {
+    docs.map(async (doc) => {
       const { data } = await supabase.storage.from(BUCKET).createSignedUrl(doc.file_path, 60 * 10)
       return { ...doc, url: data?.signedUrl ?? null }
     })

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { LW } from '@/app/living/_ui/text/legacyWater'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import theme from '../../LivingTheme.module.scss'
 
 export interface ReadingRowData {
@@ -20,7 +21,7 @@ export interface ReadingRowData {
  * save-and-reload round trip — the save itself still goes through the same
  * server action as a plain form submit, nothing about persistence changes.
  */
-export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; save: (formData: FormData) => void }) {
+export default function ReadingsTable({ rows, month, save }: { rows: ReadingRowData[]; month: string; save: (formData: FormData) => Promise<KeepResult> }) {
   const t = translator(LW, useLang())
   const [values, setValues] = useState(() => new Map(rows.map((r) => [r.flatId, { previous: r.previous, current: r.current }])))
 
@@ -33,7 +34,8 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
   }
 
   return (
-    <form action={save}>
+    <KeepForm action={save}>
+      <input type="hidden" name="month" value={month} />
       <div className={theme.card}>
         <div className={theme.tableScroll}>
           <table className={theme.table}>
@@ -93,6 +95,6 @@ export default function ReadingsTable({ rows, save }: { rows: ReadingRowData[]; 
           {t('save')}
         </button>
       </div>
-    </form>
+    </KeepForm>
   )
 }

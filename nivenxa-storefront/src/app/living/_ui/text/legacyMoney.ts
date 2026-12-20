@@ -33,6 +33,9 @@ export const LM = {
   collections: { en: 'Collections', te: 'వసూళ్లు', hi: 'वसूली' },
   expenses: { en: 'Expenses', te: 'ఖర్చులు', hi: 'ख़र्च' },
   closingBalance: { en: 'Closing balance', te: 'ముగింపు నిల్వ', hi: 'अंतिम शेष' },
+  advancesHeld: { en: 'Advances held for flats (not taken off the dues)', te: 'ఫ్లాట్ల ముందస్తు చెల్లింపులు (బకాయిల నుండి తీసివేయలేదు)', hi: 'फ़्लैटों का जमा अग्रिम (बकाया से घटाया नहीं गया)' },
+  advancesHeldLine: { en: 'Advances held for flats: {amount}. They are not taken off this figure.', te: 'ఫ్లాట్ల ముందస్తు చెల్లింపులు: {amount}. ఇవి ఈ మొత్తం నుండి తీసివేయలేదు.', hi: 'फ़्लैटों का जमा अग्रिम: {amount}। यह इस राशि से घटाया नहीं गया है।' },
+  duesNetted: { en: 'This statement is shown as it was published. Earlier statements took the advances of some flats off the dues of others, so the dues shown here can be lower than what flats really owed.', te: 'ఈ నివేదిక ప్రచురించినట్లే చూపబడుతోంది. మునుపటి నివేదికలు కొన్ని ఫ్లాట్ల ముందస్తు చెల్లింపులను ఇతర ఫ్లాట్ల బకాయిల నుండి తీసివేశాయి, కాబట్టి ఇక్కడి బకాయిలు నిజంగా రావలసిన దానికంటే తక్కువగా ఉండవచ్చు.', hi: 'यह विवरण वैसा ही दिखाया गया है जैसा प्रकाशित हुआ था। पहले के विवरणों में कुछ फ़्लैटों का अग्रिम दूसरों के बकाया से घटाया गया था, इसलिए यहाँ का बकाया असल बकाया से कम हो सकता है।' },
   outstandingDues: { en: 'Outstanding apartment dues', te: 'అపార్ట్‌మెంట్‌కు రావలసిన బకాయిలు', hi: 'अपार्टमेंट का बकाया' },
   periodLocked: { en: 'This period has already been published and is permanently locked. Start a new billing cycle for any further changes.', te: 'ఈ కాలం ఇప్పటికే ప్రచురించబడి శాశ్వతంగా లాక్ అయింది. ఇంకా మార్పులకు కొత్త బిల్లింగ్ చక్రం ప్రారంభించండి.', hi: 'यह अवधि पहले ही प्रकाशित होकर स्थायी रूप से बंद है। आगे के बदलावों के लिए नया बिलिंग चक्र शुरू करें।' },
   periodNotFound: { en: 'That billing period could not be found.', te: 'ఆ బిల్లింగ్ కాలం కనబడలేదు.', hi: 'वह बिलिंग अवधि नहीं मिली।' },
@@ -97,6 +100,8 @@ export const LM = {
   invalidMethod: { en: 'That payment method is not recognised.', te: 'ఆ చెల్లింపు విధానం గుర్తించబడలేదు.', hi: 'यह भुगतान तरीक़ा मान्य नहीं है।' },
   flatNotFound: { en: 'Flat not found.', te: 'ఫ్లాట్ కనబడలేదు.', hi: 'फ़्लैट नहीं मिला।' },
   couldNotRecordPayment: { en: 'Could not record the payment.', te: 'చెల్లింపును నమోదు చేయలేకపోయాం.', hi: 'भुगतान दर्ज नहीं हो सका।' },
+  alreadyRecorded: { en: 'This payment had already been recorded. It was not recorded twice.', te: 'ఈ చెల్లింపు ఇప్పటికే నమోదైంది. రెండోసారి నమోదు కాలేదు.', hi: 'यह भुगतान पहले ही दर्ज हो चुका था। दोबारा दर्ज नहीं किया गया।' },
+  recordedWithOtherValues: { en: 'The first attempt was recorded after all, with {amount}. Nothing more was recorded. Look at it in the list, then open this page again for another payment.', te: 'మొదటి ప్రయత్నం {amount}తో నమోదైంది. ఇంకేమీ నమోదు కాలేదు. జాబితాలో చూసి, మరో చెల్లింపు కోసం ఈ పేజీని మళ్లీ తెరవండి.', hi: 'पहला प्रयास {amount} के साथ दर्ज हो गया था। और कुछ दर्ज नहीं हुआ। सूची में देखें, फिर दूसरे भुगतान के लिए यह पेज दोबारा खोलें।' },
   paymentRecordedNotice: { en: 'Payment recorded.', te: 'చెల్లింపు నమోదైంది.', hi: 'भुगतान दर्ज हुआ।' },
   paymentRemoved: { en: 'Payment removed.', te: 'చెల్లింపు తొలగించబడింది.', hi: 'भुगतान हटाया गया।' },
   // my bills (earlier records)

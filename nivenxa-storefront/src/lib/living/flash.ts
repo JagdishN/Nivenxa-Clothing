@@ -14,6 +14,8 @@ export interface LivingFlashMessage {
   message: string
   /** Tells one message from the next: the browser may still hold the cookie when the person opens another page within its 15 seconds. */
   id?: string
+  /** When it was set (ms): src/proxy.ts lets it go a moment later, not at the first request. */
+  at?: number
 }
 
 /**
@@ -27,7 +29,7 @@ export interface LivingFlashMessage {
  */
 export async function setLivingFlash(kind: FlashKind, message: string) {
   const store = await cookies()
-  store.set(FLASH_COOKIE, JSON.stringify({ kind, message, id: crypto.randomUUID() }), {
+  store.set(FLASH_COOKIE, JSON.stringify({ kind, message, id: crypto.randomUUID(), at: Date.now() }), {
     path: '/living',
     maxAge: FLASH_MAX_AGE_SECONDS,
     httpOnly: true,

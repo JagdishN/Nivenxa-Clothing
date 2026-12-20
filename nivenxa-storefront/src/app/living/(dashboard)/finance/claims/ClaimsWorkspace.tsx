@@ -1,4 +1,5 @@
 'use client'
+import { useDayOf } from '@/app/living/_ui/ZoneContext'
 import { openModal } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -114,7 +115,7 @@ function ClaimForm({ today, apartmentId, flats, categories, earlier, onDone }: {
 }
 
 function ClaimDetail({ today, apartmentId, r, categories, earlier, events, settlements, docs }: { today: string; apartmentId: string; r: ClaimRow; categories: { code: string; name: string }[]; earlier: ClaimRow[]; events: ClaimEventRow[]; settlements: SettlementRow[]; docs: DocumentRow[] }) {
-  const t = useT(CLAIMS), lang = useLang(), errText = useErrorText(), router = useRouter(), { notify } = useToast()
+  const on = useDayOf(), t = useT(CLAIMS), lang = useLang(), errText = useErrorText(), router = useRouter(), { notify } = useToast()
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null)
   const [amount, setAmount] = useState(String(r.amount)), [date, setDate] = useState(r.expense_date), [category, setCategory] = useState(r.category_code), [vendor, setVendor] = useState(r.vendor_name ?? ''), [what, setWhat] = useState(r.description), [prev, setPrev] = useState(r.previous_claim_id ?? '')
   const paid = settlements.filter((x) => x.status === 'posted').reduce((a, x) => a + num(x.amount), 0)
@@ -158,7 +159,7 @@ function ClaimDetail({ today, apartmentId, r, categories, earlier, events, settl
       {settlements.length === 0 ? <p className={s.sub}>{t('noSettlements')}</p> : <ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{settlements.map((x) => <li key={x.settlement_id}>{x.paid_date} · <Money value={x.amount} /> · {x.kind === 'bill_adjustment' ? t('k_bill_adjustment') : t('k_direct_reimbursement')}{x.status !== 'posted' ? ` (${t('reversedTag')})` : ''}</li>)}</ul>}
       <h3 style={{ marginBottom: '0.25rem' }}>{t('history')}</h3>
       <ol style={{ paddingLeft: '1.1rem', margin: 0 }} data-claim-history>{events.map((e) => <li key={e.event_id}>{e.at.slice(0, 10)} · {eventText(t, e.action)}{e.round > 1 ? ` (${t('round', { n: e.round })})` : ''}{e.reason ? `: ${e.reason}` : ''}</li>)}
-        {r.recognised_at ? <li>{r.recognised_at.slice(0, 10)} · {t('ev_recognised')}</li> : null}</ol>
+        {r.recognised_at ? <li>{on(r.recognised_at)} · {t('ev_recognised')}</li> : null}</ol>
     </div>
   )
 }

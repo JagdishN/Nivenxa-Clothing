@@ -23,8 +23,9 @@ export default function Toast({ initial, dismissLabel }: { initial: LivingFlashM
   // "new flash message arrived" signal, without an extra render's delay.
   if (initial !== lastInitial) {
     setLastInitial(initial)
-    // the same message once more (its cookie had not expired when the next page was opened) is not news
-    if (!initial?.id || initial.id !== shownId) setMessage(initial)
+    // Nothing new does not mean "take it away": after an action Next.js reads the page twice, a few milliseconds apart, and the second answer carries no message. The message leaves by itself after 5 seconds.
+    // The same message once more (its cookie had not expired when the next page was opened) is not news.
+    if (initial && (!initial.id || initial.id !== shownId)) setMessage(initial)
     if (initial?.id) setShownId(initial.id)
   }
 

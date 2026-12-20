@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireMembership } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
+import { readAll, WITH_TOTAL } from '@/lib/living/readOrFail'
 import { ensureFoundation, flatNumbers, validateInitialSettings, type InitialSettingsField } from '@/lib/living/onboarding'
 import { START } from '../../_ui/text/start'
 import { translator } from '../../_ui/i18n'
@@ -51,8 +52,8 @@ export async function addFlatsAction(_p: StepState, fd: FormData): Promise<StepS
   const block = String(fd.get('block') ?? '') || null
   if (list.length === 0) return { ok: false, message: t('errNoFlats') }
   if (list.length > 75) return { ok: false, message: t('errTooMany') }
-  const { data: existing } = await supabase.from('living_flats').select('flat_no').eq('apartment_id', apartment.id)
-  const have = new Set((existing ?? []).map((x: { flat_no: string }) => x.flat_no.trim().toLowerCase()))
+  const existing = await readAll<{ flat_no: string }>('the flats', () => supabase.from('living_flats').select('flat_no', WITH_TOTAL).eq('apartment_id', apartment.id).order('flat_no').order('id'))
+  const have = new Set(existing.map((x) => x.flat_no.trim().toLowerCase()))
   const skipped: string[] = []
   let added = 0
   for (const no of list) {

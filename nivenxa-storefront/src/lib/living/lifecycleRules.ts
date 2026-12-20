@@ -30,14 +30,13 @@ export function parseLifecycle(row: unknown): ApartmentLifecycle | null {
 /**
  * The screens for the CURRENT apartment.
  * - module off for this deployment: the earlier screens, as before.
- * - lifecycle unknown (the lifecycle package is not installed on this database, or the view could not be read): the previous behaviour; the database still refuses what the lifecycle does not allow.
+ * - lifecycle unknown (it could not be read, or is malformed): never "active". It fails closed to the migration notice; the server read itself stops with the error page before this (RV-12).
  * - a lifecycle for ANOTHER apartment: never reused; fails closed to the migration notice.
  * - an apartment without earlier records that is not set up yet is a NEW apartment: its normal start (the set-up gate of the finance screens) applies.
  */
 export function financeModeFor(moduleOn: boolean, apartmentId: string, lc: ApartmentLifecycle | null): FinanceMode {
   if (!moduleOn) return 'legacy'
-  if (!lc) return 'new'
-  if (lc.apartmentId !== apartmentId) return 'migrating'
+  if (!lc || lc.apartmentId !== apartmentId) return 'migrating'
   switch (lc.state) {
     case 'active':
       return 'new'

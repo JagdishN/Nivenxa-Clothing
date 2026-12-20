@@ -17,6 +17,7 @@ import {
   getReadingHistory,
   getReadingMonths,
   getTotalConsumptionForMonth,
+  getWaterPricing,
   getWaterReading,
   getWaterSupplyCost,
   isCalendarMonthFinancialStatementLocked,
@@ -27,6 +28,9 @@ import {
 const finalizedMessage = async () => translator(LW, await getLang())('periodLocked')
 const tw = async () => { const lang = await getLang(); return { lang, t: translator(LW, lang) } }
 import { writeProblem } from '@/lib/living/readOrFail'
+import { formNumber } from '@/lib/living/formNumber'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
+import { GUARD } from '@/app/living/_ui/text/guard'
 import type { WaterReading } from '@/lib/living/types'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
@@ -60,7 +64,7 @@ async function ensureReadingsAction() {
   redirect('/living/water')
 }
 
-async function saveReadingsAction(formData: FormData) {
+async function saveReadingsAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin'])
   const month = await getBillingWaterMonth(supabase, apartment.id)
@@ -68,6 +72,7 @@ async function saveReadingsAction(formData: FormData) {
     await setLivingError(await finalizedMessage())
     redirect('/living/water')
   }
+  if (String(formData.get('month') ?? '') !== month) return { error: (await tw()).t('monthChanged') }
   const flats = await getFlats(supabase, apartment.id)
   const today = await getApartmentToday(supabase, apartment.id)
 
@@ -76,10 +81,10 @@ async function saveReadingsAction(formData: FormData) {
     const reading = await getWaterReading(supabase, flat.id, month)
     if (!reading) continue
 
-    const previousRaw = formData.get(`previous_${flat.id}`)
-    const previous = previousRaw === null || previousRaw === '' ? null : Number(previousRaw)
-    const currentRaw = formData.get(`current_${flat.id}`)
-    const current = currentRaw === null || currentRaw === '' ? null : Number(currentRaw)
+    // an empty field is "no reading"; a field that is not on the form, or holds something that is not a number, stops everything
+    const typed = (name: string) => (formData.get(name) === '' ? null : formNumber(formData, name) ?? 'bad')
+    const previous = typed(`previous_${flat.id}`), current = typed(`current_${flat.id}`)
+    if (previous === 'bad' || current === 'bad') { const { lang, t } = await tw(); return { error: translator(GUARD, lang)('badNumber', { what: t('fieldForFlat', { field: t(previous === 'bad' ? 'previous' : 'current'), flat: flat.flat_no }) }) } }
     const flagged = formData.get(`flagged_${flat.id}`) === 'on'
     const flaggedNote = String(formData.get(`flagged_note_${flat.id}`) ?? '').trim() || null
 
@@ -97,15 +102,16 @@ async function saveReadingsAction(formData: FormData) {
   }
   // one request: all readings or none, so "saved" is never said about a part of them
   const problem = rows.length ? writeProblem(await supabase.from('living_water_readings').upsert(rows, { onConflict: 'apartment_id,flat_id,month' }).select('id')) : null
-  if (problem) {
-    await setLivingError(dbErrorText(problem, await getLang()))
-    redirect('/living/water')
-  }
+  if (problem) return { error: dbErrorText(problem, await getLang()) }
   await setLivingNotice((await tw()).t('saved'))
   redirect('/living/water')
 }
 
-async function saveWaterSupplyCostAction(formData: FormData) {
+/**
+ * The month's tankers and Majeera supply (RV-16). Every count and amount must be there as a number: an empty or unreadable one is refused, it does not become 0. An entered 0 is kept as 0. Connections need an
+ * amount and an amount needs connections, because the two together give the month's rate.
+ */
+async function saveWaterSupplyCostAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin'])
   const month = await getBillingWaterMonth(supabase, apartment.id)
@@ -113,45 +119,51 @@ async function saveWaterSupplyCostAction(formData: FormData) {
     await setLivingError(await finalizedMessage())
     redirect('/living/water')
   }
-  const majeeraExtraEnabled = formData.get('majeera_extra_enabled') === 'on'
+  const { lang, t } = await tw(), bad = (what: string) => ({ error: translator(GUARD, lang)('badNumber', { what }) })
+  if (String(formData.get('month') ?? '') !== month) return { error: t('monthChanged') }
+  const counts: Record<string, number> = {}
+  for (const [name, label] of COUNT_FIELDS) {
+    const n = formNumber(formData, name)
+    if (n === null || n < 0 || !Number.isInteger(n)) return bad(t(label))
+    counts[name] = n
+  }
+  const connections = counts.majeera_connection_count, empty = (name: string) => String(formData.get(name) ?? '').trim() === ''
+  if (connections > 0 && empty('majeera_amount')) return { error: t('majeeraNeedsAmount') }
+  const majeeraAmount = empty('majeera_amount') ? 0 : formNumber(formData, 'majeera_amount')
+  if (majeeraAmount === null || majeeraAmount < 0) return bad(t('majeeraAmount'))
+  // the extra amount goes with the Majeera supply; without one, a ticked box with nothing beside it means nothing
+  const majeeraExtraEnabled = formData.get('majeera_extra_enabled') === 'on' && (connections > 0 || majeeraAmount > 0 || !empty('majeera_extra_amount'))
+  const majeeraExtra = majeeraExtraEnabled ? formNumber(formData, 'majeera_extra_amount') : null
+  if (majeeraExtraEnabled && (majeeraExtra === null || majeeraExtra < 0)) return bad(t('extraAmount'))
+  if (connections === 0 && majeeraAmount + (majeeraExtra ?? 0) > 0) return { error: t('majeeraNeedsConnections') }
 
-  const { error } = await supabase.from('living_water_supply_costs').upsert(
+  const problem = writeProblem(await supabase.from('living_water_supply_costs').upsert(
     {
       apartment_id: apartment.id,
       month,
-      small_tanker_count: Number(formData.get('small_tanker_count') ?? 0) || 0,
-      large_tanker_count: Number(formData.get('large_tanker_count') ?? 0) || 0,
-      xlarge_tanker_count: Number(formData.get('xlarge_tanker_count') ?? 0) || 0,
-      govt_small_tanker_count: Number(formData.get('govt_small_tanker_count') ?? 0) || 0,
-      govt_large_tanker_count: Number(formData.get('govt_large_tanker_count') ?? 0) || 0,
-      majeera_connection_count: Number(formData.get('majeera_connection_count') ?? 0) || 0,
-      majeera_amount: Number(formData.get('majeera_amount') ?? 0) || 0,
+      ...counts,
+      majeera_amount: majeeraAmount,
       majeera_extra_enabled: majeeraExtraEnabled,
-      majeera_extra_amount: majeeraExtraEnabled ? Number(formData.get('majeera_extra_amount') ?? 0) || 0 : null,
+      majeera_extra_amount: majeeraExtra,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'apartment_id,month' }
-  )
-  if (error) {
-    await setLivingError(dbErrorText(error.message, await getLang()))
-    redirect('/living/water')
-  }
-  await setLivingNotice((await tw()).t('supplySaved'))
+  ).select('id'))
+  if (problem) return { error: dbErrorText(problem, lang) }
+  await setLivingNotice(t('supplySaved'))
   redirect('/living/water')
 }
 
-async function adjustWaterChargeAction(formData: FormData) {
+async function adjustWaterChargeAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin'])
   const flatId = String(formData.get('flat_id'))
   const month = String(formData.get('adjustment_month'))
-  const amount = Number(formData.get('adjustment_amount') ?? 0)
+  const amount = formNumber(formData, 'adjustment_amount')
   const reason = String(formData.get('adjustment_reason') ?? '').trim()
 
-  if (!reason) {
-    await setLivingError((await tw()).t('needAdjustReason'))
-    redirect('/living/water')
-  }
+  if (amount === null) { const { lang, t } = await tw(); return { error: translator(GUARD, lang)('badNumber', { what: t('adjustmentAmount') }) } }
+  if (!reason) return { error: (await tw()).t('needAdjustReason') }
   if (await isCalendarMonthFinancialStatementLocked(supabase, apartment.id, month)) {
     await setLivingError(await finalizedMessage())
     redirect('/living/water')
@@ -160,12 +172,15 @@ async function adjustWaterChargeAction(formData: FormData) {
   try {
     await setWaterChargeAdjustment(supabase, apartment.id, flatId, month, amount, reason, userId)
   } catch (err) {
-    { const { lang, t } = await tw(); await setLivingError(err instanceof Error ? dbErrorText(err.message, lang) : t('couldNotAdjust')) }
-    redirect('/living/water')
+    const { lang, t } = await tw()
+    return { error: err instanceof Error ? dbErrorText(err.message, lang) : t('couldNotAdjust') }
   }
   await setLivingNotice((await tw()).t('adjustmentSaved'))
   redirect('/living/water')
 }
+
+const COUNT_FIELDS = [['small_tanker_count', 'smallCount'], ['large_tanker_count', 'largeCount'], ['xlarge_tanker_count', 'xlargeCount'], ['govt_small_tanker_count', 'smallCount'], ['govt_large_tanker_count', 'largeCount'],
+  ['majeera_connection_count', 'majeeraConnections']] as const
 
 export default async function LivingWaterPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   if ((await currentFinanceMode()) === 'new') redirect('/living/finance/water')
@@ -181,8 +196,9 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
   const viewMonth = resolvedSearchParams.month ?? month
   const isViewingCurrentMonth = viewMonth === month
 
-  const [flats, supplyCost, ratesInForce, combinedRate, incomingGap, slab, totalConsumption, readingMonths] = await Promise.all([
+  const [flats, pricing, supplyCost, ratesInForce, combinedRate, incomingGap, slab, totalConsumption, readingMonths] = await Promise.all([
     getFlats(supabase, apartment.id),
+    getWaterPricing(supabase, apartment.id, month),
     getWaterSupplyCost(supabase, apartment.id, month),
     getEffectiveTankerRates(supabase, apartment.id, month),
     getCombinedWaterRate(supabase, apartment.id, month),
@@ -371,6 +387,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                           flaggedNote: reading.flagged_note,
                         }
                       })}
+                      month={month}
                       save={saveReadingsAction}
                     />
                   )}
@@ -382,13 +399,15 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
               label: t('supplyCosts'),
               content: (
                 <>
+                  {pricing.state === 'no_quantity' && <p role="status" className={theme.alertInfo} style={{ marginBottom: '0.75rem' }}>{t('majeeraNeedsConnections')}</p>}
                   {!tankerRates && (
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
                       {t('noTankerRatesBefore')} <Link href="/living/settings/tankers">{t('setThemUp')}</Link> {t('noTankerRatesAfter')}
                     </p>
                   )}
                   <div className={theme.card}>
-                    <form action={saveWaterSupplyCostAction}>
+                    <KeepForm key={supplyCost?.updated_at ?? 'new'} action={saveWaterSupplyCostAction}>
+                      <input type="hidden" name="month" value={month} />
               <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
                 {t('privateTankers')}
               </p>
@@ -401,7 +420,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="small_tanker_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.small_tanker_count ?? 0}
+                  defaultValue={supplyCost?.small_tanker_count ?? 0} min={0} step={1} required
                 />
               </div>
               <div className={theme.field}>
@@ -413,7 +432,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="large_tanker_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.large_tanker_count ?? 0}
+                  defaultValue={supplyCost?.large_tanker_count ?? 0} min={0} step={1} required
                 />
               </div>
               <div className={theme.field}>
@@ -425,7 +444,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="xlarge_tanker_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.xlarge_tanker_count ?? 0}
+                  defaultValue={supplyCost?.xlarge_tanker_count ?? 0} min={0} step={1} required
                 />
               </div>
 
@@ -441,7 +460,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="govt_small_tanker_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.govt_small_tanker_count ?? 0}
+                  defaultValue={supplyCost?.govt_small_tanker_count ?? 0} min={0} step={1} required
                 />
               </div>
               <div className={theme.field}>
@@ -453,7 +472,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="govt_large_tanker_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.govt_large_tanker_count ?? 0}
+                  defaultValue={supplyCost?.govt_large_tanker_count ?? 0} min={0} step={1} required
                 />
               </div>
 
@@ -469,7 +488,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   name="majeera_connection_count"
                   type="number"
                   className={theme.input}
-                  defaultValue={supplyCost?.majeera_connection_count ?? 0}
+                  defaultValue={supplyCost?.majeera_connection_count ?? 0} min={0} step={1} required
                 />
                 <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
                   {t('majeeraNorm')}
@@ -485,7 +504,8 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                   type="number"
                   step="0.01"
                   className={theme.input}
-                  defaultValue={supplyCost?.majeera_amount ?? 0}
+                  min={0}
+                  defaultValue={supplyCost && (supplyCost.majeera_connection_count > 0 || supplyCost.majeera_amount > 0) ? supplyCost.majeera_amount : ''}
                 />
               </div>
               <div className={theme.field}>
@@ -514,9 +534,9 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                       <button type="submit" className={theme.button}>
                         {t('save')}
                       </button>
-                    </form>
+                    </KeepForm>
 
-                    {supplyCost && tankerRates && (
+                    {supplyCost && tankerRates && pricing.state === 'priced' && (
                       <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--living-rule)', paddingTop: '1rem' }}>
                         <div className={homeStyles.billLine}>
                           <span>{t('totalSupplyCost')}</span>
@@ -594,7 +614,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
                       {t('adjustIntro')}
                     </p>
-                    <form action={adjustWaterChargeAction}>
+                    <KeepForm emptyAfter action={adjustWaterChargeAction}>
                       <div className={homeStyles.grid}>
                         <div className={theme.field}>
                           <label className={theme.label} htmlFor="flat_id">
@@ -630,7 +650,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                       <button type="submit" className={theme.button}>
                         {t('saveAdjustment')}
                       </button>
-                    </form>
+                    </KeepForm>
                   </div>
                 </>
               ),

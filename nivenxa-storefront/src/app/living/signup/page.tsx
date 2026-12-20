@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { readOne } from '@/lib/living/readOrFail'
+import { readUser } from '@/lib/living/auth'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
 import { getLang } from '@/lib/living/i18n'
 import LivingFooter from '../_ui/LivingFooter'
@@ -21,19 +23,20 @@ export default async function LivingSignupPage({ searchParams }: { searchParams:
   const { tab } = await searchParams
   const lang = await getLang(), t = translator(START, lang)
   const supabase = await createLivingServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await readUser(supabase)
   const frame = (body: React.ReactNode) => (
     <div className={s.page}><PublicHeader lang={lang} drawer={false} signedInAs={user ? (user.email ?? user.phone ?? null) : undefined} /><main id="main" className={s.narrow}>{body}</main><LivingFooter lang={lang} /></div>
   )
 
   if (!user) return frame(<><h1 className={s.title}>{t('register')}</h1><p className={s.sub}>{t('registerLead')}</p><div className={s.otpBox}><OtpForm mode="signup" lang={lang} /></div></>)
 
-  const { data: membership } = await supabase.from('living_memberships').select('id').eq('user_id', user.id).maybeSingle()
+  // RV-10: each of these answers or the page stops with "could not be shown, try again". A member is never offered a new apartment because their membership could not be read.
+  const membership = readOne(await supabase.from('living_memberships').select('id').eq('user_id', user.id).maybeSingle(), 'the membership')
   if (membership) redirect('/living/home')
-  const { data: autoClaim } = await supabase.rpc('living_auto_claim_by_contact')
+  const autoClaim = readOne(await supabase.rpc('living_auto_claim_by_contact'), 'the invitation')
   if ((autoClaim as { status?: string } | null)?.status === 'attached') redirect('/living/home')
-  const { data: pending } = await supabase.from('living_flat_claims').select('*, flat:living_flats(flat_no), apartment:living_apartments(name)')
-    .eq('requested_by', user.id).eq('status', 'pending').order('requested_at', { ascending: false }).maybeSingle()
+  const pending = readOne(await supabase.from('living_flat_claims').select('*, flat:living_flats(flat_no), apartment:living_apartments(name)')
+    .eq('requested_by', user.id).eq('status', 'pending').order('requested_at', { ascending: false }).limit(1).maybeSingle(), 'the request to join')
   if (pending) {
     const p = pending as unknown as { flat: { flat_no: string } | null; apartment: { name: string } | null }
     return frame(<><h1 className={s.title}>{t('requestSent')}</h1><p className={s.sub}>{t('requestSentBody', { apartment: p.apartment?.name ?? '—', flat: p.flat?.flat_no ?? '—' })}</p></>)

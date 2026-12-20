@@ -1,6 +1,8 @@
 import { IconDeviceFloppy } from '@tabler/icons-react'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
+import { readAll, WITH_TOTAL, writeProblem } from '@/lib/living/readOrFail'
+import { rowIds, saveRows, type RowUpdate } from '@/lib/living/rowUpdates'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { getServiceTypes } from '@/lib/living/queries'
 import type { ServiceProvider, ServiceType } from '@/lib/living/types'
@@ -13,7 +15,7 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import Tabs from '../Tabs'
 
-async function addProviderAction(formData: FormData) {
+async function addProviderAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
@@ -24,16 +26,13 @@ async function addProviderAction(formData: FormData) {
   const notes = String(formData.get('notes') ?? '').trim()
 
   if (!name) {
-    await setLivingError(tx('needProviderName'))
-    return
+    return { error: tx('needProviderName') }
   }
   if (!phone) {
-    await setLivingError(tx('needPhone'))
-    return
+    return { error: tx('needPhone') }
   }
   if (!serviceType) {
-    await setLivingError(tx('needService'))
-    return
+    return { error: tx('needService') }
   }
 
   const { error } = await supabase.from('living_service_providers').insert({
@@ -45,80 +44,53 @@ async function addProviderAction(formData: FormData) {
     created_by: userId,
   })
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   await setLivingNotice(tx('added'))
 }
 
-/** Shared by the row-level Save icon and the bulk "Save changes" button. */
-async function applyProviderUpdate(supabase: SupabaseClient, id: string, formData: FormData) {
-  const name = String(formData.get(`name_${id}`) ?? '').trim()
-  const phone = String(formData.get(`phone_${id}`) ?? '').trim()
-  const serviceType = String(formData.get(`service_type_${id}`) ?? '').trim()
-  if (!name || !phone || !serviceType) return { error: null, name: null }
-  const { error } = await supabase
-    .from('living_service_providers')
-    .update({
-      name,
-      phone,
-      service_type: serviceType,
-      notes: String(formData.get(`notes_${id}`) ?? '').trim() || null,
-    })
-    .eq('id', id)
-  return { error, name }
-}
-
-async function updateProvidersAction(formData: FormData) {
+/** Saves the rows of the list: all of them, or the one whose own Save button was pressed (RV-09). An unfinished row stops everything before anything is written. */
+async function updateProvidersAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { data } = await supabase.from('living_service_providers').select('id').eq('apartment_id', apartment.id)
-  const ids = (data ?? []).map((row) => row.id as string)
-
-  for (const id of ids) {
-    const { error, name } = await applyProviderUpdate(supabase, id, formData)
-    if (error) {
-      await setLivingError(`${name}: ${dbErrorText(error.message, lang)}`)
-      return
-    }
+  const only = String(formData.get('only_row') ?? ''), rows: RowUpdate[] = []
+  for (const id of rowIds(formData, 'name_')) {
+    if (only && id !== only) continue
+    const text = (field: string) => String(formData.get(`${field}_${id}`) ?? '').trim()
+    const name = text('name'), phone = text('phone'), service_type = text('service_type')
+    if (!name) return { error: tx('needProviderName') }
+    if (!phone) return { error: `${name}: ${tx('needPhone')}` }
+    if (!service_type) return { error: `${name}: ${tx('needService')}` }
+    const change = { name, phone, service_type, notes: text('notes') || null }
+    rows.push({ name, save: async () => writeProblem(await supabase.from('living_service_providers').update(change).eq('id', id).eq('apartment_id', apartment.id).select('id')) })
   }
-  await setLivingNotice(tx('providersUpdated'))
-}
-
-async function updateSingleProviderAction(id: string, formData: FormData) {
-  'use server'
-  const { supabase } = await requireMembership(['admin', 'treasurer'])
-  const lang = await getLang(), tx = translator(COMM, lang)
-  const { error, name } = await applyProviderUpdate(supabase, id, formData)
-  if (error) {
-    await setLivingError(`${name}: ${dbErrorText(error.message, lang)}`)
-    return
-  }
-  await setLivingNotice(tx('saved'))
+  if (rows.length === 0) return { error: tx('nothingToSave') }
+  const { saved, failed } = await saveRows(rows)
+  if (failed.length > 0) return { error: tx('partlySaved', { saved: saved.length, total: rows.length, problems: failed.map((f) => `${f.name}: ${f.problem ? dbErrorText(f.problem, lang) : tx('notConfirmed')}`).join('; ') }) }
+  await setLivingNotice(only ? tx('saved') : tx('providersUpdated'))
 }
 
 async function deleteProviderAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { error } = await supabase.from('living_service_providers').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_service_providers').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(tx('removed'))
 }
 
-async function addServiceTypesAction(formData: FormData) {
+async function addServiceTypesAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
   const raw = String(formData.get('names') ?? '')
   const requested = Array.from(new Set(raw.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)))
   if (requested.length === 0) {
-    await setLivingError(tx('needServiceName'))
-    return
+    return { error: tx('needServiceName') }
   }
 
   const existing = await getServiceTypes(supabase)
@@ -126,14 +98,12 @@ async function addServiceTypesAction(formData: FormData) {
   const toAdd = requested.filter((n) => !existingLower.has(n.toLowerCase()))
 
   if (toAdd.length === 0) {
-    await setLivingError(tx('servicesExist'))
-    return
+    return { error: tx('servicesExist') }
   }
 
   const { error } = await supabase.from('living_service_types').insert(toAdd.map((name) => ({ name, created_by: userId })))
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   const skipped = requested.length - toAdd.length
   await setLivingNotice(
@@ -145,9 +115,9 @@ async function deleteServiceTypeAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { error } = await supabase.from('living_service_types').delete().eq('id', id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_service_types').delete().eq('id', id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(tx('removed'))
@@ -163,11 +133,10 @@ function serviceOptions(types: ServiceType[], currentValue: string) {
 export default async function LivingServiceProvidersPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const tx = translator(COMM, lang)
-  const [{ data }, serviceTypes] = await Promise.all([
-    supabase.from('living_service_providers').select('*').eq('apartment_id', apartment.id).order('service_type'),
+  const [providers, serviceTypes] = await Promise.all([
+    readAll<ServiceProvider>('the service providers', () => supabase.from('living_service_providers').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('service_type').order('id')),
     getServiceTypes(supabase),
   ])
-  const providers = (data ?? []) as ServiceProvider[]
 
   return (
     <>
@@ -186,7 +155,9 @@ export default async function LivingServiceProvidersPage() {
             badge: providers.length,
             content: (
               <div className={theme.card}>
-                <form action={updateProvidersAction}>
+                <KeepForm action={updateProvidersAction}>
+                  {/* Enter in a field saves the whole list, not the first row */}
+                  <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
                   <div className={theme.tableScroll}>
                     <table className={theme.table}>
                       <thead>
@@ -200,7 +171,7 @@ export default async function LivingServiceProvidersPage() {
                       </thead>
                       <tbody>
                         {providers.map((p) => (
-                          <tr key={p.id}>
+                          <tr key={JSON.stringify(p)}>
                             <td>
                               <input name={`name_${p.id}`} aria-label={`${tx('name')}: ${p.name}`} className={theme.input} defaultValue={p.name} />
                             </td>
@@ -223,7 +194,7 @@ export default async function LivingServiceProvidersPage() {
                               <div style={{ display: 'flex', gap: '0.3rem' }}>
                                 <button
                                   type="submit"
-                                  formAction={updateSingleProviderAction.bind(null, p.id)}
+                                  name="only_row" value={p.id}
                                   className={theme.iconButton}
                                   title={tx('saveRow')}
                                   aria-label={tx('saveRow')}
@@ -257,7 +228,7 @@ export default async function LivingServiceProvidersPage() {
                       {tx('saveAll')}
                     </button>
                   )}
-                </form>
+                </KeepForm>
               </div>
             ),
           },
@@ -266,7 +237,7 @@ export default async function LivingServiceProvidersPage() {
             label: tx('addProvider'),
             content: (
               <div className={theme.card}>
-                <form action={addProviderAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <KeepForm emptyAfter action={addProviderAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                   <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                     <label className={theme.label} htmlFor="name">
                       {tx('name')}
@@ -307,7 +278,7 @@ export default async function LivingServiceProvidersPage() {
                   <button type="submit" className={theme.button}>
                     <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                   </button>
-                </form>
+                </KeepForm>
                 {serviceTypes.length === 0 && (
                   <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
                     {tx('noServicesHint')}
@@ -329,7 +300,7 @@ export default async function LivingServiceProvidersPage() {
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                     {tx('servicesHint')}
                   </p>
-                  <form action={addServiceTypesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <KeepForm emptyAfter action={addServiceTypesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                       <label className={theme.label} htmlFor="names">
                         {tx('serviceNames')}
@@ -339,7 +310,7 @@ export default async function LivingServiceProvidersPage() {
                     <button type="submit" className={theme.button}>
                       <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
 
                 <div className={theme.card}>

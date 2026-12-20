@@ -22,3 +22,8 @@ test('a message header sent from outside is dropped; without a message nothing i
   const forged = await pass({ [FLASH_HEADER]: encodeURIComponent(MESSAGE) }); assert.deepEqual([forged.page, forged.listed, forged.cookie], [null, false, ''])
   const none = await pass({ cookie: 'other=1' }); assert.deepEqual([none.page, none.cookie], [null, ''])
 })
+test('a fresh message stays for the second read of the page that follows an action, and goes with a whole page or after a few seconds', async () => {
+  const at = (ms: number) => ({ cookie: `${FLASH_COOKIE}=${encodeURIComponent(JSON.stringify({ kind: 'error', message: 'm', id: 'y', at: Date.now() - ms }))}` })
+  const fresh = await pass(at(50)); assert.ok(fresh.listed); assert.equal(fresh.cookie, '', 'the second read still gets it')
+  for (const [why, r] of [['a whole page', await pass({ ...at(50), 'sec-fetch-dest': 'document' })], ['old', await pass(at(4000))], ['a time in the future', await pass(at(-60000))]] as const) { assert.ok(r.listed, why); assert.match(r.cookie, /1970/, why) }
+})

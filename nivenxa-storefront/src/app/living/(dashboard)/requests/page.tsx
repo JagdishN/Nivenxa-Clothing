@@ -1,3 +1,4 @@
+import { writeError } from '@/lib/living/readOrFail'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -58,7 +59,7 @@ async function updateRequestAction(formData: FormData) {
   const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(RES, lang)
   const status = String(formData.get('status') ?? 'open') as RequestStatus
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_requests')
     .update({
       status,
@@ -67,6 +68,7 @@ async function updateRequestAction(formData: FormData) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', String(formData.get('request_id')))
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/requests')

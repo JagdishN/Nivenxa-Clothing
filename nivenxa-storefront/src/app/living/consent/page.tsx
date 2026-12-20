@@ -31,7 +31,7 @@ async function agree() {
  * which doesn't itself demand consent, avoiding a redirect loop.
  */
 export default async function LivingConsentPage({ searchParams }: { searchParams: Promise<{ failed?: string }> }) {
-  const ctx = await getLivingMembership()
+  const ctx = await getLivingMembership(undefined, { unconfirmedApartment: 'allow' })
   if (!ctx) redirect('/living/login')
   if (ctx.membership.consent_at && ctx.membership.consent_policy_version === LIVING_CONSENT_POLICY_VERSION) redirect('/living/home')
   const { failed } = await searchParams

@@ -38,13 +38,30 @@ export const getTankerRateStates = cache(async (supabase: SupabaseClient, apartm
   const rows = await readAll<TankerRateStates>('the tanker rates', () => supabase.from('living_tanker_rate_states').select('rate_id, private_state, government_state', WITH_TOTAL).eq('apartment_id', apartmentId).order('rate_id'))
   return new Map(rows.map((r) => [r.rate_id, r]))
 })
-/** The rates a month's tankers can be priced with, or null when tankers are counted whose rate nobody ever entered. A rate that was entered as 0 counts as a rate. */
-export async function getRatesForSupply(supabase: SupabaseClient, apartmentId: string, month: string, cost: WaterSupplyCost): Promise<TankerRates | null> {
+export type SupplyRates = Pick<TankerRates, 'rate_small_5000l' | 'rate_large_10000l' | 'rate_xlarge_25000l' | 'rate_govt_small_5000l' | 'rate_govt_large_10000l'>
+const NO_TANKERS: SupplyRates = { rate_small_5000l: 0, rate_large_10000l: 0, rate_xlarge_25000l: 0, rate_govt_small_5000l: 0, rate_govt_large_10000l: 0 }
+/**
+ * The rates a month's tankers can be priced with, or null when tankers are counted whose rate nobody ever entered. A rate that was entered as 0 counts as a rate.
+ * A month without tankers (Majeera only) needs none: its missing tanker rates used to make the whole month cost 0 (RV-16).
+ */
+export async function getRatesForSupply(supabase: SupabaseClient, apartmentId: string, month: string, cost: WaterSupplyCost): Promise<SupplyRates | null> {
+  if (cost.small_tanker_count + cost.large_tanker_count + cost.xlarge_tanker_count + cost.govt_small_tanker_count + cost.govt_large_tanker_count === 0) return NO_TANKERS
   const rates = await getEffectiveTankerRates(supabase, apartmentId, month)
   if (!rates) return null
   const state = (await getTankerRateStates(supabase, apartmentId)).get(rates.id)
   const missing = (cost.small_tanker_count + cost.large_tanker_count + cost.xlarge_tanker_count > 0 && state?.private_state === 'not_set') || (cost.govt_small_tanker_count + cost.govt_large_tanker_count > 0 && state?.government_state === 'not_set')
   return missing ? null : rates
+}
+
+/** Whether a month's water can be priced. 'no_rates': tankers without a rate. 'no_quantity': an amount was entered, but no tankers and no connections, so there are no litres to divide it by. */
+export type WaterPricing = { state: 'no_costs' } | { state: 'no_rates' | 'no_quantity'; cost: WaterSupplyCost } | { state: 'priced'; cost: WaterSupplyCost; liters: number; amount: number }
+export async function getWaterPricing(supabase: SupabaseClient, apartmentId: string, month: string): Promise<WaterPricing> {
+  const cost = await getWaterSupplyCost(supabase, apartmentId, month)
+  if (!cost) return { state: 'no_costs' }
+  const rates = await getRatesForSupply(supabase, apartmentId, month, cost)
+  if (!rates) return { state: 'no_rates', cost }
+  const liters = tankerAndMajeeraLiters(cost, daysInMonth(month)), amount = waterSupplyCostTotal(cost, rates)
+  return liters <= 0 && amount > 0 ? { state: 'no_quantity', cost } : { state: 'priced', cost, liters, amount }
 }
 
 /** The tanker rates in force for a given month — same "most recent effective_from" pattern as getEffectiveSlabConfig, same cache() reasoning. */
@@ -83,13 +100,13 @@ export const getFlats = cache(async (supabase: SupabaseClient, apartmentId: stri
  */
 export async function getFlatNumbers(supabase: SupabaseClient, apartmentId: string, switched: boolean, opts: { unmergedOnly?: boolean } = {}): Promise<{ id: string; flat_no: string }[]> {
   if (switched) {
-    const { data } = await supabase.from('biz_v_flat_directory').select('flat_id, flat_no').eq('apartment_id', apartmentId).order('flat_no').limit(2000)
-    return ((data ?? []) as { flat_id: string; flat_no: string }[]).map((f) => ({ id: f.flat_id, flat_no: f.flat_no }))
+    const rows = await readAll<{ flat_id: string; flat_no: string }>('the flats', () => supabase.from('biz_v_flat_directory').select('flat_id, flat_no', WITH_TOTAL).eq('apartment_id', apartmentId).order('flat_no').order('flat_id'))
+    return rows.map((f) => ({ id: f.flat_id, flat_no: f.flat_no }))
   }
-  let q = supabase.from('living_flats').select('id, flat_no').eq('apartment_id', apartmentId)
-  if (opts.unmergedOnly) q = q.is('merged_into_flat_id', null)
-  const { data } = await q.order('flat_no').limit(2000)
-  return (data ?? []) as { id: string; flat_no: string }[]
+  return readAll<{ id: string; flat_no: string }>('the flats', () => {
+    const q = supabase.from('living_flats').select('id, flat_no', WITH_TOTAL).eq('apartment_id', apartmentId)
+    return (opts.unmergedOnly ? q.is('merged_into_flat_id', null) : q).order('flat_no').order('id')
+  })
 }
 
 // ─── R51B: owner names and contacts ───────────────────────────────────────
@@ -189,8 +206,8 @@ export async function getCommonWaterChargeForPeriod(supabase: SupabaseClient, ap
       .from('living_water_readings')
       .select('month')
       .eq('flat_id', flat.id)
-      .gte('month', period.month)
-      .lte('month', period.period_end)
+      .gte('month', period.water_month ?? period.month)
+      .lte('month', period.water_month ?? period.period_end)
       .order('month', { ascending: false })
       .limit(1)
       .maybeSingle(), 'the common meter reading')
@@ -219,6 +236,7 @@ export async function getCommonWaterChargeForPeriod(supabase: SupabaseClient, ap
 /** `today` is the apartment's own day (getApartmentToday). */
 export function getRelevantWaterMonth(period: MaintenanceMonth | null, today: string): string {
   if (!period) return monthOf(today)
+  if (period.water_month) return period.water_month   // an extended period: the month that was named and confirmed (package 7t)
   if (period.month > today) return monthOf(period.month)   // the next month started early: its own water, never a second time the water of the month before
   return period.period_end >= today ? monthOf(today) : period.month
 }
@@ -228,8 +246,10 @@ export function getRelevantWaterMonth(period: MaintenanceMonth | null, today: st
  * month for the current period even after it had ended, so its water charge disappeared or was another month's. A month that is no longer the current one always uses its own.
  */
 export function waterMonthOfPeriod(period: MaintenanceMonth, currentPeriodId: string | null, today: string): string {
-  return period.id === currentPeriodId ? getRelevantWaterMonth(period, today) : period.month
+  return period.id === currentPeriodId ? getRelevantWaterMonth(period, today) : ownWaterMonth(period)
 }
+/** The water month of a period that is over. */
+const ownWaterMonth = (period: MaintenanceMonth): string => period.water_month ?? period.month
 
 /** How a past month was divided between the flats (package 7s): kept when the next period was started or the statement was published. The current month has none and follows the current settings. */
 export interface PeriodBillBasis {
@@ -354,9 +374,9 @@ export const getIncomingGap = cache(async (supabase: SupabaseClient, apartmentId
   if (!priorCost) return 0
   if (priorCost.carried_gap !== null) return priorCost.carried_gap
 
-  const priorRates = await getRatesForSupply(supabase, apartmentId, priorMonth, priorCost)
-  const priorLiters = priorRates ? tankerAndMajeeraLiters(priorCost, daysInMonth(priorMonth)) : 0
-  const priorPurchaseCost = priorRates ? waterSupplyCostTotal(priorCost, priorRates) : 0
+  const prior = await getWaterPricing(supabase, apartmentId, priorMonth)
+  const priorLiters = prior.state === 'priced' ? prior.liters : 0
+  const priorPurchaseCost = prior.state === 'priced' ? prior.amount : 0
   const priorIncoming = await getIncomingGap(supabase, apartmentId, priorMonth)
   const priorRate = combinedWaterRatePer1000L(priorPurchaseCost, priorLiters, priorIncoming) ?? 0
   const priorConsumption = await getTotalConsumptionForMonth(supabase, apartmentId, priorMonth)
@@ -368,8 +388,8 @@ export const getIncomingGap = cache(async (supabase: SupabaseClient, apartmentId
   // month's rate instead of deducting it (Oct 2026: a ₹18k surplus inflated the rate to ₹82.78).
   const newGap = round2(priorIncoming + priorPurchaseCost - (priorConsumption / 1000) * priorRate)
 
-  // Tankers without any rate: what the month cost is not known yet, so nothing is kept; it is worked out again once the rates are entered.
-  if (!priorRates && tankerAndMajeeraLiters(priorCost, daysInMonth(priorMonth)) > 0) return newGap
+  // Tankers without any rate, or an amount without litres: what the month cost is not known yet, so nothing is kept; it is worked out again once the missing entry is there.
+  if (prior.state !== 'priced') return newGap
   // Every read above either answered or threw, so a figure worked out from missing data is never stored. Only a still empty figure is filled in.
   keepForLater(await supabase.from('living_water_supply_costs').update({ carried_gap: newGap }).eq('id', priorCost.id).is('carried_gap', null), 'the carried water cost')
   return newGap
@@ -386,15 +406,9 @@ export const getIncomingGap = cache(async (supabase: SupabaseClient, apartmentId
  * month's own numbers), and correctable if the Admin edits a tanker count.
  */
 export const getCombinedWaterRate = cache(async (supabase: SupabaseClient, apartmentId: string, month: string): Promise<number> => {
-  const [supplyCost, incomingGap] = await Promise.all([
-    getWaterSupplyCost(supabase, apartmentId, month),
-    getIncomingGap(supabase, apartmentId, month),
-  ])
-  const tankerRates = supplyCost ? await getRatesForSupply(supabase, apartmentId, month, supplyCost) : null
-  if (!supplyCost || !tankerRates) return 0
-  const liters = tankerAndMajeeraLiters(supplyCost, daysInMonth(month))
-  const cost = waterSupplyCostTotal(supplyCost, tankerRates)
-  return combinedWaterRatePer1000L(cost, liters, incomingGap) ?? 0
+  const [pricing, incomingGap] = await Promise.all([getWaterPricing(supabase, apartmentId, month), getIncomingGap(supabase, apartmentId, month)])
+  // 0 for a month that cannot be priced is for display only: publishing such a month is refused by the database (packages 7s and 7t)
+  return pricing.state === 'priced' ? combinedWaterRatePer1000L(pricing.amount, pricing.liters, incomingGap) ?? 0 : 0
 })
 
 export async function getWaterBillSnapshot(supabase: SupabaseClient, apartmentId: string, flatId: string, month: string): Promise<WaterBillSnapshot | null> {
@@ -609,7 +623,8 @@ export async function getMeteredWaterCharge(supabase: SupabaseClient, apartment:
   if (reading?.flagged && reading.flagged_since) {
     const slab = await getEffectiveSlabConfig(supabase, apartment.id, month)
     const lastBilled = await getLastWorkingWaterCharge(supabase, flat.id, month)
-    if (!slab) return empty
+    // RV-15: without the rules for faulty meters there is no charge to work out. This is said on the bill, and the month cannot be published (package 7t); it used to be a silent 0.
+    if (!slab || slab.meter_state === 'not_set') return { ...empty, isFallback: true, fallbackReason: `Meter flagged since ${reading.flagged_since} — not charged yet: the rules for faulty meters have not been entered.` }
     const { amount, escalationSteps } = brokenMeterCharge(lastBilled, reading.flagged_since, new Date(month), slab)
     return {
       ...empty,
@@ -806,7 +821,7 @@ export async function computeBillForFlat(
  * once seeded it's a normal editable ledger field like any other.
  */
 export async function getPreviousDueSuggestion(supabase: SupabaseClient, apartment: Apartment, flat: Flat, priorPeriod: MaintenanceMonth): Promise<number> {
-  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, priorPeriod, priorPeriod.month)
+  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, priorPeriod, ownWaterMonth(priorPeriod))
   return Math.max(0, round2(bill.total_due - bill.amount_paid))
 }
 
@@ -824,7 +839,7 @@ export async function getPreviousDueSuggestion(supabase: SupabaseClient, apartme
  * re-applied afterward.
  */
 export async function getAdvanceCarryForwardSuggestion(supabase: SupabaseClient, apartment: Apartment, flat: Flat, priorPeriod: MaintenanceMonth): Promise<number> {
-  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, priorPeriod, priorPeriod.month)
+  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, priorPeriod, ownWaterMonth(priorPeriod))
   return Math.max(0, round2(-bill.balance_remaining))
 }
 
@@ -862,7 +877,7 @@ export async function syncAdvanceApplicationPayment(
   maintenanceMonth: MaintenanceMonth,
   recordedBy: string
 ): Promise<void> {
-  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, maintenanceMonth, maintenanceMonth.month)
+  const bill = await computeBillAgainstPeriod(supabase, apartment, flat, maintenanceMonth, ownWaterMonth(maintenanceMonth))
   const charges = round2(bill.total_due + bill.advance_payment)
   const advanceUsed = bill.advance_payment > 0 ? round2(Math.max(0, Math.min(bill.advance_payment, charges))) : 0
 
@@ -980,7 +995,7 @@ async function getBillAdjustmentSettlementsForPeriod(supabase: SupabaseClient, m
 }
 
 /** Sum of every 'cash' reimbursement settlement stamped against one period, apartment-wide — real association cash leaving, subtracted in computeFinancialStatements' closing-balance walk alongside expensesTotal. 'bill_adjustment' settlements never move cash, so they're excluded here (see getBillAdjustmentCreditForPeriod for where those show up instead). */
-async function getCashReimbursementSettlementsForPeriod(supabase: SupabaseClient, maintenanceMonthId: string): Promise<number> {
+export async function getCashReimbursementSettlementsForPeriod(supabase: SupabaseClient, maintenanceMonthId: string): Promise<number> {
   const data = await readAll<{ amount: number }>('the reimbursements', () =>
     supabase
       .from('living_reimbursement_settlements')
@@ -1268,6 +1283,11 @@ export function sumExpenses(expenses: Expense[]): number {
   return expenses.reduce((sum, e) => (e.voided_at ? sum : sum + e.amount), 0)
 }
 
+/** The expenses the association paid from its own account (not those a resident paid and is paid back for). */
+export function sumAssociationPaid(expenses: Expense[]): number {
+  return sumExpenses(expenses.filter((e) => e.paid_by !== 'resident'))
+}
+
 /**
  * Every expense across the whole apartment (any period, not just the one
  * being superseded) that still owes a future billing cycle its share —
@@ -1413,28 +1433,20 @@ export async function getApartmentReimbursementsDue(
 
 /** Shared master data — same list for every apartment, not filtered by apartment_id. */
 export async function getEventCategories(supabase: SupabaseClient): Promise<EventCategory[]> {
-  const { data } = await supabase.from('living_event_categories').select('*').order('name')
-  return data ?? []
+  return readAll('the event categories', () => supabase.from('living_event_categories').select('*', WITH_TOTAL).order('name').order('id'))
 }
 
 export async function getEvents(supabase: SupabaseClient, apartmentId: string): Promise<LivingEvent[]> {
-  const { data } = await supabase
-    .from('living_events')
-    .select('*')
-    .eq('apartment_id', apartmentId)
-    .order('event_date', { ascending: false, nullsFirst: false })
-  return data ?? []
+  return readAll('the events', () => supabase.from('living_events').select('*', WITH_TOTAL).eq('apartment_id', apartmentId).order('event_date', { ascending: false, nullsFirst: false }).order('id'))
 }
 
 export async function getEvent(supabase: SupabaseClient, apartmentId: string, eventId: string): Promise<LivingEvent | null> {
-  const { data } = await supabase.from('living_events').select('*').eq('id', eventId).eq('apartment_id', apartmentId).maybeSingle<LivingEvent>()
-  return data
+  return readOne(await supabase.from('living_events').select('*').eq('id', eventId).eq('apartment_id', apartmentId).maybeSingle<LivingEvent>(), 'the event')
 }
 
 /** Every contribution collected towards an event, newest first. */
 export async function getEventCollections(supabase: SupabaseClient, eventId: string): Promise<EventCollection[]> {
-  const { data } = await supabase.from('living_event_collections').select('*').eq('event_id', eventId).order('collected_date', { ascending: false })
-  return data ?? []
+  return readAll('the collections of the event', () => supabase.from('living_event_collections').select('*', WITH_TOTAL).eq('event_id', eventId).order('collected_date', { ascending: false }).order('id'))
 }
 
 export function sumEventCollections(rows: EventCollection[]): number {
@@ -1443,8 +1455,7 @@ export function sumEventCollections(rows: EventCollection[]): number {
 
 /** Every expense recorded against an event, newest first. */
 export async function getEventExpenses(supabase: SupabaseClient, eventId: string): Promise<EventExpense[]> {
-  const { data } = await supabase.from('living_event_expenses').select('*').eq('event_id', eventId).order('expense_date', { ascending: false })
-  return data ?? []
+  return readAll('the expenses of the event', () => supabase.from('living_event_expenses').select('*', WITH_TOTAL).eq('event_id', eventId).order('expense_date', { ascending: false }).order('id'))
 }
 
 export function sumEventExpenses(rows: EventExpense[]): number {
@@ -1530,53 +1541,42 @@ export interface PendingClaimWithFlat extends FlatClaim {
 
 /** Shared master data — same list for every apartment, not filtered by apartment_id. */
 export async function getInventoryCategories(supabase: SupabaseClient): Promise<InventoryCategory[]> {
-  const { data } = await supabase.from('living_inventory_categories').select('*').order('name')
-  return data ?? []
+  return readAll('the inventory categories', () => supabase.from('living_inventory_categories').select('*', WITH_TOTAL).order('name').order('id'))
 }
 
 /** Shared master data — same list for every apartment, not filtered by apartment_id. */
 export async function getInventoryUnits(supabase: SupabaseClient): Promise<InventoryUnit[]> {
-  const { data } = await supabase.from('living_inventory_units').select('*').order('name')
-  return data ?? []
+  return readAll('the inventory units', () => supabase.from('living_inventory_units').select('*', WITH_TOTAL).order('name').order('id'))
 }
 
 /** Shared master data — same list for every apartment, not filtered by apartment_id. */
 export async function getServiceTypes(supabase: SupabaseClient): Promise<ServiceType[]> {
-  const { data } = await supabase.from('living_service_types').select('*').order('name')
-  return data ?? []
+  return readAll('the services', () => supabase.from('living_service_types').select('*', WITH_TOTAL).order('name').order('id'))
 }
 
 export async function getPendingClaims(supabase: SupabaseClient, apartmentId: string): Promise<PendingClaimWithFlat[]> {
-  const { data } = await supabase
-    .from('living_flat_claims')
-    .select(`*, ${FLAT_EMBED}`)
-    .eq('apartment_id', apartmentId)
-    .eq('status', 'pending')
-    .order('requested_at')
-  return embedContacts(supabase, apartmentId, (data as unknown as PendingClaimWithFlat[]) ?? [])
+  const data = await readAll<PendingClaimWithFlat>('the requests to join', () => supabase.from('living_flat_claims').select(`*, ${FLAT_EMBED}`, WITH_TOTAL)
+    .eq('apartment_id', apartmentId).eq('status', 'pending').order('requested_at').order('id'))
+  return embedContacts(supabase, apartmentId, data)
 }
 
 // ─── Community: Notices, Meetings, Requests, Financial Statements ────────
 
 export async function getNotices(supabase: SupabaseClient, apartmentId: string): Promise<Notice[]> {
-  const { data } = await supabase.from('living_notices').select('*').eq('apartment_id', apartmentId).order('created_at', { ascending: false })
-  return data ?? []
+  return readAll('the notices', () => supabase.from('living_notices').select('*', WITH_TOTAL).eq('apartment_id', apartmentId).order('created_at', { ascending: false }).order('id'))
 }
 
 export async function getMeetings(supabase: SupabaseClient, apartmentId: string): Promise<Meeting[]> {
-  const { data } = await supabase.from('living_meetings').select('*').eq('apartment_id', apartmentId).order('meeting_date', { ascending: false })
-  return data ?? []
+  return readAll('the meetings', () => supabase.from('living_meetings').select('*', WITH_TOTAL).eq('apartment_id', apartmentId).order('meeting_date', { ascending: false }).order('id'))
 }
 
 export async function getMeeting(supabase: SupabaseClient, apartmentId: string, meetingId: string): Promise<Meeting | null> {
-  const { data } = await supabase.from('living_meetings').select('*').eq('id', meetingId).eq('apartment_id', apartmentId).maybeSingle()
-  return data
+  return readOne(await supabase.from('living_meetings').select('*').eq('id', meetingId).eq('apartment_id', apartmentId).maybeSingle(), 'the meeting')
 }
 
 /** An Owner's own flat's requests — newest first. */
 export async function getMyRequests(supabase: SupabaseClient, flatId: string): Promise<ResidentRequest[]> {
-  const { data } = await supabase.from('living_requests').select('*').eq('flat_id', flatId).order('raised_at', { ascending: false })
-  return data ?? []
+  return readAll('the requests', () => supabase.from('living_requests').select('*', WITH_TOTAL).eq('flat_id', flatId).order('raised_at', { ascending: false }).order('id'))
 }
 
 export interface RequestWithFlat extends ResidentRequest {
@@ -1585,12 +1585,8 @@ export interface RequestWithFlat extends ResidentRequest {
 
 /** Every request across the apartment, newest first — the admin/treasurer queue. */
 export async function getAllRequests(supabase: SupabaseClient, apartmentId: string): Promise<RequestWithFlat[]> {
-  const { data } = await supabase
-    .from('living_requests')
-    .select(`*, ${FLAT_EMBED}`)
-    .eq('apartment_id', apartmentId)
-    .order('raised_at', { ascending: false })
-  return embedContacts(supabase, apartmentId, (data as unknown as RequestWithFlat[]) ?? [])
+  const data = await readAll<RequestWithFlat>('the requests', () => supabase.from('living_requests').select(`*, ${FLAT_EMBED}`, WITH_TOTAL).eq('apartment_id', apartmentId).order('raised_at', { ascending: false }).order('id'))
+  return embedContacts(supabase, apartmentId, data)
 }
 
 export interface PublishedStatementWithPeriod extends PublishedStatement {
@@ -1640,15 +1636,11 @@ export async function isPeriodFinancialStatementLocked(supabase: SupabaseClient,
  * it, not assumed to equal the period's own `month` column.
  */
 export async function isCalendarMonthFinancialStatementLocked(supabase: SupabaseClient, apartmentId: string, month: string): Promise<boolean> {
-  const periods = await readAll<{ id: string }>('the billing periods', () =>
-    supabase
-    .from('living_maintenance_months')
-    .select('id', WITH_TOTAL)
-    .eq('apartment_id', apartmentId)
-    .lte('month', month)
-    .gte('period_end', month)
-    .order('id')
-  )
+  const [within, named] = await Promise.all([
+    readAll<{ id: string }>('the billing periods', () => supabase.from('living_maintenance_months').select('id', WITH_TOTAL).eq('apartment_id', apartmentId).lte('month', month).gte('period_end', month).order('id')),
+    readAll<{ id: string }>('the billing periods', () => supabase.from('living_maintenance_months').select('id', WITH_TOTAL).eq('apartment_id', apartmentId).eq('water_month', month).order('id')),
+  ])
+  const periods = [...within, ...named]
   if (periods.length === 0) return false
 
   const res = await supabase
@@ -1668,7 +1660,15 @@ export interface ComputedStatement {
   collections: number
   expenses: number
   closingBalance: number
+  /** What flats still owe. A flat's advance is never taken off another flat's dues (RV-11). */
   outstandingDues: number
+  /** What flats have paid in advance, on its own. */
+  advancesHeld: number
+}
+
+/** RV-11: one definition for every screen. Dues are what flats still owe; advances are what flats have paid beyond their bills; the two are never set off against each other. */
+export function duesAndAdvances(bills: Pick<Bill, 'balance_remaining'>[]): { owed: number; advances: number } {
+  return { owed: round2(bills.reduce((sum, b) => sum + Math.max(0, b.balance_remaining), 0)), advances: round2(bills.reduce((sum, b) => sum + Math.max(0, -b.balance_remaining), 0)) }
 }
 
 /**
@@ -1710,9 +1710,9 @@ export async function computeFinancialStatements(supabase: SupabaseClient, apart
     const basis = bases.get(period.id)
     const flats = getBillableFlats(basis ? flatsOfBasis(basis, apartment.id, allFlats) : allFlats)      // the flats billed in THAT month
     const bills = await Promise.all(flats.map((flat) => computeBillAgainstPeriod(supabase, apartment, flat, period, waterMonthOfPeriod(period, currentPeriod?.id ?? null, today), allFlats)))
-    const outstandingDues = round2(bills.reduce((sum, b) => sum + b.balance_remaining, 0))
+    const { owed: outstandingDues, advances: advancesHeld } = duesAndAdvances(bills)
 
-    statements.push({ period, openingBalance, collections, expenses: expensesTotal, closingBalance, outstandingDues })
+    statements.push({ period, openingBalance, collections, expenses: expensesTotal, closingBalance, outstandingDues, advancesHeld })
   }
 
   return statements.reverse()
@@ -1734,20 +1734,24 @@ export async function computeFinancialStatements(supabase: SupabaseClient, apart
  * is the most recent published period's closing balance (or the
  * apartment's opening_cash_balance if none has ever been published), plus
  * whatever the in-progress period has collected/spent so far — the caller
- * already has both of those numbers from its own bill computation, so this
+ * already has those numbers from its own bill computation, so this
  * is a pure function, no I/O.
+ *
+ * RV-10: money leaves the association's account when IT pays an expense, or when it pays a resident back in cash. An expense a resident paid is therefore not taken off when it is recorded, only its
+ * repayment is (taking off both would count the same money twice); a repayment by way of the bill shows as a lower collection. Pass sumAssociationPaid() and getCashReimbursementSettlementsForPeriod().
  */
 export function getCurrentAvailableBalance(
   apartment: Apartment,
   publishedStatements: PublishedStatementWithPeriod[],
   currentPeriodId: string | null,
   currentPeriodCollected: number,
-  currentPeriodExpenses: number
+  paidByAssociation: number,
+  cashRepaidToResidents: number
 ): number {
   const currentStatement = currentPeriodId ? publishedStatements.find((s) => s.maintenance_month_id === currentPeriodId) : undefined
   if (currentStatement) return currentStatement.closing_balance
   const baseline = publishedStatements[0] ? publishedStatements[0].closing_balance : apartment.opening_cash_balance ?? 0
-  return round2(baseline + currentPeriodCollected - currentPeriodExpenses)
+  return round2(baseline + currentPeriodCollected - paidByAssociation - cashRepaidToResidents)
 }
 
 export type ActivityEntry =

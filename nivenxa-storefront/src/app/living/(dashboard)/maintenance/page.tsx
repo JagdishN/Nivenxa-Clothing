@@ -4,17 +4,16 @@ import { currentFinanceMode } from '@/lib/living/lifecycle'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice, setLivingWarning } from '@/lib/living/flash'
-import { formatCurrency, formatPeriodLabel } from '@/lib/living/format'
+import { formatCurrency, formatInstant, formatPeriodLabel } from '@/lib/living/format'
 import { maintenanceGrandTotal, round2, splitMaintenance } from '@/lib/living/billing'
 import { buildRecoveryLines } from '@/lib/living/recovery/instalments'
 import { getCarryForwardExpenses } from '@/lib/living/recovery/openExpenses'
 import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
 import { computeBillForFlat, computeCarryForward, getAdvanceTransfers, getBillableFlats,  getCommonWaterChargeForPeriod, getCurrentMaintenancePeriod, getFlatLedger, getFlats, getRelevantWaterMonth, isPeriodFinancialStatementLocked, refreshAdvanceLines } from '@/lib/living/queries'
-import { readOne, writeProblem } from '@/lib/living/readOrFail'
+import { readAll, readOne, WITH_TOTAL, writeProblem } from '@/lib/living/readOrFail'
 import type { Apartment, Flat, MaintenanceLineItem, MaintenanceMonth } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
-import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator } from '@/app/living/_ui/i18n'
 import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
@@ -22,9 +21,15 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
-import EditPeriodForm from './EditPeriodForm'
+import ExtendPeriodForm from './ExtendPeriodForm'
 import PublishButton from './PublishButton'
-import StartPeriodForm from './StartPeriodForm'
+import PeriodMonthForm from './PeriodMonthForm'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
+import { GUARD } from '@/app/living/_ui/text/guard'
+import { formNumber } from '@/lib/living/formNumber'
+import { addMonths, freeMonths, isWholeMonth, lastOfMonth, monthAfter, monthFromForm } from '@/lib/living/periodMonths'
+import { getApartmentRegion } from '@/lib/living/region'
+import { nextDay } from '@/lib/living/zoneDates'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 // "Common Water Bill" (the shared/common meter's own charge) and "Majeera
@@ -92,9 +97,8 @@ async function refreshLines(supabase: SupabaseClient, apartment: Apartment, flat
 }
 
 /**
- * Starts a brand-new billing period with an Admin-chosen date range — not
- * required to be a calendar month, or to pick up right after the previous
- * period ended. Becomes "the current period" immediately (getCurrentMaintenancePeriod
+ * Starts a brand-new billing period: one whole calendar month (RV-05; the
+ * database refuses anything else). Becomes "the current period" immediately (getCurrentMaintenancePeriod
  * is just "most recently started"); the old one stays in the database, just
  * no longer the one shown/edited by default.
  *
@@ -123,20 +127,13 @@ async function refreshLines(supabase: SupabaseClient, apartment: Apartment, flat
  * stops here. The period and the carried-forward amounts are then created in one
  * database transaction (living_start_period), which refuses an incomplete list.
  */
-async function startPeriodAction(formData: FormData) {
+async function startPeriodAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LMT, lang)
-  const periodStart = String(formData.get('period_start') ?? '').trim()
-  const periodEnd = String(formData.get('period_end') ?? '').trim()
-  if (!periodStart || !periodEnd) {
-    await setLivingError(t('pickBothDates'))
-    redirect('/living/maintenance')
-  }
-  if (periodEnd < periodStart) {
-    await setLivingError(t('endBeforeStart'))
-    redirect('/living/maintenance')
-  }
+  const periodStart = monthFromForm(formData.get('period_month'))
+  if (!periodStart) return { error: t('chooseMonth') }
+  const periodEnd = lastOfMonth(periodStart)
 
   const priorPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
 
@@ -158,54 +155,58 @@ async function startPeriodAction(formData: FormData) {
   const { data: inserted, error } = await supabase.rpc('living_start_period', {
     p_apartment: apartment.id, p_start: periodStart, p_end: periodEnd, p_lines: lineItems, p_prior: priorPeriod?.id ?? null, p_ledger: carried,
   })
-  if (error || !inserted) {
-    await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotStart'))
-    redirect('/living/maintenance')
-  }
+  if (error || !inserted) return { error: error?.message ? dbErrorText(error.message, lang) : t('couldNotStart') }
 
   await refreshLines(supabase, apartment, withAdvance, inserted as MaintenanceMonth, userId)
   redirect('/living/maintenance')
 }
 
-/**
- * Edits the CURRENT period's own dates in place (no new row) — the client
- * form (EditPeriodForm) gates this behind a window.confirm() first, since
- * changing dates on a period that may already be published/shared is worth
- * a deliberate second look, not a plain click.
- */
-async function updatePeriodDatesAction(formData: FormData) {
+/** Moves the open period to another whole month (no new row). A published period's dates, and those of a period that is not a whole month, are refused by the database. */
+async function movePeriodAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
   const lang = await getLang(), t = translator(LMT, lang)
-
-  const periodStart = String(formData.get('period_start') ?? '').trim()
-  const periodEnd = String(formData.get('period_end') ?? '').trim()
-  if (!periodStart || !periodEnd) {
-    await setLivingError(t('pickBothDates'))
-    redirect('/living/maintenance')
-  }
-  if (periodEnd < periodStart) {
-    await setLivingError(t('endBeforeStart'))
-    redirect('/living/maintenance')
-  }
-
-  const problem = writeProblem(await supabase
-    .from('living_maintenance_months')
-    .update({ month: periodStart, period_end: periodEnd })
-    .eq('id', current.id)
-    .select('id'))
-  if (problem) {
-    await setLivingError(dbErrorText(problem, lang))
-    redirect('/living/maintenance')
-  }
+  const month = monthFromForm(formData.get('period_month'))
+  if (!month) return { error: t('chooseMonth') }
+  const problem = writeProblem(await supabase.from('living_maintenance_months').update({ month, period_end: lastOfMonth(month) }).eq('id', current.id).eq('status', 'draft').select('id'))
+  if (problem) return { error: dbErrorText(problem, lang) }
   await setLivingNotice(t('cycleUpdated'))
   redirect('/living/maintenance')
 }
 
-async function saveAction(formData: FormData) {
+/**
+ * RV-05: the one exception. The open period that is not a whole calendar month goes on to the end of its last month, with the costs the person reviewed (nothing is worked out by day). Once per period;
+ * the database checks everything again and keeps the earlier dates and costs.
+ */
+async function extendPeriodAction(periodId: string, formData: FormData): Promise<KeepResult> {
+  'use server'
+  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LMT, lang)
+  const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
+  if (!current || current.id !== periodId) return { error: t('changedMeanwhile') }
+  const lines: MaintenanceLineItem[] = []
+  for (const [i, item] of current.line_items.entries()) {
+    if (String(formData.get(`line_name_${i}`) ?? '') !== item.description) return { error: t('changedMeanwhile') }
+    const amount = formNumber(formData, `line_amount_${i}`)
+    if (amount === null) return { error: translator(GUARD, lang)('badNumber', { what: item.description }) }
+    lines.push({ ...item, amount })
+  }
+  if (formData.has(`line_name_${current.line_items.length}`)) return { error: t('changedMeanwhile') }
+  const waterMonth = monthFromForm(formData.get('water_month'))
+  if (!waterMonth) return { error: t('chooseWaterMonth') }
+  const { error } = await supabase.rpc('living_extend_period', {
+    p_period: current.id, p_end: String(formData.get('seen_end') ?? '') || null, p_lines: lines, p_water_month: waterMonth,
+    p_reason: String(formData.get('reason') ?? ''), p_confirm: formData.get('reviewed') === 'yes',
+  })
+  if (error) return { error: dbErrorText(error.message, lang) }
+  await setLivingNotice(t('extended'))
+  redirect('/living/maintenance')
+}
+
+async function saveAction(periodId: string, formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
@@ -213,9 +214,16 @@ async function saveAction(formData: FormData) {
   await assertPeriodNotFinalized(supabase, apartment, current.id)
   const lang = await getLang(), t = translator(LMT, lang)
 
+  // the lines the person saw are the lines there are now: otherwise an amount would land on another line
+  if (current.id !== periodId || formData.has(`item_name_${current.line_items.length}`) || current.line_items.some((item, i) => String(formData.get(`item_name_${i}`) ?? '') !== item.description)) return { error: t('changedMeanwhile') }
+  // the shared meter's line is filled in by the application, so its field is not sent; every other amount must be a number (an empty field is not 0)
+  const amounts = current.line_items.map((item, i) => (formData.has(`item_amount_${i}`) ? formNumber(formData, `item_amount_${i}`) : item.amount))
+  const unreadable = amounts.findIndex((a) => a === null)
+  if (unreadable >= 0) return { error: translator(GUARD, lang)('badNumber', { what: current.line_items[unreadable].description }) }
+
   const lineItems: MaintenanceLineItem[] = current.line_items.map((item, i) => ({
     description: item.description,
-    amount: Number(formData.get(`item_amount_${i}`) ?? 0) || 0,
+    amount: amounts[i] as number,
     comment: String(formData.get(`item_comment_${i}`) ?? ''),
     // Category has no input on this screen (hidden — no reporting view reads
     // it yet) — carry whatever was already there forward unchanged instead
@@ -233,23 +241,19 @@ async function saveAction(formData: FormData) {
       const newAmount = lineItems[i].amount
       const oldAmount = current.line_items[i].amount
       if (newAmount !== oldAmount && !(lineItems[i].comment ?? '').trim()) {
-        await setLivingError(t('needComment', { item: current.line_items[i].description, from: formatCurrency(oldAmount), to: formatCurrency(newAmount) }))
-        redirect('/living/maintenance')
+        return { error: t('needComment', { item: current.line_items[i].description, from: formatCurrency(oldAmount), to: formatCurrency(newAmount) }) }
       }
     }
   }
 
   const syncedLineItems = syncCommonWaterAmount(lineItems, await getCommonWaterChargeForPeriod(supabase, apartment, current))
   const problem = writeProblem(await supabase.from('living_maintenance_months').update({ line_items: syncedLineItems }).eq('id', current.id).select('id'))
-  if (problem) {
-    await setLivingError(dbErrorText(problem, lang))
-    redirect('/living/maintenance')
-  }
+  if (problem) return { error: dbErrorText(problem, lang) }
   await setLivingNotice(t('saved'))
   redirect('/living/maintenance')
 }
 
-async function addItemAction(formData: FormData) {
+async function addItemAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
@@ -258,30 +262,30 @@ async function addItemAction(formData: FormData) {
   const lang = await getLang(), t = translator(LMT, lang)
 
   const description = String(formData.get('description') ?? '').trim()
-  if (!description) {
-    await setLivingError(t('needItemDescription'))
-    redirect('/living/maintenance')
-  }
+  if (!description) return { error: t('needItemDescription') }
+  const amount = formNumber(formData, 'amount')
+  if (amount === null) return { error: translator(GUARD, lang)('badNumber', { what: t('amount') }) }
 
   const lineItems = syncCommonWaterAmount(
-    [...current.line_items, { description, amount: Number(formData.get('amount') ?? 0) || 0, comment: '', category: '' }],
+    [...current.line_items, { description, amount, comment: '', category: '' }],
     await getCommonWaterChargeForPeriod(supabase, apartment, current)
   )
   const problem = writeProblem(await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id).select('id'))
-  if (problem) {
-    await setLivingError(dbErrorText(problem, lang))
-    redirect('/living/maintenance')
-  }
+  if (problem) return { error: dbErrorText(problem, lang) }
   redirect('/living/maintenance')
 }
 
-async function removeItemAction(index: number) {
+async function removeItemAction(periodId: string, index: number, description: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) redirect('/living/maintenance')
   await assertPeriodNotFinalized(supabase, apartment, current.id)
   const lang = await getLang()
+  if (current.id !== periodId || current.line_items[index]?.description !== description) {   // the list changed since the page was shown: the same place may now be another line
+    await setLivingError(translator(LMT, lang)('changedMeanwhile'))
+    redirect('/living/maintenance')
+  }
 
   const lineItems = syncCommonWaterAmount(
     current.line_items.filter((_, i) => i !== index),
@@ -306,7 +310,7 @@ async function removeItemAction(index: number) {
  * Scoping the save to a single flat_id removes that entire failure mode:
  * editing flat 101 can now never touch flat 102's row, stale page or not.
  */
-async function saveLedgerRowAction(flatId: string, formData: FormData) {
+async function saveLedgerRowAction(periodId: string, flatId: string, formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
@@ -315,14 +319,15 @@ async function saveLedgerRowAction(flatId: string, formData: FormData) {
 
   const allFlats = await getFlats(supabase, apartment.id)
   const flat = getBillableFlats(allFlats).find((f) => f.id === flatId)
-  if (!flat) redirect('/living/maintenance')
+  const lang = await getLang(), t = translator(LMT, lang), bad = (what: string) => ({ error: translator(GUARD, lang)('badNumber', { what }) })
+  if (!flat || current.id !== periodId) return { error: t('changedMeanwhile') }
 
-  const advancePayment = Number(formData.get('advance') ?? 0) || 0
-  const lang = await getLang(), t = translator(LMT, lang)
-  const lateFee = Number(formData.get('late_fee') ?? 0) || 0
-  const previousDue = Number(formData.get('previous_due') ?? 0) || 0
+  const advancePayment = formNumber(formData, 'advance'), lateFee = formNumber(formData, 'late_fee'), previousDue = formNumber(formData, 'previous_due')
+  if (advancePayment === null) return bad(t('advancePayment'))
+  if (lateFee === null) return bad(t('lateFee'))
+  if (previousDue === null) return bad(t('previousDue'))
 
-  const { error } = await supabase.from('living_flat_ledger').upsert(
+  const problem = writeProblem(await supabase.from('living_flat_ledger').upsert(
     {
       apartment_id: apartment.id,
       maintenance_month_id: current.id,
@@ -333,18 +338,15 @@ async function saveLedgerRowAction(flatId: string, formData: FormData) {
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'maintenance_month_id,flat_id' }
-  )
-  if (error) {
-    await setLivingError(t('flatError', { flat: flat.flat_no, reason: dbErrorText(error.message, lang) }))
-    redirect('/living/maintenance')
-  }
+  ).select('id'))
+  if (problem) return { error: t('flatError', { flat: flat.flat_no, reason: dbErrorText(problem, lang) }) }
 
   if (!(await refreshLines(supabase, apartment, [flat], current, userId))) await setLivingNotice(t('flatUpdated', { flat: flat.flat_no }))
   redirect('/living/maintenance')
 }
 
 /** Moves part or all of one flat's advance balance to another flat, for the current period — the source flat must have a positive advance to move from. */
-async function transferAdvanceAction(formData: FormData) {
+async function transferAdvanceAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
@@ -354,41 +356,29 @@ async function transferAdvanceAction(formData: FormData) {
   const fromFlatId = String(formData.get('from_flat_id'))
   const lang = await getLang(), t = translator(LMT, lang)
   const toFlatId = String(formData.get('to_flat_id'))
-  const amount = round2(Number(formData.get('transfer_amount') ?? 0) || 0)
+  const amount = round2(formNumber(formData, 'transfer_amount') ?? 0)
 
-  if (!fromFlatId || !toFlatId || fromFlatId === toFlatId) {
-    await setLivingError(t('pickTwoFlats'))
-    redirect('/living/maintenance')
-  }
-  if (amount <= 0) {
-    await setLivingError(t('transferAboveZero'))
-    redirect('/living/maintenance')
-  }
+  if (!fromFlatId || !toFlatId || fromFlatId === toFlatId) return { error: t('pickTwoFlats') }
+  if (amount <= 0) return { error: t('transferAboveZero') }
 
   const [fromLedger, allFlats] = await Promise.all([getFlatLedger(supabase, current.id, fromFlatId), getFlats(supabase, apartment.id)])
   const fromAdvance = fromLedger?.advance_payment ?? 0
-  if (fromAdvance <= 0) {
-    await setLivingError(t('noAdvanceOnFlat'))
-    redirect('/living/maintenance')
-  }
-  if (amount > fromAdvance) {
-    await setLivingError(t('onlyAvailable', { amount: formatCurrency(fromAdvance) }))
-    redirect('/living/maintenance')
-  }
+  if (fromAdvance <= 0) return { error: t('noAdvanceOnFlat') }
+  if (amount > fromAdvance) return { error: t('onlyAvailable', { amount: formatCurrency(fromAdvance) }) }
 
   // both flats and the log line, or none of them
   const { error } = await supabase.rpc('living_transfer_advance', { p_period: current.id, p_from: fromFlatId, p_to: toFlatId, p_amount: amount })
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    redirect('/living/maintenance')
-  }
+  if (error) return { error: dbErrorText(error.message, lang) }
 
   if (!(await refreshLines(supabase, apartment, allFlats.filter((f) => f.id === fromFlatId || f.id === toFlatId), current, userId))) await setLivingNotice(t('transferred', { amount: formatCurrency(amount) }))
   redirect('/living/maintenance')
 }
 
-/** Reverses one logged transfer (adds the amount back to the source flat, takes it back off the destination) and removes the log entry — an undo, not just a record delete. */
-async function deleteAdvanceTransferAction(id: string) {
+/**
+ * Undoes one transfer: the amount goes back to the flat it came from. The database refuses it, and says what is missing, when the other flat no longer has that much advance (RV-04); it keeps the transfer in the
+ * history, marked as undone.
+ */
+async function undoAdvanceTransferAction(id: string) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LMT, lang)
@@ -475,11 +465,16 @@ export default async function LivingMaintenancePage() {
   const advanceTransfers = maintenanceMonth ? await getAdvanceTransfers(supabase, maintenanceMonth.id) : []
   const flatNoById = new Map(allFlats.map((f) => [f.id, f.flat_no]))
 
-  // Default the "start a new period" form to the day after the current
-  // period ends (or today's month, if none exists yet) — a sane one-click
-  // default for the common case, freely overridden for a longer span.
-  const defaultStart = maintenanceMonth ? addDays(maintenanceMonth.period_end, 1) : `${thisMonth}`
-  const defaultEnd = lastDayOfMonth(defaultStart)
+  const { zone } = await getApartmentRegion(supabase, apartment.id, today)
+  // Whole months only. The next period: the first whole month after the current one (the usual choice) or one of the eleven after that. The open period can move to a free month after the period before it.
+  const periods = await readAll<{ id: string; month: string; period_end: string }>('the billing periods', () => supabase.from('living_maintenance_months').select('id, month, period_end', WITH_TOTAL).eq('apartment_id', apartment.id).order('month').order('id'))
+  const startMonths = maintenanceMonth ? freeMonths(monthAfter(maintenanceMonth.period_end), 12, periods) : freeMonths(addMonths(thisMonth, -11), 13, [])
+  const wholeMonth = maintenanceMonth ? isWholeMonth(maintenanceMonth.month, maintenanceMonth.period_end) : true
+  const others = periods.filter((p) => p.id !== maintenanceMonth?.id), before = others.filter((p) => maintenanceMonth && p.month < maintenanceMonth.month).at(-1)
+  const moveMonths = maintenanceMonth && wholeMonth ? freeMonths(before ? monthAfter(before.period_end) : addMonths(maintenanceMonth.month, -11), 24, others) : []
+  // a published period that ended inside a month: its remaining days belong to no period. They are named, not filled in.
+  const uncovered = maintenanceMonth && maintenanceMonth.status === 'published' && maintenanceMonth.period_end !== lastOfMonth(maintenanceMonth.period_end)
+    ? formatPeriodLabel(nextDay(maintenanceMonth.period_end), lastOfMonth(maintenanceMonth.period_end), lang) : null
 
   return (
     <>
@@ -533,7 +528,7 @@ export default async function LivingMaintenancePage() {
                     </div>
                   )}
 
-                  <form action={saveAction}>
+                  <KeepForm action={saveAction.bind(null, maintenanceMonth.id)}>
                     <div className={theme.card} style={{ marginBottom: '1rem' }}>
                       <div className={theme.tableScroll}>
                         <table className={theme.table}>
@@ -549,8 +544,8 @@ export default async function LivingMaintenancePage() {
                               const isCommonWaterItem = item.description.trim().toLowerCase() === COMMON_WATER_BILL_DESCRIPTION.toLowerCase()
                               const isCommonWaterLive = commonWaterCharge !== null && isCommonWaterItem
                               return (
-                                <tr key={i}>
-                                  <td>{item.description}</td>
+                                <tr key={`${i}|${item.description}|${item.amount}|${item.comment ?? ''}`}>
+                                  <td>{item.description}<input type="hidden" name={`item_name_${i}`} value={item.description} /></td>
                                   <td>
                                     <input
                                       name={`item_amount_${i}`}
@@ -586,24 +581,24 @@ export default async function LivingMaintenancePage() {
                         {t('save')}
                       </button>
                     </div>
-                  </form>
+                  </KeepForm>
 
                   <div className={theme.card} style={{ marginBottom: '1rem' }}>
                     <h2 className={homeStyles.sectionTitle}>{t('addItem')}</h2>
-                    <form action={addItemAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                    <KeepForm emptyAfter action={addItemAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                       <div className={theme.field} style={{ marginBottom: 0, flex: 2 }}>
                         <label className={theme.label} htmlFor="new_item_description">{t('description')}</label>
                         <input id="new_item_description" name="description" className={theme.input} required disabled={isFinalized} />
                       </div>
                       <div className={theme.field} style={{ marginBottom: 0 }}>
                         <label className={theme.label} htmlFor="new_item_amount">{t('amount')}</label>
-                        <input id="new_item_amount" name="amount" type="number" step="0.01" className={theme.input} disabled={isFinalized} />
+                        <input id="new_item_amount" name="amount" type="number" step="0.01" className={theme.input} required disabled={isFinalized} />
                       </div>
                       <button type="submit" className={theme.buttonGhost} disabled={isFinalized}>
                         <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
                         {t('add')}
                       </button>
-                    </form>
+                    </KeepForm>
 
                     {!isFinalized && (
                       <>
@@ -615,7 +610,7 @@ export default async function LivingMaintenancePage() {
                             <div key={i} className={homeStyles.row}>
                               <span>{item.description}</span>
                               <ConfirmSubmitButton
-                                formAction={removeItemAction.bind(null, i)}
+                                formAction={removeItemAction.bind(null, maintenanceMonth.id, i, item.description)}
                                 confirmMessage={t('removeItemConfirm', { item: item.description })}
                                 className={theme.iconButtonDanger}
                                 title={t('removeItem')}
@@ -679,7 +674,7 @@ export default async function LivingMaintenancePage() {
                           {ledgerRows.map(({ flat, ledger, bill }) => {
                             const formId = `ledger-row-${flat.id}`
                             return (
-                              <tr key={flat.id}>
+                              <tr key={`${flat.id}|${ledger?.advance_payment ?? 0}|${ledger?.late_fee ?? 0}|${ledger?.previous_due ?? 0}`}>
                                 <td>{flat.flat_no}</td>
                                 <td>
                                   <input
@@ -733,11 +728,11 @@ export default async function LivingMaintenancePage() {
                                 <td>
                                   {/* Scoped to this one flat_id — see saveLedgerRowAction's doc comment
                                       for why this replaced a single whole-table bulk-save form. */}
-                                  <form id={formId} action={saveLedgerRowAction.bind(null, flat.id)}>
+                                  <KeepForm id={formId} action={saveLedgerRowAction.bind(null, maintenanceMonth.id, flat.id)}>
                                     <button type="submit" className={theme.buttonGhost} disabled={isFinalized} aria-label={t('fieldForFlat', { field: t('save'), flat: flat.flat_no })}>
                                       {t('save')}
                                     </button>
-                                  </form>
+                                  </KeepForm>
                                 </td>
                               </tr>
                             )
@@ -763,7 +758,7 @@ export default async function LivingMaintenancePage() {
                         <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                           {t('transferIntro')}
                         </p>
-                        <form action={transferAdvanceAction}>
+                        <KeepForm emptyAfter action={transferAdvanceAction}>
                           <div className={homeStyles.grid}>
                             <div className={theme.field}>
                               <label className={theme.label} htmlFor="from_flat_id">
@@ -799,7 +794,7 @@ export default async function LivingMaintenancePage() {
                           <button type="submit" className={theme.button}>
                             {t('transfer')}
                           </button>
-                        </form>
+                        </KeepForm>
                       </>
                     )}
                   </div>
@@ -821,19 +816,20 @@ export default async function LivingMaintenancePage() {
                           <tbody>
                             {advanceTransfers.map((tr) => (
                               <tr key={tr.id}>
-                                <td>{new Date(tr.created_at).toLocaleString(DATE_LOCALE[lang])}</td>
+                                <td>{formatInstant(tr.created_at, zone, lang)}</td>
                                 <td>{flatNoById.get(tr.from_flat_id) ?? '—'}</td>
                                 <td>{flatNoById.get(tr.to_flat_id) ?? '—'}</td>
                                 <td className={theme.num}>{formatCurrency(tr.amount)}</td>
                                 <td>
-                                  {!isFinalized && (
+                                  {tr.undone_at ? <span className={theme.pill}>{t('undoneOn', { when: formatInstant(tr.undone_at, zone, lang) })}</span> : !isFinalized && (
                                     <ConfirmSubmitButton
-                                      formAction={deleteAdvanceTransferAction.bind(null, tr.id)}
+                                      confirmLabel={t('undoTransfer')} pendingLabel={t('updating')}
+                                      formAction={undoAdvanceTransferAction.bind(null, tr.id)}
                                       confirmMessage={t('undoTransferConfirm')}
                                       className={theme.iconButtonDanger}
                                       title={t('undoTransfer')}
                                     >
-                                      <MaterialIcon name="delete" size={20} />
+                                      <MaterialIcon name="undo" size={20} />
                                     </ConfirmSubmitButton>
                                   )}
                                 </td>
@@ -854,13 +850,22 @@ export default async function LivingMaintenancePage() {
               label: t('billingPeriod'),
               content: (
                 <>
-                  {maintenanceMonth.status !== 'published' && (
+                  {maintenanceMonth.status !== 'published' && !wholeMonth && maintenanceMonth.period_end !== lastOfMonth(maintenanceMonth.period_end) && (
+                    <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
+                      <h2 className={homeStyles.sectionTitle}>{t('extendTitle')}</h2>
+                      <p className={theme.muted} style={{ marginBottom: '1rem' }}>
+                        {t('extendIntro', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang), end: formatPeriodLabel(maintenanceMonth.month, lastOfMonth(maintenanceMonth.period_end), lang) })}
+                      </p>
+                      <ExtendPeriodForm action={extendPeriodAction.bind(null, maintenanceMonth.id)} start={maintenanceMonth.month} end={maintenanceMonth.period_end} lines={maintenanceMonth.line_items} />
+                    </div>
+                  )}
+                  {maintenanceMonth.status !== 'published' && wholeMonth && (
                     <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
                       <h2 className={homeStyles.sectionTitle}>{t('editPeriod')}</h2>
                       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                         {t('editPeriodIntro')}
                       </p>
-                      <EditPeriodForm action={updatePeriodDatesAction} defaultStart={maintenanceMonth.month} defaultEnd={maintenanceMonth.period_end} />
+                      <PeriodMonthForm mode="move" action={movePeriodAction} months={moveMonths} selected={maintenanceMonth.month} warning={t('editWarning')} />
                     </div>
                   )}
 
@@ -869,12 +874,8 @@ export default async function LivingMaintenancePage() {
                     <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                       {t('startIntroShort')} {t('startIntroLong')} (<Link href="/living/expenses">{t('expensesLink')}</Link>)
                     </p>
-                    <StartPeriodForm
-                      action={startPeriodAction}
-                      defaultStart={defaultStart}
-                      defaultEnd={defaultEnd}
-                      warningMessage={previousPeriodWarning}
-                    />
+                    {uncovered ? <p className={theme.alertInfo} style={{ marginBottom: '1rem' }}>{t('uncoveredDays', { days: uncovered })}</p> : null}
+                    <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={startMonths[0]} warning={previousPeriodWarning} />
                   </div>
                 </>
               ),
@@ -889,36 +890,9 @@ export default async function LivingMaintenancePage() {
           <p className={theme.muted} style={{ marginBottom: '1rem' }}>
             {t('startIntroShort')}
           </p>
-          <form action={startPeriodAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className={theme.field} style={{ marginBottom: 0 }}>
-              <label className={theme.label} htmlFor="period_start">
-                {t('fromDate')}
-              </label>
-              <input id="period_start" name="period_start" type="date" className={theme.input} defaultValue={defaultStart} required />
-            </div>
-            <div className={theme.field} style={{ marginBottom: 0 }}>
-              <label className={theme.label} htmlFor="period_end">
-                {t('toDate')}
-              </label>
-              <input id="period_end" name="period_end" type="date" className={theme.input} defaultValue={defaultEnd} required />
-            </div>
-            <button type="submit" className={theme.button}>
-              {t('startPeriod')}
-            </button>
-          </form>
+          <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={thisMonth} warning={null} />
         </div>
       )}
     </>
   )
-}
-
-function addDays(dateString: string, days: number): string {
-  const date = new Date(dateString)
-  date.setDate(date.getDate() + days)
-  return date.toISOString().slice(0, 10)
-}
-
-function lastDayOfMonth(dateString: string): string {
-  const [year, month] = dateString.split('-').map(Number)
-  return new Date(year, month, 0).toISOString().slice(0, 10)
 }

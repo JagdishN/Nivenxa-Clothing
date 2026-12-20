@@ -9,6 +9,8 @@ import { COMMON } from '@/app/living/_ui/text/common'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import type { Tone } from '@/app/living/_ui/ui'
 import s from '@/app/living/_ui/ui.module.scss'
+import { getApartmentRegion } from '@/lib/living/region'
+import { dayOf } from '@/lib/living/zoneDates'
 import { getApartmentToday } from '@/lib/living/today'
 
 // Shared server helpers for the money screens. They read records and lay them out; every amount, balance and rule comes from the database.
@@ -25,7 +27,10 @@ export async function moneyCtx() {
     return r.ok ? (r.value as Row[]) : null
   }
   const [flatList, today] = await Promise.all([getFlatNumbers(ctx.supabase, ctx.apartment.id, ctx.switched), getApartmentToday(ctx.supabase, ctx.apartment.id)])
-  return { ...ctx, today, lang, isManager, get, flats: flatList, t: translator(MONEY, lang), c: translator(COMMON, lang), A: `apartments/${ctx.apartment.id}/ops`, money: (n: unknown) => formatCurrency(Number(n ?? 0)) }
+  const { zone } = await getApartmentRegion(ctx.supabase, ctx.apartment.id, today)
+  /** The apartment's day of a recorded instant (RV-13). */
+  const on = (value: unknown) => dayOf(value, zone)
+  return { ...ctx, today, zone, on, lang, isManager, get, flats: flatList, t: translator(MONEY, lang), c: translator(COMMON, lang), A: `apartments/${ctx.apartment.id}/ops`, money: (n: unknown) => formatCurrency(Number(n ?? 0)) }
 }
 
 export const num = (v: unknown) => Number(v ?? 0) || 0

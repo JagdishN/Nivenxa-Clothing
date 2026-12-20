@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
+import { getApartmentRegion } from '@/lib/living/region'
+import { getApartmentToday } from '@/lib/living/today'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatActivityTimestamp, formatCurrency, formatPaymentMethod } from '@/lib/living/format'
 import { getExpenseById, getFlats, getReimbursementDetailForExpense } from '@/lib/living/queries'
@@ -72,6 +74,7 @@ async function reverseExpenseAction(id: string, formData: FormData) {
 export default async function LivingExpenseDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const today = await getApartmentToday(supabase, apartment.id), { zone } = await getApartmentRegion(supabase, apartment.id, today)
   const t = translator(LX, lang)
   const expense = await getExpenseById(supabase, apartment.id, id)
   if (!expense) notFound()
@@ -113,7 +116,7 @@ export default async function LivingExpenseDetailPage({ params }: { params: Prom
 
       {expense.voided_at && (
         <div className={theme.alert} style={{ marginBottom: '1.5rem' }}>
-          {t('reversedOn', { when: formatActivityTimestamp(expense.voided_at, lang) })}{' '}
+          {t('reversedOn', { when: formatActivityTimestamp(expense.voided_at, lang, zone, today) })}{' '}
           {expense.void_reason && <>{t('reversedReason', { reason: expense.void_reason })} </>}
           {t('excludedForAudit')}
         </div>

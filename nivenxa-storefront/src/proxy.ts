@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { assertNotProductionInDevelopment } from '@/lib/devTargetGuard'
 import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
-import { FLASH_COOKIE, FLASH_HEADER } from '@/lib/living/flashNames'
+import { FLASH_COOKIE, FLASH_HEADER, flashIsSpent } from '@/lib/living/flashNames'
 
 // Next.js 16 "proxy" (formerly middleware). It must sit at the same level as the `app` folder, so with `src/app` it lives here, in `src/proxy.ts`.
 // R54 (16 Dec 2026): it used to be `middleware.ts` at the project root, which this layout never runs, so Living sessions were never refreshed here and the
@@ -48,7 +48,9 @@ export async function proxy(request: NextRequest) {
 
   // One-time flash message (lib/living/flash.ts): dropped from the browser here, so it can never resurface on a later navigation or a refresh. Next.js applies a cookie
   // changed here to THIS request as well, so the page can no longer read it from the cookie; it gets the message in the header set by forward().
-  if (request.cookies.get(FLASH_COOKIE)) {
+  // After an action Next.js reads the page more than once within milliseconds and may throw the first answer away, so the message stays for those few seconds; <Toast> shows one message once (by its id).
+  const spent = request.cookies.get(FLASH_COOKIE)?.value
+  if (spent && flashIsSpent(spent, request.headers.get('sec-fetch-dest') === 'document', Date.now())) {
     response.cookies.delete({ name: FLASH_COOKIE, path: '/living' })
   }
 

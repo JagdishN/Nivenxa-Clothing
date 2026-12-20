@@ -62,6 +62,8 @@ export const LSET = {
   governmentKept: { en: 'Government rates stay as they were.', te: 'ప్రభుత్వ రేట్లు మారలేదు.', hi: 'सरकारी दरें पहले जैसी रहेंगी।' },
   privateNotSet: { en: 'Private rates are not set yet.', te: 'ప్రైవేట్ రేట్లు ఇంకా సెట్ చేయలేదు.', hi: 'निजी दरें अभी तय नहीं हैं।' },
   governmentNotSet: { en: 'Government rates are not set yet.', te: 'ప్రభుత్వ రేట్లు ఇంకా సెట్ చేయలేదు.', hi: 'सरकारी दरें अभी तय नहीं हैं।' },
+  meterNotSet: { en: 'The rules for faulty meters have not been entered yet. Until then a faulty meter is shown, but nothing is charged for it.', te: 'లోపం ఉన్న మీటర్ల నియమాలు ఇంకా నమోదు కాలేదు. అప్పటి వరకు లోపం ఉన్న మీటర్ చూపబడుతుంది, కానీ దానికి ఛార్జీ వేయబడదు.', hi: 'ख़राब मीटर के नियम अभी दर्ज नहीं हैं। तब तक ख़राब मीटर दिखाया जाता है, पर उसके लिए शुल्क नहीं लगता।' },
+  notEntered: { en: 'Not entered yet', te: 'ఇంకా నమోదు కాలేదు', hi: 'अभी दर्ज नहीं' },
   saveUnknown: { en: 'No answer came back, so it is not certain that the rates were saved. Check the history below before you try again.', te: 'సమాధానం రాలేదు, కాబట్టి రేట్లు సేవ్ అయ్యాయో లేదో ఖచ్చితంగా తెలియదు. మళ్లీ ప్రయత్నించే ముందు క్రింది చరిత్రను చూడండి.', hi: 'कोई जवाब नहीं मिला, इसलिए यह पक्का नहीं कि दरें सहेजी गईं। फिर कोशिश करने से पहले नीचे इतिहास देखें।' },
   pastUnchanged: { en: 'Past bills are never rewritten by this change.', te: 'ఈ మార్పు వల్ల పాత బిల్లులు ఎప్పుడూ మారవు.', hi: 'इस बदलाव से पुराने बिल कभी नहीं बदलते।' },
   privateRates: { en: 'Private tanker rates', te: 'ప్రైవేట్ ట్యాంకర్ రేట్లు', hi: 'निजी टैंकर दरें' },

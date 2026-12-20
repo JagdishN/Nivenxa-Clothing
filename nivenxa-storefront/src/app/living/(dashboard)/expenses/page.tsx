@@ -3,30 +3,29 @@ import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { redirect } from 'next/navigation'
 import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
+import { getApartmentRegion } from '@/lib/living/region'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { maintenanceGrandTotal, majeeraCostTotal, round2, tankerCostTotal } from '@/lib/living/billing'
-import { formatActivityTimestamp, formatCurrency, formatPeriodLabel } from '@/lib/living/format'
+import { maintenanceGrandTotal, round2 } from '@/lib/living/billing'
+import { billedWater, computeSyncCandidates, expenseWaterMonth, type SyncPlan } from '@/lib/living/expenseSync'
+import { formatActivityTimestamp, formatCurrency, formatMonthLabel, formatPeriodLabel } from '@/lib/living/format'
 import {
   countExpensesUsingCategory,
   getApartmentReimbursementsDue,
   getCategoryUsageCounts,
   getCurrentMaintenancePeriod,
-  getRatesForSupply,
-  getExistingSourceRefs,
   getExpenseCategories,
   getExpensesForPeriod,
   getFlats,
   getOutstandingReimbursementExpenses,
   getReimbursementDetailForExpense,
-  getWaterSupplyCost,
   isPeriodFinancialStatementLocked,
   sumExpenses,
   AUTO_NET_MARKER,
 } from '@/lib/living/queries'
-import type { Apartment, Expense, ExpensePaidBy, ExpenseSource, PaymentMethod } from '@/lib/living/types'
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { getLang } from '@/lib/living/i18n'
+import type { Expense, ExpensePaidBy, PaymentMethod } from '@/lib/living/types'
+import { getLang, type Lang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
+import { writeProblem, writeError } from '@/lib/living/readOrFail'
 import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import { LX } from '@/app/living/_ui/text/legacyExpenses'
@@ -36,12 +35,10 @@ import RecordExpenseForm from './RecordExpenseForm'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
-import { getApartmentToday, monthOf } from '@/lib/living/today'
+import { getApartmentToday } from '@/lib/living/today'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 const RECEIPT_BUCKET = 'expense-receipts'
-const WATER_TANKER_CATEGORY = 'Water Tankers'
-const MAJEERA_CATEGORY = 'Majeera Water'
 
 async function recordExpenseAction(formData: FormData) {
   'use server'
@@ -192,37 +189,8 @@ async function recordExpenseAction(formData: FormData) {
   redirect('/living/expenses')
 }
 
-interface SyncCandidate {
-  sourceRef: string
-  source: ExpenseSource
-  category: string
-  amount: number
-}
-
-/** Shared by the page render (preview list) and the sync action itself (what actually gets inserted) so they can't drift. */
-async function computeSyncCandidates(supabase: SupabaseClient, apartment: Apartment, current: { id: string; line_items: { description: string; amount: number }[] }): Promise<SyncCandidate[]> {
-  const month = monthOf(await getApartmentToday(supabase, apartment.id))
-  const [existingRefs, supplyCost] = await Promise.all([
-    getExistingSourceRefs(supabase, current.id),
-    getWaterSupplyCost(supabase, apartment.id, month),
-  ])
-  const tankerRates = supplyCost ? await getRatesForSupply(supabase, apartment.id, month, supplyCost) : null   // null: tankers are counted without a rate, so there is no amount to record yet
-
-  const rows: SyncCandidate[] = []
-  for (const item of current.line_items) {
-    if (item.amount <= 0) continue
-    const sourceRef = `maintenance:${item.description}`
-    if (existingRefs.has(sourceRef)) continue
-    rows.push({ sourceRef, source: 'maintenance_sync', category: item.description, amount: item.amount })
-  }
-  if (supplyCost) {
-    const tankerAmount = tankerRates ? tankerCostTotal(supplyCost, tankerRates) : 0
-    if (tankerAmount > 0 && !existingRefs.has('water:tanker')) rows.push({ sourceRef: 'water:tanker', source: 'water_sync', category: WATER_TANKER_CATEGORY, amount: tankerAmount })
-    const majeeraAmount = majeeraCostTotal(supplyCost)
-    if (majeeraAmount > 0 && !existingRefs.has('water:majeera')) rows.push({ sourceRef: 'water:majeera', source: 'water_sync', category: MAJEERA_CATEGORY, amount: majeeraAmount })
-  }
-  return rows
-}
+/** Why the water costs cannot be taken over yet, in the reader's language. */
+const syncStopText = (plan: Extract<SyncPlan, { ok: false }>, t: T<typeof LX>, lang: Lang) => t(plan.why === 'no_rates' ? 'syncNoRates' : plan.why === 'no_quantity' ? 'syncNoQuantity' : 'syncMonthUnknown', { month: formatMonthLabel(plan.waterMonth, lang) })
 
 async function syncMaintenanceWaterExpensesAction() {
   'use server'
@@ -234,14 +202,19 @@ async function syncMaintenanceWaterExpensesAction() {
     redirect('/living/expenses')
   }
 
-  const rows = await computeSyncCandidates(supabase, apartment, current)
+  const plan = await computeSyncCandidates(supabase, apartment.id, current)
+  if (!plan.ok) {
+    await setLivingError(syncStopText(plan, t, lang))
+    redirect('/living/expenses')
+  }
+  const rows = plan.rows
   if (rows.length === 0) {
     await setLivingError(t('nothingToSync'))
     redirect('/living/expenses')
   }
 
   const now = new Date().toISOString()
-  const { error } = await supabase.from('living_expenses').insert(
+  const saved = await supabase.from('living_expenses').insert(
     rows.map((row) => ({
       apartment_id: apartment.id,
       maintenance_month_id: current.id,
@@ -257,12 +230,13 @@ async function syncMaintenanceWaterExpensesAction() {
       approved_by: userId,
       approved_at: now,
     }))
-  )
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  ).select('id')
+  const problem = saved.error?.code === '23505' ? t('syncedMeanwhile') : writeProblem(saved)
+  if (problem) {
+    await setLivingError(saved.error?.code === '23505' ? problem : dbErrorText(problem, lang))
     redirect('/living/expenses')
   }
-  await setLivingNotice(t('synced', { n: rows.length }))
+  await setLivingNotice(t('synced', { n: saved.data?.length ?? 0 }))
   redirect('/living/expenses')
 }
 
@@ -316,7 +290,7 @@ async function toggleExpenseCategoryActiveAction(id: string, nextActive: boolean
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LX, lang)
-  const { error } = await supabase.from('living_expense_categories').update({ is_active: nextActive }).eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_expense_categories').update({ is_active: nextActive }).eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/expenses')
@@ -334,7 +308,7 @@ async function deleteExpenseCategoryAction(id: string, name: string) {
     await setLivingError(t('categoryInUse', { name, n: usageCount }))
     redirect('/living/expenses')
   }
-  const { error } = await supabase.from('living_expense_categories').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_expense_categories').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/expenses')
@@ -439,7 +413,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   const expenses = current ? await getExpensesForPeriod(supabase, current.id) : []
   const totalExpenses = sumExpenses(expenses)
   const totalMaintenanceBilled = current ? maintenanceGrandTotal(current.line_items) : 0
-  const todayIso = await getApartmentToday(supabase, apartment.id)
+  const todayIso = await getApartmentToday(supabase, apartment.id), { zone } = await getApartmentRegion(supabase, apartment.id, todayIso)
   const flatsById = new Map(flats.map((f) => [f.id, f]))
 
   const qLower = q.toLowerCase()
@@ -453,16 +427,16 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   // Maintenance line items never include tanker/Majeera spend — that's its own pool on the Water
   // page (living_water_supply_costs) — so comparing Maintenance billed alone against Actual expenses
   // (which DOES include Water Tankers/Majeera Water once synced) made Difference misleading. Fold
-  // this month's water supply cost in too so the comparison is apples to apples.
-  const month = monthOf(todayIso)
-  const supplyCost = current ? await getWaterSupplyCost(supabase, apartment.id, month) : null
-  const tankerRates = supplyCost ? await getRatesForSupply(supabase, apartment.id, month, supplyCost) : null
-  const totalWaterBilled = supplyCost ? (tankerRates ? tankerCostTotal(supplyCost, tankerRates) : 0) + majeeraCostTotal(supplyCost) : 0
+  // the period's own water supply cost in too so the comparison is apples to apples.
+  const waterMonth = current ? expenseWaterMonth(current) : null   // the period's own month (RV-03), not today's
+  const water = waterMonth ? await billedWater(supabase, apartment.id, waterMonth) : { tankers: 0, majeera: 0 }
+  const totalWaterBilled = water.tankers + water.majeera
   const totalBilled = totalMaintenanceBilled + totalWaterBilled
   const diff = round2(totalBilled - totalExpenses)
   const diffIsZero = Math.abs(diff) < 0.005
 
-  const syncCandidates = current ? await computeSyncCandidates(supabase, apartment, current) : []
+  const syncPlan: SyncPlan = current ? await computeSyncCandidates(supabase, apartment.id, current) : { ok: true, waterMonth: '', rows: [] }
+  const syncCandidates = syncPlan.ok ? syncPlan.rows : []
   const lastSyncedAt = expenses
     .filter((e) => e.source !== 'manual')
     .reduce((latest: string | null, e) => (!latest || e.created_at > latest ? e.created_at : latest), null as string | null)
@@ -553,10 +527,14 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                       {t('syncIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>{' '}
                       {t('syncIntroAfter')}
                     </p>
-                    {syncCandidates.length > 0 ? (
+                    {!syncPlan.ok ? (
+                      <p className={theme.alert} style={{ marginBottom: '1rem' }}>
+                        {syncStopText(syncPlan, t, lang)}
+                      </p>
+                    ) : syncCandidates.length > 0 ? (
                       <div style={{ marginBottom: '1rem' }}>
                         <p className={theme.muted} style={{ marginBottom: '0.4rem' }}>
-                          {t('willPullIn')}
+                          {t('willPullIn')} {t('syncWaterOf', { month: formatMonthLabel(syncPlan.waterMonth, lang) })}
                         </p>
                         <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
                           {syncCandidates.map((row) => (
@@ -578,7 +556,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                     </form>
                     {lastSyncedAt && (
                       <p className={theme.muted} style={{ marginTop: '0.6rem', fontSize: '0.8rem' }}>
-                        {t('lastSynced', { when: formatActivityTimestamp(lastSyncedAt, lang) })}
+                        {t('lastSynced', { when: formatActivityTimestamp(lastSyncedAt, lang, zone, todayIso) })}
                       </p>
                     )}
                   </div>

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { LSET } from '@/app/living/_ui/text/legacySettings'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import theme from '../../../LivingTheme.module.scss'
 
 export interface TierRow {
@@ -11,7 +12,10 @@ export interface TierRow {
   rate_multiplier: number
 }
 
-const EMPTY_TIER: TierRow = { from_liters: 0, to_liters: null, rate_multiplier: 1 }
+/** The rows hold what is typed. An emptied field stays empty; it does not turn into 0 (RV-15). */
+interface TypedRow { from: string; to: string; multiplier: string }
+const typed = (r: TierRow): TypedRow => ({ from: String(r.from_liters), to: r.to_liters === null ? '' : String(r.to_liters), multiplier: String(r.rate_multiplier) })
+const FIRST: TypedRow = { from: '0', to: '', multiplier: '1' }
 
 export default function BillingMethodEditor({
   effectiveFrom,
@@ -24,26 +28,19 @@ export default function BillingMethodEditor({
   initialMethod: 'standard' | 'slab'
   initialSlabMethod: 'progressive' | 'whole_consumption'
   initialTiers: TierRow[]
-  save: (formData: FormData) => void
+  save: (formData: FormData) => Promise<KeepResult>
 }) {
   const t = translator(LSET, useLang())
   const [method, setMethod] = useState(initialMethod)
   const [slabMethod, setSlabMethod] = useState(initialSlabMethod)
-  const [tiers, setTiers] = useState<TierRow[]>(initialTiers.length > 0 ? initialTiers : [EMPTY_TIER])
+  const [tiers, setTiers] = useState<TypedRow[]>(initialTiers.length > 0 ? initialTiers.map(typed) : [FIRST])
 
-  function updateTier(i: number, field: keyof TierRow, raw: string) {
-    setTiers((prev) => {
-      const next = [...prev]
-      const value = raw === '' ? null : Number(raw)
-      next[i] = { ...next[i], [field]: field === 'to_liters' ? value : (value ?? 0) }
-      return next
-    })
-  }
+  const updateTier = (i: number, field: keyof TypedRow, raw: string) => setTiers((prev) => prev.map((r, k) => (k === i ? { ...r, [field]: raw } : r)))
 
   function addTier() {
     setTiers((prev) => {
       const last = prev[prev.length - 1]
-      return [...prev, { from_liters: last?.to_liters ?? 0, to_liters: null, rate_multiplier: 1 }]
+      return [...prev, { from: last?.to ?? '', to: '', multiplier: '' }]
     })
   }
 
@@ -52,9 +49,12 @@ export default function BillingMethodEditor({
   }
 
   return (
-    <form action={save}>
-      <input type="hidden" name="effective_from" value={effectiveFrom} />
+    <KeepForm action={save}>
       <div className={theme.card}>
+        <div className={theme.field}>
+          <label className={theme.label} htmlFor="method_from">{t('effectiveFrom')}</label>
+          <input id="method_from" name="effective_from" type="date" className={theme.input} defaultValue={effectiveFrom} required />
+        </div>
         <p id="billing-method-label" className={theme.label} style={{ marginBottom: '0.5rem' }}>
           {t('billingMethod')}
         </p>
@@ -120,8 +120,8 @@ export default function BillingMethodEditor({
                           aria-label={t('tierField', { field: t('fromLitres'), n: i + 1 })}
                           className={theme.input}
                           type="number"
-                          value={tier.from_liters}
-                          onChange={(e) => updateTier(i, 'from_liters', e.target.value)}
+                          value={tier.from} min={0} required
+                          onChange={(e) => updateTier(i, 'from', e.target.value)}
                         />
                       </td>
                       <td>
@@ -131,8 +131,8 @@ export default function BillingMethodEditor({
                           className={theme.input}
                           type="number"
                           placeholder={t('noUpperLimit')}
-                          value={tier.to_liters ?? ''}
-                          onChange={(e) => updateTier(i, 'to_liters', e.target.value)}
+                          value={tier.to} min={0}
+                          onChange={(e) => updateTier(i, 'to', e.target.value)}
                         />
                       </td>
                       <td>
@@ -142,8 +142,8 @@ export default function BillingMethodEditor({
                           className={theme.input}
                           type="number"
                           step="0.1"
-                          value={tier.rate_multiplier}
-                          onChange={(e) => updateTier(i, 'rate_multiplier', e.target.value)}
+                          value={tier.multiplier} min={0} required
+                          onChange={(e) => updateTier(i, 'multiplier', e.target.value)}
                         />
                       </td>
                       <td>
@@ -170,6 +170,6 @@ export default function BillingMethodEditor({
           </button>
         </div>
       </div>
-    </form>
+    </KeepForm>
   )
 }

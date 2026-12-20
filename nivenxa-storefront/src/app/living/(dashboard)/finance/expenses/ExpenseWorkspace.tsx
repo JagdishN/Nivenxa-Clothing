@@ -1,4 +1,5 @@
 'use client'
+import { useDayOf } from '@/app/living/_ui/ZoneContext'
 import { holdWhileBusy, isDeliberate, openModal, useConfirmFocus } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
@@ -126,7 +127,7 @@ export default function ExpenseWorkspace({ apartmentId, isManager, isAdmin, rows
 }
 
 function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, payments, instalments, apartmentId, plan, docs, corrections }: { review: ClaimReviewRow | null; flatNo: (id: string | null) => string; today: string; plan: PlanRow | null; docs: DocumentRow[]; corrections: CorrectionRow[]; r: ExpenseRow; approvals: ApprovalRow[]; payments: PaymentRow[]; instalments: InstalmentRow[]; apartmentId: string; busy: boolean; act: (id: string, action: string, body?: Record<string, unknown>) => Promise<boolean>; ask: (a: 'reject' | 'void', id: string) => void }) {
-  const t = useT(EXPENSE), c = useT(COMMON)
+  const on = useDayOf(), t = useT(EXPENSE), c = useT(COMMON)
   const [amount, setAmount] = useState(''), [confirmPay, setConfirmPay] = useState(false), [confirmRec, setConfirmRec] = useState(false)
   const recBox = useConfirmFocus(confirmRec), payBox = useConfirmFocus(confirmPay)   // CR-06: focus moves to the effect before Confirm can be pressed
   const rec = r.recovery_decision ?? 'undecided', pay = r.payment_status ?? 'not_applicable'
@@ -140,7 +141,7 @@ function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, paym
         <dt>{t('recovered')}</dt><dd>{t('recoveredOf', { a: formatCurrency(num(r.recovered_amount)), b: formatCurrency(num(r.recovered_amount) + num(r.recovery_pending)) })}</dd>
         <dt>{t('treatment')}</dt><dd>{t(`r_${rec in { none: 1, recover: 1 } ? rec : 'undecided'}` as 'r_none')}</dd>
       </dl>
-      {approvals.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>{t('approvalRecord')}</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{approvals.map((a, i) => <li key={i}>{a.decision === 'approve' ? t('approvalN', { n: a.approval_no ?? 1, of: a.required_approvals }) : t('rejected')} · {a.decided_at.slice(0, 10)} · {polName(a.policy_mode)}{a.note ? ` · ${a.note}` : ''}</li>)}</ul></div> : null}
+      {approvals.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>{t('approvalRecord')}</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{approvals.map((a, i) => <li key={i}>{a.decision === 'approve' ? t('approvalN', { n: a.approval_no ?? 1, of: a.required_approvals }) : t('rejected')} · {on(a.decided_at)} · {polName(a.policy_mode)}{a.note ? ` · ${a.note}` : ''}</li>)}</ul></div> : null}
       {r.status === 'submitted' && approvals.some((a) => a.decision === 'approve') ? <p className={s.sub}>{t('moreApprovals', { n: Math.max(0, (approvals[0]?.required_approvals ?? 1) - approvals.filter((a) => a.decision === 'approve').length) })}</p> : null}
       {payments.length > 0 ? <div><h3 style={{ marginBottom: '0.25rem' }}>{t('payHistory')}</h3><ul style={{ paddingLeft: '1.1rem', margin: 0 }}>{payments.map((p) => <li key={p.id}>{p.paid_date} · <Money value={p.amount} /> · {p.kind.includes('reimbursement') ? (p.kind === 'direct_reimbursement' ? t('directReimb') : t('billReimb')) : t('vendorPay')} · <StatusBadge tone={p.status === 'posted' ? 'ok' : 'bad'}>{p.status === 'posted' ? t('p_paid') : t('reversed')}</StatusBadge>
         {p.status === 'posted' ? <OpForm compact needsKey path={`apartments/${apartmentId}/ops/expense/reverse-payment`} submit={t('reversePay')} fixed={{ paymentId: p.id, date: today }} effect={t('reversePayEffect')} fields={[{ name: 'reason', label: t('reverseWhy'), required: true }]} /> : null}</li>)}</ul></div> : null}
@@ -167,14 +168,14 @@ function DetailPanel({ review, flatNo, today, r, busy, act, ask, approvals, paym
             {confirmPay ? <button type="button" className={s.btnQuiet} onClick={() => setConfirmPay(false)}>{c('goBack')}</button> : null}</div></div>) : null}
       <RecoveryPlanPanel today={today} apartmentId={apartmentId} expenseId={r.expense_id} expenseDate={r.expense_date} plan={plan} status={r.status} decision={rec} scheduleMissing={!!r.recovery_schedule_missing} />
       <ExpenseDocuments apartmentId={apartmentId} expenseId={r.expense_id} docs={docs} canEdit={r.status !== 'rejected' && r.status !== 'voided'} />
-      {corrections.map((x) => <p key={x.replacement_expense_id} className={s.sub}>{x.original_expense_id === r.expense_id ? t('correctedNote') : t('replacesNote')} {t('reasonWas', { reason: x.reason, date: x.corrected_at.slice(0, 10) })}</p>)}
+      {corrections.map((x) => <p key={x.replacement_expense_id} className={s.sub}>{x.original_expense_id === r.expense_id ? t('correctedNote') : t('replacesNote')} {t('reasonWas', { reason: x.reason, date: on(x.corrected_at) })}</p>)}
       {r.status === 'recognised' ? <div className={s.actions}><ExpenseCorrection apartmentId={apartmentId} expenseId={r.expense_id} amount={num(r.amount)} description={r.description} /></div> : null}
     </div>
   )
 }
 
 function PolicyPanel({ apartmentId, isAdmin, policies }: { apartmentId: string; isAdmin: boolean; policies: PolicyRow[] }) {
-  const t = useT(EXPENSE)
+  const on = useDayOf(), t = useT(EXPENSE)
   const cur = policies.find((p) => p.is_current)
   const [open, setOpen] = useState(false)
   const polName = (m: string | undefined) => (m && m in { single: 1, maker_checker: 1, threshold: 1 } ? t(`pol_${m}` as 'pol_single') : t('pol_legacy'))
@@ -185,7 +186,7 @@ function PolicyPanel({ apartmentId, isAdmin, policies }: { apartmentId: string; 
       {open && isAdmin ? <OpForm compact path={`apartments/${apartmentId}/ops/approval/set-policy`} submit={t('polSave')} effect={t('polEffect')} fields={[
         { name: 'mode', label: t('polMode'), type: 'select', required: true, options: [{ value: 'single', label: t('pol_single') }, { value: 'maker_checker', label: t('pol_maker_checker') }, { value: 'threshold', label: t('pol_threshold') }] },
         { name: 'threshold', label: t('polAmount'), type: 'number' }, { name: 'reason', label: t('polReason'), required: true, hint: t('polHint') }]} /> : null}
-      {policies.length > 1 ? <details><summary>{t('polHistory')}</summary><ul>{policies.map((p) => <li key={p.policy_id}>{p.set_at.slice(0, 10)} · {polName(p.mode)}{p.threshold ? ` (${formatCurrency(num(p.threshold))})` : ''} · {p.reason}</li>)}</ul></details> : null}
+      {policies.length > 1 ? <details><summary>{t('polHistory')}</summary><ul>{policies.map((p) => <li key={p.policy_id}>{on(p.set_at)} · {polName(p.mode)}{p.threshold ? ` (${formatCurrency(num(p.threshold))})` : ''} · {p.reason}</li>)}</ul></details> : null}
     </section>
   )
 }

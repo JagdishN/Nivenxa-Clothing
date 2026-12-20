@@ -20,7 +20,7 @@ const TONE: Record<string, Tone> = { waiting: 'warn', active: 'ok', rejected: 'b
 
 export default async function LateChargesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { isManager, get, A, lang, money, supabase, apartment, today } = await moneyCtx()
+  const { isManager, get, A, lang, money, supabase, apartment, today, on } = await moneyCtx()
   const t = translator(LATE, lang)
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tabs = (['charges', 'prepare', 'policy', 'disputes', 'corrections'] as const).map((id) => ({ id, label: t(`tab${id[0].toUpperCase()}${id.slice(1)}` as keyof typeof LATE) }))
@@ -117,7 +117,7 @@ export default async function LateChargesPage({ searchParams }: { searchParams: 
       <DataTable<Row> caption={t('tabDisputes')} rows={[...(disputes ?? [])].reverse()} rowKey={(x) => String(x.dispute_id)} empty={<EmptyState title={t('noDisputes')} />} columns={[
         { key: 'b', label: t('bill'), render: (x) => { const b = billById.get(String(x.bill_id)); return b ? `${t('colFlat')} ${String(b.flat_no)} · ${day(b.month).slice(0, 7)}` : '' } },
         { key: 'a', label: t('amount'), numeric: true, render: (x) => (x.amount == null ? t('whole') : <Money value={num(x.amount)} />) },
-        { key: 'r', label: t('dReason'), render: (x) => <>{String(x.reason ?? '')}<div className={s.sub}>{day(x.raised_at)}</div></> },
+        { key: 'r', label: t('dReason'), render: (x) => <>{String(x.reason ?? '')}<div className={s.sub}>{on(x.raised_at)}</div></> },
         { key: 's', label: t('colStatus'), render: (x) => <><StatusBadge tone={TONE[String(x.status)] ?? 'neutral'}>{k(t, 'ds_', x.status)}</StatusBadge>{x.resolution ? <div className={s.sub}>{String(x.resolution)}</div> : null}</> },
         { key: 'x', label: t('colActions'), render: (x) => x.status === 'open' ? <Drawer quiet label={t('resolve')}><OpForm compact path={`${A}/bill/resolve-dispute`} submit={t('resolve')} fixed={{ disputeId: x.dispute_id }} effect={t('resolveEffect')} fields={[{ name: 'resolution', label: t('resolution'), required: true }]} /></Drawer> : null },
       ]} />

@@ -2,7 +2,10 @@ import { redirect } from 'next/navigation'
 import { currentFinanceMode } from '@/lib/living/lifecycle'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
-import { formatReceiptNumber } from '@/lib/living/billing'
+import { formNumber } from '@/lib/living/formNumber'
+import { isApartmentId } from '@/lib/living/apartmentContextRules'
+import { readOne, writeProblem } from '@/lib/living/readOrFail'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPaymentMethod, formatPaymentStatus } from '@/lib/living/format'
 import { computeBillForFlat, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getPaymentsForPeriod, getRelevantWaterMonth } from '@/lib/living/queries'
@@ -27,58 +30,32 @@ function statusPillClass(status: PaymentStatus): string {
   return theme.pillFlag
 }
 
-async function recordPaymentAction(formData: FormData) {
+/**
+ * One payment. The receipt number is given by the database, in the same step (RV-07). The form sends an id for this one entry: when it is sent again because no answer came, the database refuses the second
+ * one and the receipt of the first is shown. The values stay in the form until the payment is really recorded (KeepForm).
+ */
+async function recordPaymentAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LM, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
-  if (!current) {
-    await setLivingError(t('startPeriodFirst'))
-    redirect('/living/payments')
-  }
+  if (!current) return { error: t('startPeriodFirst') }
 
   const flatId = String(formData.get('flat_id') ?? '')
-  const amount = Number(formData.get('amount') ?? 0)
+  const amount = formNumber(formData, 'amount')
   const paymentDate = String(formData.get('payment_date') ?? '').trim()
   const method = String(formData.get('method') ?? 'other')
-  const referenceNote = String(formData.get('reference_note') ?? '').trim()
+  const referenceNote = String(formData.get('reference_note') ?? '').trim() || null
+  const requestId = String(formData.get('request_id') ?? '')
 
-  if (!flatId) {
-    await setLivingError(t('pickFlat'))
-    redirect('/living/payments')
-  }
-  if (!amount || amount <= 0) {
-    await setLivingError(t('amountAboveZero'))
-    redirect('/living/payments')
-  }
-  if (!paymentDate) {
-    await setLivingError(t('pickPaymentDate'))
-    redirect('/living/payments')
-  }
-  if (!PAYMENT_METHODS.includes(method as PaymentMethod)) {
-    await setLivingError(t('invalidMethod'))
-    redirect('/living/payments')
-  }
+  if (!flatId) return { error: t('pickFlat') }
+  if (amount === null || amount <= 0) return { error: t('amountAboveZero') }
+  if (!paymentDate) return { error: t('pickPaymentDate') }
+  if (!PAYMENT_METHODS.includes(method as PaymentMethod)) return { error: t('invalidMethod') }
+  if (!isApartmentId(requestId)) return { error: t('couldNotRecordPayment') }
 
-  const { data: flat } = await supabase.from('living_flats').select('id, flat_no').eq('id', flatId).eq('apartment_id', apartment.id).maybeSingle()
-  if (!flat) {
-    await setLivingError(t('flatNotFound'))
-    redirect('/living/payments')
-  }
-
-  // Per-flat-per-month running count — e.g. this flat's 2nd payment in
-  // September gets sequence 2, regardless of how many other flats paid.
-  const [year, monthNum] = paymentDate.split('-')
-  const monthStart = `${year}-${monthNum}-01`
-  const nextMonth = new Date(Number(year), Number(monthNum), 1).toISOString().slice(0, 10)
-  const { count } = await supabase
-    .from('living_payments')
-    .select('id', { count: 'exact', head: true })
-    .eq('apartment_id', apartment.id)
-    .eq('flat_id', flatId)
-    .gte('payment_date', monthStart)
-    .lt('payment_date', nextMonth)
-  const receiptNo = formatReceiptNumber(paymentDate, flat.flat_no, (count ?? 0) + 1)
+  const flat = readOne(await supabase.from('living_flats').select('id').eq('id', flatId).eq('apartment_id', apartment.id).maybeSingle(), 'the flat')
+  if (!flat) return { error: t('flatNotFound') }
 
   const { data: payment, error } = await supabase
     .from('living_payments')
@@ -89,16 +66,21 @@ async function recordPaymentAction(formData: FormData) {
       amount,
       payment_date: paymentDate,
       method,
-      reference_note: referenceNote || null,
-      receipt_no: receiptNo,
+      reference_note: referenceNote,
       recorded_by: userId,
+      request_id: requestId,
     })
     .select('id')
     .single()
-  if (error || !payment) {
-    await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordPayment'))
-    redirect('/living/payments')
+  if (error?.code === '23505') {
+    const earlier = readOne(await supabase.from('living_payments').select('id, flat_id, amount, payment_date, method, reference_note').eq('apartment_id', apartment.id).eq('request_id', requestId).maybeSingle(), 'the payment')
+    if (!earlier) return { error: dbErrorText(error.message, lang) }
+    const same = earlier.flat_id === flatId && Number(earlier.amount) === amount && earlier.payment_date === paymentDate && earlier.method === method && (earlier.reference_note ?? null) === referenceNote
+    if (!same) return { error: t('recordedWithOtherValues', { amount: formatCurrency(Number(earlier.amount)) }) }
+    await setLivingNotice(t('alreadyRecorded'))
+    redirect(`/living/payments/receipts/${earlier.id}`)
   }
+  if (error || !payment) return { error: error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordPayment') }
   await setLivingNotice(t('paymentRecordedNotice'))
   redirect(`/living/payments/receipts/${payment.id}`)
 }
@@ -107,9 +89,9 @@ async function deletePaymentAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LM, lang)
-  const { error } = await supabase.from('living_payments').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_payments').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     redirect('/living/payments')
   }
   await setLivingNotice(t('paymentRemoved'))
@@ -199,7 +181,7 @@ export default async function LivingPaymentsPage() {
               label: t('recordPayment'),
               content: (
                 <div className={theme.card}>
-                  <form action={recordPaymentAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <KeepForm emptyAfter action={recordPaymentAction} once="request_id" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                     <div className={theme.field} style={{ marginBottom: 0 }}>
                       <label className={theme.label} htmlFor="flat_id">
                         {t('flat')}
@@ -248,7 +230,7 @@ export default async function LivingPaymentsPage() {
                     <button type="submit" className={theme.button}>
                       {t('recordPayment')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
               ),
             },

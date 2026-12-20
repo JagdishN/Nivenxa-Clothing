@@ -23,8 +23,8 @@ test('a new apartment not yet set up (no earlier records) keeps the normal new s
 test('another apartment\'s lifecycle is never reused: it fails closed', () => {
   assert.equal(financeModeFor(true, A, lc('active', false, B)), 'migrating')
 })
-test('unknown lifecycle (package not installed, view unreadable): the previous behaviour; the database remains the guard', () => {
-  assert.equal(financeModeFor(true, A, null), 'new')
+test('unknown lifecycle: it fails safely (no financial screens open and no payment is taken)', () => {
+  assert.equal(financeModeFor(true, A, null), 'migrating')
 })
 test('parseLifecycle accepts only the four states and well-formed rows', () => {
   assert.deepEqual(parseLifecycle({ apartment_id: A, state: 'openings_posted', cutover_date: '2026-12-01', opening_status: 'posted', activated_at: null, has_earlier_records: true }), { apartmentId: A, state: 'openings_posted', cutoverDate: '2026-12-01', openingStatus: 'posted', activatedAt: null, hasEarlierRecords: true })

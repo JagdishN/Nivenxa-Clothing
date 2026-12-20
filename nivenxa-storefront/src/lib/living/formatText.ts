@@ -26,6 +26,7 @@ export const FMT = {
   yesterday: { en: 'Yesterday, {time}', te: 'నిన్న, {time}', hi: 'कल, {time}' },
   meterFlaggedGrace: { en: 'Meter flagged since {date}: billed at the last working month’s amount while within the grace period.', te: '{date} నుండి మీటర్ లోపం నమోదైంది: గ్రేస్ కాలంలో ఉన్నందున చివరిగా సరిగా పనిచేసిన నెల మొత్తం వేశారు.', hi: '{date} से मीटर में ख़राबी दर्ज: छूट अवधि में होने के कारण आख़िरी सही महीने की राशि ली गई।' },
   meterFlaggedEscalated: { en: 'Meter still flagged since {date}: an increased charge (step {step}) applied.', te: '{date} నుండి మీటర్ ఇంకా లోపంలో ఉంది: పెరిగిన ఛార్జీ (దశ {step}) వేశారు.', hi: '{date} से मीटर अब भी ख़राब: बढ़ा हुआ शुल्क (चरण {step}) लगाया गया।' },
+  meterFlaggedNoRules: { en: 'Meter flagged since {date}: not charged yet, because the rules for faulty meters have not been entered.', te: '{date} నుండి మీటర్ లోపం నమోదైంది: లోపం ఉన్న మీటర్ల నియమాలు నమోదు కానందున ఇంకా ఛార్జీ వేయలేదు.', hi: '{date} से मीटर ख़राब दर्ज है: ख़राब मीटर के नियम दर्ज नहीं हैं, इसलिए अभी शुल्क नहीं लगाया गया।' },
   mergedFlatReason: { en: 'Flat {flat} (merged): {reason}', te: 'ఫ్లాట్ {flat} (కలిపినది): {reason}', hi: 'फ़्लैट {flat} (मिलाया गया): {reason}' },
 } satisfies Record<string, Entry>
 export type FmtKey = keyof typeof FMT
@@ -42,6 +43,8 @@ export function waterFallbackText(reason: string, lang: Lang): string {
     if (g) return fmtWord(lang, 'meterFlaggedGrace', { date: g[1] })
     const e = /^Meter still flagged since (\S+) — escalated charge \(step (\d+)\) applied\.$/.exec(part)
     if (e) return fmtWord(lang, 'meterFlaggedEscalated', { date: e[1], step: e[2] })
+    const n = /^Meter flagged since (\S+) — not charged yet: the rules for faulty meters have not been entered\.$/.exec(part)
+    if (n) return fmtWord(lang, 'meterFlaggedNoRules', { date: n[1] })
     return part
   }
   // a merged flat's reason is appended as "Flat X (merged): <sentence>"

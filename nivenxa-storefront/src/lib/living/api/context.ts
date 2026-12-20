@@ -7,6 +7,7 @@ import { flatContacts, getFlatWithContact, withContact, getCurrentMaintenancePer
 import type { Apartment, Flat } from '../types'
 import { toDashboard, toLedgerResponse, toMe, toPaymentHistory } from './mappers'
 import type { DashboardResponse, FlatLedgerResponse, MeResponse, PaymentHistoryResponse } from '@nivenxa/contracts'
+import { readOne } from '@/lib/living/readOrFail'
 import { getApartmentToday } from '@/lib/living/today'
 import { databaseLevelProblemCached } from '@/lib/living/databaseLevel'
 
@@ -29,8 +30,8 @@ export const apiOk = <T,>(data: T): Response => apiJson(200, { data })
 
 /** Rows below are read through the CALLER'S client, so row-level security decides what exists for them. */
 export async function loadMemberships(supabase: SupabaseClient, userId: string): Promise<MembershipRow[]> {
-  const { data } = await supabase.from('living_memberships').select('id, user_id, apartment_id, flat_id, role').eq('user_id', userId)
-  return (data ?? []) as MembershipRow[]
+  const res = await supabase.from('living_memberships').select('id, user_id, apartment_id, flat_id, role').eq('user_id', userId)
+  return (readOne(res, 'the memberships') ?? []) as MembershipRow[]   // a failed read is not "no membership" (RV-08)
 }
 
 export async function getMe(identity: VerifiedIdentity): Promise<MeResponse> {
@@ -39,13 +40,13 @@ export async function getMe(identity: VerifiedIdentity): Promise<MeResponse> {
   const aptIds = [...new Set(memberships.map((m) => m.apartment_id))]
   const flatIds = memberships.map((m) => m.flat_id).filter((x): x is string => !!x)
   const [apts, flats] = await Promise.all([
-    aptIds.length ? supabase.from('living_apartments').select('id, name').in('id', aptIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-    flatIds.length ? supabase.from('living_flats').select('id, apartment_id, flat_no').in('id', flatIds) : Promise.resolve({ data: [] as { id: string; apartment_id: string; flat_no: string }[] }),
+    aptIds.length ? supabase.from('living_apartments').select('id, name').in('id', aptIds) : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
+    flatIds.length ? supabase.from('living_flats').select('id, apartment_id, flat_no').in('id', flatIds) : Promise.resolve({ data: [] as { id: string; apartment_id: string; flat_no: string }[], error: null }),
   ])
   // R51B: owner names come from living_v_flat_contacts (own flat, or the apartment's managers), never from the table's contact columns.
-  const flatRows = (flats.data ?? []) as { id: string; apartment_id: string; flat_no: string }[]
+  const flatRows = (readOne<unknown>(flats, 'the flats') ?? []) as { id: string; apartment_id: string; flat_no: string }[]
   const named = await Promise.all(flatRows.map(async (f) => withContact(f, await flatContacts(supabase, f.apartment_id))))
-  return toMe(userId, memberships, (apts.data ?? []) as { id: string; name: string }[], named.map((f) => ({ id: f.id, flat_no: f.flat_no, owner_name: f.owner_name })))
+  return toMe(userId, memberships, (readOne<unknown>(apts, 'the apartments') ?? []) as { id: string; name: string }[], named.map((f) => ({ id: f.id, flat_no: f.flat_no, owner_name: f.owner_name })))
 }
 
 export interface FlatAccess { identity: VerifiedIdentity; flat: Flat; apartment: Apartment }
@@ -55,7 +56,7 @@ export async function loadFlatAccess(identity: VerifiedIdentity, flatId: string)
   const memberships = await loadMemberships(supabase, userId)
   const decision = authorizeFlatRead(userId, memberships, flatId, (flat as FlatRow | null) ?? null)
   if (!decision.ok) return decision
-  const { data: apartment } = await supabase.from('living_apartments').select('*').eq('id', flat!.apartment_id).maybeSingle<Apartment>()
+  const apartment = readOne(await supabase.from('living_apartments').select('*').eq('id', flat!.apartment_id).maybeSingle<Apartment>(), 'the apartment')
   if (!apartment) return { ok: false, error: { code: 'not_found', reason: 'flat_not_found', message: 'That flat was not found.' } }
   return { ok: true, value: { identity, flat: flat!, apartment } }
 }

@@ -1,3 +1,4 @@
+import { writeError } from '@/lib/living/readOrFail'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
@@ -112,7 +113,7 @@ async function updateSingleFlatAction(flatId: string, formData: FormData) {
   const excludedFromBilling = formData.get('excluded') === 'on'
   const mergeInto = String(formData.get('merge_into') ?? '').trim()
 
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_flats')
     .update({
       flat_no: flatNo,
@@ -125,6 +126,7 @@ async function updateSingleFlatAction(flatId: string, formData: FormData) {
     })
     .eq('id', flatId)
     .eq('apartment_id', apartment.id)
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
@@ -148,7 +150,7 @@ async function updateFlatCountAction(formData: FormData) {
     redirect('/living/setup')
   }
 
-  const { error } = await supabase.from('living_apartments').update({ flat_count: flatCount }).eq('id', apartment.id)
+  const error = writeError(await supabase.from('living_apartments').update({ flat_count: flatCount }).eq('id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
@@ -167,7 +169,7 @@ async function updateSharedCostDivisorAction(formData: FormData) {
     redirect('/living/setup')
   }
 
-  const { error } = await supabase.from('living_apartments').update({ shared_cost_divisor: divisor }).eq('id', apartment.id)
+  const error = writeError(await supabase.from('living_apartments').update({ shared_cost_divisor: divisor }).eq('id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')
@@ -186,7 +188,7 @@ async function updateOpeningCashBalanceAction(formData: FormData) {
     redirect('/living/setup')
   }
 
-  const { error } = await supabase.from('living_apartments').update({ opening_cash_balance: balance }).eq('id', apartment.id)
+  const error = writeError(await supabase.from('living_apartments').update({ opening_cash_balance: balance }).eq('id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, await getLang()))
     redirect('/living/setup')

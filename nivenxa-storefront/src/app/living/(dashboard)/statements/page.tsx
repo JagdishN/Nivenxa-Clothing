@@ -80,6 +80,7 @@ export default async function LivingStatementsPage() {
               expenses={s.expenses}
               closingBalance={s.closing_balance}
               outstandingDues={s.outstanding_dues}
+              note={s.outstanding_dues < 0 ? t('duesNetted') : undefined}
               footer={t('publishedOn', { date: new Date(s.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}
             />
           ))}
@@ -113,11 +114,14 @@ export default async function LivingStatementsPage() {
               key={s.period.id}
               periodLabel={formatPeriodLabel(s.period.month, s.period.period_end, lang)}
               t={t}
-              openingBalance={s.openingBalance}
-              collections={s.collections}
-              expenses={s.expenses}
-              closingBalance={s.closingBalance}
-              outstandingDues={s.outstandingDues}
+              // a published statement is shown as it was published (its stored figures), never worked out again
+              openingBalance={existing ? existing.opening_balance : s.openingBalance}
+              collections={existing ? existing.collections : s.collections}
+              expenses={existing ? existing.expenses : s.expenses}
+              closingBalance={existing ? existing.closing_balance : s.closingBalance}
+              outstandingDues={existing ? existing.outstanding_dues : s.outstandingDues}
+              advancesHeld={s.advancesHeld}
+              note={existing && existing.outstanding_dues < s.outstandingDues - 0.005 ? t('duesNetted') : undefined}
               footer={
                 existing ? (
                   <span className={theme.pillOk}>{t('publishedLocked', { date: new Date(existing.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}</span>
@@ -155,6 +159,8 @@ function StatementCard({
   expenses,
   closingBalance,
   outstandingDues,
+  advancesHeld,
+  note,
   footer,
   action,
 }: {
@@ -165,6 +171,9 @@ function StatementCard({
   expenses: number
   closingBalance: number
   outstandingDues: number
+  /** Managers only: a resident cannot read other flats' advances. */
+  advancesHeld?: number
+  note?: string
   footer: ReactNode
   action?: ReactNode
 }) {
@@ -195,6 +204,13 @@ function StatementCard({
           <span>{t('outstandingDues')}</span>
           <span className={theme.num}>{formatCurrency(outstandingDues)}</span>
         </div>
+        {advancesHeld !== undefined && (
+          <div className={homeStyles.billLine}>
+            <span>{t('advancesHeld')}</span>
+            <span className={theme.num}>{formatCurrency(advancesHeld)}</span>
+          </div>
+        )}
+        {note && <p className={theme.muted} style={{ margin: '0.4rem 0 0', fontSize: '0.85rem' }}>{note}</p>}
       </div>
       {action && <div style={{ marginTop: '1rem' }}>{action}</div>}
     </div>

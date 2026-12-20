@@ -15,6 +15,8 @@ import ImportPanel from '../ImportPanel'
 import BankLineActions from '../BankLineActions'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { getApartmentRegion } from '@/lib/living/region'
+import { dayOf } from '@/lib/living/zoneDates'
 import { getApartmentToday } from '@/lib/living/today'
 
 // Bank reconciliation. Every statement line is in one of the states the database decides (biz_v_bank_lines.match_status): matched, partly matched or not matched.
@@ -32,6 +34,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const sp = await searchParams
   const { supabase, apartment, membership } = await requireMembership()
   const today = await getApartmentToday(supabase, apartment.id)
+  const { zone } = await getApartmentRegion(supabase, apartment.id, today)
   const lang = await getLang(); const t = translator(BANK, lang)
   const admin = membership.role === 'admin'
   const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} />{body}</div>
@@ -111,7 +114,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
               <td data-label={t('state')}><StatusBadge tone={TONE[String(l.match_status)] ?? 'neutral'}>{stText(l.match_status)}</StatusBadge></td>
               <td data-label={t('action')}>
                 {ms.length ? <div><span className={s.sub}>{t('matchedTo')}:</span><ul className={s.plainList}>{ms.map((m) => <li key={String(m.match_id)}>{String(m.txn_date ?? '').slice(0, 10)} {systemLabel(String(m.txn_description ?? ''), lang)}{m.flat_no ? ` (${t('flatN', { n: String(m.flat_no) })})` : ''} · <Money value={m.amount} />{' '}
-                  {m.undone_at ? <><StatusBadge tone="neutral">{t('undone')}</StatusBadge> <span className={s.sub}>{t('undoneWhy', { d: String(m.undone_at).slice(0, 10), r: String(m.undo_reason ?? '') })}</span></> : <Drawer quiet label={t('undo')}><OpForm path={`apartments/${apartment.id}/ops/bank/unmatch`} submit={t('undo')} fixed={{ matchId: String(m.match_id) }} effect={t('undoEffect')} fields={[{ name: 'reason', label: t('undoWhy'), required: true }]} /></Drawer>}</li>)}</ul></div> : null}
+                  {m.undone_at ? <><StatusBadge tone="neutral">{t('undone')}</StatusBadge> <span className={s.sub}>{t('undoneWhy', { d: dayOf(m.undone_at, zone), r: String(m.undo_reason ?? '') })}</span></> : <Drawer quiet label={t('undo')}><OpForm path={`apartments/${apartment.id}/ops/bank/unmatch`} submit={t('undo')} fixed={{ matchId: String(m.match_id) }} effect={t('undoEffect')} fields={[{ name: 'reason', label: t('undoWhy'), required: true }]} /></Drawer>}</li>)}</ul></div> : null}
                 {num(l.unmatched) > 0 ? <BankLineActions apartmentId={apartment.id} lineId={String(l.line_id)} remaining={num(l.unmatched)} direction={String(l.direction)} flats={flats} /> : null}
               </td></tr> })}</tbody></table></div>)}
       </section>}

@@ -18,7 +18,7 @@ const SIZE = 25
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, isManager, lang, t, get, flats, A, money, today } = await moneyCtx()
+  const { supabase, apartment, isManager, lang, t, get, flats, A, money, today, on } = await moneyCtx()
   const tabs = isManager
     ? [{ id: 'record', label: t('tabRecord') }, { id: 'history', label: t('tabHistory') }, { id: 'settled', label: t('tabSettled') }, { id: 'unapplied', label: t('tabUnapplied') }]
     : [{ id: 'history', label: t('tabMine') }, { id: 'settled', label: t('tabSettled') }]
@@ -55,7 +55,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         { key: 'un', label: t('colUnallocated'), numeric: true, render: (p) => <Money value={p.unallocated} /> },
         { key: 's', label: t('status'), render: (p) => { const ev = allocations.filter((e) => e.payment_id === p.payment_id); return <>
           <StatusBadge tone={statusTone(p.status)}>{statusText(t, p.status)}</StatusBadge>
-          {ev.length > 0 ? <details><summary>{t('allocHistory', { n: ev.length })}</summary><ul style={{ paddingLeft: '1rem', margin: '0.25rem 0' }}>{ev.map((e, i) => <li key={i}>{String(e.created_at).slice(0, 10)} · {e.kind === 'release' ? t('released') : t('allocated')} <Money value={e.amount} />{e.reason ? ` · ${String(e.reason)}` : ''}</li>)}</ul></details> : null}
+          {ev.length > 0 ? <details><summary>{t('allocHistory', { n: ev.length })}</summary><ul style={{ paddingLeft: '1rem', margin: '0.25rem 0' }}>{ev.map((e, i) => <li key={i}>{on(e.created_at)} · {e.kind === 'release' ? t('released') : t('allocated')} <Money value={e.amount} />{e.reason ? ` · ${String(e.reason)}` : ''}</li>)}</ul></details> : null}
           {isManager && p.status === 'posted' ? <div style={{ marginTop: '0.25rem' }}><Drawer quiet label={t('reverse')} title={`${t('reversePay')} · ${String(p.flat_no ?? '')} · ${money(p.amount)}`}>
             <OpForm compact needsKey path={`${A}/payment/reverse`} submit={t('reversePay')} fixed={{ paymentId: p.payment_id, date: today }} effect={t('reversePayEffect')} fields={[{ name: 'reason', label: t('reverseWhy'), required: true }]} />
           </Drawer></div> : null}</> } },

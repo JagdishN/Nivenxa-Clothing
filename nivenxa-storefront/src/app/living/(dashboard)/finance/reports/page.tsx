@@ -1,3 +1,5 @@
+import { getApartmentRegion } from '@/lib/living/region'
+import { dayBefore, dayInZone, financialYear } from '@/lib/living/zoneDates'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { DataTable, EmptyState, ErrorState, Money, Notice, PageHeader, PermissionState, Section } from '@/app/living/_ui/ui'
@@ -39,7 +41,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
 
   // ── the range, from the address ──
-  const fyStart = `${Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 4 ? 1 : 0)}-04-01`
+  // the financial year of the apartment's own settings, as the report itself uses it (RV-13). Without settings there is no financial year, and the report says so; the form then starts at this year.
+  const region = await getApartmentRegion(supabase, apartment.id, today)
+  const fy = financialYear(today, region.fyStartMonth ?? 1, region.fyStartDay ?? 1), fyStart = fy.start
   const g = (GRAN as readonly string[]).includes(str(sp.g)) ? str(sp.g) : 'monthly'
   const from = DATE.test(str(sp.from)) ? str(sp.from) : fyStart, to = DATE.test(str(sp.to)) ? str(sp.to) : today
   const cmp = str(sp.cmp) !== '0'
@@ -328,7 +332,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className={s.panel}>
         <p><strong>{kindText(tx.kind)}</strong> · {day(String(tx.date).slice(0, 10))}</p>
         {tx.description ? <p style={{ overflowWrap: 'anywhere' }}>{systemLabel(String(tx.description), lang)}</p> : null}
-        <p className={s.sub}>{t('srcPosted', { date: day(String(tx.posted_at ?? tx.date).slice(0, 10)), who: tx.posted_by ? t('srcBy', { name: String(tx.posted_by) }) : '' })}</p>
+        <p className={s.sub}>{t('srcPosted', { date: day(dayInZone(new Date(String(tx.posted_at ?? `${String(tx.date).slice(0, 10)}T12:00:00Z`)), region.zone ?? 'UTC')), who: tx.posted_by ? t('srcBy', { name: String(tx.posted_by) }) : '' })}</p>
         {d.reverses ? <p>{t('srcReverses')}: {link((d.reverses as J).txn_id, `${kindText((d.reverses as J).kind)} · ${day(String((d.reverses as J).date).slice(0, 10))}`)}{tx.reversal_reason ? ` — ${String(tx.reversal_reason)}` : ''}</p> : null}
         {((d.reversed_by ?? []) as J[]).map((z) => <p key={String(z.txn_id)}>{t('srcReversedBy')}: {link(z.txn_id, day(String(z.date).slice(0, 10)))}{z.reason ? ` — ${String(z.reason)}` : ''}</p>)}
       </div>
@@ -344,7 +348,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {nested.map(([k, o]) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([kk, v]) => <div key={k + kk}><dt>{fieldLabel(kk)}</dt><dd>{value(kk, v)}</dd></div>))}</dl>
         {allocations.length ? <><h4 className={c.srcSub}>{t('rf_allocations')}</h4><ul>{allocations.map((a, i) => <li key={i}>{mon(String(a.month).slice(0, 10), true)}: <Money value={num(a.amount)} /></li>)}</ul></> : null}
         <h4 className={c.srcSub}>{t('srcDocs')}</h4>
-        {docs.length === 0 ? <p className={s.sub}>{t('srcDocsNone')}</p> : <><ul>{docs.map((x) => <li key={String(x.id)}>{String(x.mime_type ?? '')} · {Math.max(1, Math.round(num(x.bytes) / 1024))} KB · {day(String(x.added_at).slice(0, 10))}{x.added_by ? ` · ${String(x.added_by)}` : ''}{x.removed_at ? ` · ${t('srcDocRemoved', { reason: String(x.removed_reason ?? '') })}` : ''}</li>)}</ul><p className={s.sub}>{t('srcDocsNote')}</p></>}
+        {docs.length === 0 ? <p className={s.sub}>{t('srcDocsNone')}</p> : <><ul>{docs.map((x) => <li key={String(x.id)}>{String(x.mime_type ?? '')} · {Math.max(1, Math.round(num(x.bytes) / 1024))} KB · {day(dayInZone(new Date(String(x.added_at)), region.zone ?? 'UTC'))}{x.added_by ? ` · ${String(x.added_by)}` : ''}{x.removed_at ? ` · ${t('srcDocRemoved', { reason: String(x.removed_reason ?? '') })}` : ''}</li>)}</ul><p className={s.sub}>{t('srcDocsNote')}</p></>}
         <h4 className={c.srcSub}>{t('srcApprovals')}</h4>
         {appr.length === 0 ? <p className={s.sub}>{t('srcNoApprovals')}</p> : <ul>{appr.map((x, i) => <li key={i}>{day(String(x.at).slice(0, 10))} · {plain(x.action ?? '')}{x.approved === false ? ' ✗' : x.approved === true ? ' ✓' : ''}{x.by ? ` · ${String(x.by)}` : ''}{x.note ? ` — ${String(x.note)}` : ''}</li>)}</ul>}
         {related.length ? <><h4 className={c.srcSub}>{t('srcRelated')}</h4><ul>{related.map((x, i) => <li key={i}>{link(x.txn_id, `${plain(x.label)}${x.date ? ` · ${day(String(x.date).slice(0, 10))}` : ''}`)}{x.amount != null ? <> · <Money value={num(x.amount)} /></> : null}</li>)}</ul></> : null}
@@ -367,7 +371,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     const money = (v: number) => new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(v)
     const plain = (v: unknown) => String(v ?? '').replace(/_/g, ' ')
     const pct = (v: unknown) => v == null ? '—' : `${new Intl.NumberFormat(fmt.locale, { maximumFractionDigits: 1 }).format(num(v))}%`
-    const fyThis = fyStart, fyEnd = `${Number(fyStart.slice(0, 4)) + 1}-03-31`, lastStart = `${Number(fyStart.slice(0, 4)) - 1}-04-01`, lastEnd = `${fyStart.slice(0, 4)}-03-31`
+    const fyThis = fyStart, fyEnd = dayBefore(fy.next), lastStart = fy.previous, lastEnd = dayBefore(fyStart)
     const quick = <p className={s.actions}>{[[t('fyThis'), fyThis, fyEnd], [t('fyLast'), lastStart, lastEnd]].map(([l, f, e]) => <Link key={l} className={s.btnQuiet} href={`${BASE}?${new URLSearchParams({ g: 'financial_year', from: f, to: e, cmp: cmp ? '1' : '0', view: 'budget' }).toString()}`}>{l}</Link>)}</p>
     const months = (b.by_month ?? []) as J[], heads = (b.categories ?? []) as J[], drafts = (b.drafts ?? []) as J[]
     const has_ = !!b.has_approved_budget, covered = num(b.months_covered), all = num(b.months)

@@ -1,8 +1,12 @@
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
+import { getApartmentRegion } from '@/lib/living/region'
 import { formatActivityTimestamp, formatCurrency, formatCurrencyCompact, formatMonthLabel, formatPeriodLabel } from '@/lib/living/format'
 import {
   computeBillForFlat,
+  duesAndAdvances,
+  getCashReimbursementSettlementsForPeriod,
+  sumAssociationPaid,
   getAllPaymentsForFlat,
   getBillableFlats,
   getCurrentAvailableBalance,
@@ -43,7 +47,7 @@ function activityTitle(entry: ActivityEntry, t: T<typeof LEDGER>): string {
 
 export default async function LivingAppHomePage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
-  const today = await getApartmentToday(supabase, apartment.id), month = monthOf(today)
+  const today = await getApartmentToday(supabase, apartment.id), month = monthOf(today), { zone } = await getApartmentRegion(supabase, apartment.id, today)
   const t = translator(LH, lang), tm = translator(LM, lang)
 
   if (membership.role === 'owner') {
@@ -104,7 +108,7 @@ export default async function LivingAppHomePage() {
   // "Outstanding ₹0.00" while a flat still genuinely owed money. Summing
   // only the positive balances is what "Outstanding" actually means: total
   // still owed to the community, per flat, never offset by unrelated credit.
-  const outstanding = bills.reduce((sum, b) => sum + Math.max(0, b.balance_remaining), 0)
+  const outstanding = duesAndAdvances(bills).owed
   const flatsPaidCount = bills.filter((b) => b.payment_status === 'paid').length
   const unpaidCount = billableFlats.length - flatsPaidCount
 
@@ -122,7 +126,8 @@ export default async function LivingAppHomePage() {
     recentActivity.push(entry)
     if (recentActivity.length >= 5) break
   }
-  const availableBalance = getCurrentAvailableBalance(apartment, publishedStatements, currentPeriod?.id ?? null, collected, monthlyExpenses)
+  const cashRepaid = currentPeriod ? await getCashReimbursementSettlementsForPeriod(supabase, currentPeriod.id) : 0
+  const availableBalance = getCurrentAvailableBalance(apartment, publishedStatements, currentPeriod?.id ?? null, collected, sumAssociationPaid(periodExpenses), cashRepaid)
 
   const maintenanceReady = currentPeriod?.status === 'published'
   const statementPublished = currentPeriod ? publishedStatements.some((s) => s.maintenance_month_id === currentPeriod.id) : false
@@ -269,7 +274,7 @@ export default async function LivingAppHomePage() {
                     <span>{activityTitle(entry, translator(LEDGER, lang))}</span>
                     <span>{formatCurrency(entry.amount)}</span>
                   </div>
-                  <div className={styles.activityTime}>{formatActivityTimestamp(entry.createdAt, lang)}</div>
+                  <div className={styles.activityTime}>{formatActivityTimestamp(entry.createdAt, lang, zone, today)}</div>
                 </div>
               ))}
             </div>

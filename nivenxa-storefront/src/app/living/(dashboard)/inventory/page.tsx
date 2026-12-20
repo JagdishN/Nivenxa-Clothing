@@ -1,7 +1,11 @@
 import { IconDeviceFloppy } from '@tabler/icons-react'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireMembership } from '@/lib/living/auth'
+import { readAll, WITH_TOTAL, writeProblem } from '@/lib/living/readOrFail'
+import { rowIds, saveRows, type RowUpdate } from '@/lib/living/rowUpdates'
+import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
+import { formNumber } from '@/lib/living/formNumber'
+import { GUARD } from '@/app/living/_ui/text/guard'
 import { parseInventoryTemplate } from '@/lib/living/inventory'
 import { getInventoryCategories, getInventoryUnits } from '@/lib/living/queries'
 import type { InventoryItem } from '@/lib/living/types'
@@ -31,7 +35,7 @@ function parserErrorText(message: string, lang: Lang): string {
   return dbErrorText(message, lang)
 }
 
-async function addInventoryItemsAction(formData: FormData) {
+async function addInventoryItemsAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
@@ -49,134 +53,111 @@ async function addInventoryItemsAction(formData: FormData) {
 
   for (let i = 0; i < ADD_ROWS; i++) {
     const itemName = String(formData.get(`item_name_${i}`) ?? '').trim()
-    if (!itemName) continue
-    const quantityRaw = formData.get(`quantity_${i}`)
-    const valueRaw = formData.get(`value_${i}`)
+    if (!itemName) {
+      // a row with other details but no name is not left out silently
+      if (['unit', 'category', 'location', 'value', 'purchased_on', 'notes'].some((f) => String(formData.get(`${f}_${i}`) ?? '').trim())) return { error: tx('rowNeedsName', { n: i + 1 }) }
+      continue
+    }
+    const quantity = figure(formData, `quantity_${i}`), value = figure(formData, `value_${i}`)
+    if (quantity === null || quantity === 'bad') return { error: translator(GUARD, lang)('badNumber', { what: `${itemName}: ${tx('qty')}` }) }
+    if (value === 'bad') return { error: translator(GUARD, lang)('badNumber', { what: `${itemName}: ${tx('value')}` }) }
     rows.push({
       item_name: itemName,
-      quantity: quantityRaw ? Number(quantityRaw) || 1 : 1,
+      quantity,
       unit: String(formData.get(`unit_${i}`) ?? '').trim() || null,
       category: String(formData.get(`category_${i}`) ?? '').trim() || null,
       location: String(formData.get(`location_${i}`) ?? '').trim() || null,
-      value: valueRaw ? Number(valueRaw) : null,
+      value,
       purchased_on: String(formData.get(`purchased_on_${i}`) ?? '').trim() || null,
       notes: String(formData.get(`notes_${i}`) ?? '').trim() || null,
     })
   }
 
   if (rows.length === 0) {
-    await setLivingError(tx('needItemName'))
-    return
+    return { error: tx('needItemName') }
   }
 
   const { error } = await supabase.from('living_inventory_items').insert(
     rows.map((row) => ({ apartment_id: apartment.id, created_by: userId, ...row }))
   )
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   await setLivingNotice(tx('itemsAdded', { n: rows.length }))
 }
 
-async function uploadInventoryTemplateAction(formData: FormData) {
+async function uploadInventoryTemplateAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
   const file = formData.get('file') as File | null
   if (!file || file.size === 0) {
-    await setLivingError(tx('chooseFileFirst'))
-    return
+    return { error: tx('chooseFileFirst') }
   }
 
   const { rows, errors } = await parseInventoryTemplate(await file.arrayBuffer())
   if (rows.length === 0) {
-    await setLivingError(errors[0] ? parserErrorText(errors[0], lang) : tx('noItemsInFile'))
-    return
+    return { error: errors[0] ? parserErrorText(errors[0], lang) : tx('noItemsInFile') }
   }
 
   const { error } = await supabase.from('living_inventory_items').insert(
     rows.map((row) => ({ apartment_id: apartment.id, created_by: userId, ...row }))
   )
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   await setLivingNotice(errors.length > 0 ? tx('itemsAddedSkipped', { n: rows.length, skipped: errors.length }) : tx('itemsAdded', { n: rows.length }))
 }
 
-/** Shared by the row-level Save icon and the bulk "Save changes" button — both post the same field names, just for a different set of ids. */
-async function applyInventoryItemUpdate(supabase: SupabaseClient, id: string, formData: FormData) {
-  const itemName = String(formData.get(`item_name_${id}`) ?? '').trim()
-  if (!itemName) return { error: null, itemName: null }
-  const quantityRaw = formData.get(`quantity_${id}`)
-  const valueRaw = formData.get(`value_${id}`)
-  const { error } = await supabase
-    .from('living_inventory_items')
-    .update({
-      item_name: itemName,
-      quantity: quantityRaw ? Number(quantityRaw) || 1 : 1,
-      unit: String(formData.get(`unit_${id}`) ?? '').trim() || null,
-      category: String(formData.get(`category_${id}`) ?? '').trim() || null,
-      location: String(formData.get(`location_${id}`) ?? '').trim() || null,
-      value: valueRaw ? Number(valueRaw) : null,
-      purchased_on: String(formData.get(`purchased_on_${id}`) ?? '').trim() || null,
-      notes: String(formData.get(`notes_${id}`) ?? '').trim() || null,
-    })
-    .eq('id', id)
-  return { error, itemName }
+/** A quantity or value as typed: '' is 'nothing entered' (null), anything else must be a number that is not below 0. */
+function figure(formData: FormData, name: string): number | null | 'bad' {
+  if (String(formData.get(name) ?? '').trim() === '') return null
+  const n = formNumber(formData, name)
+  return n === null || n < 0 ? 'bad' : n
 }
 
-async function updateInventoryItemsAction(formData: FormData) {
+/** Saves the rows of the list: all of them, or the one whose own Save button was pressed (RV-09). An unfinished row stops everything before anything is written. */
+async function updateInventoryItemsAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { data } = await supabase.from('living_inventory_items').select('id').eq('apartment_id', apartment.id)
-  const ids = (data ?? []).map((row) => row.id as string)
-
-  for (const id of ids) {
-    const { error, itemName } = await applyInventoryItemUpdate(supabase, id, formData)
-    if (error) {
-      await setLivingError(`${itemName}: ${dbErrorText(error.message, lang)}`)
-      return
-    }
+  const only = String(formData.get('only_row') ?? ''), rows: RowUpdate[] = []
+  for (const id of rowIds(formData, 'item_name_')) {
+    if (only && id !== only) continue
+    const text = (field: string) => String(formData.get(`${field}_${id}`) ?? '').trim() || null
+    const name = text('item_name'), quantity = figure(formData, `quantity_${id}`), value = figure(formData, `value_${id}`)
+    if (!name) return { error: tx('rowNeedsName', { n: rows.length + 1 }) }
+    if (quantity === null || quantity === 'bad') return { error: translator(GUARD, lang)('badNumber', { what: `${name}: ${tx('qty')}` }) }
+    if (value === 'bad') return { error: translator(GUARD, lang)('badNumber', { what: `${name}: ${tx('value')}` }) }
+    const change = { item_name: name, quantity, unit: text('unit'), category: text('category'), location: text('location'), value, purchased_on: text('purchased_on'), notes: text('notes') }
+    rows.push({ name, save: async () => writeProblem(await supabase.from('living_inventory_items').update(change).eq('id', id).eq('apartment_id', apartment.id).select('id')) })
   }
-  await setLivingNotice(tx('itemsUpdated'))
-}
-
-async function updateSingleInventoryItemAction(id: string, formData: FormData) {
-  'use server'
-  const { supabase } = await requireMembership(['admin', 'treasurer'])
-  const lang = await getLang(), tx = translator(COMM, lang)
-  const { error, itemName } = await applyInventoryItemUpdate(supabase, id, formData)
-  if (error) {
-    await setLivingError(`${itemName}: ${dbErrorText(error.message, lang)}`)
-    return
-  }
-  await setLivingNotice(tx('saved'))
+  if (rows.length === 0) return { error: tx('nothingToSave') }
+  const { saved, failed } = await saveRows(rows)
+  if (failed.length > 0) return { error: tx('partlySaved', { saved: saved.length, total: rows.length, problems: failed.map((f) => `${f.name}: ${f.problem ? dbErrorText(f.problem, lang) : tx('notConfirmed')}`).join('; ') }) }
+  await setLivingNotice(only ? tx('saved') : tx('itemsUpdated'))
 }
 
 async function deleteInventoryItemAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { error } = await supabase.from('living_inventory_items').delete().eq('id', id).eq('apartment_id', apartment.id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_inventory_items').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(tx('removed'))
 }
 
-async function addCategoriesAction(formData: FormData) {
+async function addCategoriesAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
   const raw = String(formData.get('names') ?? '')
   const requested = Array.from(new Set(raw.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)))
   if (requested.length === 0) {
-    await setLivingError(tx('needCategoryName'))
-    return
+    return { error: tx('needCategoryName') }
   }
 
   const existing = await getInventoryCategories(supabase)
@@ -184,14 +165,12 @@ async function addCategoriesAction(formData: FormData) {
   const toAdd = requested.filter((n) => !existingLower.has(n.toLowerCase()))
 
   if (toAdd.length === 0) {
-    await setLivingError(tx('categoriesExist'))
-    return
+    return { error: tx('categoriesExist') }
   }
 
   const { error } = await supabase.from('living_inventory_categories').insert(toAdd.map((name) => ({ name, created_by: userId })))
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   const skipped = requested.length - toAdd.length
   await setLivingNotice(
@@ -203,23 +182,22 @@ async function deleteCategoryAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { error } = await supabase.from('living_inventory_categories').delete().eq('id', id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_inventory_categories').delete().eq('id', id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(tx('removed'))
 }
 
-async function addUnitsAction(formData: FormData) {
+async function addUnitsAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
   const raw = String(formData.get('names') ?? '')
   const requested = Array.from(new Set(raw.split(/[,\n]/).map((n) => n.trim()).filter(Boolean)))
   if (requested.length === 0) {
-    await setLivingError(tx('needUnitName'))
-    return
+    return { error: tx('needUnitName') }
   }
 
   const existing = await getInventoryUnits(supabase)
@@ -227,14 +205,12 @@ async function addUnitsAction(formData: FormData) {
   const toAdd = requested.filter((n) => !existingLower.has(n.toLowerCase()))
 
   if (toAdd.length === 0) {
-    await setLivingError(tx('unitsExist'))
-    return
+    return { error: tx('unitsExist') }
   }
 
   const { error } = await supabase.from('living_inventory_units').insert(toAdd.map((name) => ({ name, created_by: userId })))
   if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    return
+    return { error: dbErrorText(error.message, lang) }
   }
   const skipped = requested.length - toAdd.length
   await setLivingNotice(skipped > 0 ? tx('unitsAddedSkipped', { n: toAdd.length, skipped }) : tx('unitsAdded', { n: toAdd.length }))
@@ -244,9 +220,9 @@ async function deleteUnitAction(id: string) {
   'use server'
   const { supabase } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), tx = translator(COMM, lang)
-  const { error } = await supabase.from('living_inventory_units').delete().eq('id', id)
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
+  const problem = writeProblem(await supabase.from('living_inventory_units').delete().eq('id', id).select('id'))
+  if (problem) {
+    await setLivingError(dbErrorText(problem, lang))
     return
   }
   await setLivingNotice(tx('removed'))
@@ -262,12 +238,11 @@ function optionsWithCurrent(master: { name: string }[], currentValue: string | n
 export default async function LivingInventoryPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const tx = translator(COMM, lang)
-  const [{ data }, categories, units] = await Promise.all([
-    supabase.from('living_inventory_items').select('*').eq('apartment_id', apartment.id).order('item_name'),
+  const [items, categories, units] = await Promise.all([
+    readAll<InventoryItem>('the inventory', () => supabase.from('living_inventory_items').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('item_name').order('id')),
     getInventoryCategories(supabase),
     getInventoryUnits(supabase),
   ])
-  const items = (data ?? []) as InventoryItem[]
 
   return (
     <>
@@ -286,7 +261,9 @@ export default async function LivingInventoryPage() {
             badge: items.length,
             content: (
               <div className={theme.card}>
-                <form action={updateInventoryItemsAction}>
+                <KeepForm action={updateInventoryItemsAction}>
+                  {/* Enter in a field saves the whole list, not the first row */}
+                  <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
                   <div className={theme.tableScroll}>
                     <table className={theme.table}>
                       <thead>
@@ -304,7 +281,7 @@ export default async function LivingInventoryPage() {
                       </thead>
                       <tbody>
                         {items.map((item) => (
-                          <tr key={item.id}>
+                          <tr key={JSON.stringify(item)}>
                             <td>
                               <input name={`item_name_${item.id}`} aria-label={`${tx('item')}: ${item.item_name}`} className={theme.input} defaultValue={item.item_name} />
                             </td>
@@ -371,7 +348,7 @@ export default async function LivingInventoryPage() {
                               <div style={{ display: 'flex', gap: '0.3rem' }}>
                                 <button
                                   type="submit"
-                                  formAction={updateSingleInventoryItemAction.bind(null, item.id)}
+                                  name="only_row" value={item.id}
                                   className={theme.iconButton}
                                   title={tx('saveRow')}
                                   aria-label={tx('saveRow')}
@@ -405,7 +382,7 @@ export default async function LivingInventoryPage() {
                       {tx('saveAll')}
                     </button>
                   )}
-                </form>
+                </KeepForm>
               </div>
             ),
           },
@@ -419,14 +396,14 @@ export default async function LivingInventoryPage() {
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                     {tx('bulkUploadHint', { columns: 'item_name, quantity, unit, category, location, value, purchased_on, notes', required: 'item_name' })}
                   </p>
-                  <form action={uploadInventoryTemplateAction}>
+                  <KeepForm emptyAfter action={uploadInventoryTemplateAction}>
                     <div className={theme.field}>
                       <input type="file" name="file" accept=".xlsx" aria-label={tx('bulkUpload')} required />
                     </div>
                     <button type="submit" className={theme.button}>
                       {tx('upload')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
 
                 <div className={theme.card}>
@@ -434,7 +411,7 @@ export default async function LivingInventoryPage() {
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                     {tx('addItemsHint')}
                   </p>
-                  <form action={addInventoryItemsAction}>
+                  <KeepForm emptyAfter action={addInventoryItemsAction}>
                     <div className={theme.tableScroll}>
                       <table className={theme.table}>
                         <thead>
@@ -498,7 +475,7 @@ export default async function LivingInventoryPage() {
                     <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
                       <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('addItems')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
               </>
             ),
@@ -514,7 +491,7 @@ export default async function LivingInventoryPage() {
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                     {tx('inventoryCategoriesHint')}
                   </p>
-                  <form action={addCategoriesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <KeepForm emptyAfter action={addCategoriesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                       <label className={theme.label} htmlFor="names">
                         {tx('categoryNames')}
@@ -524,7 +501,7 @@ export default async function LivingInventoryPage() {
                     <button type="submit" className={theme.button}>
                       <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
 
                 <div className={theme.card}>
@@ -579,7 +556,7 @@ export default async function LivingInventoryPage() {
                   <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                     {tx('unitsHint')}
                   </p>
-                  <form action={addUnitsAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                  <KeepForm emptyAfter action={addUnitsAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                       <label className={theme.label} htmlFor="unit_names">
                         {tx('unitNames')}
@@ -589,7 +566,7 @@ export default async function LivingInventoryPage() {
                     <button type="submit" className={theme.button}>
                       <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
                     </button>
-                  </form>
+                  </KeepForm>
                 </div>
 
                 <div className={theme.card}>

@@ -3,6 +3,7 @@ import type { PublishPeriodResponse } from '@nivenxa/contracts'
 import { publishCurrentPeriod } from '@/lib/living/maintenance/publishPeriod'
 import { chooseManagementApartment } from '@/lib/living/api/access'
 import { apiError, apiJson, authenticateLiving, loadMemberships } from '@/lib/living/api/context'
+import { readOne } from '@/lib/living/readOrFail'
 import type { Apartment } from '@/lib/living/types'
 
 // Versioned API v1 (contract: packages/contracts/src/living/maintenance.ts). Calls the SAME service as the web server action, as the signed-in user (row-level
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   const chosen = chooseManagementApartment(userId, await loadMemberships(supabase, userId), requested)
   if (!chosen.ok) return apiError(chosen.error)
 
-  const { data: apartment } = await supabase.from('living_apartments').select('*').eq('id', chosen.value.apartment_id).maybeSingle<Apartment>()
+  const apartment = readOne(await supabase.from('living_apartments').select('*').eq('id', chosen.value.apartment_id).maybeSingle<Apartment>(), 'the apartment')
   if (!apartment) return apiError({ code: 'not_found', reason: 'apartment_not_found', message: 'That apartment was not found.' })
 
   const result = await publishCurrentPeriod({ supabase, apartment, userId })

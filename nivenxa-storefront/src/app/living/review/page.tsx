@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { getLivingSession } from '@/lib/living/auth'
 import { createLivingServerClient } from '@/lib/living/supabaseServer'
 import { readView } from '@/lib/living/api/finance'
+import { dayOf } from '@/lib/living/zoneDates'
 import { getLang } from '@/lib/living/i18n'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import { GOV } from '@/app/living/_ui/text/govern'
@@ -53,7 +54,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               <OpForm compact path={`${A}/review/decide`} submit={t('returnO')} needsKey fixed={{ ...B, approve: false }} effect={t('rvDecideEffect')} fields={[{ name: 'note', label: t('rvDecisionNote'), required: true }, { name: 'confirm', label: t('checkedAll'), type: 'checkbox' }]} />
             </Drawer>
           </div> : undefined}>
-            <p><StatusBadge tone={r.batch_status === 'submitted' ? 'warn' : 'neutral'}>{k(t, 'st_', r.batch_status)}</StatusBadge> <span className={s.sub}>{k(t, 'cap_', r.capacity)} · {t('expires', { date: day(r.expires_at) })}</span></p>
+            <p><StatusBadge tone={r.batch_status === 'submitted' ? 'warn' : 'neutral'}>{k(t, 'st_', r.batch_status)}</StatusBadge> <span className={s.sub}>{k(t, 'cap_', r.capacity)} · {t('expires', { date: dayOf(r.expires_at, null) })}</span></p>
             {r.batch_status !== 'submitted' ? <p className={s.sub}>{t('rvWaiting')}</p> : null}
             <DataTable<Row> caption={t('oTitle')} rows={items} rowKey={(x) => String(x.item_id)} columns={[
               { key: 'i', label: t('colItem'), render: (x) => <>{String(x.label ?? '')}<div className={s.sub}>{[x.flat_no ? `${t('colFlat')} ${String(x.flat_no)}` : '', String(x.party_name ?? '')].filter(Boolean).join(' · ')}</div></> },

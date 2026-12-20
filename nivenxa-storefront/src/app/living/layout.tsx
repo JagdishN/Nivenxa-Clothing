@@ -1,6 +1,8 @@
 import { IBM_Plex_Mono, IBM_Plex_Sans, Source_Serif_4 } from 'next/font/google'
 import { readLivingFlash } from '@/lib/living/flash'
 import { getLang } from '@/lib/living/i18n'
+import ReadyGuard from './_ui/ReadyGuard'
+import DrawAnswers from './_ui/DrawAnswers'
 import DocumentLang from './_ui/DocumentLang'
 import { LangProvider } from './_ui/LangContext'
 import { seoMetadata } from '@/lib/seo'
@@ -42,7 +44,7 @@ export default async function LivingLayout({ children }: { children: React.React
       <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
       <Toast initial={flash} dismissLabel={translator(COMM, lang)('dismissNotification')} />
       {/* The reader's language for client components that sit outside the dashboard layout, such as error.tsx */}
-      <LangProvider lang={lang}>{children}</LangProvider>
+      <LangProvider lang={lang}><ReadyGuard /><DrawAnswers />{children}</LangProvider>
     </div>
   )
 }

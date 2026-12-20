@@ -11,8 +11,11 @@ import { syntheticUiEnabled } from '@/lib/living/syntheticUi'
 import { currentFinanceMode, currentLifecycle } from '@/lib/living/lifecycle'
 import LifecycleNotice from './LifecycleNotice'
 import ApartmentGuard from './ApartmentGuard'
+import ActionGuard from './ActionGuard'
 import AppShell, { NAV_COOKIE } from '../_ui/AppShell'
 import { ToastProvider } from '../_ui/Toast'
+import { getZoneForDisplay } from '@/lib/living/region'
+import { ZoneProvider } from '../_ui/ZoneContext'
 import { LangProvider } from '../_ui/LangContext'
 import { translator } from '../_ui/i18n'
 import { COMM } from '../_ui/text/community'
@@ -38,14 +41,16 @@ async function signOutAction() {
 }
 
 export default async function LivingAppLayout({ children }: { children: React.ReactNode }) {
-  const { userId, email, membership, apartment, chosenApartment } = await requireMembership()
-  const [lang, jar, mode, lifecycle] = await Promise.all([getLang(), cookies(), currentFinanceMode(), currentLifecycle()])
+  const { supabase, userId, email, membership, apartment, chosenApartment } = await requireMembership()
+  const [lang, jar, mode, lifecycle, zone] = await Promise.all([getLang(), cookies(), currentFinanceMode(), currentLifecycle(), getZoneForDisplay(supabase, apartment.id)])
   return (
     <>
       {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: '#1f1f1f', color: '#fff', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
       <LangProvider lang={lang}>
+      <ZoneProvider zone={zone}>
       <ToastProvider>
         {/* PG-D2: a tab rendered for one apartment is stopped (made inert, with a Reload dialog) once the person switches apartment in another tab. */}
+        <ActionGuard apartmentId={apartment.id} />
         <ApartmentGuard renderedChoice={chosenApartment} apartmentName={apartment.name} />
         <div id="nx-living-app">
         <AppShell role={membership.role} financeModule={mode === 'new'} apartmentName={apartment.name} lang={lang} initialMini={jar.get(NAV_COOKIE)?.value === 'mini'}
@@ -54,6 +59,7 @@ export default async function LivingAppLayout({ children }: { children: React.Re
         </AppShell>
         </div>
       </ToastProvider>
+      </ZoneProvider>
       </LangProvider>
       <SessionTimeout onSignOut={signOutAction} />
     </>

@@ -1,3 +1,4 @@
+import { writeError } from '@/lib/living/readOrFail'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
@@ -24,7 +25,7 @@ async function saveMeetingAction(id: string, formData: FormData) {
     redirect(`/living/meetings/${id}`)
   }
 
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_meetings')
     .update({
       title,
@@ -35,6 +36,7 @@ async function saveMeetingAction(id: string, formData: FormData) {
     })
     .eq('id', id)
     .eq('apartment_id', apartment.id)
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect(`/living/meetings/${id}`)
@@ -53,11 +55,12 @@ async function publishMomAction(id: string) {
     redirect(`/living/meetings/${id}`)
   }
 
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_meetings')
     .update({ mom_published_at: new Date().toISOString() })
     .eq('id', id)
     .eq('apartment_id', apartment.id)
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect(`/living/meetings/${id}`)

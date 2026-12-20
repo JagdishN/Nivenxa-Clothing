@@ -1,3 +1,4 @@
+import { writeError } from '@/lib/living/readOrFail'
 import { notFound } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -116,7 +117,7 @@ async function deleteCollectionAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
-  const { error } = await supabase.from('living_event_collections').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_event_collections').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     return
@@ -175,7 +176,7 @@ async function deleteExpenseAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
-  const { error } = await supabase.from('living_event_expenses').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_event_expenses').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     return

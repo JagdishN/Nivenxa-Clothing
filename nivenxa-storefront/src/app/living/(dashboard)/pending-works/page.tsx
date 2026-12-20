@@ -1,3 +1,4 @@
+import { readAll, WITH_TOTAL, writeError } from '@/lib/living/readOrFail'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -50,11 +51,12 @@ async function resolvePendingItemAction(formData: FormData) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
   const id = String(formData.get('id') ?? '')
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_pending_items')
     .update({ status: 'resolved', resolved_at: new Date().toISOString() })
     .eq('id', id)
     .eq('apartment_id', apartment.id)
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
@@ -68,11 +70,12 @@ async function reopenPendingItemAction(formData: FormData) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
   const id = String(formData.get('id') ?? '')
-  const { error } = await supabase
+  const error = writeError(await supabase
     .from('living_pending_items')
     .update({ status: 'pending', resolved_at: null })
     .eq('id', id)
     .eq('apartment_id', apartment.id)
+    .select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
@@ -85,7 +88,7 @@ async function deletePendingItemAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(COMM, lang)
-  const { error } = await supabase.from('living_pending_items').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_pending_items').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
     await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/pending-works')
@@ -98,12 +101,7 @@ export default async function LivingPendingWorksPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
   const t = translator(COMM, lang)
   const today = await getApartmentToday(supabase, apartment.id)
-  const { data } = await supabase
-    .from('living_pending_items')
-    .select('*')
-    .eq('apartment_id', apartment.id)
-    .order('raised_at', { ascending: false })
-  const items = (data ?? []) as PendingItem[]
+  const items = await readAll<PendingItem>('the pending works', () => supabase.from('living_pending_items').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('raised_at', { ascending: false }).order('id'))
 
   const pending = items.filter((i) => i.status === 'pending')
   const resolved = items.filter((i) => i.status === 'resolved')

@@ -12,14 +12,16 @@ import { financeModeFor, parseLifecycle, type ApartmentLifecycle, type FinanceMo
 export * from './lifecycleRules'
 
 /** One read per request PER APARTMENT ID: switching apartments can never reuse another apartment's lifecycle. */
-const readLifecycle = cache(async (apartmentId: string): Promise<ApartmentLifecycle | null> => {
+const readLifecycle = cache(async (apartmentId: string): Promise<ApartmentLifecycle> => {
   const { supabase } = await requireMembership()
   const { data, error } = await supabase.from('biz_v_apartment_lifecycle').select('apartment_id, state, cutover_date, opening_status, activated_at, has_earlier_records').eq('apartment_id', apartmentId).maybeSingle()
-  if (error || !data) return null
-  return parseLifecycle(data)
+  // RV-12: an apartment whose state is not known opens neither the earlier nor the new screens. The error page (with "Try again") says the page could not be shown.
+  const lc = error ? null : parseLifecycle(data)
+  if (!lc) throw new Error('Living: the state of the apartment could not be read')
+  return lc
 })
 
-export async function currentLifecycle(): Promise<ApartmentLifecycle | null> {
+export async function currentLifecycle(): Promise<ApartmentLifecycle> {
   const { apartment } = await requireMembership()
   return readLifecycle(apartment.id)
 }

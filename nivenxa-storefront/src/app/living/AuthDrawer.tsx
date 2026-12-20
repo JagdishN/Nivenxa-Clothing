@@ -43,9 +43,10 @@ function AuthDrawerPanel({ mode, redirectTo, onClose, lang }: { mode: AuthDrawer
   async function afterVerified() {
     const supabase = createLivingBrowserClient()
     const { data: { user } } = await supabase.auth.getUser()
-    const { data: membership } = user ? await supabase.from('living_memberships').select('id').eq('user_id', user.id).maybeSingle() : { data: null }
+    const { data: membership, error } = user ? await supabase.from('living_memberships').select('id').eq('user_id', user.id).maybeSingle() : { data: null, error: null }
     onClose()
-    router.push(membership ? redirectTo : '/living/signup')
+    // RV-10: when the membership could not be read, the app itself decides on the server (and says so if it still cannot); only a person who really has none goes to sign-up
+    router.push(user && (membership || error) ? redirectTo : '/living/signup')
     router.refresh()
   }
 

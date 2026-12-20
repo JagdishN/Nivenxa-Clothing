@@ -56,6 +56,11 @@ export function writeProblem(res: { data: unknown; error: DbError }): string | n
   if (res.error) return res.error.message || 'not allowed'
   return (Array.isArray(res.data) ? res.data.length > 0 : res.data) ? null : 'not allowed'
 }
+/** The same as writeProblem, in the form of a database error: null only when the change was really saved. */
+export function writeError(res: { data: unknown; error: DbError }): { message: string } | null {
+  const problem = writeProblem(res)
+  return problem === null ? null : { message: problem }
+}
 /** Throws unless the write was saved (see writeProblem). */
 export function mustWrite(res: { data: unknown; error: DbError }, what: string): void {
   if (writeProblem(res) !== null) throw new LivingWriteError(what, res.error?.code)

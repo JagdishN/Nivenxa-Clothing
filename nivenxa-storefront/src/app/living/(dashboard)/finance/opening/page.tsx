@@ -20,7 +20,7 @@ const ITEM_KINDS = ['reimbursement', 'vendor', 'bank', 'cash', 'prepaid', 'fixed
 const SHOW = 200
 
 export default async function OpeningPage() {
-  const { isManager, get, A, lang, flats, userId } = await moneyCtx()
+  const { isManager, get, A, lang, flats, userId, on } = await moneyCtx()
   const t = translator(GOV, lang)
   if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('oTitle')} /><PermissionState title={t('oManagers')} hint="" /></div>
   const [batches, cut] = await Promise.all([get('openingBatches', {}, 'created_at'), get('cutover')])
@@ -56,7 +56,7 @@ export default async function OpeningPage() {
           {status === 'approved' ? <Drawer label={t('postO')}><OpForm compact path={`${A}/opening/post`} submit={t('postO')} needsKey fixed={B} effect={t('postOEffect', { date: day(live.cutover_date) })} fields={[{ name: 'confirm', label: t('postConfirm'), type: 'checkbox' }]} /></Drawer> : null}
           {open ? <Drawer quiet label={t('withdrawO')}><OpForm compact path={`${A}/opening/withdraw`} submit={t('withdraw')} fixed={B} effect={t('withdrawOEffect')} fields={[{ name: 'reason', label: t('reason'), required: true }, { name: 'cancel', label: t('cancelAll'), type: 'checkbox' }]} /></Drawer> : null}
         </div>}>
-          <p><StatusBadge tone={statusTone(status)}>{k(t, 'st_', status)}</StatusBadge> {status === 'posted' ? <span className={s.sub}>{t('postedOn', { date: day(live.posted_at) })}</span> : <span className={s.sub}>{t('itemsPending', { n: String(live.items_pending ?? 0) })}</span>}{live.decision_note ? <span className={s.sub}> · {String(live.decision_note)}</span> : null}</p>
+          <p><StatusBadge tone={statusTone(status)}>{k(t, 'st_', status)}</StatusBadge> {status === 'posted' ? <span className={s.sub}>{t('postedOn', { date: on(live.posted_at) })}</span> : <span className={s.sub}>{t('itemsPending', { n: String(live.items_pending ?? 0) })}</span>}{live.decision_note ? <span className={s.sub}> · {String(live.decision_note)}</span> : null}</p>
           {problems.length && open ? <div className={s.confirmBox}><strong>{t('problems')}</strong><ul>{problems.map((p, i) => <li key={i}>{p}</li>)}</ul></div> : null}
           {totals.length ? <><h3>{t('totals')}</h3><ul className={s.plainList}>{totals.map(([key, v]) => { const total = v && typeof v === 'object' ? (v as Record<string, unknown>).total : v; return <li key={key}>{k(t, 'k_', key)}: <Money value={Number(total ?? 0)} /></li> })}</ul></> : null}
           <DataTable<Row> caption={t('oTitle')} rows={items ?? []} rowKey={(x) => String(x.id)} empty={<EmptyState title={t('noBatch')} />} columns={[
@@ -77,7 +77,7 @@ export default async function OpeningPage() {
           <DataTable<Row> caption={t('revTitle')} rows={reviewers ?? []} rowKey={(r) => String(r.reviewer_id)} empty={<EmptyState title={t('noReviewers')} />} columns={[
             { key: 'n', label: t('revName'), render: (r) => <>{String(r.name ?? '')}<div className={s.sub}>{k(t, 'cap_', r.capacity)} · {String(r.email ?? '')}</div></> },
             { key: 'a', label: t('authorisedBy'), render: (r) => String(r.authorised_by ?? '') },
-            { key: 's', label: t('colStatus'), render: (r) => <><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge><div className={s.sub}>{r.status === 'invited' ? t('expires', { date: day(r.expires_at) }) : r.revoke_reason ? String(r.revoke_reason) : ''}</div></> },
+            { key: 's', label: t('colStatus'), render: (r) => <><StatusBadge tone={statusTone(r.status)}>{k(t, 'st_', r.status)}</StatusBadge><div className={s.sub}>{r.status === 'invited' ? t('expires', { date: on(r.expires_at) }) : r.revoke_reason ? String(r.revoke_reason) : ''}</div></> },
             { key: 'x', label: t('colActions'), render: (r) => r.status === 'invited' || r.status === 'active' ? <Drawer quiet label={t('revoke')} title={String(r.name ?? '')}>
               <OpForm compact path={`${A}/opening/revoke-reviewer`} submit={t('revoke')} fixed={{ reviewerId: r.reviewer_id }} effect={t('revokeEffect', { name: String(r.name ?? '') })} fields={[{ name: 'reason', label: t('reason'), required: true }]} />
             </Drawer> : null },
