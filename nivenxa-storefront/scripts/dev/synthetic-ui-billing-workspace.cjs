@@ -31,7 +31,9 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   // step 1: maintenance
   if (/Open the billing period/.test(body)) { await page.getByRole('button', { name: 'Open the billing period for this month' }).click(); await page.waitForTimeout(1800); await go(BILL('common_maintenance'), page) }
   check('STEP 1: the charges of the month are listed inside the workspace (the seed has a monthly maintenance charge) with a form to add more', /General maintenance/.test(await text(page)) && (await page.getByRole('form', { name: 'Add a charge' }).count()) === 1)
-  await page.getByRole('button', { name: 'Save progress' }).click(); await page.waitForTimeout(1500)
+  await page.getByRole('button', { name: 'Save progress' }).click()
+  // wait for the server's answer (the first request after a start of the server takes longer), then check it as before
+  { const t0 = Date.now(); while (Date.now() - t0 < 30000 && (await q(`select status from biz_billing_steps where month = $1 and step = 'common_maintenance'`, [MONTH + '-01']))[0]?.status !== 'in_progress') await page.waitForTimeout(250); console.log('NOTE progress saved after', Date.now() - t0, 'ms') }
   check('SAVE AND RESUME: progress is saved on the server and survives a new browser session', (await q(`select status from biz_billing_steps where month = $1 and step = 'common_maintenance'`, [MONTH + '-01']))[0]?.status === 'in_progress')
   const ctx2 = await ctxFor('treasurer'); const p2 = await ctx2.newPage(); await go(BILL('common_maintenance'), p2)
   check('...and another manager opening the same month sees the saved progress (shared, not per browser)', /In progress/.test(await text(p2)))

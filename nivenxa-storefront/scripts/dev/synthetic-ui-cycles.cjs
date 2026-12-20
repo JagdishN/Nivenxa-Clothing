@@ -52,6 +52,8 @@ const label = (d) => d.toLocaleDateString('en-IN', { month: 'long', year: 'numer
   await panel.getByLabel('Category', { exact: true }).selectOption({ index: 1 }); await panel.getByLabel('Description').fill('Backdated lift repair (cycle test)'); await panel.getByLabel('Amount').first().fill('9000')
   await panel.getByRole('button', { name: 'Save draft' }).click(); await page.getByRole('button', { name: 'Open Backdated lift repair (cycle test)' }).waitFor({ timeout: 60000 }).catch(() => undefined); await page.waitForTimeout(600)
   await page.getByRole('button', { name: 'Open Backdated lift repair (cycle test)' }).click(); await page.waitForTimeout(700)
+  // the draft, the decision and the plan are saved one after the other: wait until the panel shows a plan, then check its month
+  await page.getByRole('dialog', { name: 'Backdated lift repair (cycle test)' }).getByText(/starting /).first().waitFor({ timeout: 60000 }).catch(() => undefined)
   const dt = await page.getByRole('dialog', { name: 'Backdated lift repair (cycle test)' }).innerText()
   check('A BACKDATED EXPENSE SAVES WITH ITS OWN CYCLE: the saved plan starts in the expense period, not today\'s month', dt.includes(`starting ${label(m2)}`), dt.slice(0, 600))
   await page.screenshot({ path: path.join(out, 'cycle-court-backdated.png'), fullPage: true })

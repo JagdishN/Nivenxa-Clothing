@@ -92,7 +92,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await tp.reload({ waitUntil: 'networkidle' })
   const rf = await panelForm(tp, tp, 'Record the replacement')
   await rf.getByLabel(/New meter serial number/).fill('M-301B'); await rf.getByLabel(/Initial reading of the new meter/).fill('3'); await rf.getByLabel(/Who paid/).selectOption('owner'); await rf.getByLabel(/^Note/).fill('The owner bought and fitted the new meter')
-  await confirmForm(tp, rf, 'Record the replacement'); await tp.waitForTimeout(1200); await shut(rf)
+  await confirmForm(tp, rf, 'Record the replacement'); await tp.getByText(/Awaiting verification/).first().waitFor({ timeout: 60000 }).catch(() => undefined); await shut(rf)
   const r1 = await q(`select r.funding, r.status, r.old_final, r.new_initial::numeric ni, (select serial from biz_water_meters where id = r.new_meter_id) ns, (select removed_on from biz_water_meters where id = r.old_meter_id) removed from biz_meter_replacements r`)
   check('OWNER-FUNDED REPLACEMENT RECORDED IN CONTEXT: predecessor retired, new meter M-301B with initial reading 3, no final reading invented, awaiting verification', r1.length === 1 && r1[0].funding === 'owner' && r1[0].status === 'recorded' && r1[0].old_final === null && Number(r1[0].ni) === 3 && r1[0].ns === 'M-301B' && r1[0].removed !== null, JSON.stringify(r1))
   check('UNVERIFIED, THE FAULT STAYS OPEN (escalation continues until verification)', (await q('select status from biz_meter_faults'))[0].status === 'confirmed' && /Awaiting verification/.test(await tp.locator('body').innerText()))
