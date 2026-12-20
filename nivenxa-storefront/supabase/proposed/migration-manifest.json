@@ -445,6 +445,15 @@
         "7p"
       ],
       "released": false
+    },
+    {
+      "key": "7r",
+      "file": "20261231999930_living_consent_history.sql",
+      "sha256": "8097b62944ccd275d112f1428444219d711864a4f3509713b6e7e06354e74255",
+      "requires": [
+        "7q"
+      ],
+      "released": false
     }
   ]
 }

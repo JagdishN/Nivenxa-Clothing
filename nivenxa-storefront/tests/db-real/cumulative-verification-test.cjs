@@ -148,6 +148,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7q')))
       const rows_7q = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7q: cumulative verification passes; check 530 (apartment-local dates) passes', overall(rows_7q) === 'PASS' && rows_7q.find((r) => r.seq === 530).status === 'PASS', failing(rows_7q))
+      await c.query(readMigration(pkf('7r')))
+      const rows_7r = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7r: cumulative verification passes; check 540 (consent history) passes', overall(rows_7r) === 'PASS' && rows_7r.find((r) => r.seq === 540).status === 'PASS', failing(rows_7r))
       last = c
     } else await c.end()
   }
@@ -157,6 +160,12 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('a client-callable reversal helper', 'grant execute on function public.biz_i_reverse_payment_moves(uuid, date, text) to authenticated')
   await t('a function that reads the UTC day again', `do $x$ declare d text := pg_get_functiondef('public.biz_water_bulk_readings(uuid,date,jsonb,boolean,boolean)'::regprocedure); begin execute replace(d, 'public.fnd_local_today(p_apartment)', 'current_date'); end $x$`)
   await t('a clock that is not the real one', `create or replace function public.fnd_now() returns timestamptz language sql stable as $x$ select '2026-01-01 00:00+00'::timestamptz $x$`)
+  await t('the emergency switch of the consent history left on', readMigration('consent-history-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('the protection of recorded consents switched off', 'alter table public.living_consents disable trigger living_consents_immutable')
+  await t('a write right on the consent history', 'grant insert on public.living_consents to authenticated')
+  await t('a changed checksum of a legal text', `alter table public.living_legal_documents disable trigger user; update public.living_legal_documents set sha256 = repeat('0', 64) where document = 'terms_of_use'; alter table public.living_legal_documents enable trigger user`)
+  await t('the consent columns of a membership no longer guarded', 'drop trigger living_memberships_consent on public.living_memberships')
+  await t('everyone can read every consent', 'alter table public.living_consents disable row level security')
   await t('the emergency switch to the UTC day left on', readMigration('local-dates-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
   await t('a client-callable fnd_local_today', 'grant execute on function public.fnd_local_today(uuid) to authenticated')
   await t('a membership without the day trigger', 'alter table public.fnd_memberships disable trigger a_fnd_local_day')

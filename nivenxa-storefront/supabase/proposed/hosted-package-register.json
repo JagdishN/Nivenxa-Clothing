@@ -178,6 +178,16 @@
       "sha256": "7a7a003735211de5b890c8c636a80e77c9dd682bf00b8ebf5e0758ba2e52a917"
     },
     {
+      "key": "recovery-reenable:consent-history",
+      "file": "proposed/consent-history-forward-recovery-reenable.sql",
+      "sha256": "7379cadafaf9731a0fa41b7965c54261baae50f9c03c85442e73187942b8e52f"
+    },
+    {
+      "key": "recovery:consent-history",
+      "file": "proposed/consent-history-forward-recovery.sql",
+      "sha256": "0d22258f4454bef9857554f1088a08f9b2851400995ad9d1c1eb613c3127c84f"
+    },
+    {
       "key": "recovery-reenable:cutover-opening-balances",
       "file": "proposed/cutover-opening-balances-forward-recovery-reenable.sql",
       "sha256": "0ba9c20d461ec43cf73c9f6fbdaba903f29cd723760918f0c33b7dc34e03387f"
