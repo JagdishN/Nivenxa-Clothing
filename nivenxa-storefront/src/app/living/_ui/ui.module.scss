@@ -62,7 +62,7 @@
 .drawerBody { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
 .toolbar { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); align-items: center; margin: 0.5rem 0 1rem; }
 .filterBar { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); align-items: end; margin: 0.5rem 0; }
-.filterBar .field { margin: 0; }
+.filterBar :is(.field, .toolbar) { margin: 0; }
 .dialog::backdrop { background: var(--nx-scrim); }
 .dialog button { min-height: var(--nx-min-target); }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--nx-min-target); cursor: pointer; }
@@ -97,7 +97,7 @@
 .callout_bad { border-inline-start-color: var(--nx-error); .calloutGlyph { background: var(--nx-error); } }
 .callout_info { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }
 .callout_neutral { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }
-.stateGlyph { display: block; font-size: 1.5rem; margin-bottom: 0.25rem; }
+.stateGlyph { display: grid; place-items: center; font-size: 1.5rem; margin-bottom: 0.25rem; }
 .skeleton { background: linear-gradient(90deg, var(--nx-menu) 0%, var(--nx-hover) 50%, var(--nx-menu) 100%); background-size: 200% 100%; border-radius: 6px; animation: sk 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }

@@ -115,6 +115,10 @@ export function backFor(role: LivingRole, financeModule: boolean, path: string):
   if (!area || !item) return '/living/home'
   return item === path ? areas.find((a) => a.key === area)!.href : item
 }
+// The pages that show one month (?month=2026-12) in the newer Monthly billing.
+const MONTHLY = new Set(['/living/finance/billing', '/living/finance/water', '/living/finance/maintenance', '/living/bills', '/living/billing'])
+/** The address of a section's page with the month the reader has chosen, when both this page and that one have a month; otherwise the address as it is. */
+export const withMonth = (href: string, path: string, month: string | null): string => (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && MONTHLY.has(path) && MONTHLY.has(href) ? `${href}?month=${month}` : href)
 /** Pages whose main content is a wide table get a wider content area (1440 instead of 1200 px). */
 const WIDE = ['/living/bills', '/living/billing/ledgers', '/living/maintenance', '/living/water', '/living/statements', '/living/finance/billing', '/living/finance/ledger', '/living/finance/water', '/living/finance/history', '/living/finance/reports']
 export const isWide = (path: string): boolean => WIDE.some((h) => match(path, h))

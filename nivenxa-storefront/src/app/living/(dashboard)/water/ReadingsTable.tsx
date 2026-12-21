@@ -4,6 +4,9 @@ import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { LW } from '@/app/living/_ui/text/legacyWater'
 import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
+import Button, { Buttons } from '@/app/living/_ui/Button'
+import { Stack } from '@/app/living/_ui/PageTop'
+import Table from '@/app/living/_ui/Table'
 import theme from '../../LivingTheme.module.scss'
 
 export interface ReadingRowData {
@@ -36,65 +39,17 @@ export default function ReadingsTable({ rows, month, save }: { rows: ReadingRowD
   return (
     <KeepForm action={save}>
       <input type="hidden" name="month" value={month} />
-      <div className={theme.card}>
-        <div className={theme.tableScroll}>
-          <table className={theme.table}>
-            <thead>
-              <tr>
-                <th>{t('flat')}</th>
-                <th className={theme.num}>{t('previous')}</th>
-                <th className={theme.num}>{t('current')}</th>
-                <th className={theme.num}>{t('consumption')}</th>
-                <th>{t('meterBroken')}</th>
-                <th>{t('note')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const v = values.get(row.flatId)!
-                const consumption = v.current !== null && v.previous !== null ? v.current - v.previous : null
-                return (
-                  <tr key={row.flatId}>
-                    <td>{row.flatNo}</td>
-                    <td>
-                      <input
-                        name={`previous_${row.flatId}`}
-                        aria-label={t('fieldForFlat', { field: t('previous'), flat: row.flatNo })}
-                        className={theme.input}
-                        type="number"
-                        step="0.01"
-                        value={v.previous ?? ''}
-                        onChange={(e) => setField(row.flatId, 'previous', e.target.value)}
-                      />
-                    </td>
-                    <td>
-                      <input
-                        name={`current_${row.flatId}`}
-                        aria-label={t('fieldForFlat', { field: t('current'), flat: row.flatNo })}
-                        className={theme.input}
-                        type="number"
-                        step="0.01"
-                        value={v.current ?? ''}
-                        onChange={(e) => setField(row.flatId, 'current', e.target.value)}
-                      />
-                    </td>
-                    <td className={theme.num}>{consumption !== null ? consumption.toLocaleString('en-IN') : '—'}</td>
-                    <td>
-                      <input type="checkbox" name={`flagged_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('meterBroken'), flat: row.flatNo })} defaultChecked={row.flagged} />
-                    </td>
-                    <td>
-                      <input name={`flagged_note_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('note'), flat: row.flatNo })} className={theme.input} defaultValue={row.flaggedNote ?? ''} />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-          {t('save')}
-        </button>
-      </div>
+      <Stack>
+        <Table fields caption={t('readings')} rows={rows} rowKey={(row) => row.flatId} columns={[
+          { key: 'f', label: t('flat'), render: (row) => row.flatNo },
+          { key: 'p', label: t('previous'), numeric: true, render: (row) => <input name={`previous_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('previous'), flat: row.flatNo })} className={theme.input} type="number" inputMode="decimal" step="0.01" value={values.get(row.flatId)!.previous ?? ''} onChange={(e) => setField(row.flatId, 'previous', e.target.value)} /> },
+          { key: 'c', label: t('current'), numeric: true, render: (row) => <input name={`current_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('current'), flat: row.flatNo })} className={theme.input} type="number" inputMode="decimal" step="0.01" value={values.get(row.flatId)!.current ?? ''} onChange={(e) => setField(row.flatId, 'current', e.target.value)} /> },
+          { key: 'u', label: t('consumption'), numeric: true, part: 'amount', render: (row) => { const v = values.get(row.flatId)!; return v.current !== null && v.previous !== null ? (v.current - v.previous).toLocaleString('en-IN') : '—' } },
+          { key: 'b', label: t('meterBroken'), render: (row) => <input type="checkbox" name={`flagged_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('meterBroken'), flat: row.flatNo })} defaultChecked={row.flagged} /> },
+          { key: 'n', label: t('note'), render: (row) => <input name={`flagged_note_${row.flatId}`} aria-label={t('fieldForFlat', { field: t('note'), flat: row.flatNo })} className={theme.input} defaultValue={row.flaggedNote ?? ''} /> },
+        ]} />
+        <Buttons><Button type="submit" kind="primary">{t('save')}</Button></Buttons>
+      </Stack>
     </KeepForm>
   )
 }

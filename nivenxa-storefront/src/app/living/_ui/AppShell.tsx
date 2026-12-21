@@ -2,7 +2,7 @@
 import { openModal } from './modal'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import type { LivingRole } from '@/lib/living/types'
 import type { Lang } from '@/lib/living/i18n-shared'
 import FeedbackModal from '@/components/feedback/FeedbackModal'
@@ -11,7 +11,7 @@ import LanguageSelect from './LanguageSelect'
 import Mark from './Mark'
 import { Page } from './Page'
 import { OTHER_APPS } from './LivingFooter'
-import { backFor, isWide, NAV_COOKIE, navFor, PHONE_LABEL, phoneBar, placeFor, ROLE_KEY, shellT, type NavArea, type NavItem } from './nav'
+import { backFor, isWide, NAV_COOKIE, navFor, PHONE_LABEL, phoneBar, placeFor, ROLE_KEY, shellT, type NavArea, type NavItem, withMonth } from './nav'
 import SectionTabs from './SectionTabs'
 import { useContentScroll } from './useContentScroll'
 import s from './AppShell.module.scss'
@@ -28,7 +28,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   onSignOut: () => Promise<void>; footer?: ReactNode; children: ReactNode
 }) {
   const t = shellT(lang)
-  const path = usePathname()
+  const path = usePathname(), month = useSearchParams().get('month')
   const areas = navFor(role, financeModule)
   const { area, item, extra } = placeFor(role, financeModule, path)
   const current = areas.find((a) => a.key === area) ?? null
@@ -60,7 +60,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   const wide = tablet ? over : !mini
   // The tabs of the section. A page that is open without a menu entry joins them while it is open, so that the row always shows where the reader is.
   const pages = current && current.items.length > 1 ? current.items : []
-  const option = (x: NavItem) => ({ id: x.href, label: t(x.key), href: x.href })
+  const option = (x: NavItem) => ({ id: x.href, label: t(x.key), href: withMonth(x.href, path, month) })   // the chosen month goes along to a page that has one
   const later = pages.filter((x) => x.more).map(option), extras = extra ? [option(extra)] : []
   const tabs = [...pages.filter((x) => !x.more).map(option), ...(later.length ? [] : extras)], under = later.length ? [...later, ...extras] : []
   const phone = phoneBar(areas, role), back = backFor(role, financeModule, path)

@@ -65,7 +65,7 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
   t = await undo(); check('RV-04 UNDOING IT when C2 has only 40 left is refused and names the amount needed, the amount available and what is missing', (await led(F[0])) === 0 && (await led(F[1])) === 40 && /100/.test(t) && /40/.test(t) && /60/.test(t) && !/Move undone/.test(t), t)
   await p.screenshot({ path: path.join(out, 'rv04-refused.png') })
   await q('update public.living_flat_ledger set advance_payment = 100 where maintenance_month_id = $1 and flat_id = $2', [P, F[1]])
-  t = await undo(); const seen = await reach(p, p.getByText(/^Undone /).first())
+  t = await undo(); const seen = await reach(p, p.getByText(/Undone \d/).first())
   check('RV-04 with enough advance it is undone, and the move stays in the list, marked as undone', seen && (await led(F[0])) === 100 && (await led(F[1])) === 0 && (await n('public.living_advance_transfers where maintenance_month_id = $1 and undone_at is not null', [P])) === 1, t)
 
   // ═══ RV-09: an empty amount ═══

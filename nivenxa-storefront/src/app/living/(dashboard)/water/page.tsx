@@ -32,6 +32,12 @@ import { formNumber } from '@/lib/living/formNumber'
 import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import { GUARD } from '@/app/living/_ui/text/guard'
 import type { WaterReading } from '@/lib/living/types'
+import { Card } from '@/app/living/_ui/ui'
+import Button from '@/app/living/_ui/Button'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import Table from '@/app/living/_ui/Table'
+import MonthControl from '@/app/living/_ui/MonthControl'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import { getLang } from '@/lib/living/i18n'
@@ -254,27 +260,9 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
     : []
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'water')}
-      </h1>
-      <p className={theme.muted}><strong>{t('waterReadingsFor', { month: formatMonthLabel(viewMonth, lang) })}</strong></p>
-
-      <form method="get" style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <label className={theme.label} htmlFor="month" style={{ margin: 0 }}>
-          {t('viewingMonth')}
-        </label>
-        <select id="month" name="month" className={theme.select} defaultValue={viewMonth}>
-          {monthOptions.map((m) => (
-            <option key={m} value={m}>
-              {m === month ? t('currentTag', { month: formatMonthLabel(m, lang) }) : formatMonthLabel(m, lang)}
-            </option>
-          ))}
-        </select>
-        <button type="submit" className={theme.buttonGhost}>
-          {t('view')}
-        </button>
-      </form>
+    <Kit>
+      {/* only the months that have readings, and the current one, can be opened; their address holds the first day of the month, as before */}
+      <PageTop title={navTitle(lang, 'water')} left={<MonthControl only suffix="-01" href="/living/water?month=" month={viewMonth.slice(0, 7)} current={month.slice(0, 7)} known={monthOptions} />} line={t('waterReadingsFor', { month: formatMonthLabel(viewMonth, lang) })} />
 
       {!isViewingCurrentMonth && (
         <div className={theme.alertInfo} style={{ marginBottom: '1.5rem' }}>
@@ -283,9 +271,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
       )}
 
       {flats.length === 0 ? (
-        <div className={theme.card}>
-          <p className={theme.muted}>{t('addFlatsFirst')}</p>
-        </div>
+        <Empty icon="users" text={t('addFlatsFirst')} />
       ) : (
         <Tabs
           tabs={[
@@ -293,12 +279,9 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
               id: 'readings',
               label: t('readings'),
               content: (
-                <>
+                <Stack>
                   {commonFlat && (
-                    <div className={theme.card} style={{ marginBottom: '1.25rem' }}>
-                      <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
-                        {t('commonCharge', { month: formatMonthLabel(viewMonth, lang) })}
-                      </p>
+                    <Card title={t('commonCharge', { month: formatMonthLabel(viewMonth, lang) })}>
                       {commonWaterCharge !== null && commonConsumption !== null ? (
                         <p className={theme.muted}>
                           {t('commonChargeDetail', { amount: formatCurrency(commonWaterCharge), litres: commonConsumption.toLocaleString('en-IN'), flat: commonFlat.flat_no })}
@@ -306,76 +289,27 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                       ) : (
                         <p className={theme.muted}>{t('noCommonReading', { flat: commonFlat.flat_no })}</p>
                       )}
-                    </div>
+                    </Card>
                   )}
 
                   {!isViewingCurrentMonth ? (
-                    <div className={theme.tableScroll}>
-                      <table className={theme.table}>
-                        <thead>
-                          <tr>
-                            <th>{t('flat')}</th>
-                            <th className={theme.num}>{t('previous')}</th>
-                            <th className={theme.num}>{t('current')}</th>
-                            <th className={theme.num}>{t('consumption')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {flats.map((flat) => {
-                            const reading = readings.get(flat.id)
-                            const consumption =
-                              reading?.current_reading != null && reading?.previous_reading != null
-                                ? reading.current_reading - reading.previous_reading
-                                : null
-                            return (
-                              <tr key={flat.id}>
-                                <td>{flat.flat_no}</td>
-                                <td className={theme.num}>{reading?.previous_reading?.toLocaleString('en-IN') ?? '—'}</td>
-                                <td className={theme.num}>{reading?.current_reading?.toLocaleString('en-IN') ?? '—'}</td>
-                                <td className={theme.num}>{consumption !== null ? consumption.toLocaleString('en-IN') : '—'}</td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    <Table caption={t('readings')} rows={flats.map((flat) => ({ flat, reading: readings.get(flat.id) }))} rowKey={({ flat }) => flat.id} columns={[
+                      { key: 'f', label: t('flat'), render: ({ flat }) => flat.flat_no },
+                      { key: 'p', label: t('previous'), numeric: true, render: ({ reading }) => reading?.previous_reading?.toLocaleString('en-IN') ?? '—' },
+                      { key: 'c', label: t('current'), numeric: true, render: ({ reading }) => reading?.current_reading?.toLocaleString('en-IN') ?? '—' },
+                      { key: 'u', label: t('consumption'), numeric: true, part: 'amount', render: ({ reading }) => (reading?.current_reading != null && reading?.previous_reading != null ? (reading.current_reading - reading.previous_reading).toLocaleString('en-IN') : '—') },
+                    ]} />
                   ) : missing.length > 0 ? (
-                    <div className={theme.card}>
-                      <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        {notStartedYet
-                          ? t('notStarted')
-                          : t('flatsNeedRow', { n: missing.length })}
-                      </p>
+                    <Stack>
+                      <Empty icon="drop" text={notStartedYet ? t('notStarted') : t('flatsNeedRow', { n: missing.length })} action={<form action={ensureReadingsAction}><Button type="submit" kind="primary">{t('startReadings')}</Button></form>} />
                       {notStartedYet && (
-                        <div className={theme.tableScroll} style={{ marginBottom: '1rem' }}>
-                          <table className={theme.table}>
-                            <thead>
-                              <tr>
-                                <th>{t('flat')}</th>
-                                <th>{t('lastReadingMonth')}</th>
-                                <th className={theme.num}>{t('closingMeterValue')}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {lastReadings.map((r) => (
-                                <tr key={r.flatId}>
-                                  <td>{r.flatNo}</td>
-                                  <td>{r.lastReadingMonth ? formatMonthLabel(r.lastReadingMonth, lang) : '—'}</td>
-                                  <td className={theme.num}>
-                                    {r.lastCurrentReading !== null ? r.lastCurrentReading.toLocaleString('en-IN') : t('noReadingOnRecord')}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
+                        <Table caption={t('closingMeterValue')} rows={lastReadings} rowKey={(r) => r.flatId} columns={[
+                          { key: 'f', label: t('flat'), render: (r) => r.flatNo },
+                          { key: 'm', label: t('lastReadingMonth'), part: 'status', render: (r) => (r.lastReadingMonth ? formatMonthLabel(r.lastReadingMonth, lang) : '—') },
+                          { key: 'c', label: t('closingMeterValue'), numeric: true, part: 'amount', render: (r) => (r.lastCurrentReading !== null ? r.lastCurrentReading.toLocaleString('en-IN') : t('noReadingOnRecord')) },
+                        ]} />
                       )}
-                      <form action={ensureReadingsAction}>
-                        <button type="submit" className={theme.button}>
-                          {t('startReadings')}
-                        </button>
-                      </form>
-                    </div>
+                    </Stack>
                   ) : (
                     <ReadingsTable
                       rows={flats.map((flat) => {
@@ -393,21 +327,21 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                       save={saveReadingsAction}
                     />
                   )}
-                </>
+                </Stack>
               ),
             },
             {
               id: 'supply',
               label: t('supplyCosts'),
               content: (
-                <>
+                <Stack>
                   {pricing.state === 'no_quantity' && <p role="status" className={theme.alertInfo} style={{ marginBottom: '0.75rem' }}>{t('majeeraNeedsConnections')}</p>}
                   {!tankerRates && (
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
                       {t('noTankerRatesBefore')} <Link href="/living/settings/tankers">{t('setThemUp')}</Link> {t('noTankerRatesAfter')}
                     </p>
                   )}
-                  <div className={theme.card}>
+                  <Card title={t('supplyCosts')}>
                     <KeepForm key={supplyCost?.updated_at ?? 'new'} action={saveWaterSupplyCostAction}>
                       <input type="hidden" name="month" value={month} />
               <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
@@ -420,7 +354,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="small_tanker_count"
                   name="small_tanker_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.small_tanker_count ?? 0} min={0} step={1} required
                 />
@@ -432,7 +366,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="large_tanker_count"
                   name="large_tanker_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.large_tanker_count ?? 0} min={0} step={1} required
                 />
@@ -444,7 +378,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="xlarge_tanker_count"
                   name="xlarge_tanker_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.xlarge_tanker_count ?? 0} min={0} step={1} required
                 />
@@ -460,7 +394,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="govt_small_tanker_count"
                   name="govt_small_tanker_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.govt_small_tanker_count ?? 0} min={0} step={1} required
                 />
@@ -472,7 +406,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="govt_large_tanker_count"
                   name="govt_large_tanker_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.govt_large_tanker_count ?? 0} min={0} step={1} required
                 />
@@ -488,7 +422,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="majeera_connection_count"
                   name="majeera_connection_count"
-                  type="number"
+                  type="number" inputMode="numeric"
                   className={theme.input}
                   defaultValue={supplyCost?.majeera_connection_count ?? 0} min={0} step={1} required
                 />
@@ -503,7 +437,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 <input
                   id="majeera_amount"
                   name="majeera_amount"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   className={theme.input}
                   min={0}
@@ -523,7 +457,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 </label>
                 <input
                   name="majeera_extra_amount"
-                  type="number"
+                  type="number" inputMode="decimal"
                   step="0.01"
                   className={theme.input}
                   style={{ marginTop: '0.5rem' }}
@@ -533,9 +467,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                 />
               </div>
 
-                      <button type="submit" className={theme.button}>
-                        {t('save')}
-                      </button>
+                      <Button type="submit" kind="primary">{t('save')}</Button>
                     </KeepForm>
 
                     {supplyCost && tankerRates && pricing.state === 'priced' && (
@@ -581,38 +513,19 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                             <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
                               {t('tierRates', { method: slab.slab_calculation_method === 'whole_consumption' ? t('slabWhole') : t('slabProgressive') })}
                             </p>
-                            <div className={theme.tableScroll}>
-                              <table className={theme.table}>
-                                <thead>
-                                  <tr>
-                                    <th>{t('fromLitres')}</th>
-                                    <th>{t('toLitres')}</th>
-                                    <th className={theme.num}>{t('multiplier')}</th>
-                                    <th className={theme.num}>{t('rate')}</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {slab.slabs.map((tier, i) => (
-                                    <tr key={i}>
-                                      <td>{tier.from_liters.toLocaleString('en-IN')}L</td>
-                                      <td>{tier.to_liters === null ? t('noUpperLimit') : `${tier.to_liters.toLocaleString('en-IN')}L`}</td>
-                                      <td className={theme.num}>{tier.rate_multiplier}×</td>
-                                      <td className={theme.num}>{t('perKl', { amount: formatCurrency(combinedRate * tier.rate_multiplier) })}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
+                            <Table caption={t('rate')} rows={slab.slabs.map((tier, i) => ({ ...tier, i }))} rowKey={(tier) => String(tier.i)} columns={[
+                              { key: 'f', label: t('fromLitres'), render: (tier) => `${tier.from_liters.toLocaleString('en-IN')}L` },
+                              { key: 't', label: t('toLitres'), part: 'status', render: (tier) => (tier.to_liters === null ? t('noUpperLimit') : `${tier.to_liters.toLocaleString('en-IN')}L`) },
+                              { key: 'm', label: t('multiplier'), numeric: true, render: (tier) => `${tier.rate_multiplier}×` },
+                              { key: 'r', label: t('rate'), numeric: true, part: 'amount', render: (tier) => t('perKl', { amount: formatCurrency(combinedRate * tier.rate_multiplier) }) },
+                            ]} />
                           </div>
                         )}
                       </div>
                     )}
-                  </div>
+                  </Card>
 
-                  <div className={theme.card} style={{ marginTop: '1.25rem' }}>
-                    <p className={theme.label} style={{ marginBottom: '0.5rem' }}>
-                      {t('adjustTitle')}
-                    </p>
+                  <Card title={t('adjustTitle')}>
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
                       {t('adjustIntro')}
                     </p>
@@ -640,7 +553,7 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                           <label className={theme.label} htmlFor="adjustment_amount">
                             {t('adjustmentAmount')}
                           </label>
-                          <input id="adjustment_amount" name="adjustment_amount" type="number" step="0.01" className={theme.input} required />
+                          <input id="adjustment_amount" name="adjustment_amount" type="number" inputMode="decimal" step="0.01" className={theme.input} required />
                         </div>
                       </div>
                       <div className={theme.field}>
@@ -649,17 +562,15 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
                         </label>
                         <input id="adjustment_reason" name="adjustment_reason" className={theme.input} required />
                       </div>
-                      <button type="submit" className={theme.button}>
-                        {t('saveAdjustment')}
-                      </button>
+                      <Button type="submit">{t('saveAdjustment')}</Button>
                     </KeepForm>
-                  </div>
-                </>
+                  </Card>
+                </Stack>
               ),
             },
           ]}
         />
       )}
-    </>
+    </Kit>
   )
 }

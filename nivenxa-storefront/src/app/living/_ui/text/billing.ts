@@ -41,6 +41,7 @@ export const BILLING = {
   colDescription: { en: 'Description', te: 'వివరణ', hi: 'विवरण' },
   colShared: { en: 'How it is shared', te: 'ఎలా పంచుతారు', hi: 'कैसे बाँटा जाता है' },
   colAmount: { en: 'Amount', te: 'మొత్తం', hi: 'राशि' },
+  actions: { en: 'Actions', te: 'చర్యలు', hi: 'कार्रवाई' },
   removeCharge: { en: 'Remove', te: 'తొలగించండి', hi: 'हटाएँ' },
   removeConfirm: { en: 'Remove “{what}” from this month?', te: 'ఈ నెల నుండి “{what}” తొలగించాలా?', hi: 'इस महीने से “{what}” हटाएँ?' },
   addCharge: { en: 'Add a charge', te: 'చార్జీ జోడించండి', hi: 'शुल्क जोड़ें' },

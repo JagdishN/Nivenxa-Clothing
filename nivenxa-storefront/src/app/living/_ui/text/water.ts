@@ -31,6 +31,7 @@ export const WATER = {
   serial: { en: 'Serial number', te: 'సీరియల్ నంబర్', hi: 'सीरियल नंबर' },
   installedOn: { en: 'Installed on', te: 'అమర్చిన తేదీ', hi: 'लगाने की तारीख़' },
   working: { en: 'Working…', te: 'పని జరుగుతోంది…', hi: 'काम चल रहा है…' },
+  actions: { en: 'Actions', te: 'చర్యలు', hi: 'कार्रवाई' },
   cancel: { en: 'Go back', te: 'వెనక్కి', hi: 'वापस' },
   previous: { en: 'Previous', te: 'మునుపటి', hi: 'पिछला' },
   next: { en: 'Next', te: 'తదుపరి', hi: 'अगला' },

@@ -4,7 +4,7 @@ import { openModal } from '../_ui/modal'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
-import theme from '../LivingTheme.module.scss'
+import { buttonClass } from '../_ui/Button'
 import styles from './InviteResidentButton.module.scss'
 
 /**
@@ -33,7 +33,7 @@ export default function InviteResidentButton({ apartmentName, joinCode }: { apar
 
   return (
     <>
-      <button type="button" className={theme.buttonGhost} aria-haspopup="dialog" onClick={() => openModal(dlg.current)}>
+      <button type="button" className={buttonClass()} aria-haspopup="dialog" onClick={() => openModal(dlg.current)}>
         {t('inviteButton')}
       </button>
 
@@ -47,12 +47,12 @@ export default function InviteResidentButton({ apartmentName, joinCode }: { apar
 
           <div className={styles.codeRow}>
             <span className={styles.code}>{joinCode}</span>
-            <button type="button" className={theme.buttonGhost} data-initial-focus onClick={handleCopy}>
+            <button type="button" className={buttonClass()} data-initial-focus onClick={handleCopy}>
               {copied ? t('inviteCopied') : t('inviteCopy')}
             </button>
           </div>
 
-          <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={theme.button} style={{ display: 'block', textAlign: 'center' }}>
+          <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={buttonClass('primary')} style={{ width: '100%' }}>
             {t('inviteWhatsApp')}
           </a>
         </div>

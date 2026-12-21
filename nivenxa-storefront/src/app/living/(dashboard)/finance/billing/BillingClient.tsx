@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { formatCurrency } from '@/lib/living/format'
 import { StatusBadge } from '@/app/living/_ui/ui'
+import { buttonClass } from '@/app/living/_ui/Button'
+import Table from '@/app/living/_ui/Table'
 import { useToast } from '@/app/living/_ui/Toast'
 import { useT } from '@/app/living/_ui/LangContext'
 import { BILLING } from '@/app/living/_ui/text/billing'
@@ -26,9 +28,9 @@ export function StepMark({ apartmentId, month, step, marked, stale, blockers }: 
     <div className={s.actions} role="group" aria-label={t('stepProgress')}>
       {marked === 'complete' && !stale ? <StatusBadge tone="ok">{t('markedComplete')}</StatusBadge> : null}
       {stale ? <StatusBadge tone="warn">{t('staleAfterMark')}</StatusBadge> : null}
-      <button type="button" className={s.btn} disabled={busy || blockers > 0} onClick={() => void set('complete')}>{marked === 'complete' && stale ? t('confirmComplete') : t('markComplete')}</button>
+      <button type="button" className={buttonClass('primary')} disabled={busy || blockers > 0} onClick={() => void set('complete')}>{marked === 'complete' && stale ? t('confirmComplete') : t('markComplete')}</button>
       {blockers > 0 ? <span className={s.sub}>{t('resolveFirst', { n: blockers })}</span> : null}
-      {marked === 'complete' ? <button type="button" className={s.btnQuiet} disabled={busy} onClick={() => void set('reset')}>{t('reopen')}</button> : <button type="button" className={s.btnQuiet} disabled={busy || marked === 'in_progress'} onClick={() => void set('in_progress')}>{t('saveProgress')}</button>}
+      {marked === 'complete' ? <button type="button" className={buttonClass()} disabled={busy} onClick={() => void set('reset')}>{t('reopen')}</button> : <button type="button" className={buttonClass()} disabled={busy || marked === 'in_progress'} onClick={() => void set('in_progress')}>{t('saveProgress')}</button>}
     </div>
   )
 }
@@ -43,7 +45,7 @@ export function CalculateControl({ apartmentId, month, state, canCalculate, why 
   useEffect(() => { if (state === 'stale' && canCalculate && !auto.current) { auto.current = true; void run(true) } }, [state, canCalculate]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={s.actions}>
-      <button type="button" className={state === 'fresh' ? s.btnQuiet : s.btn} disabled={busy || !canCalculate || state === 'published'} onClick={() => void run(false)}>{busy ? c('working') : state === 'fresh' ? t('recalcBtn') : t('calcBtn')}</button>
+      <button type="button" className={buttonClass(state === 'fresh' ? 'secondary' : 'primary')} disabled={busy || !canCalculate || state === 'published'} onClick={() => void run(false)}>{busy ? c('working') : state === 'fresh' ? t('recalcBtn') : t('calcBtn')}</button>
       {!canCalculate && why ? <span className={s.sub}>{why}</span> : null}
       {msg ? <span role="status"><StatusBadge tone={msg.ok ? 'ok' : 'bad'}>{msg.text}</StatusBadge></span> : null}
     </div>
@@ -105,7 +107,7 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
   return (
     <div>
       <div className={s.actions}>
-        <button type="button" className={s.btn} disabled={!enabled || busy} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{busy ? t('publishing') : t('publishBtn')}</button>
+        <button type="button" className={buttonClass('primary')} disabled={!enabled || busy} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{busy ? t('publishing') : t('publishBtn')}</button>
         {!enabled && why ? <span className={s.sub}>{why}</span> : null}
         {res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.text}</StatusBadge></span> : null}
       </div>
@@ -125,12 +127,15 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
         {summary.faultAdjustments !== 0 ? <p className={s.sub}>{t('pFaults', { amount: money(summary.faultAdjustments) })}</p> : null}
         {stale ? <div role="alert" className={s.notice}>
           <h3 style={{ marginTop: 0 }}>{t('staleTitle')}</h3><p>{t('staleLead')}</p>
-          {stale.length === 0 ? <p className={s.sub}>{t('staleNoChange')}</p> : <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t('staleTitle')}</caption>
-            <thead><tr><th scope="col">{t('flat')}</th><th scope="col">{t('colWhat')}</th><th scope="col" className={s.num}>{t('colWas')}</th><th scope="col" className={s.num}>{t('colNow')}</th></tr></thead>
-            <tbody>{stale.map((x, i) => <tr key={i}><td>{x.flat}</td><td>{whatLabel(x.what)}</td><td className={s.num}>{money(x.was)}</td><td className={s.num}><strong>{money(x.now)}</strong></td></tr>)}</tbody></table></div>}
+          {stale.length === 0 ? <p className={s.sub}>{t('staleNoChange')}</p> : <Table caption={t('staleTitle')} rows={stale} rowKey={(x, i) => String(i)} columns={[
+            { key: 'f', label: t('flat'), render: (x) => x.flat },
+            { key: 'w', label: t('colWhat'), part: 'status', render: (x) => whatLabel(x.what) },
+            { key: 'b', label: t('colWas'), numeric: true, render: (x) => money(x.was) },
+            { key: 'n', label: t('colNow'), numeric: true, part: 'amount', render: (x) => <strong>{money(x.now)}</strong> },
+          ]} />}
         </div> : null}
         <p>{t('pFinal')}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={s.btn} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e)) void go() }}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
+        <div className={s.actions}><button type="button" className={buttonClass()} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={buttonClass('primary')} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e)) void go() }}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
       </dialog>
     </div>
   )

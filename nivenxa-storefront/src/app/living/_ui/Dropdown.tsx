@@ -1,20 +1,20 @@
 'use client'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import Icon from './Icon'
+import { useFloating } from './useFloating'
 import s from './Choices.module.scss'
 
 /** One choice: a link (href) or, without an address, a button that calls onPick. Neighbours with the same `group` stand under that heading. */
 export interface Option { id: string; label: string; href?: string; badge?: number | string; group?: string }
-const GAP = 4, EDGE = 8
 
 /**
  * A button that opens a list of choices (the "More" of the section tabs and the "View" of a page). The list is drawn over everything (position fixed), so the scrolling content area, the
  * header and the footer never cut it off. Keyboard: Enter, Space or an arrow opens it on the current choice; arrows, Home, End and the first letters move; Escape closes and returns to
  * the button; Tab leaves it.
  */
-export default function Dropdown({ options, active, onPick, prefetch, className, name, children, ...aria }: {
-  options: Option[]; active: string | null; onPick?: (id: string) => void; prefetch?: false; className: string; name: string; children: ReactNode; 'aria-label'?: string; 'aria-current'?: 'page'
+export default function Dropdown({ options, active, onPick, prefetch, className, name, children, align, ...aria }: {
+  options: Option[]; active: string | null; onPick?: (id: string) => void; prefetch?: false; className: string; name: string; children?: ReactNode; align?: 'start' | 'end'; 'aria-label'?: string; 'aria-current'?: 'page'
 }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), typed = useRef({ text: '', at: 0 })
@@ -22,28 +22,10 @@ export default function Dropdown({ options, active, onPick, prefetch, className,
   const choices = () => [...(list.current?.querySelectorAll<HTMLElement>('a, button') ?? [])]
   const close = (back: boolean) => { setOpen(false); if (back) button.current?.focus() }
 
-  useLayoutEffect(() => {
-    const box = list.current, b = button.current
-    if (!open || !box || !b) return
-    const r = b.getBoundingClientRect(), W = document.documentElement.clientWidth, H = window.visualViewport?.height ?? window.innerHeight
-    const below = H - r.bottom - GAP - EDGE, above = r.top - GAP - EDGE, up = below < Math.min(box.scrollHeight, 240) && above > below
-    box.style.maxHeight = `${Math.max(up ? above : below, 96)}px`
-    if (up) box.style.bottom = `${window.innerHeight - r.top + GAP}px`; else box.style.top = `${r.bottom + GAP}px`
-    box.style.minWidth = `${Math.min(r.width, W - 2 * EDGE)}px`
-    box.style.left = `${Math.max(EDGE, Math.min(r.left, W - EDGE - box.offsetWidth))}px`
+  useFloating(open, setOpen, button, list, (box) => {
     const now = box.querySelector<HTMLElement>('[aria-current]') ?? box.querySelector<HTMLElement>('a, button')
     if (now) { box.scrollTop = now.offsetTop - box.clientHeight / 2; now.focus({ preventScroll: true }) }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const inside = (e: Event) => e.target instanceof Node && (list.current?.contains(e.target) || button.current?.contains(e.target))
-    const away = (e: Event) => { if (!inside(e)) setOpen(false) }
-    const size = () => setOpen(false)
-    // the list stands still on the screen, so it closes when what is behind it moves
-    document.addEventListener('pointerdown', away); document.addEventListener('focusin', away); document.addEventListener('scroll', away, true); window.addEventListener('resize', size)
-    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('focusin', away); document.removeEventListener('scroll', away, true); window.removeEventListener('resize', size) }
-  }, [open])
+  }, align)
 
   const onListKey = (e: KeyboardEvent) => {
     const all = choices(), at = all.indexOf(document.activeElement as HTMLElement), to = (n: number) => { e.preventDefault(); all[(n + all.length) % all.length]?.focus() }

@@ -1,0 +1,57 @@
+@use './screens' as *;
+
+// What every page with the shared components has: the spacing between its parts, Deep Jamun radio buttons and check boxes, and fields that a phone does not zoom into.
+.kit { accent-color: var(--nx-active);
+  h2, h3 { margin-block: 0 var(--nx-space-heading); font-size: 1.125rem; font-weight: 600; color: var(--nx-heading); }
+  h3 { font-size: 1rem; }
+  input[type='checkbox'], input[type='radio'] { flex: none; width: 20px; height: 20px; accent-color: var(--nx-active); }
+  a:not([class]) { color: var(--nx-text); }
+  @media #{$phone} { input:not([type='checkbox'], [type='radio']), select, textarea { font-size: 1rem; width: 100%; box-sizing: border-box; } }
+}
+// the line above a page: the month on the left, help and actions on the right
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-button) var(--nx-space-section); margin-block-end: var(--nx-space-section);
+  &:not(:has(> .left, > .right)) { margin: 0; }
+}
+.left { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button); min-width: 0; }
+.right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button); margin-inline-start: auto; }
+.line { margin: 0; color: var(--nx-text-secondary); font-size: 0.9375rem; }
+
+// The parts of a page stand 16 px apart, whatever they are made of: one distance, never two added together.
+.kit > *:not(dialog) { margin-block: 0 var(--nx-space-section); &:last-child { margin-block-end: 0; } }
+.kit :is(.stack, .sides) > *:not(dialog) { margin-block: 0; }
+.kit section > *:last-child { margin-block-end: 0; }
+
+// parts of a page below each other, 16 px apart
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); align-content: start; }
+.sides { display: grid; gap: var(--nx-space-section); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1000px) { .sides { grid-template-columns: minmax(0, 1fr) 380px; } }
+
+.empty { display: grid; justify-items: center; gap: var(--nx-space-heading); padding: 24px var(--nx-space-card); text-align: center; color: var(--nx-text-secondary); background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius);
+  p { margin: 0; max-width: 40rem; }
+}
+.emptyIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--nx-information-soft); color: var(--nx-information); }
+
+.month { display: inline-flex; align-items: center; gap: 4px; }
+.step { display: inline-grid; place-items: center; box-sizing: border-box; width: 40px; height: 40px; border-radius: 8px; color: var(--nx-text);
+  &:hover { background: var(--nx-hover); }
+  &[aria-disabled] { background: none; color: var(--nx-disabled-text); }
+  @media #{$touch} { width: 44px; height: 44px; }
+}
+.monthName { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-height: 40px; min-width: 10.5rem; margin: 0; padding: 0 10px 0 12px; border: 1px solid var(--nx-input-border); border-radius: 8px; background: var(--nx-surface); color: var(--nx-text); font: inherit; font-weight: 600; line-height: 1.2; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  @media #{$touch} { min-height: 44px; }
+}
+strong.monthName { justify-content: center; border-color: transparent; background: none; cursor: default; }
+
+.switch { position: relative; display: inline-flex; align-items: center; gap: var(--nx-space-heading); min-height: 40px; margin: 0; padding: 0; border: 0; background: none; color: var(--nx-text); font: inherit; text-align: start; cursor: pointer;
+  @media #{$touch} { min-height: 44px; }
+  &[aria-disabled='true'] { cursor: progress; }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 8px; }
+}
+.track { flex: none; position: relative; width: 44px; height: 24px; border-radius: 999px; background: var(--nx-input-border); transition: background 0.15s;
+  &::after { content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--nx-surface); transition: transform 0.15s; }
+}
+.switch[aria-checked='true'] .track { background: var(--nx-active); &::after { transform: translateX(20px); } }
+.state { color: var(--nx-text-secondary); font-size: 0.875rem; }
+@media (forced-colors: active) { .track { border: 1px solid ButtonText; &::after { background: ButtonText; } } }
+@media (prefers-reduced-motion: reduce) { .track, .track::after { transition: none; } }

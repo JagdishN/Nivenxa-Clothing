@@ -1,5 +1,5 @@
 // Home pages (resident and managers). Colours come from the shared --nx-* tokens; status text always sits on white for contrast.
-.hero { display: grid; gap: 1.25rem; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; margin-bottom: 1.5rem; }
+.hero { display: grid; gap: 1.25rem; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: var(--nx-space-card); margin-bottom: var(--nx-space-section); }
 @media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; } }
 .payLabel { font-size: 0.9rem; color: var(--nx-text-secondary); margin: 0; }
 .payAmount { font-size: clamp(1.9rem, 5vw, 2.4rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: 0.15rem 0 0.5rem; color: var(--nx-heading); }

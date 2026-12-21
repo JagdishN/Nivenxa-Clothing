@@ -6,6 +6,8 @@ import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import { formatMonthLabel, formatPeriodLabel } from '@/lib/living/format'
 import { lastOfMonth, monthsOf } from '@/lib/living/periodMonths'
 import type { MaintenanceLineItem } from '@/lib/living/types'
+import { buttonClass } from '@/app/living/_ui/Button'
+import Table from '@/app/living/_ui/Table'
 import theme from '../../LivingTheme.module.scss'
 
 /**
@@ -18,20 +20,11 @@ export default function ExtendPeriodForm({ action, start, end, lines }: { action
     <KeepForm action={action} label={t('extendTitle')}
       ask={{ message: t('extendAsk', { from: formatPeriodLabel(start, end, lang), to: formatPeriodLabel(start, newEnd, lang) }), cancel: t('cancel'), confirm: t('extendDo'), pending: t('updating') }}>
       <input type="hidden" name="seen_end" value={end} />
-      <div className={theme.tableScroll}>
-        <table className={theme.table}>
-          <thead><tr><th>{t('item')}</th><th className={theme.num}>{t('costNow')}</th><th className={theme.num}>{t('costLonger')}</th></tr></thead>
-          <tbody>
-            {lines.map((l, i) => (
-              <tr key={i}>
-                <td>{l.description}<input type="hidden" name={`line_name_${i}`} value={l.description} /></td>
-                <td className={theme.num}>{l.amount}</td>
-                <td><input name={`line_amount_${i}`} aria-label={t('amountFor', { item: l.description })} className={theme.input} type="number" step="0.01" defaultValue={l.amount} required /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table fields caption={t('extendTitle')} rows={lines.map((l, i) => ({ ...l, i }))} rowKey={(l) => String(l.i)} columns={[
+        { key: 'd', label: t('item'), render: (l) => <>{l.description}<input type="hidden" name={`line_name_${l.i}`} value={l.description} /></> },
+        { key: 'n', label: t('costNow'), numeric: true, part: 'amount', render: (l) => l.amount },
+        { key: 'l', label: t('costLonger'), numeric: true, render: (l) => <input name={`line_amount_${l.i}`} aria-label={t('amountFor', { item: l.description })} className={theme.input} type="number" inputMode="decimal" step="0.01" defaultValue={l.amount} required /> },
+      ]} />
       <div className={theme.field} style={{ marginTop: '1rem' }}>
         <label className={theme.label} htmlFor="extend_water">{t('extendWater')}</label>
         <select id="extend_water" name="water_month" className={theme.select} defaultValue="" required>
@@ -46,7 +39,7 @@ export default function ExtendPeriodForm({ action, start, end, lines }: { action
       <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', marginBottom: '1rem' }}>
         <input type="checkbox" name="reviewed" value="yes" required /> <span>{t('extendReviewed')}</span>
       </label>
-      <button type="submit" className={theme.button}>{t('extendDo')}</button>
+      <button type="submit" className={buttonClass('primary')}>{t('extendDo')}</button>
     </KeepForm>
   )
 }

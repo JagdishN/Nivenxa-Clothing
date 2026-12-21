@@ -4,9 +4,16 @@ import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { readiness } from '@/lib/living/api/operations'
 import { getLang } from '@/lib/living/i18n'
 import { formatCurrency } from '@/lib/living/format'
-import { translator, LOCALE } from '@/app/living/_ui/i18n'
+import { translator } from '@/app/living/_ui/i18n'
 import { WATER } from '@/app/living/_ui/text/water'
-import { EmptyState, ErrorState, Money, PageHeader, StatCard, StatusBadge } from '@/app/living/_ui/ui'
+import { Card, ErrorState, Money, Section, StatCard, StatusBadge } from '@/app/living/_ui/ui'
+import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import { HowItWorks } from '@/app/living/_ui/SidePanel'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import Table from '@/app/living/_ui/Table'
+import { monthText } from '@/app/living/_ui/dates'
 import Drawer from '@/app/living/_ui/Drawer'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
@@ -17,7 +24,6 @@ import BulkReadings from './BulkReadings'
 import MeterFaults from './MeterFaults'
 import UtilityFaults from './UtilityFaults'
 import s from '@/app/living/_ui/ui.module.scss'
-import theme from '../../../LivingTheme.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
 import { navTitle } from '@/app/living/_ui/nav'
 
@@ -50,7 +56,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
   const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
   const bulkLines = (meters ?? []).filter((m) => String(m.installed_on).slice(0, 10) <= monthEnd && (!m.removed_on || String(m.removed_on).slice(0, 10) >= month)).map((m) => ({ serial: String(m.serial), flat_no: m.flat_id ? (flatNo.get(String(m.flat_id)) ?? '') : '', scope: String(m.scope), closing: String((readings ?? []).find((x) => String(x.serial) === String(m.serial))?.closing ?? '') }))
-  if (!rd.ok || sources === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'water')} /><ErrorState title={t('notAvailable')} /></div>
+  if (!rd.ok || sources === null) return <Kit><PageTop title={navTitle(lang, 'water')} /><ErrorState title={t('notAvailable')} /></Kit>
   const r = rd.value as ReadinessResult
   const snap = (snaps ?? []).find((x) => String(x.month).slice(0, 7) === month.slice(0, 7))
   const kindText = (k: unknown) => ((KINDS as readonly string[]).includes(String(k)) ? t(`k_${k}` as 'k_other') : String(k))
@@ -58,91 +64,107 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const meterOpts = (meters ?? []).filter((m) => !m.removed_on).map((m) => ({ value: String(m.id), label: `${m.serial} · ${m.scope === 'flat' ? t('sc_flat') : m.scope === 'common' ? t('sc_common') : t('sc_source')}` }))
   const ruleRow = (rule ?? [])[0]
   const commonText = (c: unknown) => (c === 'pro_rata' || c === 'equal_share' || c === 'absorb' ? t(`c_${c}`) : String(c ?? ''))
-  const monthName = new Date(month + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const monthName = monthText(month, lang, true)
+  const known = [...(recovery ?? []), ...(snaps ?? [])].map((x) => x.month)
   const psText = (st: unknown) => (['published', 'collection', 'calculated', 'draft', 'closed'].includes(String(st)) ? t(`ps_${st}` as 'ps_draft') : String(st ?? ''))
   const A = `apartments/${apartment.id}/ops/water`
   const tabsOf = (ids: readonly string[], group: string) => ids.map((id) => ({ id, group, label: t(`tab_${id}` as 'tab_billing') }))
   const supplyTotal = (supply ?? []).reduce((a, x) => a + (Number(x.cost) || 0), 0)
   return (
-    <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={navTitle(lang, 'water')} sub={t('lead')} />
-      <MonthPicker base={BASE} tab={tab} month={month} lang={lang} />
+    <Kit>
+      <PageTop title={navTitle(lang, 'water')} help={t('lead')} left={<MonthPicker base={BASE} tab={tab} month={month} today={today} known={known} />} />
       <Tabs base={BASE} month={month} active={tab} tabs={[...tabsOf(ROUTINE, t('routine')), ...tabsOf(SETTINGS, t('settings'))]} lang={lang} />
 
-      {tab === 'billing' ? <div>
-        <Readiness r={r} month={month} lang={lang}>
-          {r.period_id === null ? <div className={s.actions}><ActionButton path={`${A}/open-period`} body={{ month }} label={t('openPeriod')} /></div> : null}
-        </Readiness>
-        {r.period_id && (r.period_status === 'draft' || r.period_status === 'calculated') ? <div className={s.actions}>
-          <ActionButton path={`periods/${r.period_id}/ops/period/prepare-water`} label={t('prepare')} quiet={!r.ready} />
+      {tab === 'billing' ? <Stack>
+        <Card><Readiness r={r} month={month} lang={lang}>
+          {r.period_id === null ? <Buttons><ActionButton path={`${A}/open-period`} body={{ month }} label={t('openPeriod')} /></Buttons> : null}
+        </Readiness></Card>
+        {r.period_id && (r.period_status === 'draft' || r.period_status === 'calculated') ? <Buttons>
+          <ActionButton path={`periods/${r.period_id}/ops/period/prepare-water`} label={t('prepare')} quiet={!r.ready || !!snap} />
           {snap ? <ActionButton needsKey path={`periods/${r.period_id}/publish`} label={t('publish')} confirm={t('publishConfirm')} /> : null}
-        </div> : null}
-        {snap ? <><h2>{t('calcFor', { month: monthName })}</h2>
+        </Buttons> : null}
+        {snap ? <Section title={t('calcFor', { month: monthName })}><Stack>
           <div className={s.cards}><StatCard label={t('actualCost')} value={<Money value={snap.total_cost} />} /><StatCard label={t('billedFlats')} value={<Money value={snap.recoverable} />} /><StatCard label={t('gap')} value={<Money value={snap.gap} />} /><StatCard label={t('commonUnits')} value={String(snap.common_units)} /></div>
           <p className={s.sub}>{t('gapNote')}</p>
-          <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('perFlat')}</caption><thead><tr><th scope="col">{t('flat')}</th><th scope="col" className={s.num}>{t('unitsUsed')}</th><th scope="col" className={s.num}>{t('weight')}</th></tr></thead>
-            <tbody>{((snap.flat_units as unknown as { flat_no: string; units: number; weight: number }[]) ?? []).map((f) => <tr key={f.flat_no}><td data-label={t('flat')}>{f.flat_no}</td><td data-label={t('unitsUsed')} className={s.num}>{f.units}</td><td data-label={t('weight')} className={s.num}>{f.weight}</td></tr>)}</tbody></table></div></> : null}
-      </div> : null}
+          <Table caption={t('perFlat')} rows={(snap.flat_units as unknown as { flat_no: string; units: number; weight: number }[]) ?? []} rowKey={(f) => f.flat_no} columns={[
+            { key: 'f', label: t('flat'), render: (f) => f.flat_no },
+            { key: 'u', label: t('unitsUsed'), numeric: true, part: 'amount', render: (f) => f.units },
+            { key: 'w', label: t('weight'), numeric: true, render: (f) => f.weight },
+          ]} />
+        </Stack></Section> : null}
+      </Stack> : null}
 
-      {tab === 'readings' ? <div>
+      {tab === 'readings' ? <Stack>
         {meters === null || readings === null ? <ErrorState title={t('notAvailable')} /> : <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />}
-        <Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} lang={lang} />
-        <div className={s.toolbar}><Drawer quiet label={t('enterOne')}>
+        <Card><Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} lang={lang} /></Card>
+        <Section title={t('readingsFor')} actions={<><HowItWorks title={t('readingsFor')}><p>{t('noReadingsHint')}</p></HowItWorks><Drawer quiet label={t('enterOne')}>
           <OpForm path={`${A}/enter-reading`} submit={t('saveReading')} fixed={{ month }} effect={t('oneEffect', { month: monthName })} fields={[
             { name: 'meterId', label: t('meter'), type: 'select', required: true, options: meterOpts }, { name: 'opening', label: t('openingFirst'), type: 'number', hint: t('openingHint') },
             { name: 'closing', label: t('closingReading'), type: 'number', required: true }, { name: 'date', label: t('readingDate'), type: 'date', required: true },
             { name: 'estimated', label: t('isEstimate'), type: 'checkbox' }, { name: 'note', label: t('estimateWhy') }]} />
           <p className={s.sub}><a href={`${BASE}?tab=faults&month=${month.slice(0, 7)}`}>{t('tab_faults')}</a>: {t('faultLink')}</p>
-        </Drawer></div>
-        <h2>{t('readingsFor')}</h2>
-        {(readings ?? []).length === 0 ? <EmptyState title={t('noReadings')} hint={t('noReadingsHint')} /> : (
-          <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('readingsFor')}</caption><thead><tr><th scope="col">{t('flatMeter')}</th><th scope="col" className={s.num}>{t('opening')}</th><th scope="col" className={s.num}>{t('closing')}</th><th scope="col" className={s.num}>{t('used')}</th><th scope="col">{t('estimate')}</th></tr></thead>
-            <tbody>{(readings ?? []).map((x) => <tr key={String(x.reading_id)}><td data-label={t('flatMeter')}>{x.flat_no ?? (x.scope === 'common' ? t('sc_common') : t('sc_source'))}<div className={s.sub}>{x.serial}</div></td><td data-label={t('opening')} className={s.num}>{x.opening}</td><td data-label={t('closing')} className={s.num}>{x.closing}</td><td data-label={t('used')} className={s.num}>{x.consumption}</td><td data-label={t('estimate')}>{x.estimated ? <StatusBadge tone="warn">{t('estimated')}</StatusBadge> : null}{x.note ? <div className={s.sub}>{x.note}</div> : null}</td></tr>)}</tbody></table></div>)}
-      </div> : null}
+        </Drawer></>}>
+        <Table caption={t('readingsFor')} rows={readings ?? []} rowKey={(x) => String(x.reading_id)} empty={<Empty icon="drop" text={t('noReadings')} />} columns={[
+          { key: 'f', label: t('flatMeter'), render: (x) => <>{x.flat_no ?? (x.scope === 'common' ? t('sc_common') : t('sc_source'))}<div className={s.sub}>{x.serial}</div></> },
+          { key: 'o', label: t('opening'), numeric: true, render: (x) => x.opening },
+          { key: 'c', label: t('closing'), numeric: true, render: (x) => x.closing },
+          { key: 'u', label: t('used'), numeric: true, part: 'amount', render: (x) => x.consumption },
+          { key: 'e', label: t('estimate'), part: 'status', render: (x) => <>{x.estimated ? <StatusBadge tone="warn">{t('estimated')}</StatusBadge> : null}{x.note ? <div className={s.sub}>{x.note}</div> : null}</> },
+        ]} />
+        </Section>
+      </Stack> : null}
 
-      {tab === 'supply' ? <div>
+      {tab === 'supply' ? <Stack>
         <div className={s.cards}><StatCard label={t('supplyTotal')} value={<Money value={supplyTotal} />} /></div>
-        <div className={s.toolbar}><Drawer label={t('addSupply')}>
+        {sources.length === 0 ? <Empty icon="drop" text={t('noSources')} action={<ButtonLink href={`${BASE}?tab=sources&month=${month.slice(0, 7)}`}>{t('tab_sources')}</ButtonLink>} /> : null}
+        <Section title={t('supplyTitle')} actions={<Drawer label={t('addSupply')}>
           <OpForm path={`${A}/add-supply`} submit={t('addSupplyBtn')} fixed={{ month }} effect={t('supplyEffect', { cost: '{cost}', month: monthName })} fields={[
             { name: 'sourceId', label: t('source'), type: 'select', required: true, options: srcOpts }, { name: 'quantity', label: t('qtyDelivered'), type: 'number', required: true }, { name: 'cost', label: t('cost'), type: 'number', required: true }, { name: 'note', label: t('note') }]} />
-        </Drawer></div>
-        <h2>{t('supplyTitle')}</h2>
-        {sources.length === 0 ? <EmptyState title={t('noSources')} hint={t('noSourcesHint')} /> : null}
-        {(supply ?? []).length === 0 ? <EmptyState title={t('noSupply')} /> : (
-          <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('supplyTitle')}</caption><thead><tr><th scope="col">{t('note')}</th><th scope="col" className={s.num}>{t('quantity')}</th><th scope="col" className={s.num}>{t('cost')}</th></tr></thead>
-            <tbody>{(supply ?? []).map((x) => <tr key={String(x.id)}><td data-label={t('note')}>{x.note ?? ''}</td><td data-label={t('quantity')} className={s.num}>{x.quantity}</td><td data-label={t('cost')} className={s.num}><Money value={x.cost} /></td></tr>)}</tbody></table></div>)}
-      </div> : null}
+        </Drawer>}>
+        <Table caption={t('supplyTitle')} rows={supply ?? []} rowKey={(x) => String(x.id)} empty={<Empty icon="drop" text={t('noSupply')} />} columns={[
+          { key: 'n', label: t('note'), render: (x) => x.note ?? '' },
+          { key: 'q', label: t('quantity'), numeric: true, render: (x) => x.quantity },
+          { key: 'c', label: t('cost'), numeric: true, part: 'amount', render: (x) => <Money value={x.cost} /> },
+        ]} />
+        </Section>
+      </Stack> : null}
 
-      {tab === 'history' ? <div>
-        <h2>{t('historyTitle')}</h2>
-        {(recovery ?? []).length === 0 ? <EmptyState title={t('noHistory')} /> : (
-          <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('historyTitle')}</caption><thead><tr><th scope="col">{t('month')}</th><th scope="col">{t('status')}</th><th scope="col" className={s.num}>{t('actualCost')}</th><th scope="col" className={s.num}>{t('billed')}</th><th scope="col" className={s.num}>{t('gap')}</th></tr></thead>
-            <tbody>{(recovery ?? []).map((x) => <tr key={String(x.month)}><td data-label={t('month')}>{new Date(String(x.month).slice(0, 10) + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'short', year: 'numeric', timeZone: 'UTC' })}</td><td data-label={t('status')}><StatusBadge tone={x.period_status === 'published' || x.period_status === 'collection' ? 'ok' : 'warn'}>{psText(x.period_status)}</StatusBadge></td><td data-label={t('actualCost')} className={s.num}><Money value={x.total_cost} /></td><td data-label={t('billed')} className={s.num}><Money value={x.recoverable} /></td><td data-label={t('gap')} className={s.num}><Money value={x.recovery_gap} /></td></tr>)}</tbody></table></div>)}
-      </div> : null}
+      {tab === 'history' ? <Section title={t('historyTitle')}>
+        <Table caption={t('historyTitle')} rows={recovery ?? []} rowKey={(x) => String(x.month)} empty={<Empty icon="history" text={t('noHistory')} />} columns={[
+          { key: 'm', label: t('month'), render: (x) => monthText(x.month, lang) },
+          { key: 's', label: t('status'), part: 'status', render: (x) => <StatusBadge tone={x.period_status === 'published' || x.period_status === 'collection' ? 'ok' : 'warn'}>{psText(x.period_status)}</StatusBadge> },
+          { key: 'c', label: t('actualCost'), numeric: true, render: (x) => <Money value={x.total_cost} /> },
+          { key: 'b', label: t('billed'), numeric: true, part: 'amount', render: (x) => <Money value={x.recoverable} /> },
+          { key: 'g', label: t('gap'), numeric: true, render: (x) => <Money value={x.recovery_gap} /> },
+        ]} />
+      </Section> : null}
 
-      {tab === 'sources' ? <div>
-        <div className={s.toolbar}>
-          <Drawer quiet label={t('addSource')}><OpForm path={`${A}/add-source`} submit={t('addSourceBtn')} effect={t('addSourceEffect')} fields={[
+      {tab === 'sources' ? <Stack>
+        <Section title={t('sources')} actions={<><HowItWorks title={t('sources')}><p>{t('noSourcesHint')}</p></HowItWorks><SplitButton actions={[
+          { id: 'source', label: t('addSource'), content: <OpForm path={`${A}/add-source`} submit={t('addSourceBtn')} effect={t('addSourceEffect')} fields={[
             { name: 'kind', label: t('type'), type: 'select', required: true, options: KINDS.map((k) => ({ value: k, label: t(`k_${k}`) })) },
-            { name: 'name', label: t('name'), required: true }, { name: 'capacity', label: t('tankerCap'), type: 'number' }, { name: 'connectionRef', label: t('connRef') }]} /></Drawer>
-          <Drawer quiet label={t('setRule')}><OpForm path={`${A}/set-rule`} submit={t('saveRule')} effect={t('ruleEffect')} fields={[
+            { name: 'name', label: t('name'), required: true }, { name: 'capacity', label: t('tankerCap'), type: 'number' }, { name: 'connectionRef', label: t('connRef') }]} /> },
+          { id: 'rule', label: t('setRule'), content: <OpForm path={`${A}/set-rule`} submit={t('saveRule')} effect={t('ruleEffect')} fields={[
             { name: 'method', label: t('method'), type: 'select', required: true, initial: String(ruleRow?.method ?? ''), options: [{ value: 'cost_recovery', label: t('m_cost_recovery') }, { value: 'rate', label: t('m_rate') }] },
             { name: 'rate', label: t('ratePerUnit'), type: 'number', initial: String(ruleRow?.rate_per_unit ?? '') },
-            { name: 'commonPolicy', label: t('commonWater'), type: 'select', required: true, initial: String(ruleRow?.common_policy ?? ''), options: (['pro_rata', 'equal_share', 'absorb'] as const).map((c) => ({ value: c, label: t(`c_${c}`) })) }]} /></Drawer>
-        </div>
-        <h2>{t('sources')}</h2>
-        {sources.length === 0 ? <EmptyState title={t('noSources')} hint={t('noSourcesHint')} /> : (
-          <div className={s.tableWrap}><table className={`${s.table} ${s.stack}`}><caption className={s.sr}>{t('sources')}</caption><thead><tr><th scope="col">{t('name')}</th><th scope="col">{t('type')}</th><th scope="col" className={s.num}>{t('capacity')}</th></tr></thead>
-            <tbody>{sources.map((x) => <tr key={String(x.source_id)}><td data-label={t('name')}>{x.name}</td><td data-label={t('type')}>{kindText(x.kind)}</td><td data-label={t('capacity')} className={s.num}>{x.capacity_units ?? '—'}</td></tr>)}</tbody></table></div>)}
-        <h2>{t('rule')}</h2>
+            { name: 'commonPolicy', label: t('commonWater'), type: 'select', required: true, initial: String(ruleRow?.common_policy ?? ''), options: (['pro_rata', 'equal_share', 'absorb'] as const).map((c) => ({ value: c, label: t(`c_${c}`) })) }]} /> },
+        ]} /></>}>
+        <Table caption={t('sources')} rows={sources} rowKey={(x) => String(x.source_id)} empty={<Empty icon="drop" text={t('noSources')} />} columns={[
+          { key: 'n', label: t('name'), render: (x) => x.name },
+          { key: 't', label: t('type'), part: 'status', render: (x) => kindText(x.kind) },
+          { key: 'c', label: t('capacity'), numeric: true, part: 'amount', render: (x) => x.capacity_units ?? '—' },
+        ]} />
+        </Section>
+        <Section title={t('rule')}>
         {ruleRow ? <p><StatusBadge tone="ok">{t('configured')}</StatusBadge> {ruleRow.method === 'rate' ? t('ruleRate', { rate: formatCurrency(Number(ruleRow.rate_per_unit ?? 0)), common: commonText(ruleRow.common_policy) }) : t('ruleCost', { common: commonText(ruleRow.common_policy) })}</p> : <p><StatusBadge tone="bad">{t('notConfigured')}</StatusBadge> {t('ruleMissing')}</p>}
-      </div> : null}
+        </Section>
+      </Stack> : null}
 
       {tab === 'tariff' ? <TariffTab apartmentId={apartment.id} month={month} tariffs={tariffs} supplyModes={supplyModes} config={wconfig} lang={lang} /> : null}
       {tab === 'meters' ? <MetersTab apartmentId={apartment.id} flats={flats} meters={meters ?? []} modes={flatModes} exceptions={exceptions} sources={srcOpts} lang={lang} /> : null}
-      {tab === 'faults' ? <MeterFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} /> : null}
-      {tab === 'faults' ? <UtilityFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={uFaults ?? []} /> : null}
-      {tab === 'approvals' ? <div><h2>{t('approvalsTitle')}</h2><ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={['water_tariff', 'water_supply_mode', 'flat_water_mode', 'water_rule', 'water_basis']} /></div> : null}
-    </div>
+      {tab === 'faults' ? <Stack><MeterFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={fFaults ?? []} notices={fNotices ?? []} charges={fCharges ?? []} replacements={fReps ?? []} evidence={fEvidence ?? []} policy={([...(fPolicy ?? [])].reverse())} health={fHealth && fHealth[0] ? fHealth[0] : null} expenses={fExpenses ?? []} periodId={r.period_id} periodStatus={r.period_status} />
+      <UtilityFaults lang={lang} apartmentId={apartment.id} today={today} month={month} meters={meters ?? []} faults={uFaults ?? []} /></Stack> : null}
+      {tab === 'approvals' ? <Section title={t('approvalsTitle')}><ChangeRequests kit apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={['water_tariff', 'water_supply_mode', 'flat_water_mode', 'water_rule', 'water_basis']} /></Section> : null}
+    </Kit>
   )
 }

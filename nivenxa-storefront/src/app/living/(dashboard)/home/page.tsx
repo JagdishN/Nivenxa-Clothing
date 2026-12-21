@@ -25,13 +25,17 @@ import InviteResidentButton from '../InviteResidentButton'
 import ResidentHome from './ResidentHome'
 import ManagerHome from './ManagerHome'
 import { getLang } from '@/lib/living/i18n'
-import { EmptyState } from '../../_ui/ui'
+import { Card, Section, StatusBadge } from '../../_ui/ui'
+import { ButtonLink, Buttons } from '../../_ui/Button'
+import Kit from '../../_ui/Kit'
+import { Empty, PageTop } from '../../_ui/PageTop'
+import { dayText } from '../../_ui/dates'
 import { HOME } from '../../_ui/text/home'
 import { translator, type T } from '../../_ui/i18n'
 import { LH } from '../../_ui/text/legacyHome'
 import { LM } from '../../_ui/text/legacyMoney'
 import { LEDGER } from '../../_ui/text/ledger'
-import { DATE_LOCALE, waterFallbackText } from '@/lib/living/formatText'
+import { waterFallbackText } from '@/lib/living/formatText'
 import type { Lang } from '@/lib/living/i18n'
 import theme from '../../LivingTheme.module.scss'
 import styles from '../Home.module.scss'
@@ -53,27 +57,19 @@ export default async function LivingAppHomePage() {
     // With the new financial module on, every figure comes from the authoritative records; the legacy calculation below showed "Paid 0.00" to flats billed by the new system.
     // The resident views read by flat id and filter by the reader's own membership (PG-D2: also in an apartment they switched to, whose earlier flat list they cannot read).
     if ((await currentFinanceMode()) === 'new') {
-      return flatId ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flatId} lang={lang} /> : <EmptyState title={translator(HOME, lang)('noFlat')} />
+      return flatId ? <ResidentHome supabase={supabase} apartmentId={apartment.id} flatId={flatId} lang={lang} /> : <Kit><Empty icon="home" text={translator(HOME, lang)('noFlat')} /></Kit>
     }
     const flat = flatId ? (await getFlats(supabase, apartment.id)).find((f) => f.id === flatId) : undefined
     const ownerCurrentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
     const ownerBillMonth = getRelevantWaterMonth(ownerCurrentPeriod, today)
 
     return (
-      <>
-        <div className={ownerStyles.topRow}>
-          {flat && <h1 className={ownerStyles.greeting}>{t('flatTitle', { flat: flat.flat_no })}</h1>}
-        </div>
-        <p className={ownerStyles.monthLabel}>{formatMonthLabel(ownerBillMonth, lang)}</p>
-
+      <Kit>
+        {flat ? <PageTop title={t('flatTitle', { flat: flat.flat_no })} line={formatMonthLabel(ownerBillMonth, lang)} /> : null}
         {flat ? (
           <OwnerHero supabase={supabase} apartment={apartment} flat={flat} month={ownerBillMonth} maintenanceMonth={ownerCurrentPeriod} lang={lang} />
-        ) : (
-          <div className={theme.card}>
-            <p className={theme.muted}>{tm('notLinked')}</p>
-          </div>
-        )}
-      </>
+        ) : <Empty icon="home" text={tm('notLinked')} />}
+      </Kit>
     )
   }
 
@@ -131,13 +127,10 @@ export default async function LivingAppHomePage() {
   const latestMeeting = meetings[0]
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('overview')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.25rem' }}>{formatMonthLabel(month, lang)}</p>
+    <Kit>
+      <PageTop title={t('overview')} line={formatMonthLabel(month, lang)} />
 
-      <h2 className={styles.sectionTitle}>{t('financialSummary')}</h2>
+      <Section title={t('financialSummary')}>
       <div className={styles.grid}>
         <div className={theme.card}>
           <div className={styles.statLabel}>{t('collected')}</div>
@@ -170,9 +163,11 @@ export default async function LivingAppHomePage() {
         </div>
       </div>
 
+      </Section>
+
       {/* Compact status cards, not KPI cards — each holds one status line and one action
           link, so the row reads at a glance without competing with Financial Summary above it. */}
-      <h2 className={styles.sectionTitle}>{t('thisMonth')}</h2>
+      <Section title={t('thisMonth')}>
       <div className={styles.statusGrid}>
         <Link href="/living/bills" className={styles.statusTile}>
           <div className={styles.statLabel}>{t('collections')}</div>
@@ -183,18 +178,12 @@ export default async function LivingAppHomePage() {
         </Link>
         <Link href="/living/maintenance" className={styles.statusTile}>
           <div className={styles.statLabel}>{t('billing')}</div>
-          <div className={styles.statusTileValue} style={{ color: maintenanceReady ? 'var(--living-ok)' : 'var(--living-brass)' }}>
-            <span className={styles.statusDot} />
-            {maintenanceReady ? t('ready') : t('notStarted')}
-          </div>
+          <div className={styles.statusTileValue}><StatusBadge tone={maintenanceReady ? 'ok' : 'warn'}>{maintenanceReady ? t('ready') : t('notStarted')}</StatusBadge></div>
           <div className={styles.statusTileAction}>{t('viewArrow')}</div>
         </Link>
         <Link href="/living/statements" className={styles.statusTile}>
           <div className={styles.statLabel}>{t('statement')}</div>
-          <div className={styles.statusTileValue} style={{ color: statementPublished ? 'var(--living-ok)' : 'var(--living-brass)' }}>
-            <span className={styles.statusDot} />
-            {statementPublished ? t('shared') : t('notShared')}
-          </div>
+          <div className={styles.statusTileValue}><StatusBadge tone={statementPublished ? 'ok' : 'warn'}>{statementPublished ? t('shared') : t('notShared')}</StatusBadge></div>
           <div className={styles.statusTileAction}>{statementPublished ? t('viewArrow') : t('shareArrow')}</div>
         </Link>
         {/* Hidden, not a "Not tracked yet" placeholder, until the reimbursement/ledger
@@ -207,13 +196,14 @@ export default async function LivingAppHomePage() {
             </Link> */}
       </div>
 
+      </Section>
+
       {/* Left column is two independent, content-height cards (Community, Latest Meeting) —
           NOT stretched to match Recent Activity's height. .twoCol's align-items: start is
           what stops the grid from forcing every card in the row to match the tallest one. */}
       <div className={styles.twoCol}>
         <div className={styles.stackCol}>
-          <div className={theme.card} style={{ padding: '1.1rem 1.3rem' }}>
-            <h2 className={styles.sectionTitle}>{t('community')}</h2>
+          <Card title={t('community')}>
             <p style={{ margin: 0, fontSize: '0.92rem' }}>{t('flatsBillable', { flats: flats.length, billable: billableFlats.length })}</p>
             <p style={{ margin: '0.15rem 0 0.6rem', fontSize: '0.92rem' }}>
               {membership.role === 'admin' && (
@@ -229,15 +219,14 @@ export default async function LivingAppHomePage() {
               </Link>
             </p>
             {membership.role === 'admin' && <InviteResidentButton apartmentName={apartment.name} joinCode={apartment.join_code} />}
-          </div>
+          </Card>
 
-          <div className={theme.card} style={{ padding: '1.1rem 1.3rem' }}>
-            <h2 className={styles.sectionTitle}>{t('latestMeeting')}</h2>
+          <Card title={t('latestMeeting')}>
             {latestMeeting ? (
               <>
                 <p style={{ margin: 0, fontWeight: 600, fontSize: '0.92rem' }}>{latestMeeting.title}</p>
                 <p className={styles.statSub} style={{ marginBottom: '0.5rem' }}>
-                  {new Date(latestMeeting.meeting_date).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {dayText(latestMeeting.meeting_date, lang)}
                 </p>
                 <p className={styles.statSub} style={{ margin: 0 }}>
                   <Link href={`/living/meetings/${latestMeeting.id}`}>{t('viewMinutes')}</Link>
@@ -259,11 +248,10 @@ export default async function LivingAppHomePage() {
                 </Link>
               </>
             )}
-          </div>
+          </Card>
         </div>
 
-        <div className={theme.card}>
-          <h2 className={styles.sectionTitle}>{t('recentActivity')}</h2>
+        <Card title={t('recentActivity')}>
           {recentActivity.length > 0 ? (
             <div>
               {recentActivity.map((entry, i) => (
@@ -282,9 +270,9 @@ export default async function LivingAppHomePage() {
           <p className={styles.statSub} style={{ marginTop: '0.6rem' }}>
             <Link href="/living/activity">{t('viewAllActivity')}</Link>
           </p>
-        </div>
+        </Card>
       </div>
-    </>
+    </Kit>
   )
 }
 
@@ -310,7 +298,7 @@ async function OwnerHero({
   lang: Lang
 }) {
   const t = translator(LH, lang), tm = translator(LM, lang)
-  const day = (d: string) => new Date(d).toLocaleDateString(DATE_LOCALE[lang])
+  const day = (d: string) => dayText(d, lang)
   const [bill, recentPayments] = await Promise.all([
     computeBillForFlat(supabase, apartment, flat, month, { maintenanceMonth }),
     getAllPaymentsForFlat(supabase, apartment.id, flat.id),
@@ -320,20 +308,18 @@ async function OwnerHero({
   return (
     <>
       {bill.balance_remaining <= 0 ? (
-        <div className={`${theme.card} ${ownerStyles.heroPaid}`} style={{ marginBottom: '1.5rem' }}>
+        <div className={`${theme.card} ${ownerStyles.heroPaid}`} style={{ marginBottom: 'var(--nx-space-section)' }}>
           <span className={ownerStyles.paidBadge}>{t('paidBadge')}</span>
           <span className={ownerStyles.paidAmount}>{formatCurrency(bill.total_due)}</span>
           {lastPayment && (
             <span className={ownerStyles.paidMeta}>{t('paidOn', { date: day(lastPayment.payment_date) })}</span>
           )}
           {lastPayment && (
-            <Link href={`/living/payments/receipts/${lastPayment.id}`} className={theme.buttonGhost}>
-              {t('viewReceipt')}
-            </Link>
+            <ButtonLink href={`/living/payments/receipts/${lastPayment.id}`}>{t('viewReceipt')}</ButtonLink>
           )}
         </div>
       ) : (
-        <div className={`${theme.card} ${bill.amount_paid > 0 ? ownerStyles.heroPartial : ownerStyles.hero}`} style={{ marginBottom: '1.5rem' }}>
+        <div className={`${theme.card} ${bill.amount_paid > 0 ? ownerStyles.heroPartial : ownerStyles.hero}`} style={{ marginBottom: 'var(--nx-space-section)' }}>
           <div className={ownerStyles.heroLabel}>{bill.amount_paid > 0 ? t('balanceDue') : t('currentBill')}</div>
           <div className={ownerStyles.heroAmount}>{formatCurrency(bill.balance_remaining)}</div>
           {bill.maintenance_period && (
@@ -409,19 +395,14 @@ async function OwnerHero({
           </div>
           {bill.water_fallback_reason && <p className={styles.statSub}>{waterFallbackText(bill.water_fallback_reason, lang)}</p>}
 
-          <div className={ownerStyles.heroActions}>
-            <Link href="/living/bill" className={theme.button}>
-              {t('viewBill')}
-            </Link>
-            <Link href="/living/my-payments" className={theme.buttonGhost}>
-              {t('paymentHistory')}
-            </Link>
-          </div>
+          <Buttons>
+            <ButtonLink kind="primary" href="/living/bill">{t('viewBill')}</ButtonLink>
+            <ButtonLink href="/living/my-payments">{t('paymentHistory')}</ButtonLink>
+          </Buttons>
         </div>
       )}
 
-      <div className={styles.section}>
-        <h2 className={styles.sectionTitle}>{t('recentActivity')}</h2>
+      <Section title={t('recentActivity')}>
         {recentPayments.length > 0 ? (
           <div className={ownerStyles.activityList}>
             {recentPayments.slice(0, 3).map((p) => (
@@ -436,9 +417,9 @@ async function OwnerHero({
             ))}
           </div>
         ) : (
-          <p className={theme.muted}>{t('noRecentActivity')}</p>
+          <Empty icon="history" text={t('noRecentActivity')} />
         )}
-      </div>
+      </Section>
     </>
   )
 }

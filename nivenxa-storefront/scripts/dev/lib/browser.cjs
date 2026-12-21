@@ -22,3 +22,16 @@ exports.confirmForm = async (page, form, name) => {
 }
 // pressAndAnswer(page, button, url): presses a button and waits for the answer to the request it sends (never a fixed delay)
 exports.pressAndAnswer = async (page, button, url) => { const a = page.waitForResponse((r) => r.request().method() === 'POST' && url.test(r.url())); await button.click(); const r = await a; await page.waitForTimeout(300); return r }
+/** pickMonth(field, 'YYYY-MM'): chooses a month in a shared month field (it shows "Jan 2027" and sends "2027-01"). */
+exports.pickMonth = async (field, month) => { const page = field.page(); await field.click(); const box = page.locator('[data-menu]').filter({ has: page.locator('[data-month]') }); await box.waitFor()
+  for (let i = 0; i < 30 && !(await box.locator(`[data-month="${month}"]`).count()); i++) await box.getByRole('button', { name: Number(await box.locator('strong').innerText()) < Number(month.slice(0, 4)) ? 'Next year' : 'Previous year' }).click()
+  await box.locator(`[data-month="${month}"]`).click(); if ((await field.getAttribute('data-value')) !== month) throw new Error('the month field did not take ' + month) }
+/** pressAction(scope, name): presses an action as a person would find it: its own button, or an item behind the arrow of a split button (the arrow is opened first). hasAction only looks. */
+const findAction = async (scope, name, press) => { const page = typeof scope.page === 'function' ? scope.page() : scope, own = scope.getByRole('button', { name, exact: true }).first()
+  if (await own.isVisible()) { if (press) await own.click(); return true }
+  for (const arrow of await scope.locator('[data-split] [data-menu-button]').all()) { if (!(await arrow.isVisible())) continue
+    await arrow.click(); const item = page.locator('[data-menu]').getByText(name, { exact: true }).first(); await page.locator('[data-menu]').waitFor()
+    const there = (await item.count()) > 0; if (there && press) { await item.click(); return true } await page.keyboard.press('Escape'); if (there) return true }
+  return false }
+exports.pressAction = async (scope, name) => { for (let i = 0; i < 60; i++) { if (await findAction(scope, name, true)) return; await new Promise((r) => setTimeout(r, 500)) } throw new Error('no action "' + name + '" on the page') }
+exports.hasAction = (scope, name) => findAction(scope, name, false)

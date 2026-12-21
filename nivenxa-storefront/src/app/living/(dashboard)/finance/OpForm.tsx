@@ -7,7 +7,11 @@ import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '@/app/living/_ui/ui'
 import { formatCurrency } from '@/lib/living/format'
 import { useToast } from '@/app/living/_ui/Toast'
-import { useT } from '@/app/living/_ui/LangContext'
+import { useLang, useT } from '@/app/living/_ui/LangContext'
+import { useButtonClass, useKit } from '@/app/living/_ui/Kit'
+import MonthField from '@/app/living/_ui/MonthField'
+import { panelStyles, usePanel } from '@/app/living/_ui/SidePanel'
+import { dayText, monthText } from '@/app/living/_ui/dates'
 import { COMMON } from '@/app/living/_ui/text/common'
 import s from '@/app/living/_ui/ui.module.scss'
 
@@ -16,7 +20,7 @@ export interface OpField { name: string; label: string; type?: 'text' | 'number'
 interface Slab { from: string; to: string; rate: string }
 /** Editable slab table: a slab runs from one unit to the next; the last may be open-ended (leave "to" empty). The server validates contiguity and rates. */
 function SlabEditor({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
-  const t = useT(COMMON)
+  const t = useT(COMMON), btn = useButtonClass()
   const rows: Slab[] = value ? JSON.parse(value) : []
   const set = (next: Slab[]) => onChange(next.length ? JSON.stringify(next) : '')
   const edit = (i: number, k: keyof Slab, x: string) => set(rows.map((r, j) => (j === i ? { ...r, [k]: x } : r)))
@@ -28,9 +32,9 @@ function SlabEditor({ id, label, value, onChange }: { id: string; label: string;
           <input aria-label={t('slabFromLabel', { n: i + 1 })} className={s.input} inputMode="decimal" placeholder={t('slabFrom')} value={r.from} onChange={(e) => edit(i, 'from', e.target.value)} />
           <input aria-label={t('slabToLabel', { n: i + 1 })} className={s.input} inputMode="decimal" placeholder={t('slabTo')} value={r.to} onChange={(e) => edit(i, 'to', e.target.value)} />
           <input aria-label={t('slabRateLabel', { n: i + 1 })} className={s.input} inputMode="decimal" placeholder={t('slabRate')} value={r.rate} onChange={(e) => edit(i, 'rate', e.target.value)} />
-          <button type="button" className={s.btnQuiet} aria-label={t('removeSlab', { n: i + 1 })} onClick={() => set(rows.filter((_, j) => j !== i))}>{t('remove')}</button>
+          <button type="button" className={btn('secondary')} aria-label={t('removeSlab', { n: i + 1 })} onClick={() => set(rows.filter((_, j) => j !== i))}>{t('remove')}</button>
         </div>))}
-      <div className={s.actions}><button id={id} type="button" className={s.btnQuiet} onClick={() => set([...rows, { from: rows.length ? rows[rows.length - 1].to : '0', to: '', rate: '' }])}>{t('addSlab')}</button></div>
+      <div className={s.actions}><button id={id} type="button" className={btn('secondary')} onClick={() => set([...rows, { from: rows.length ? rows[rows.length - 1].to : '0', to: '', rate: '' }])}>{t('addSlab')}</button></div>
     </fieldset>
   )
 }
@@ -38,6 +42,7 @@ function SlabEditor({ id, label, value, onChange }: { id: string; label: string;
  *  {name} in it is replaced by the value entered in that field (a choice by its label, a number field as money), so the explanation names the flat and the amount. */
 export default function OpForm({ title, path, fields, submit, needsKey = false, fixed = {}, compact = false, effect }: { title?: string; path: string; fields: OpField[]; submit: string; needsKey?: boolean; fixed?: Record<string, unknown>; compact?: boolean; effect?: string }) {
   const router = useRouter(); const { notify } = useToast(); const uid = useId(); const t = useT(COMMON); const errText = useErrorText()
+  const lang = useLang(), kit = useKit(), panel = usePanel(), btn = useButtonClass()   // the new look on a page with the shared components; in a side panel the buttons stand at its bottom
   const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? false : (f.initial ?? '')])))
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -47,6 +52,8 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
   const explain = (text: string) => text.replace(/\{(\w+)\}/g, (m, k: string) => { const f = fields.find((x) => x.name === k); if (!f) return m; const x = v[k]
     if (f.type === 'select') return f.options?.find((o) => o.value === x)?.label ?? String(x ?? '')
     if (f.type === 'number') return formatCurrency(Number(x || 0))
+    if (kit && x && f.type === 'month') return monthText(x, lang)
+    if (kit && x && f.type === 'date') return dayText(x, lang)
     return String(x ?? '') })
   async function go() {
     setBusy(true); setRes(null); setConfirming(false)
@@ -58,8 +65,10 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
     setBusy(false)
     if (r.ok) { notify('ok', t('savedToast', { what: submit })); setRes({ ok: true, message: t('saved') }); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? false : (x.initial ?? '')]))); router.refresh() } else { const m = errText(r); setRes({ ok: false, message: m, field: r.field }); if (!r.field) notify('bad', m) }
   }
+  const back = <button type="button" className={btn('secondary')} onClick={() => setConfirming(false)}>{t('goBack')}</button>
+  const status = res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null
   return (
-    <form className={compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); if (effect && !confirming) setConfirming(true); else if (!effect) void go() }} aria-label={title ?? submit}>
+    <form className={panel ? panelStyles.form : compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); if (effect && !confirming) setConfirming(true); else if (!effect) void go() }} aria-label={title ?? submit}>
       {title ? <h3 style={{ marginTop: 0 }}>{title}</h3> : null}
       {fields.map((f) => { const id = `${uid}-${f.name}`.replace(/[^a-z0-9-]/gi, '-'); return (
         <div className={s.field} key={f.name}>
@@ -70,6 +79,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
           {f.type === 'select'
             ? <select id={id} className={s.select} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })}><option value="">{t('choose')}</option>{f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
             : f.type === 'checkbox' || f.type === 'slabs' ? null
+            : f.type === 'month' && kit ? <MonthField id={id} value={String(v[f.name])} clear={!f.required} onChange={(x) => upd({ ...v, [f.name]: x })} describedBy={f.hint ? id + '-h' : undefined} invalid={res?.field === f.name} />
             : <input id={id} className={s.input} type={f.type === 'date' ? 'date' : 'text'} inputMode={f.type === 'number' ? 'decimal' : f.type === 'month' ? 'numeric' : undefined} placeholder={f.type === 'month' ? t('monthHint') : undefined} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })} aria-describedby={f.hint ? id + '-h' : undefined} aria-invalid={res?.field === f.name || undefined} />}
           {f.hint ? <span id={id + '-h'} className={s.sub}>{f.hint}</span> : null}
           {res && !res.ok && res.field === f.name ? <span className={s.fieldError} role="alert">{res.message}</span> : null}
@@ -78,10 +88,10 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
         <p id={`${uid}-cf`} style={{ margin: 0 }}><strong>{t('confirmEffect')}</strong></p>
         <p style={{ margin: '0.35rem 0 0' }}>{explain(effect)}</p>
       </div> : null}
-      <div className={s.actions}>
-        <button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? t('confirmGo') : submit}</button>
-        {confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{t('goBack')}</button> : null}
-        {res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null}
+      <div className={panel ? panelStyles.foot : s.actions}>
+        {panel ? <>{status}{confirming ? back : <button type="button" className={btn('secondary')} onClick={panel.close}>{t('cancel')}</button>}</> : null}
+        <button type={confirming ? 'button' : 'submit'} className={btn('primary')} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? t('confirmGo') : submit}</button>
+        {panel ? null : <>{confirming ? back : null}{status}</>}
       </div>
     </form>
   )

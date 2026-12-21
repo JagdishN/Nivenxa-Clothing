@@ -10,6 +10,10 @@ import { computeBillForFlat, duesAndAdvances, getBillableFlats, getCurrentMainte
 import { translator } from '@/app/living/_ui/i18n'
 import { LH } from '@/app/living/_ui/text/legacyHome'
 import { LM } from '@/app/living/_ui/text/legacyMoney'
+import { Card, CardGrid, Section, StatusBadge } from '@/app/living/_ui/ui'
+import { ButtonLink } from '@/app/living/_ui/Button'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import styles from './BillingOverview.module.scss'
@@ -25,7 +29,10 @@ import { navTitle } from '@/app/living/_ui/nav'
 export default async function LivingBillingOverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
   // With the finance module the summary reads the published bills only (the older version below recalculates from the legacy tables).
-  if ((await currentFinanceMode()) === 'new') return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month, await getApartmentToday(supabase, apartment.id))} lang={await getLang()} />
+  if ((await currentFinanceMode()) === 'new') {
+    const today = await getApartmentToday(supabase, apartment.id)
+    return <BillingSummary supabase={supabase} apartmentId={apartment.id} month={monthParam((await searchParams).month, today)} today={today} lang={await getLang()} />
+  }
   const lang = await getLang()
   const t = translator(LH, lang), tm = translator(LM, lang)
   const tick = (done: boolean) => (done ? t('done') : t('notDone'))
@@ -62,88 +69,47 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
   const unpaidTotal = unpaidFlats.reduce((sum, r) => sum + r.balance, 0)
 
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-          {navTitle(lang, 'billingOverview')}
-        </h1>
-        <p className={theme.muted}>{formatMonthLabel(month, lang)}</p>
-      </div>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('billingIntro')}
-      </p>
+    <Kit>
+      <PageTop title={navTitle(lang, 'billingOverview')} line={formatMonthLabel(month, lang)} help={t('billingIntro')} />
 
-      <div className={homeStyles.grid} style={{ marginBottom: '1rem' }}>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{tm('maintenance')}</div>
-          <span className={maintenanceReady ? theme.pillOk : theme.pillBrass}>{maintenanceReady ? t('ready') : t('notStarted')}</span>
-          <div className={homeStyles.statValue} style={{ marginTop: '0.4rem' }}>
-            {formatCurrency(maintenanceTotal)}
-          </div>
-        </div>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{tm('water')}</div>
-          <span className={waterReady ? theme.pillOk : theme.pillBrass}>{waterReady ? t('ready') : t('notStarted')}</span>
-          <div className={homeStyles.statValue} style={{ marginTop: '0.4rem' }}>
-            {formatCurrency(waterTotal)}
-          </div>
-        </div>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{tm('bills')}</div>
-          <span className={maintenanceReady ? theme.pillOk : theme.pillBrass}>
-            {maintenanceReady ? t('generatedN', { n: billsGenerated }) : t('notStarted')}
-          </span>
-          <div className={homeStyles.statValue} style={{ marginTop: '0.4rem' }}>
-            {formatCurrency(billsTotal)}
-          </div>
-        </div>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{t('collections')}</div>
-          <span className={collectionsComplete ? theme.pillOk : collectionsStarted ? theme.pillBrass : theme.pillFlag}>
-            {t('paidOf', { paid: flatsPaidCount, total: billableFlats.length })}
-          </span>
-          <div className={homeStyles.statValue} style={{ marginTop: '0.4rem' }}>
-            {formatCurrency(collected)}
-          </div>
-        </div>
-      </div>
+      <Stack>
+      <CardGrid>
+        <Card><div className={homeStyles.statLabel}>{tm('maintenance')}</div><StatusBadge tone={maintenanceReady ? 'ok' : 'warn'}>{maintenanceReady ? t('ready') : t('notStarted')}</StatusBadge><div className={homeStyles.statValue}>{formatCurrency(maintenanceTotal)}</div></Card>
+        <Card><div className={homeStyles.statLabel}>{tm('water')}</div><StatusBadge tone={waterReady ? 'ok' : 'warn'}>{waterReady ? t('ready') : t('notStarted')}</StatusBadge><div className={homeStyles.statValue}>{formatCurrency(waterTotal)}</div></Card>
+        <Card><div className={homeStyles.statLabel}>{tm('bills')}</div><StatusBadge tone={maintenanceReady ? 'ok' : 'warn'}>{maintenanceReady ? t('generatedN', { n: billsGenerated }) : t('notStarted')}</StatusBadge><div className={homeStyles.statValue}>{formatCurrency(billsTotal)}</div></Card>
+        <Card><div className={homeStyles.statLabel}>{t('collections')}</div><StatusBadge tone={collectionsComplete ? 'ok' : 'warn'}>{t('paidOf', { paid: flatsPaidCount, total: billableFlats.length })}</StatusBadge><div className={homeStyles.statValue}>{formatCurrency(collected)}</div></Card>
+      </CardGrid>
 
-      <div className={theme.card} style={{ marginBottom: '1.5rem', textAlign: 'center' }}>
+      <Card>
         <div className={homeStyles.statLabel}>{t('outstanding')}</div>
-        <div className={`${homeStyles.statValue} ${outstanding > 0 ? theme.warnText : ''}`} style={{ fontSize: '2.2rem' }}>
+        <div className={`${homeStyles.statValue} ${outstanding > 0 ? theme.warnText : ''}`}>
           {formatCurrency(outstanding)}
         </div>
         {advances > 0 && <p className={theme.muted} style={{ margin: '0.4rem 0 0' }}>{tm('advancesHeldLine', { amount: formatCurrency(advances) })}</p>}
-      </div>
+      </Card>
 
-      <h2 className={homeStyles.sectionTitle}>{t('billingFor', { month: formatMonthLabel(month, lang) })}</h2>
+      <Section title={t('billingFor', { month: formatMonthLabel(month, lang) })}>
       <div className={styles.steps}>
         <div className={styles.step}>
           <div className={maintenanceReady ? styles.stepNumberDone : styles.stepNumber}>1</div>
           <div className={styles.stepTitle}>{tm('maintenance')}</div>
           <div className={styles.stepStatus}>{maintenanceReady ? t('complete') : currentPeriod ? t('draft') : t('notStarted')}</div>
           <div className={styles.stepAmount}>{formatCurrency(maintenanceTotal)}</div>
-          <Link href="/living/maintenance" className={theme.buttonGhost}>
-            {tm('view')}
-          </Link>
+          <ButtonLink href="/living/maintenance">{tm('view')}</ButtonLink>
         </div>
         <div className={styles.step}>
           <div className={waterReady ? styles.stepNumberDone : styles.stepNumber}>2</div>
           <div className={styles.stepTitle}>{tm('water')}</div>
           <div className={styles.stepStatus}>{waterReady ? t('complete') : t('notStarted')}</div>
           <div className={styles.stepAmount}>{formatCurrency(waterTotal)}</div>
-          <Link href="/living/water" className={theme.buttonGhost}>
-            {tm('view')}
-          </Link>
+          <ButtonLink href="/living/water">{tm('view')}</ButtonLink>
         </div>
         <div className={styles.step}>
           <div className={maintenanceReady ? styles.stepNumberDone : styles.stepNumber}>3</div>
           <div className={styles.stepTitle}>{tm('bills')}</div>
           <div className={styles.stepStatus}>{maintenanceReady ? t('billsGeneratedN', { n: billsGenerated }) : t('notStarted')}</div>
           <div className={styles.stepAmount}>{formatCurrency(billsTotal)}</div>
-          <Link href="/living/bills" className={theme.buttonGhost}>
-            {t('viewBills')}
-          </Link>
+          <ButtonLink href="/living/bills">{t('viewBills')}</ButtonLink>
         </div>
         <div className={styles.step}>
           <div className={collectionsComplete ? styles.stepNumberDone : styles.stepNumber}>4</div>
@@ -152,14 +118,14 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
           <div className={styles.stepAmount}>
             {t('paidOf', { paid: flatsPaidCount, total: billableFlats.length })}
           </div>
-          <Link href="/living/payments" className={theme.buttonGhost}>
-            {tm('payments')}
-          </Link>
+          <ButtonLink href="/living/payments">{tm('payments')}</ButtonLink>
         </div>
       </div>
 
-      <h2 className={homeStyles.sectionTitle}>{t('needsAttention')}</h2>
-      <div className={homeStyles.rowList} style={{ marginBottom: '1.5rem' }}>
+      </Section>
+
+      <Section title={t('needsAttention')}>
+      <div className={homeStyles.rowList}>
         {flatsWithPreviousDue.length > 0 && (
           <div className={homeStyles.row}>
             <span>{t('flatsPreviousDue', { n: flatsWithPreviousDue.length })}</span>
@@ -179,14 +145,13 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
           </div>
         )}
         {flatsWithPreviousDue.length === 0 && unpaidFlats.length === 0 && (
-          <div className={homeStyles.row}>
-            <span className={theme.muted}>{t('nothingOutstanding')}</span>
-          </div>
+          <Empty icon="check" text={t('nothingOutstanding')} />
         )}
       </div>
 
-      <h2 className={homeStyles.sectionTitle}>{t('statusFor', { month: formatMonthLabel(month, lang) })}</h2>
-      <div className={theme.card}>
+      </Section>
+
+      <Card title={t('statusFor', { month: formatMonthLabel(month, lang) })}>
         <div className={styles.checklist}>
           <div className={styles.checklistItem}>
             <span className={maintenanceReady ? styles.checkDone : styles.checkOpen} role="img" aria-label={tick(maintenanceReady)}>{maintenanceReady ? '✓' : '○'}</span>
@@ -205,10 +170,9 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
             <span>{collectionsComplete ? t('allCollected') : t('flatsStillToPay', { n: billableFlats.length - flatsPaidCount })}</span>
           </div>
         </div>
-        <Link href="/living/statements" className={theme.buttonGhost}>
-          {t('reviewStatement')}
-        </Link>
-      </div>
-    </>
+        <ButtonLink href="/living/statements">{t('reviewStatement')}</ButtonLink>
+      </Card>
+      </Stack>
+    </Kit>
   )
 }

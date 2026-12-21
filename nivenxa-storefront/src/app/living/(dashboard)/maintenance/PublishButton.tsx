@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { LMT } from '@/app/living/_ui/text/legacyMaint'
-import theme from '../../LivingTheme.module.scss'
+import { buttonClass } from '@/app/living/_ui/Button'
 import ConfirmDialog from '../ConfirmDialog'
 
 /**
@@ -19,7 +19,7 @@ export default function PublishButton({ action }: { action: () => Promise<void> 
 
   return (
     <>
-      <button type="button" className={theme.button} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className={buttonClass('primary')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {t('publish')}
       </button>
       <ConfirmDialog open={open} message={t('publishWarning')} cancelLabel={t('cancel')} confirmLabel={t('publish')} pendingLabel={t('publishing')}

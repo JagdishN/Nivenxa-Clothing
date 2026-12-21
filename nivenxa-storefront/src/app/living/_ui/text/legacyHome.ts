@@ -65,6 +65,7 @@ export const LH = {
   filterPaid: { en: 'Paid', te: 'చెల్లించినవి', hi: 'भुगतान हो गया' },
   filterAdvance: { en: 'Advance', te: 'ముందస్తు', hi: 'अग्रिम' },
   filterReimbursement: { en: 'Reimbursement due', te: 'తిరిగి చెల్లించాల్సినవి', hi: 'वापसी बाक़ी' },
+  filterCaption: { en: 'Filter', te: 'వడపోత', hi: 'फ़िल्टर' },
   filtersLabel: { en: 'Show bills', te: 'బిల్లులు చూపించండి', hi: 'बिल दिखाएँ' },
   adjustments: { en: 'Adjustments', te: 'సర్దుబాట్లు', hi: 'समायोजन' },
   amountDue: { en: 'Amount due', te: 'చెల్లించాల్సినది', hi: 'देय राशि' },

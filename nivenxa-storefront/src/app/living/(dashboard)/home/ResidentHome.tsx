@@ -1,10 +1,15 @@
-import Link from 'next/link'
 import { readView } from '@/lib/living/api/finance'
 import { residentModel, type AdjustmentLine, type Row } from '@/lib/living/dashboard'
 import { formatCurrency } from '@/lib/living/format'
 import type { requireMembership } from '@/lib/living/auth'
 import type { Lang } from '@/lib/living/i18n-shared'
-import { DataTable, DateText, ErrorState, Meter, Money, StatusBadge } from '../../_ui/ui'
+import { Card, CardGrid, ErrorState, Meter, Money, Section, StatusBadge } from '../../_ui/ui'
+import { ButtonLink, Buttons } from '../../_ui/Button'
+import Kit from '../../_ui/Kit'
+import { Empty, PageTop, Stack } from '../../_ui/PageTop'
+import { HowItWorks } from '../../_ui/SidePanel'
+import Table from '../../_ui/Table'
+import { dayText, monthText } from '../../_ui/dates'
 import { HOME } from '../../_ui/text/home'
 import { LOCALE, translator } from '../../_ui/i18n'
 import s from '../../_ui/ui.module.scss'
@@ -16,7 +21,7 @@ import d from './Dashboard.module.scss'
 type Supabase = Awaited<ReturnType<typeof requireMembership>>['supabase']
 
 export default async function ResidentHome({ supabase, apartmentId, flatId, lang }: { supabase: Supabase; apartmentId: string; flatId: string; lang: Lang }) {
-  const t = translator(HOME, lang), loc = LOCALE[lang]
+  const t = translator(HOME, lang)
   const [sv, av, pv, nv] = await Promise.all([
     readView(supabase, 'flatMoneySummary', apartmentId, { flat_id: flatId }),
     readView(supabase, 'billAdjustments', apartmentId, { flat_id: flatId }, { order: 'created_at' }),
@@ -30,8 +35,8 @@ export default async function ResidentHome({ supabase, apartmentId, flatId, lang
     .filter((x) => !x.read_at || (x.needs_acknowledgement && !x.acknowledged_at))
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     .slice(0, 3)
-  const dateStr = (x: string) => new Date(`${x.slice(0, 10)}T00:00:00`).toLocaleDateString(loc, { day: 'numeric', month: 'short', year: 'numeric' })
-  const monthName = (k: string) => new Date(`${k}-01T00:00:00`).toLocaleDateString(loc, { month: 'long', year: 'numeric' })
+  const dateStr = (x: string) => dayText(x, lang)
+  const monthName = (k: string) => monthText(k, lang, true)
   const receiptHref = m.receipt ? `/api/v1/living/finance/apartments/${apartmentId}/export/receipt?receipt=${m.receipt.id}&format=pdf` : null
   const heldText = { advanceLeft: ['advanceLeft', 'advanceLeftHint'], reimbLeft: ['reimbLeft', 'reimbLeftHint'], deposits: ['deposits', 'depositsHint'], unapplied: ['unapplied', 'unappliedHint'] } as const
   const cur = m.current
@@ -39,28 +44,28 @@ export default async function ResidentHome({ supabase, apartmentId, flatId, lang
   const settledPct = cur && cur.billed > 0 ? Math.max(0, Math.min(100, Math.round((cur.paidOrAdjusted / cur.billed) * 100))) : null
 
   return (
-    <div className={s.root}>
-      <h1 className={s.title}>{t('flatTitle', { no: m.flatNo })}</h1>
+    <Kit>
+      <PageTop title={t('flatTitle', { no: m.flatNo })} />
 
-      <section className={d.hero} aria-labelledby="pay-h" style={{ marginTop: '1rem' }}>
+      <section className={d.hero} aria-labelledby="pay-h">
         <div>
           <p className={d.payLabel} id="pay-h">{t('payable')}</p>
           <p className={d.payAmount}><Money value={m.payable} /></p>
           <div className={d.payMeta}>
-            {m.status.kind === 'overdue' ? <StatusBadge tone="bad">{t('overdueN', { n: m.status.n })}</StatusBadge>
+            {m.status.kind === 'overdue' ? <StatusBadge tone="warn">{t('overdueN', { n: m.status.n })}</StatusBadge>
               : m.status.kind === 'due' ? <StatusBadge tone="info">{t('dueBy', { date: dateStr(m.status.date) })}</StatusBadge>
               : <StatusBadge tone="ok">{t('nothingPayable')}</StatusBadge>}
             {m.lastPayment ? <span>{t('lastPayment', { amount: formatCurrency(m.lastPayment.amount), date: dateStr(m.lastPayment.date) })}</span> : null}
           </div>
-          <div className={d.actions}>
-            <Link className={s.btn} href="/living/finance/my-bills">{t('myBills')}</Link>
-            <Link className={s.btnQuiet} href="/living/finance/payments">{t('myPayments')}</Link>
-            <Link className={s.btnQuiet} href="/living/finance/ledger">{t('accountHistory')}</Link>
-          </div>
+          <Buttons>
+            <ButtonLink kind="primary" href="/living/finance/my-bills">{t('myBills')}</ButtonLink>
+            <ButtonLink href="/living/finance/payments">{t('myPayments')}</ButtonLink>
+            <ButtonLink href="/living/finance/ledger">{t('accountHistory')}</ButtonLink>
+          </Buttons>
         </div>
 
         <div>
-          <h2 className={s.sectionTitle} style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>{t('breakdown')}</h2>
+          <h2>{t('breakdown')}</h2>
           {cur ? null : <p className={d.note}>{t('noBillYet')}</p>}
           <dl className={d.lines}>
             {cur ? (
@@ -82,54 +87,50 @@ export default async function ResidentHome({ supabase, apartmentId, flatId, lang
         </div>
       </section>
 
-      <div className={d.grid2}>
-        <section className={d.card} aria-labelledby="held-h">
-          <h2 id="held-h">{t('balancesTitle')}</h2>
-          {m.held.length === 0 ? <p className={d.note} style={{ marginTop: 0 }}>{t('nothingHeld')}</p> : (
-            <dl className={d.held}>
-              {m.held.map((h) => <div key={h.key}><dt>{t(heldText[h.key][0])}<small>{t(heldText[h.key][1])}</small></dt><dd><Money value={h.amount} /></dd></div>)}
-            </dl>
-          )}
-        </section>
-        <section className={d.card} aria-labelledby="notice-h">
-          <h2 id="notice-h">{t('noticesTitle')}</h2>
-          {notices.length === 0 ? <p className={d.note} style={{ marginTop: 0 }}>{t('noNotices')}</p> : (
-            <ul className={d.list}>
-              {notices.map((x) => <li key={`${x.source}-${x.id}`}><span><strong>{String(x.title ?? '')}</strong>{x.needs_acknowledgement && !x.acknowledged_at ? <><br /><small>{t('needsAck')}</small></> : null}</span><small><DateText value={String(x.created_at ?? '')} locale={loc} /></small></li>)}
-            </ul>
-          )}
-          <Link className={d.more} href="/living/finance/notifications">{t('allNotifications')}</Link>
-        </section>
-      </div>
+      <Stack>
+        <CardGrid>
+          <Card title={t('balancesTitle')}>
+            {m.held.length === 0 ? <p className={d.note}>{t('nothingHeld')}</p> : (
+              <dl className={d.held}>
+                {m.held.map((h) => <div key={h.key}><dt>{t(heldText[h.key][0])}<small>{t(heldText[h.key][1])}</small></dt><dd><Money value={h.amount} /></dd></div>)}
+              </dl>
+            )}
+          </Card>
+          <Card title={t('noticesTitle')} actions={<ButtonLink kind="text" href="/living/finance/notifications">{t('allNotifications')}</ButtonLink>}>
+            {notices.length === 0 ? <p className={d.note}>{t('noNotices')}</p> : (
+              <ul className={d.list}>
+                {notices.map((x) => <li key={`${x.source}-${x.id}`}><span><strong>{String(x.title ?? '')}</strong>{x.needs_acknowledgement && !x.acknowledged_at ? <><br /><small>{t('needsAck')}</small></> : null}</span><small>{x.created_at ? new Date(String(x.created_at)).toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</small></li>)}
+              </ul>
+            )}
+          </Card>
+        </CardGrid>
 
-      <section className={s.section} aria-labelledby="adj-h">
-        <div className={s.sectionHead}><h2 className={s.sectionTitle} id="adj-h">{t('adjTitle')}</h2></div>
-        <p className={s.sub} style={{ marginBottom: '0.75rem' }}>{t('adjHint')}</p>
-        <DataTable<AdjustmentLine>
-          caption={t('adjTitle')}
-          rows={m.adjustments}
-          rowKey={(a) => a.id}
-          empty={<p className={d.note}>{t('noAdj')}</p>}
-          columns={[
-            { key: 'm', label: t('colMonth'), render: (a) => monthName(a.month) },
-            { key: 'f', label: t('colFrom'), render: (a) => (a.source === 'advance' ? t('srcAdvance') : t('srcReimb')) },
-            { key: 'o', label: t('colOpening'), numeric: true, render: (a) => <Money value={a.opening} /> },
-            { key: 'a', label: t('colAdjusted'), numeric: true, render: (a) => <Money value={a.amount} /> },
-            { key: 'c', label: t('colClosing'), numeric: true, render: (a) => <Money value={a.closing} /> },
-            { key: 'd', label: t('colDetail'), render: (a) => <>{a.reversed ? <StatusBadge tone="neutral">{t('reversed')}</StatusBadge> : <StatusBadge tone="ok">{t('applied')}</StatusBadge>}{a.detail ? <div className={s.sub}>{a.detail}</div> : null}</> },
-          ]}
-        />
-      </section>
+        <Section title={t('adjTitle')} actions={<HowItWorks title={t('adjTitle')}><p>{t('adjHint')}</p></HowItWorks>}>
+          <Table<AdjustmentLine>
+            caption={t('adjTitle')}
+            rows={m.adjustments}
+            rowKey={(a) => a.id}
+            empty={<Empty icon="wallet" text={t('noAdj')} />}
+            columns={[
+              { key: 'm', label: t('colMonth'), render: (a) => monthName(a.month) },
+              { key: 'f', label: t('colFrom'), render: (a) => (a.source === 'advance' ? t('srcAdvance') : t('srcReimb')) },
+              { key: 'o', label: t('colOpening'), numeric: true, render: (a) => <Money value={a.opening} /> },
+              { key: 'a', label: t('colAdjusted'), numeric: true, part: 'amount', render: (a) => <Money value={a.amount} /> },
+              { key: 'c', label: t('colClosing'), numeric: true, render: (a) => <Money value={a.closing} /> },
+              { key: 'd', label: t('colDetail'), part: 'status', render: (a) => <>{a.reversed ? <StatusBadge tone="neutral">{t('reversed')}</StatusBadge> : <StatusBadge tone="ok">{t('applied')}</StatusBadge>}{a.detail ? <div className={s.sub}>{a.detail}</div> : null}</> },
+            ]}
+          />
+        </Section>
 
-      <section className={s.section} aria-labelledby="pay-list-h">
-        <div className={s.sectionHead}><h2 className={s.sectionTitle} id="pay-list-h">{t('paymentsTitle')}</h2>{receiptHref && m.receipt ? <a className={s.btnQuiet} href={receiptHref}>{t('receipt', { no: m.receipt.no })}</a> : null}</div>
-        {m.payments.length === 0 ? <p className={d.note}>{t('noPayments')}</p> : (
-          <ul className={`${d.list} ${d.card}`}>
-            {m.payments.map((p) => <li key={p.id}><span>{p.reversed ? t('paymentReversed') : t('paymentReceived')} · <DateText value={p.date} locale={loc} /></span><strong><Money value={p.amount} /></strong></li>)}
-          </ul>
-        )}
-        <p className={d.note}>{t('totalConfirmed', { amount: formatCurrency(m.totalConfirmed) })}</p>
-      </section>
-    </div>
+        <Section title={t('paymentsTitle')} actions={receiptHref && m.receipt ? <ButtonLink file href={receiptHref}>{t('receipt', { no: m.receipt.no })}</ButtonLink> : null}>
+          {m.payments.length === 0 ? <Empty icon="wallet" text={t('noPayments')} /> : (
+            <Card><ul className={d.list}>
+              {m.payments.map((p) => <li key={p.id}><span>{p.reversed ? t('paymentReversed') : t('paymentReceived')} · {dateStr(p.date)}</span><strong><Money value={p.amount} /></strong></li>)}
+            </ul></Card>
+          )}
+          <p className={d.note}>{t('totalConfirmed', { amount: formatCurrency(m.totalConfirmed) })}</p>
+        </Section>
+      </Stack>
+    </Kit>
   )
 }

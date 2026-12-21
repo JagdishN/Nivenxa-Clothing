@@ -6,16 +6,20 @@ import { useRouter } from 'next/navigation'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '@/app/living/_ui/ui'
 import { useToast } from '@/app/living/_ui/Toast'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { panelStyles, usePanel } from '@/app/living/_ui/SidePanel'
+import Table from '@/app/living/_ui/Table'
+import { monthText } from '@/app/living/_ui/dates'
 import ActionButton from '../ActionButton'
 import s from '@/app/living/_ui/ui.module.scss'
-import { useT } from '@/app/living/_ui/LangContext'
+import { useLang, useT } from '@/app/living/_ui/LangContext'
 import { FAULT } from '@/app/living/_ui/text/waterFaults'
 import { COMMON } from '@/app/living/_ui/text/common'
 
 /** Recording the apartment's broken-meter policy (administrators only; the database refuses anyone else). The escalation schedule is typed as "cycle:multiplier" steps, for example 1:1, 2:2, 3:3: the multiplier always applies to the ORIGINAL baseline and is never compounded. */
 export function PolicyForm({ apartmentId, today }: { apartmentId: string; today: string }) {
   const router = useRouter(); const { notify } = useToast(); const errText = useErrorText(); const t = useT(FAULT), c = useT(COMMON)
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(false), panel = usePanel()
   const cfBox = useConfirmFocus(confirming)   // CR-06: focus moves to the effect; Confirm needs its own deliberate press
   const [v, setV] = useState({ from: today, grace: '0', deadline: '14', reminder: '7', steps: '1:1, 2:2, 3:3', max: '3', enabled: false, assoc: false, notice: '7', note: '' })
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null)
@@ -33,7 +37,7 @@ export function PolicyForm({ apartmentId, today }: { apartmentId: string; today:
   }
   const set = (k: string, x: string | boolean) => { setConfirming(false); setV((o) => ({ ...o, [k]: x })) }
   return (
-    <form aria-label={t('recordPolicy')} onSubmit={(e) => { e.preventDefault(); if (!confirming) void go() }}>
+    <form className={panel ? panelStyles.form : undefined} aria-label={t('recordPolicy')} onSubmit={(e) => { e.preventDefault(); if (!confirming) void go() }}>
       <p className={s.sub}>{t('policyLead')}</p>
       <div className={s.field}><label htmlFor="pf-from">{t('effFrom')}</label><input id="pf-from" className={s.input} type="date" value={v.from} onChange={(e) => set('from', e.target.value)} /></div>
       <div className={s.field}><label htmlFor="pf-grace">{t('grace')}</label><input id="pf-grace" className={s.input} inputMode="numeric" value={v.grace} onChange={(e) => set('grace', e.target.value)} /></div>
@@ -47,7 +51,7 @@ export function PolicyForm({ apartmentId, today }: { apartmentId: string; today:
       <div className={s.field}><label htmlFor="pf-note">{t('note')}</label><input id="pf-note" className={s.input} value={v.note} onChange={(e) => set('note', e.target.value)} /></div>
       {confirming ? <div className={s.confirmBox} ref={cfBox} tabIndex={-1} role="group" aria-label={c('confirmEffect')}><p style={{ margin: 0 }}><strong>{c('confirmEffect')}</strong></p><p style={{ margin: '0.35rem 0 0' }}>{t('policyEffect')}</p></div> : null}
       {err ? <p role="alert" className={s.fieldError}>{err}</p> : null}
-      <div className={s.actions}><button type={confirming ? 'button' : 'submit'} className={s.btn} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? c('confirmGo') : t('recordPolicyBtn')}</button>{confirming ? <button type="button" className={s.btnQuiet} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}</div>
+      <div className={panel ? panelStyles.foot : s.actions}>{panel && !confirming ? <button type="button" className={buttonClass()} onClick={panel.close}>{c('cancel')}</button> : null}<button type={confirming ? 'button' : 'submit'} className={buttonClass('primary')} onClick={confirming ? (e) => { if (isDeliberate(e)) void go() } : undefined} disabled={busy}>{busy ? t('working') : confirming ? c('confirmGo') : t('recordPolicyBtn')}</button>{confirming ? <button type="button" className={buttonClass()} onClick={() => setConfirming(false)}>{c('goBack')}</button> : null}</div>
     </form>
   )
 }
@@ -67,17 +71,20 @@ export function EvidenceUpload({ apartmentId, kind, subjectId }: { apartmentId: 
 interface Preview { fault_id: string; flat_no: string; cycle: number; baseline: number; multiplier: number; estimate: number; escalation: number; already_charged: boolean }
 /** The estimated and escalation charges of a water period: shown first, applied (as separate ledger adjustments) only after the period is published. */
 export function FaultCharges({ periodId, status, month }: { periodId: string; status: string; month: string }) {
-  const [rows, setRows] = useState<Preview[] | null>(null), [err, setErr] = useState<string | null>(null); const t = useT(FAULT), errText = useErrorText()
+  const [rows, setRows] = useState<Preview[] | null>(null), [err, setErr] = useState<string | null>(null); const t = useT(FAULT), lang = useLang(), errText = useErrorText()
   async function show() { setErr(null); const r = await callFinance<Preview[]>(`periods/${periodId}/ops/period/meter-fault-charges`, {}); if (r.ok) setRows(r.data); else setErr(errText(r)) }
   return (
     <div className={s.panel}>
-      <h3 style={{ marginTop: 0 }}>{t('chargesFor', { month: month.slice(0, 7) })}</h3>
+      <h3>{t('chargesFor', { month: monthText(month, lang) })}</h3>
       <p className={s.sub}>{t('chargesLead')}</p>
-      <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => void show()}>{t('showCharges')}</button>
+      <div className={s.actions}><button type="button" className={buttonClass()} onClick={() => void show()}>{t('showCharges')}</button>
         {['published', 'collection'].includes(status) ? <ActionButton path={`periods/${periodId}/ops/period/apply-meter-fault-charges`} label={t('applyCharges')} confirm={t('applyConfirm')} /> : <span className={s.sub}>{t('afterPublish')}</span>}</div>
       {err ? <p role="alert" className={s.fieldError}>{err}</p> : null}
-      {rows ? (rows.length === 0 ? <p className={s.sub}>{t('noEstimating')}</p> : <div className={s.tableWrap}><table className={s.table}><caption className={s.sr}>{t('chargesFor', { month: month.slice(0, 7) })}</caption><thead><tr><th scope="col">{t('flat')}</th><th scope="col" className={s.num}>{t('cycle')}</th><th scope="col" className={s.num}>{t('baseline')}</th><th scope="col" className={s.num}>{t('multiplier')}</th><th scope="col" className={s.num}>{t('estimate')}</th><th scope="col" className={s.num}>{t('escalation')}</th><th scope="col">{t('status')}</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.fault_id}><td>{r.flat_no}</td><td className={s.num}>{r.cycle}</td><td className={s.num}>{Number(r.baseline)}</td><td className={s.num}>{Number(r.multiplier)}×</td><td className={s.num}>{Number(r.estimate)}</td><td className={s.num}>{Number(r.escalation)}</td><td>{r.already_charged ? <StatusBadge tone="ok">{t('posted')}</StatusBadge> : null}</td></tr>)}</tbody></table></div>) : null}
+      {rows ? (rows.length === 0 ? <p className={s.sub}>{t('noEstimating')}</p> : <Table caption={t('chargesFor', { month: monthText(month, lang) })} rows={rows} rowKey={(r) => r.fault_id} columns={[
+        { key: 'f', label: t('flat'), render: (r) => r.flat_no }, { key: 'c', label: t('cycle'), numeric: true, render: (r) => r.cycle }, { key: 'b', label: t('baseline'), numeric: true, render: (r) => Number(r.baseline) },
+        { key: 'm', label: t('multiplier'), numeric: true, render: (r) => `${Number(r.multiplier)}×` }, { key: 'e', label: t('estimate'), numeric: true, part: 'amount', render: (r) => Number(r.estimate) }, { key: 'x', label: t('escalation'), numeric: true, render: (r) => Number(r.escalation) },
+        { key: 's', label: t('status'), part: 'status', render: (r) => (r.already_charged ? <StatusBadge tone="ok">{t('posted')}</StatusBadge> : null) },
+      ]} />) : null}
     </div>
   )
 }

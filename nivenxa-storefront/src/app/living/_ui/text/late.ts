@@ -24,7 +24,7 @@ export const LATE = {
   fr_one_time: { en: 'once per bill', te: 'ఒక్కో బిల్లుకు ఒకసారి', hi: 'प्रति बिल एक बार' },
   fr_monthly: { en: 'every month while unpaid', te: 'చెల్లించని ప్రతి నెల', hi: 'बकाया रहने तक हर महीने' },
   propose: { en: 'Propose a rule', te: 'నియమం ప్రతిపాదించండి', hi: 'नियम प्रस्तावित करें' },
-  from: { en: 'From month (YYYY-MM)', te: 'నెల నుండి (YYYY-MM)', hi: 'महीने से (YYYY-MM)' },
+  from: { en: 'From month', te: 'నెల నుండి', hi: 'महीने से' },
   enabled: { en: 'Charge for late payment', te: 'ఆలస్య చెల్లింపుకు రుసుము వసూలు చేయండి', hi: 'देर से भुगतान पर शुल्क लें' },
   type: { en: 'Kind of charge', te: 'రుసుము రకం', hi: 'शुल्क का प्रकार' },
   rate: { en: 'Amount or percentage', te: 'మొత్తం లేదా శాతం', hi: 'राशि या प्रतिशत' },

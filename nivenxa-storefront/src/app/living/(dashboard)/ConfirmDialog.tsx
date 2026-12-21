@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useId, useRef, useTransition } from 'react'
 import { isDeliberate, openModal } from '../_ui/modal'
+import { buttonClass } from '../_ui/Button'
+import { useKit } from '../_ui/Kit'
 import styles from './ConfirmDialog.module.scss'
 
 /**
@@ -22,7 +24,7 @@ export default function ConfirmDialog({ open, title, message, cancelLabel, confi
   const d = useRef<HTMLDialogElement>(null)
   const running = useRef(false)
   const [pending, start] = useTransition()
-  const id = useId()
+  const id = useId(), kit = useKit()
   useEffect(() => { const el = d.current; if (!el) return; if (open && !el.open) openModal(el); if (!open && el.open) el.close() }, [open])
 
   // In a transition, as Next.js asks for a server action that is started by a button. Called directly, the changed page arrived but was sometimes not drawn until something else on the screen changed
@@ -42,8 +44,8 @@ export default function ConfirmDialog({ open, title, message, cancelLabel, confi
         {title ? <h2 id={`${id}-t`} className={styles.title}>{title}</h2> : null}
         <p id={`${id}-m`} className={styles.message}>{message}</p>
         <div className={styles.actions}>
-          <button type="button" className={styles.cancel} data-initial-focus disabled={pending} onClick={() => d.current?.close()}>{cancelLabel}</button>
-          <button type="button" className={styles.confirm} aria-disabled={pending || undefined} onClick={confirm}>{pending ? pendingLabel : confirmLabel}</button>
+          <button type="button" className={kit ? buttonClass('secondary') : styles.cancel} data-initial-focus disabled={pending} onClick={() => d.current?.close()}>{cancelLabel}</button>
+          <button type="button" className={kit ? buttonClass('danger') : styles.confirm} aria-disabled={pending || undefined} onClick={confirm}>{pending ? pendingLabel : confirmLabel}</button>
         </div>
       </div>
     </dialog>

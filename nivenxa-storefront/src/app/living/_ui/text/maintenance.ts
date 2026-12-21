@@ -112,6 +112,8 @@ export const MAINT = {
   noBillsMonth: { en: 'No bills have been published for this month yet.', te: 'ఈ నెలకు ఇంకా బిల్లులు ప్రచురించలేదు.', hi: 'इस महीने के बिल अभी प्रकाशित नहीं हुए।' },
   openBilling: { en: 'Open monthly billing', te: 'నెలవారీ బిల్లింగ్ తెరవండి', hi: 'मासिक बिलिंग खोलें' },
   seeBills: { en: 'See every bill', te: 'అన్ని బిల్లులు చూడండి', hi: 'सभी बिल देखें' },
+  actions: { en: 'Actions', te: 'చర్యలు', hi: 'कार्रवाई' },
+  share: { en: 'Share', te: 'వాటా', hi: 'हिस्सा' },
   account: { en: 'Account', te: 'ఖాతా', hi: 'खाता' },
   owedAll: { en: 'Owed, all months', te: 'అన్ని నెలల బాకీ', hi: 'सभी महीनों का बकाया' },
   oldest: { en: 'Oldest due', te: 'పాత బాకీ', hi: 'सबसे पुराना बकाया' },

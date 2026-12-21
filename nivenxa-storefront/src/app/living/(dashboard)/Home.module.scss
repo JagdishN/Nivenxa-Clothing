@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 1rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--nx-space-section);
 }
 
 // This Month's row uses the same 4-column grid as Financial Summary above
@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 1rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--nx-space-section);
 }
 
 .statLabel {
@@ -39,7 +39,7 @@
 }
 
 .section {
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--nx-space-section);
 }
 
 .sectionTitle {
@@ -124,7 +124,7 @@
   grid-template-columns: 1fr 1fr;
   align-items: start;
   gap: 1.25rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: var(--nx-space-section);
 
   @media (max-width: 720px) {
     grid-template-columns: 1fr;

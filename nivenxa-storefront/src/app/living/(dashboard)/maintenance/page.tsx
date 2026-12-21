@@ -18,6 +18,12 @@ import { translator } from '@/app/living/_ui/i18n'
 import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
+import { Card, Section, StatusBadge } from '@/app/living/_ui/ui'
+import Button, { Buttons, buttonClass } from '@/app/living/_ui/Button'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import { HowItWorks } from '@/app/living/_ui/SidePanel'
+import Table from '@/app/living/_ui/Table'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
@@ -478,35 +484,13 @@ export default async function LivingMaintenancePage() {
     ? formatPeriodLabel(nextDay(maintenanceMonth.period_end), lastOfMonth(maintenanceMonth.period_end), lang) : null
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'maintenance')}
-      </h1>
-      {maintenanceMonth ? <p className={theme.muted}><strong>{t('maintenanceFor', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) })}</strong></p> : null}
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('waterMovedBefore')} <Link href="/living/water">{t('water')}</Link> {t('waterMovedAfter')}
-      </p>
-
-      {!maintenanceMonth && (
-        <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-            {t('nothingEntered')}
-          </p>
-        </div>
-      )}
+    <Kit>
+      <PageTop title={navTitle(lang, 'maintenance')} line={maintenanceMonth ? t('maintenanceFor', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) }) : undefined}
+        help={<p>{t('waterMovedBefore')} <Link href="/living/water">{t('water')}</Link> {t('waterMovedAfter')}</p>} />
 
       {maintenanceMonth && maintenanceMonth.status !== 'published' && !isFinalized && (
-        <div
-          className={theme.card}
-          style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}
-        >
-          <div>
-            <p className={theme.label} style={{ marginBottom: '0.3rem' }}>
-              {t('readyToPublish')}
-            </p>
-            <p className={theme.muted}>{t('stillDraft')}</p>
-          </div>
-          <PublishButton action={publishAction} />
+        <div className={homeStyles.section}>
+          <Card title={t('readyToPublish')} actions={<PublishButton action={publishAction} />}><p>{t('stillDraft')}</p></Card>
         </div>
       )}
 
@@ -523,7 +507,7 @@ export default async function LivingMaintenancePage() {
               id: 'items',
               label: t('lineItems'),
               content: (
-                <>
+                <Stack>
                   {maintenanceMonth.status === 'published' && !isFinalized && (
                     <div className={theme.alertInfo}>
                       {t('publishedEditable')}
@@ -531,62 +515,24 @@ export default async function LivingMaintenancePage() {
                   )}
 
                   <KeepForm action={saveAction.bind(null, maintenanceMonth.id)}>
-                    <div className={theme.card} style={{ marginBottom: '1rem' }}>
-                      <div className={theme.tableScroll}>
-                        <table className={theme.table}>
-                          <thead>
-                            <tr>
-                              <th>{t('item')}</th>
-                              <th className={theme.num}>{t('amount')}</th>
-                              <th>{t('comment')}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {maintenanceMonth.line_items.map((item, i) => {
-                              const isCommonWaterItem = item.description.trim().toLowerCase() === COMMON_WATER_BILL_DESCRIPTION.toLowerCase()
-                              const isCommonWaterLive = commonWaterCharge !== null && isCommonWaterItem
-                              return (
-                                <tr key={`${i}|${item.description}|${item.amount}|${item.comment ?? ''}`}>
-                                  <td>{item.description}<input type="hidden" name={`item_name_${i}`} value={item.description} /></td>
-                                  <td>
-                                    <input
-                                      name={`item_amount_${i}`}
-                                      aria-label={t('amountFor', { item: item.description })}
-                                      className={theme.input}
-                                      type="number"
-                                      step="0.01"
-                                      value={isCommonWaterLive ? (commonWaterCharge as number) : undefined}
-                                      defaultValue={isCommonWaterLive ? undefined : item.amount}
-                                      disabled={isCommonWaterLive || isFinalized}
-                                    />
-                                    {isCommonWaterLive && (
-                                      <p className={theme.muted} style={{ marginTop: '0.2rem' }}>
-                                        {t('autoFilled')}
-                                      </p>
-                                    )}
-                                    {isCommonWaterItem && commonWaterCharge === null && !isFinalized && (
-                                      <p className={theme.muted} style={{ marginTop: '0.2rem' }}>
-                                        {t('noSharedReading')}
-                                      </p>
-                                    )}
-                                  </td>
-                                  <td>
-                                    <input name={`item_comment_${i}`} aria-label={t('commentFor', { item: item.description })} className={theme.input} defaultValue={item.comment ?? ''} disabled={isFinalized} />
-                                  </td>
-                                </tr>
-                              )
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                      <button type="submit" className={theme.button} style={{ marginTop: '1rem' }} disabled={isFinalized}>
-                        {t('save')}
-                      </button>
-                    </div>
+                    <Stack>
+                      <Table fields caption={t('lineItems')} rowKey={({ item, i }) => `${i}|${item.description}|${item.amount}|${item.comment ?? ''}`}
+                        rows={maintenanceMonth.line_items.map((item, i) => { const isCommonWaterItem = item.description.trim().toLowerCase() === COMMON_WATER_BILL_DESCRIPTION.toLowerCase(); return { item, i, isCommonWaterItem, isCommonWaterLive: commonWaterCharge !== null && isCommonWaterItem } })}
+                        columns={[
+                          { key: 'd', label: t('item'), render: ({ item, i }) => <>{item.description}<input type="hidden" name={`item_name_${i}`} value={item.description} /></> },
+                          { key: 'a', label: t('amount'), numeric: true, render: ({ item, i, isCommonWaterItem, isCommonWaterLive }) => <>
+                            <input name={`item_amount_${i}`} aria-label={t('amountFor', { item: item.description })} className={theme.input} type="number" inputMode="decimal" step="0.01"
+                              value={isCommonWaterLive ? (commonWaterCharge as number) : undefined} defaultValue={isCommonWaterLive ? undefined : item.amount} disabled={isCommonWaterLive || isFinalized} />
+                            {isCommonWaterLive && <p className={theme.muted}>{t('autoFilled')}</p>}
+                            {isCommonWaterItem && commonWaterCharge === null && !isFinalized && <p className={theme.muted}>{t('noSharedReading')}</p>}
+                          </> },
+                          { key: 'c', label: t('comment'), render: ({ item, i }) => <input name={`item_comment_${i}`} aria-label={t('commentFor', { item: item.description })} className={theme.input} defaultValue={item.comment ?? ''} disabled={isFinalized} /> },
+                        ]} />
+                      <Buttons><Button type="submit" kind={maintenanceMonth.status === 'published' ? 'primary' : 'secondary'} disabled={isFinalized}>{t('save')}</Button></Buttons>
+                    </Stack>
                   </KeepForm>
 
-                  <div className={theme.card} style={{ marginBottom: '1rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>{t('addItem')}</h2>
+                  <Card title={t('addItem')}>
                     <KeepForm emptyAfter action={addItemAction} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                       <div className={theme.field} style={{ marginBottom: 0, flex: 2 }}>
                         <label className={theme.label} htmlFor="new_item_description">{t('description')}</label>
@@ -594,19 +540,14 @@ export default async function LivingMaintenancePage() {
                       </div>
                       <div className={theme.field} style={{ marginBottom: 0 }}>
                         <label className={theme.label} htmlFor="new_item_amount">{t('amount')}</label>
-                        <input id="new_item_amount" name="amount" type="number" step="0.01" className={theme.input} required disabled={isFinalized} />
+                        <input id="new_item_amount" name="amount" type="number" inputMode="decimal" step="0.01" className={theme.input} required disabled={isFinalized} />
                       </div>
-                      <button type="submit" className={theme.buttonGhost} disabled={isFinalized}>
-                        <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-                        {t('add')}
-                      </button>
+                      <Button type="submit" disabled={isFinalized}><MaterialIcon name="add" size={16} />{t('add')}</Button>
                     </KeepForm>
 
                     {!isFinalized && (
                       <>
-                        <h2 className={homeStyles.sectionTitle} style={{ marginTop: '1.25rem' }}>
-                          {t('removeItemTitle')}
-                        </h2>
+                        <h3 style={{ marginTop: 'var(--nx-space-section)' }}>{t('removeItemTitle')}</h3>
                         <div className={homeStyles.rowList}>
                           {maintenanceMonth.line_items.map((item, i) => (
                             <div key={i} className={homeStyles.row}>
@@ -614,7 +555,7 @@ export default async function LivingMaintenancePage() {
                               <ConfirmSubmitButton
                                 formAction={removeItemAction.bind(null, maintenanceMonth.id, i, item.description)}
                                 confirmMessage={t('removeItemConfirm', { item: item.description })}
-                                className={theme.iconButtonDanger}
+                                className={buttonClass('danger')}
                                 title={t('removeItem')}
                               >
                                 <MaterialIcon name="delete" size={18} />
@@ -624,9 +565,9 @@ export default async function LivingMaintenancePage() {
                         </div>
                       </>
                     )}
-                  </div>
+                  </Card>
 
-                  <div className={theme.card}>
+                  <Card>
                     <div className={homeStyles.billLine}>
                       <span>{t('grandTotal')}</span>
                       <span className={theme.num}>{formatCurrency(maintenanceGrandTotal(maintenanceMonth.line_items))}</span>
@@ -647,112 +588,29 @@ export default async function LivingMaintenancePage() {
                         })}
                       </p>
                     )}
-                  </div>
-                </>
+                  </Card>
+                </Stack>
               ),
             },
             {
               id: 'ledger',
               label: t('advanceDues'),
               content: (
-                <>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {t('advanceDuesIntro')}
-                  </p>
-                  <div className={theme.card}>
-                    <div className={theme.tableScroll}>
-                      <table className={theme.table}>
-                        <thead>
-                          <tr>
-                            <th>{t('flat')}</th>
-                            <th className={theme.num}>{t('advancePayment')}</th>
-                            <th className={theme.num}>{t('lateFee')}</th>
-                            <th className={theme.num}>{t('previousDue')}</th>
-                            <th className={theme.num}>{t('remaining')}</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {ledgerRows.map(({ flat, ledger, bill }) => {
-                            const formId = `ledger-row-${flat.id}`
-                            return (
-                              <tr key={`${flat.id}|${ledger?.advance_payment ?? 0}|${ledger?.late_fee ?? 0}|${ledger?.previous_due ?? 0}`}>
-                                <td>{flat.flat_no}</td>
-                                <td>
-                                  <input
-                                    form={formId}
-                                    name="advance"
-                                    aria-label={t('fieldForFlat', { field: t('advancePayment'), flat: flat.flat_no })}
-                                    className={theme.input}
-                                    type="number"
-                                    step="0.01"
-                                    defaultValue={ledger?.advance_payment ?? 0}
-                                    disabled={isFinalized}
-                                  />
-                                </td>
-                                <td>
-                                  <input
-                                    form={formId}
-                                    name="late_fee"
-                                    aria-label={t('fieldForFlat', { field: t('lateFee'), flat: flat.flat_no })}
-                                    className={theme.input}
-                                    type="number"
-                                    step="0.01"
-                                    defaultValue={ledger?.late_fee ?? 0}
-                                    disabled={isFinalized}
-                                  />
-                                </td>
-                                <td>
-                                  <input
-                                    form={formId}
-                                    name="previous_due"
-                                    aria-label={t('fieldForFlat', { field: t('previousDue'), flat: flat.flat_no })}
-                                    className={theme.input}
-                                    type="number"
-                                    step="0.01"
-                                    defaultValue={ledger?.previous_due ?? 0}
-                                    disabled={isFinalized}
-                                  />
-                                </td>
-                                <td className={theme.num}>
-                                  {bill.balance_remaining > 0 ? (
-                                    <span className={theme.pillFlag}>{t('dueAmount', { amount: formatCurrency(bill.balance_remaining) })}</span>
-                                  ) : bill.balance_remaining < 0 ? (
-                                    bill.reimbursement_credit > 0.005 ? (
-                                      <span className={theme.pillOk}>{t('reimbCredit', { amount: formatCurrency(-bill.balance_remaining) })}</span>
-                                    ) : (
-                                      <span className={theme.pillOk}>{t('advanceAmount', { amount: formatCurrency(-bill.balance_remaining) })}</span>
-                                    )
-                                  ) : (
-                                    <span className={theme.pillOk}>{t('settledZero')}</span>
-                                  )}
-                                </td>
-                                <td>
-                                  {/* Scoped to this one flat_id — see saveLedgerRowAction's doc comment
-                                      for why this replaced a single whole-table bulk-save form. */}
-                                  <KeepForm id={formId} action={saveLedgerRowAction.bind(null, maintenanceMonth.id, flat.id)}>
-                                    <button type="submit" className={theme.buttonGhost} disabled={isFinalized} aria-label={t('fieldForFlat', { field: t('save'), flat: flat.flat_no })}>
-                                      {t('save')}
-                                    </button>
-                                  </KeepForm>
-                                </td>
-                              </tr>
-                            )
-                          })}
-                          {ledgerRows.length === 0 && (
-                            <tr>
-                              <td colSpan={6} className={theme.muted}>
-                                {t('noBillableFlats')}
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                <Stack>
+                  <Section title={t('advanceDues')} actions={<HowItWorks title={t('advanceDues')}><p>{t('advanceDuesIntro')}</p></HowItWorks>}>
+                    <Table fields caption={t('advanceDues')} rows={ledgerRows} rowKey={({ flat, ledger }) => `${flat.id}|${ledger?.advance_payment ?? 0}|${ledger?.late_fee ?? 0}|${ledger?.previous_due ?? 0}`} empty={<Empty icon="receipt" text={t('noBillableFlats')} />} columns={[
+                      { key: 'f', label: t('flat'), render: ({ flat }) => flat.flat_no },
+                      { key: 'advance', label: t('advancePayment'), numeric: true, render: ({ flat, ledger }) => <input form={`ledger-row-${flat.id}`} name="advance" aria-label={t('fieldForFlat', { field: t('advancePayment'), flat: flat.flat_no })} className={theme.input} type="number" inputMode="decimal" step="0.01" defaultValue={ledger?.advance_payment ?? 0} disabled={isFinalized} /> },
+                      { key: 'late_fee', label: t('lateFee'), numeric: true, render: ({ flat, ledger }) => <input form={`ledger-row-${flat.id}`} name="late_fee" aria-label={t('fieldForFlat', { field: t('lateFee'), flat: flat.flat_no })} className={theme.input} type="number" inputMode="decimal" step="0.01" defaultValue={ledger?.late_fee ?? 0} disabled={isFinalized} /> },
+                      { key: 'previous_due', label: t('previousDue'), numeric: true, render: ({ flat, ledger }) => <input form={`ledger-row-${flat.id}`} name="previous_due" aria-label={t('fieldForFlat', { field: t('previousDue'), flat: flat.flat_no })} className={theme.input} type="number" inputMode="decimal" step="0.01" defaultValue={ledger?.previous_due ?? 0} disabled={isFinalized} /> },
+                      { key: 'r', label: t('remaining'), part: 'status', render: ({ bill }) => (bill.balance_remaining > 0 ? <StatusBadge tone="warn">{t('dueAmount', { amount: formatCurrency(bill.balance_remaining) })}</StatusBadge>
+                        : <StatusBadge tone="ok">{bill.balance_remaining === 0 ? t('settledZero') : t(bill.reimbursement_credit > 0.005 ? 'reimbCredit' : 'advanceAmount', { amount: formatCurrency(-bill.balance_remaining) })}</StatusBadge>) },
+                      // one form for each flat: saving one never sends the others (see saveLedgerRowAction)
+                      { key: 's', label: t('save'), render: ({ flat }) => <KeepForm id={`ledger-row-${flat.id}`} action={saveLedgerRowAction.bind(null, maintenanceMonth.id, flat.id)}><Button type="submit" disabled={isFinalized} aria-label={t('fieldForFlat', { field: t('save'), flat: flat.flat_no })}>{t('save')}</Button></KeepForm> },
+                    ]} />
+                  </Section>
 
-                  <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>{t('transferTitle')}</h2>
+                  <Card title={t('transferTitle')}>
                     {isFinalized ? null : flatsWithAdvance.length === 0 ? (
                       <p className={theme.muted}>{t('noAdvanceToMove')}</p>
                     ) : (
@@ -790,96 +648,58 @@ export default async function LivingMaintenancePage() {
                               <label className={theme.label} htmlFor="transfer_amount">
                                 {t('amount')}
                               </label>
-                              <input id="transfer_amount" name="transfer_amount" className={theme.input} type="number" step="0.01" min="0.01" required />
+                              <input id="transfer_amount" name="transfer_amount" className={theme.input} type="number" inputMode="decimal" step="0.01" min="0.01" required />
                             </div>
                           </div>
-                          <button type="submit" className={theme.button}>
-                            {t('transfer')}
-                          </button>
+                          <Button type="submit">{t('transfer')}</Button>
                         </KeepForm>
                       </>
                     )}
-                  </div>
+                  </Card>
 
-                  <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>{t('transferHistory')}</h2>
-                    {advanceTransfers.length > 0 ? (
-                      <div className={theme.tableScroll}>
-                        <table className={theme.table}>
-                          <thead>
-                            <tr>
-                              <th>{t('when')}</th>
-                              <th>{t('fromFlat')}</th>
-                              <th>{t('toFlat')}</th>
-                              <th className={theme.num}>{t('amount')}</th>
-                              <th></th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {advanceTransfers.map((tr) => (
-                              <tr key={tr.id}>
-                                <td>{formatInstant(tr.created_at, zone, lang)}</td>
-                                <td>{flatNoById.get(tr.from_flat_id) ?? '—'}</td>
-                                <td>{flatNoById.get(tr.to_flat_id) ?? '—'}</td>
-                                <td className={theme.num}>{formatCurrency(tr.amount)}</td>
-                                <td>
-                                  {tr.undone_at ? <span className={theme.pill}>{t('undoneOn', { when: formatInstant(tr.undone_at, zone, lang) })}</span> : !isFinalized && (
-                                    <ConfirmSubmitButton
-                                      confirmLabel={t('undoTransfer')} pendingLabel={t('updating')}
-                                      formAction={undoAdvanceTransferAction.bind(null, tr.id)}
-                                      confirmMessage={t('undoTransferConfirm')}
-                                      className={theme.iconButtonDanger}
-                                      title={t('undoTransfer')}
-                                    >
-                                      <MaterialIcon name="undo" size={20} />
-                                    </ConfirmSubmitButton>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className={theme.muted}>{t('noTransfers')}</p>
-                    )}
-                  </div>
-                </>
+                  <Section title={t('transferHistory')}>
+                    <Table caption={t('transferHistory')} rows={advanceTransfers} rowKey={(tr) => tr.id} empty={<Empty icon="history" text={t('noTransfers')} />} columns={[
+                      { key: 'w', label: t('when'), render: (tr) => formatInstant(tr.created_at, zone, lang) },
+                      { key: 'f', label: t('fromFlat'), render: (tr) => flatNoById.get(tr.from_flat_id) ?? '—' },
+                      { key: 't', label: t('toFlat'), render: (tr) => flatNoById.get(tr.to_flat_id) ?? '—' },
+                      { key: 'a', label: t('amount'), numeric: true, part: 'amount', render: (tr) => formatCurrency(tr.amount) },
+                      { key: 'u', label: t('undoTransfer'), part: 'status', render: (tr) => (tr.undone_at ? <StatusBadge tone="info">{t('undoneOn', { when: formatInstant(tr.undone_at, zone, lang) })}</StatusBadge> : !isFinalized && (
+                        <ConfirmSubmitButton confirmLabel={t('undoTransfer')} pendingLabel={t('updating')} formAction={undoAdvanceTransferAction.bind(null, tr.id)} confirmMessage={t('undoTransferConfirm')} className={buttonClass('danger')} title={t('undoTransfer')}>
+                          <MaterialIcon name="undo" size={20} />
+                        </ConfirmSubmitButton>
+                      )) },
+                    ]} />
+                  </Section>
+                </Stack>
               ),
             },
             {
               id: 'period',
               label: t('billingPeriod'),
               content: (
-                <>
+                <Stack>
                   {maintenanceMonth.status !== 'published' && !wholeMonth && maintenanceMonth.period_end !== lastOfMonth(maintenanceMonth.period_end) && (
-                    <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                      <h2 className={homeStyles.sectionTitle}>{t('extendTitle')}</h2>
+                    <Card title={t('extendTitle')}>
                       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                         {t('extendIntro', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang), end: formatPeriodLabel(maintenanceMonth.month, lastOfMonth(maintenanceMonth.period_end), lang) })}
                       </p>
                       <ExtendPeriodForm action={extendPeriodAction.bind(null, maintenanceMonth.id)} start={maintenanceMonth.month} end={maintenanceMonth.period_end} lines={maintenanceMonth.line_items} />
-                    </div>
+                    </Card>
                   )}
                   {maintenanceMonth.status !== 'published' && wholeMonth && (
-                    <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                      <h2 className={homeStyles.sectionTitle}>{t('editPeriod')}</h2>
-                      <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        {t('editPeriodIntro')}
-                      </p>
+                    <Card title={t('editPeriod')} actions={<HowItWorks title={t('editPeriod')}><p>{t('editPeriodIntro')}</p></HowItWorks>}>
                       <PeriodMonthForm mode="move" action={movePeriodAction} months={moveMonths} selected={maintenanceMonth.month} warning={t('editWarning')} />
-                    </div>
+                    </Card>
                   )}
 
-                  <div className={theme.card}>
-                    <h2 className={homeStyles.sectionTitle}>{t('startNewPeriod')}</h2>
+                  <Card title={t('startNewPeriod')}>
                     <p className={theme.muted} style={{ marginBottom: '1rem' }}>
                       {t('startIntroShort')} {t('startIntroLong')} (<Link href="/living/expenses">{t('expensesLink')}</Link>)
                     </p>
                     {uncovered ? <p className={theme.alertInfo} style={{ marginBottom: '1rem' }}>{t('uncoveredDays', { days: uncovered })}</p> : null}
                     <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={startMonths[0]} warning={previousPeriodWarning} />
-                  </div>
-                </>
+                  </Card>
+                </Stack>
               ),
             },
           ]}
@@ -887,14 +707,13 @@ export default async function LivingMaintenancePage() {
       )}
 
       {!maintenanceMonth && (
-        <div className={theme.card}>
-          <h2 className={homeStyles.sectionTitle}>{t('startNewPeriod')}</h2>
-          <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-            {t('startIntroShort')}
-          </p>
-          <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={thisMonth} warning={null} />
-        </div>
+        <Stack>
+          <Empty icon="receipt" text={t('nothingEntered')} />
+          <Card title={t('startNewPeriod')} actions={<HowItWorks title={t('startNewPeriod')}><p>{t('startIntroShort')}</p></HowItWorks>}>
+            <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={thisMonth} warning={null} />
+          </Card>
+        </Stack>
       )}
-    </>
+    </Kit>
   )
 }

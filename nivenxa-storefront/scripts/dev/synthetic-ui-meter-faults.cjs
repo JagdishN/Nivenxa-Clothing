@@ -3,7 +3,7 @@
 // CHANGES the synthetic database: only against the automated database (nivenxa_synthetic_auto, server http://localhost:3101); reseed first. Never the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-meter-faults.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { launchBrowser, settled, confirmForm } = require('./lib/browser.cjs')
+const { launchBrowser, settled, confirmForm, pressAction, hasAction } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
@@ -23,11 +23,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
   const go = async (p, pgx) => { await pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 }); await settled(pgx) }
   // Forms open in side panels and every form first says what it will do (approved UI steps 1 and 5, CR-06); the checks below are unchanged.
-  const panelForm = async (scope, pgx, button, submit = button) => { await scope.getByRole('button', { name: button, exact: true }).first().click(); await pgx.getByRole('dialog').getByRole('button', { name: submit, exact: true }).waitFor(); return pgx.locator('dialog[open]') }
+  const panelForm = async (scope, pgx, button, submit = button) => { await pressAction(scope, button); await pgx.getByRole('dialog').getByRole('button', { name: submit, exact: true }).waitFor(); return pgx.locator('dialog[open]') }
   const shut = async (d) => { if (await d.isVisible()) await d.getByRole('button', { name: 'Close', exact: true }).click() }
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
   await go(FAULTS, page)
-  check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('button', { name: 'Report a faulty meter', exact: true }).count()) === 1 && (await page.getByRole('button', { name: 'Record a policy', exact: true }).count()) === 1)
+  check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('button', { name: 'Report a faulty meter', exact: true }).count()) === 1 && (await hasAction(page, 'Record a policy')))
   // the permanent replacement form is gone from routine reading collection
   const readTab = await ctx.newPage(); await go(`/living/finance/water?tab=readings&month=${MONTH}`, readTab)
   await readTab.getByRole('button', { name: /^View: / }).click()   // the views of the Water page are in its View dropdown

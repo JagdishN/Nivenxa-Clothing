@@ -3,7 +3,7 @@
 // It CHANGES the synthetic database: run it only against the automated database (nivenxa_synthetic_auto, server on http://localhost:3101), reseed first. Never against the owner's database on port 3100.
 //   NIVENXA_TEST_DATABASE_URL=... node scripts/dev/synthetic-ui-water-config.cjs <output folder>
 const fs = require('fs'), path = require('path')
-const { launchBrowser, settled, confirmForm, pressAndAnswer } = require('./lib/browser.cjs')
+const { launchBrowser, settled, confirmForm, pressAndAnswer, pickMonth, pressAction, hasAction } = require('./lib/browser.cjs')
 const { Client } = require('pg')
 const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):310[14]$/.test(BASE)) { console.error('Only the automated servers may be used (3101, or 3104 for the production build).'); process.exit(3) }
@@ -22,7 +22,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   const pg = new Client({ connectionString: (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })(), ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   // every water setting opens in a side panel (UI step 5): press its button, work in the form inside the panel
-  const panelForm = async (button, form = button, pgx = page) => { await pgx.getByRole('button', { name: button, exact: true }).first().click(); const d = pgx.getByRole('dialog').filter({ has: pgx.getByRole('form', { name: form, exact: true }) }); await d.waitFor(); return d.getByRole('form', { name: form, exact: true }) }
+  const panelForm = async (button, form = button, pgx = page) => { await pressAction(pgx, button); const d = pgx.getByRole('dialog').filter({ has: pgx.getByRole('form', { name: form, exact: true }) }); await d.waitFor(); return d.getByRole('form', { name: form, exact: true }) }
   const applyChange = async () => { await page.getByRole('button', { name: 'Apply the change' }).first().click(); await pressAndAnswer(page, page.getByRole('alertdialog', { name: 'Apply the change' }).getByRole('button', { name: 'Apply the change' }), /\/ops\/change\/apply/); await settle(800) }
   const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
 
@@ -31,7 +31,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   let t = await text()
   check('TARIFF TAB: opens with the tariff history, the supply mode and the calculator', /Tariffs/.test(t) && /Water supply mode/.test(t) && /Try the tariff/.test(t) && /Propose a tariff/.test(t), JSON.stringify({ a: /Tariffs/.test(t), b: /Water supply mode/.test(t), c: /Try the tariff/.test(t), d: /Propose a tariff/.test(t), len: t.length }))
   const tf = await panelForm('Propose a tariff')
-  await tf.getByLabel(/Effective from/).fill('2027-01'); await tf.getByLabel(/Individual flats are billed by/).selectOption('slab'); await tf.getByLabel(/How slabs apply/).selectOption('progressive')
+  await pickMonth(tf.getByLabel(/Effective from/), '2027-01'); await tf.getByLabel(/Individual flats are billed by/).selectOption('slab'); await tf.getByLabel(/How slabs apply/).selectOption('progressive')
   await tf.getByRole('button', { name: 'Add a slab' }).first().click(); await tf.getByRole('button', { name: 'Add a slab' }).first().click()
   const nSlabRows = await tf.getByLabel(/Slab \d from/).count()
   check('SLAB EDITOR: two slabs can be added and each has from, to and rate fields', nSlabRows === 2, nSlabRows)
@@ -64,15 +64,14 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   check('REJECT: the request is rejected with its note and can no longer be applied', (await q("select status from biz_change_requests where kind = 'water_tariff'"))[0].status === 'rejected')
   await go('/living/finance/water?tab=tariff&month=2026-12')
   const tf2 = await panelForm('Propose a tariff')
-  await tf2.getByLabel(/Effective from/).fill('2027-01'); await tf2.getByLabel(/Individual flats are billed by/).selectOption('slab'); await tf2.getByLabel(/How slabs apply/).selectOption('whole_volume')
+  await pickMonth(tf2.getByLabel(/Effective from/), '2027-01'); await tf2.getByLabel(/Individual flats are billed by/).selectOption('slab'); await tf2.getByLabel(/How slabs apply/).selectOption('whole_volume')
   await tf2.getByRole('button', { name: 'Add a slab' }).first().click(); await tf2.getByLabel('Slab 1 from (units)').fill('0'); await tf2.getByLabel(/Slab 1 to/).fill('15'); await tf2.getByLabel('Slab 1 rate per unit').fill('4')
   await tf2.getByRole('button', { name: 'Add a slab' }).first().click(); await tf2.getByLabel('Slab 2 from (units)').fill('15'); await tf2.getByLabel('Slab 2 rate per unit').fill('8')
   await tf2.getByLabel(/Flats without a meter pay/).selectOption('fixed'); await tf2.getByLabel(/Fixed amount per flat/).fill('150')
   await tf2.getByLabel(/^Common-area water \(/).selectOption('not_applicable'); await tf2.getByLabel(/Common-area units are valued by/).selectOption('tariff'); await tf2.getByLabel(/Common-area water is shared/).selectOption('equal'); await tf2.getByLabel(/Several common-area meters/).selectOption('consolidated')
   await tf2.getByLabel(/Why this change is needed/).fill('whole-consumption slab tariff agreed at the AGM'); await confirmForm(page, tf2, 'Propose a tariff')
   await go('/living/finance/water?tab=approvals&month=2026-12')
-  const w = page.getByRole('button', { name: 'Withdraw', exact: true })
-  check('WITHDRAW is offered while a request is open', await w.count() > 0)
+  check('WITHDRAW is offered while a request is open', await hasAction(page, 'Withdraw'))
   { const ap = await panelForm('Approve'); await ap.getByLabel(/Decision note/).fill('approved by the single administrator'); await confirmForm(page, ap, 'Approve') }
   await go('/living/finance/water?tab=approvals&month=2026-12')
   const st1 = (await q("select status from biz_change_requests where kind = 'water_tariff' order by proposed_at desc limit 1"))[0].status
@@ -83,10 +82,10 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   const slabs = await q('select from_units::numeric f, to_units::numeric t, rate::numeric r from biz_water_tariff_slabs order by slab_no')
   check('THE SLABS WERE SAVED AS TYPED (0-15 at 4, 15 and above at 8)', slabs.length === 2 && Number(slabs[0].r) === 4 && Number(slabs[0].t) === 15 && Number(slabs[1].r) === 8 && slabs[1].t === null, JSON.stringify(slabs))
   await go('/living/finance/water?tab=tariff&month=2026-12'); t = await text()
-  check('THE TARIFF HISTORY SHOWS IT: whole consumption slabs and the fixed non-metered amount', /2027-01/.test(t) && /Whole consumption at the slab it reaches/.test(t) && /0–15 @ 4/.test(t) && /15–and above @ 8/.test(t) && /A fixed amount \(150\)/.test(t), t.slice(0, 500))
+  check('THE TARIFF HISTORY SHOWS IT: whole consumption slabs and the fixed non-metered amount', /Jan 2027/.test(t) && /Whole consumption at the slab it reaches/.test(t) && /0–15 @ 4/.test(t) && /15–and above @ 8/.test(t) && /A fixed amount \(150\)/.test(t), t.slice(0, 500))
   await page.screenshot({ path: path.join(out, 'water-config-2-tariff-history.png'), fullPage: true })
   // calculator uses the database slab calculation
-  const cp = page.getByRole('form', { name: 'Try the tariff' }); await cp.getByLabel('Month').fill('2027-02'); await cp.getByLabel('Units used').fill('20'); await pressAndAnswer(page, cp.getByRole('button', { name: 'Show the charge' }), /preview-charge/)
+  const cp = page.getByRole('form', { name: 'Try the tariff' }); await pickMonth(cp.getByLabel('Month'), '2027-02'); await cp.getByLabel('Units used').fill('20'); await pressAndAnswer(page, cp.getByRole('button', { name: 'Show the charge' }), /preview-charge/)
   check('THE CALCULATOR: 20 units under whole-consumption slabs (all at 8) cost 160.00', /20 units cost ₹160\.00 for one metered flat/.test(await text()), (await text()).slice(-300))
   await cp.getByLabel('Units used').fill('10'); await pressAndAnswer(page, cp.getByRole('button', { name: 'Show the charge' }), /preview-charge/)
   check('THE CALCULATOR: 10 units fall in the first slab (all at 4) and cost 40.00', /10 units cost ₹40\.00 for one metered flat/.test(await text()))
@@ -94,7 +93,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   // ── common water configuration (a second tariff, proposed and applied) ──
   await go('/living/finance/water?tab=tariff&month=2026-12')
   const tf3 = await panelForm('Propose a tariff')
-  await tf3.getByLabel(/Effective from/).fill('2027-03'); await tf3.getByLabel(/Individual flats are billed by/).selectOption('rate'); await tf3.getByLabel(/Rate per unit \(flat rate\)/).fill('6')
+  await pickMonth(tf3.getByLabel(/Effective from/), '2027-03'); await tf3.getByLabel(/Individual flats are billed by/).selectOption('rate'); await tf3.getByLabel(/Rate per unit \(flat rate\)/).fill('6')
   await tf3.getByLabel(/Flats without a meter pay/).selectOption('area'); await tf3.getByLabel(/Fixed amount per flat/).fill('300'); await tf3.getByLabel(/^Common-area water \(/).selectOption('recover'); await tf3.getByLabel(/Common-area units are valued by/).selectOption('flat_rate'); await tf3.getByLabel(/Common-area rate per unit/).fill('5')
   await tf3.getByLabel(/Common-area water is shared/).selectOption('area'); await tf3.getByLabel(/Several common-area meters/).selectOption('independent'); await tf3.getByLabel(/Why this change is needed/).fill('recover common-area water through maintenance')
   await confirmForm(page, tf3, 'Propose a tariff')
@@ -107,7 +106,7 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
 
   // ── supply mode proposal ──
   const sm = await panelForm('Propose a supply mode')
-  await sm.getByLabel(/Effective from/).fill('2027-04'); await sm.getByLabel(/Water is/).selectOption('maintenance_pool'); await sm.getByLabel(/Reason/).fill('water paid from the maintenance pool'); await confirmForm(page, sm, 'Propose a supply mode')
+  await pickMonth(sm.getByLabel(/Effective from/), '2027-04'); await sm.getByLabel(/Water is/).selectOption('maintenance_pool'); await sm.getByLabel(/Reason/).fill('water paid from the maintenance pool'); await confirmForm(page, sm, 'Propose a supply mode')
   check('A SUPPLY MODE IS PROPOSED (not applied)', (await q("select status from biz_change_requests where kind = 'water_supply_mode'")).length === 1 && (await q('select count(*)::int n from biz_water_supply_modes'))[0].n === 0)
 
   // ── meters and exceptional mappings ──
@@ -117,13 +116,13 @@ const VIEWPORTS = { desktop: { width: 1280, height: 900 }, tablet: { width: 768,
   await am.getByLabel(/^Flat [(]/).selectOption({ label: 'Flat 101' }); await am.getByLabel(/^Serial number/).fill('M-101B'); await am.getByLabel(/^Installed on/).fill('2026-12-01'); await am.getByLabel(/Why the flat has two meters/).fill('separate kitchen supply meter'); await confirmForm(page, am, 'Add meter'); await go('/living/finance/water?tab=meters&month=2026-12')
   t = await text(); check('A SECOND METER BELONGS TO THE SAME ACTUAL FLAT and is listed as an exception', /M-101B/.test(t) && /Extra meter/.test(t), t.slice(-600))
   const mp = await panelForm('Bill a meter to a different flat', 'Save exception')
-  await mp.getByLabel(/^Meter [(]/).selectOption({ label: 'M-102 · A flat' }); await mp.getByLabel(/^From/).fill('2027-01'); await mp.getByLabel(/^Bill to flat/).selectOption({ label: 'Flat 201' }); await mp.getByLabel(/^Reason/).fill('flat 102 meter serves flat 201'); const mpText = await mp.innerText(); await confirmForm(page, mp, 'Save exception'); await go('/living/finance/water?tab=meters&month=2026-12')
+  await mp.getByLabel(/^Meter [(]/).selectOption({ label: 'M-102 · A flat' }); await pickMonth(mp.getByLabel(/^From/), '2027-01'); await mp.getByLabel(/^Bill to flat/).selectOption({ label: 'Flat 201' }); await mp.getByLabel(/^Reason/).fill('flat 102 meter serves flat 201'); const mpText = await mp.innerText(); await confirmForm(page, mp, 'Save exception'); await go('/living/finance/water?tab=meters&month=2026-12')
   t = await text(); check('AN EXCEPTIONAL MAPPING (meter M-102 billed to flat 201) APPEARS, with its reason, and no percentage split is offered', /M-102/.test(t) && /201/.test(t) && /serves flat 201/.test(t) && !/percent|share %/i.test(mpText), t.slice(-700))
   const um = await panelForm('Remove an exception', 'Remove exception')
-  await um.getByLabel(/^Meter [(]/).selectOption({ label: 'M-102 · A flat' }); await um.getByLabel(/^From/).fill('2027-03'); await um.getByLabel(/^Reason/).fill('meter reassigned back'); await confirmForm(page, um, 'Remove exception'); await go('/living/finance/water?tab=meters&month=2026-12')
+  await um.getByLabel(/^Meter [(]/).selectOption({ label: 'M-102 · A flat' }); await pickMonth(um.getByLabel(/^From/), '2027-03'); await um.getByLabel(/^Reason/).fill('meter reassigned back'); await confirmForm(page, um, 'Remove exception'); await go('/living/finance/water?tab=meters&month=2026-12')
   const maps = await q('select count(*)::int n from biz_water_meter_mappings'); check('REMOVING AN EXCEPTION IS RECORDED (effective-dated, history kept)', maps[0].n >= 2, JSON.stringify(maps))
   const fm = await panelForm('Set a flat metered or non-metered', 'Send for approval')
-  await fm.getByLabel(/^Flat [(]/).selectOption({ label: 'Flat 202' }); await fm.getByLabel(/^From/).fill('2027-01'); await fm.getByLabel(/^Mode/).selectOption('non_metered'); await fm.getByLabel(/^Reason/).fill('no meter fitted yet'); await confirmForm(page, fm, 'Send for approval'); await go('/living/finance/water?tab=meters&month=2026-12')
+  await fm.getByLabel(/^Flat [(]/).selectOption({ label: 'Flat 202' }); await pickMonth(fm.getByLabel(/^From/), '2027-01'); await fm.getByLabel(/^Mode/).selectOption('non_metered'); await fm.getByLabel(/^Reason/).fill('no meter fitted yet'); await confirmForm(page, fm, 'Send for approval'); await go('/living/finance/water?tab=meters&month=2026-12')
   check('A FLAT CHANGE OF METERING IS SENT FOR APPROVAL', (await q("select count(*)::int n from biz_change_flat_water_mode where mode = 'non_metered'"))[0].n === 1)
   // inline error: metered meter registration without a flat
   const rm = await panelForm('Register a meter', 'Add meter')

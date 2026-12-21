@@ -58,7 +58,8 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 
 - At most one primary and one secondary button per view.
 - Related extra actions go in a split button. The main part is the most common action.
-- Delete, reverse and reject are never the main part of a split button.
+- Delete and reverse are never the main part of a split button.
+- Split buttons are for related actions, not for the two sides of a decision. Wherever a person decides on a request, both choices stand side by side: Approve as the primary button and Reject as the secondary. Reject, or any other side of a decision, is never behind an arrow.
 - Dangerous actions have a Deep Jamun outline on the page and are solid Deep Jamun in the confirmation.
 - Tabs, filters and links never look like buttons.
 - The Peacock focus ring has a small gap around every item, also around Deep Jamun and Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.

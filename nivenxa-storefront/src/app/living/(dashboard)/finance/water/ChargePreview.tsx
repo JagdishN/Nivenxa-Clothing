@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { callFinance } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '@/app/living/_ui/ui'
+import { buttonClass } from '@/app/living/_ui/Button'
+import MonthField from '@/app/living/_ui/MonthField'
 import s from '@/app/living/_ui/ui.module.scss'
 import { useT } from '@/app/living/_ui/LangContext'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
@@ -24,10 +26,10 @@ export default function ChargePreview({ apartmentId, defaultMonth }: { apartment
   }
   return (
     <form className={s.panel} onSubmit={(e) => { e.preventDefault(); void go() }} aria-label={t('tryTariff')}>
-      <h3 style={{ marginTop: 0 }}>{t('tryTariff')}</h3>
-      <div className={s.field}><label htmlFor="pv-month">{t('month')}</label><input id="pv-month" className={s.input} type="text" inputMode="numeric" placeholder="YYYY-MM" value={month} onChange={(e) => setMonth(e.target.value)} /></div>
+      <h3>{t('tryTariff')}</h3>
+      <div className={s.field}><label htmlFor="pv-month">{t('month')}</label><MonthField id="pv-month" value={month} onChange={setMonth} /></div>
       <div className={s.field}><label htmlFor="pv-units">{t('unitsUsedQ')}</label><input id="pv-units" className={s.input} inputMode="decimal" value={units} onChange={(e) => setUnits(e.target.value)} /></div>
-      <div className={s.actions}><button type="submit" className={s.btn} disabled={busy || units === ''}>{busy ? t('working') : t('showCharge')}</button>{res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'warn'}>{res.text}</StatusBadge></span> : null}</div>
+      <div className={s.actions}><button type="submit" className={buttonClass()} disabled={busy || units === ''}>{busy ? t('working') : t('showCharge')}</button>{res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'warn'}>{res.text}</StatusBadge></span> : null}</div>
     </form>
   )
 }

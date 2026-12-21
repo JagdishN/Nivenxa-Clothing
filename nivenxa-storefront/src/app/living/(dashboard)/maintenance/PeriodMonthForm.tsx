@@ -4,6 +4,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
 import { LMT } from '@/app/living/_ui/text/legacyMaint'
 import { formatMonthLabel } from '@/lib/living/format'
+import { buttonClass } from '@/app/living/_ui/Button'
 import theme from '../../LivingTheme.module.scss'
 
 /**
@@ -27,7 +28,7 @@ export default function PeriodMonthForm({ action, months, selected, mode, warnin
           {months.map((m) => <option key={m} value={m}>{formatMonthLabel(m, lang)}</option>)}
         </select>
       </div>
-      <button type="submit" className={mode === 'start' ? theme.button : theme.buttonGhost}>{t(mode === 'start' ? 'startPeriod' : 'updateDates')}</button>
+      <button type="submit" className={buttonClass(mode === 'start' ? 'primary' : 'secondary')}>{t(mode === 'start' ? 'startPeriod' : 'updateDates')}</button>
     </KeepForm>
   )
 }

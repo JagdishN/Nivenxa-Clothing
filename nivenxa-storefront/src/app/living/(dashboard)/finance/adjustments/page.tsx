@@ -4,9 +4,15 @@ import { getFlatNumbers } from '@/lib/living/queries'
 import { readView } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
 import { adjustmentLines, type AdjustmentLine, type Row } from '@/lib/living/dashboard'
-import { DataTable, ErrorState, Money, Notice, PageHeader, Section, StatusBadge } from '@/app/living/_ui/ui'
+import { Card, CardGrid, ErrorState, Money, Notice, Section, StatusBadge } from '@/app/living/_ui/ui'
+import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import { HowItWorks } from '@/app/living/_ui/SidePanel'
+import Table from '@/app/living/_ui/Table'
+import { monthText } from '@/app/living/_ui/dates'
 import { BILLING } from '@/app/living/_ui/text/billing'
-import { LOCALE, translator } from '@/app/living/_ui/i18n'
+import { translator } from '@/app/living/_ui/i18n'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { monthParam } from '../shared'
@@ -23,13 +29,13 @@ export default async function AdjustmentsPage() {
   const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const today = await getApartmentToday(supabase, apartment.id)
   const lang = await getLang(), t = translator(BILLING, lang)
-  const monthName = (m: unknown) => new Date(`${String(m).slice(0, 7)}-01T00:00:00`).toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' })
+  const monthName = (m: unknown) => monthText(m, lang, true)
   const [sv, hv, flatRows] = await Promise.all([
     readView(supabase, 'adjustmentSettings', apartment.id, {}, { all: true, order: 'proposed_at' }),
     readView(supabase, 'billAdjustments', apartment.id, {}, { all: true, order: 'created_at' }),
     getFlatNumbers(supabase, apartment.id, switched, { unmergedOnly: true }),
   ])
-  if (!sv.ok || !hv.ok) return <div className={s.root}><PageHeader title={navTitle(lang, 'adjustments')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
+  if (!sv.ok || !hv.ok) return <Kit><PageTop title={navTitle(lang, 'adjustments')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></Kit>
   const settings = sv.value as Row[]
   const order = (p: unknown) => (p === 'advance_first' ? t('orderAdvFirst') : t('orderReimbFirst'))
   const thisMonth = monthParam(undefined, today).slice(0, 7) // the current month of the apartment
@@ -45,8 +51,8 @@ export default async function AdjustmentsPage() {
   const A = `apartments/${apartment.id}/ops`
 
   return (
-    <div className={s.root}>
-      <PageHeader title={navTitle(lang, 'adjustments')} sub={t('adjLead')}><Link className={s.btnQuiet} href="/living/finance/billing?step=review">{t('s_review')}</Link></PageHeader>
+    <Kit>
+      <PageTop title={navTitle(lang, 'adjustments')} help={t('adjLead')}><ButtonLink href="/living/finance/billing?step=review">{t('s_review')}</ButtonLink></PageTop>
 
       <Section title={t('policyTitle')}>
         {current ? <Notice tone={current.enabled ? 'ok' : 'neutral'}>{policyText(current)}</Notice> : <Notice tone="neutral">{t('policyNone')}</Notice>}
@@ -55,24 +61,24 @@ export default async function AdjustmentsPage() {
 
       {waiting.length > 0 ? (
         <Section title={t('proposals')}>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.5rem' }}>
+          <Stack>
             {waiting.map((x) => (
-              <li key={String(x.policy_id)} className={s.panel}>
-                <p style={{ marginTop: 0 }}>{t('proposalLine', { state: x.enabled ? t('stateOn') : t('stateOff'), month: monthName(x.effective_from), order: order(x.priority), who: String(x.proposed_by_name ?? ''), reason: String(x.reason ?? '') })}</p>
+              <Card key={String(x.policy_id)}>
+                <p>{t('proposalLine', { state: x.enabled ? t('stateOn') : t('stateOff'), month: monthName(x.effective_from), order: order(x.priority), who: String(x.proposed_by_name ?? ''), reason: String(x.reason ?? '') })}</p>
                 {x.i_can_decide ? (
-                  <div className={s.actions}>
+                  <Buttons>
                     <ActionButton path={`${A}/adjustment/decide-policy`} body={{ policyId: x.policy_id, approve: true }} label={t('approve')} confirm={t('approveConfirm')} />
-                    <ActionButton quiet path={`${A}/adjustment/decide-policy`} body={{ policyId: x.policy_id, approve: false }} label={t('reject')} confirm={t('rejectConfirm')} />
-                  </div>
-                ) : <p className={s.sub} style={{ margin: 0 }}>{t('otherApprover')}</p>}
-              </li>
+                    <ActionButton quiet danger path={`${A}/adjustment/decide-policy`} body={{ policyId: x.policy_id, approve: false }} label={t('reject')} confirm={t('rejectConfirm')} />
+                  </Buttons>
+                ) : <p className={s.sub}>{t('otherApprover')}</p>}
+              </Card>
             ))}
-          </ul>
+          </Stack>
         </Section>
       ) : null}
 
-      <div className={`${s.layout}`} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))' }}>
-        <div>
+      <CardGrid>
+        <Stack>
           <OpForm title={t('propose')} path={`${A}/adjustment/propose-policy`} submit={t('proposeBtn')} fields={[
             { name: 'from', label: t('fFrom'), type: 'month', required: true },
             { name: 'enabled', label: t('fEnabled'), type: 'checkbox' },
@@ -80,29 +86,28 @@ export default async function AdjustmentsPage() {
             { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
           ]} />
           <p className={s.sub}>{t('proposeNote')}</p>
-        </div>
-        <div>
+        </Stack>
+        <Stack>
           <OpForm title={t('excludeTitle')} path={`${A}/adjustment/exclude-flat`} submit={t('saveExclusion')} fields={[
             { name: 'flatId', label: t('fFlat'), type: 'select', required: true, options: flats.map((f) => ({ value: f.id, label: f.flat_no })) },
             { name: 'excluded', label: t('fExclude'), type: 'checkbox' },
             { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
           ]} />
           <p className={s.sub}>{t('excludeLead')}</p>
-        </div>
-      </div>
+        </Stack>
+      </CardGrid>
 
-      <Section title={t('historyTitle')}>
-        <p className={s.sub} style={{ marginBottom: '0.75rem' }}>{t('historyLead')}</p>
-        <DataTable<AdjustmentLine> caption={t('historyTitle')} rows={history} rowKey={(a) => a.id} empty={<p className={s.sub}>{t('noHistory')}</p>} columns={[
+      <Section title={t('historyTitle')} actions={<HowItWorks title={t('historyTitle')}><p>{t('historyLead')}</p></HowItWorks>}>
+        <Table<AdjustmentLine> caption={t('historyTitle')} rows={history} rowKey={(a) => a.id} empty={<Empty icon="history" text={t('noHistory')} />} columns={[
           { key: 'flat', label: t('flat'), render: (a) => byAdj.get(a.id)?.flat ?? '' },
           { key: 'm', label: t('colMonth'), render: (a) => monthName(a.month) },
           { key: 'src', label: t('colFrom'), render: (a) => <>{a.source === 'advance' ? t('srcAdvance') : t('srcReimb')}{a.detail ? <div className={s.sub}>{a.detail}</div> : null}</> },
           { key: 'o', label: t('colBefore'), numeric: true, render: (a) => <Money value={a.opening} /> },
-          { key: 'a', label: t('colApplied'), numeric: true, render: (a) => <Money value={a.amount} /> },
+          { key: 'a', label: t('colApplied'), numeric: true, part: 'amount', render: (a) => <Money value={a.amount} /> },
           { key: 'c', label: t('colAfter'), numeric: true, render: (a) => <Money value={a.closing} /> },
-          { key: 'r', label: t('colRecord'), render: (a) => { const x = byAdj.get(a.id); return <>{a.reversed ? <StatusBadge tone="neutral">{t('reversed')}</StatusBadge> : <StatusBadge tone="ok">{t('applied')}</StatusBadge>}{x?.by ? <div className={s.sub}>{t('byWhom', { who: x.by })}</div> : null}{x?.flatId ? <div><Link href={`/living/finance/ledger?flat=${x.flatId}`}>{t('flatLedger')}</Link></div> : null}</> } },
+          { key: 'r', label: t('colRecord'), part: 'status', render: (a) => { const x = byAdj.get(a.id); return <>{a.reversed ? <StatusBadge tone="neutral">{t('reversed')}</StatusBadge> : <StatusBadge tone="ok">{t('applied')}</StatusBadge>}{x?.by ? <div className={s.sub}>{t('byWhom', { who: x.by })}</div> : null}{x?.flatId ? <div><Link href={`/living/finance/ledger?flat=${x.flatId}`}>{t('flatLedger')}</Link></div> : null}</> } },
         ]} />
       </Section>
-    </div>
+    </Kit>
   )
 }
