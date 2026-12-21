@@ -34,7 +34,7 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   for (const off of [-2, -1]) await q('insert into public.living_water_supply_costs (apartment_id, month, majeera_amount) values ($1,$2,300)', [A, day(off, 1)])
   await q(`insert into public.living_payments (apartment_id, maintenance_month_id, flat_id, amount, method, payment_date, recorded_by) values ($1,$2,$3,1500,'upi',$4,$5)`, [A, P1, F[0], day(-2, 20), ADMIN])
   const exp = async (d, by, f, per = P2, off = -1) => (await q(`insert into public.living_expenses (apartment_id, maintenance_month_id, expense_date, description, amount, paid_by, resident_flat_id, source, recorded_by) values ($1,$2,$3,$4,600,$5,$6,'manual',$7) returning id`, [A, per, day(off, 5), d, by, f, ADMIN]))[0].id
-  const E1 = await exp('Pump repair', 'resident', F[1]), E2 = await exp('Garden tools', 'association', null)
+  const E1 = await exp('Pump repair', 'resident', F[1]), E2 = await exp('Garden tools', 'resident', F[1])   // (7u: only what a resident paid can be paid back)
   await q(`insert into public.living_reimbursement_settlements (apartment_id, expense_id, flat_id, maintenance_month_id, settlement_type, amount, settled_by) values ($1,$2,$3,$4,'cash',100,$5)`, [A, E1, F[1], P2, ADMIN])
 
   // the installation step that links the earlier members to the new identity records (the apartment stays on the earlier screens: it has earlier records)
@@ -65,8 +65,12 @@ const last = (off) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() 
   // RE-04: statement
   await go('/living/statements'); t = await without('select', 'living_payments', () => answered(p.getByRole('button', { name: /Publish/ }).first()))
   check('RE-04 PUBLISHING A STATEMENT while the payments cannot be read: no statement with false totals is stored', (await n('public.living_financial_statements where apartment_id = $1', [A])) === 0 && !SAVED.test(t), t)
+  // from package 7u on the money comes from one calculation in the database: without it no totals. A browser right that is missing must never change a figure: either no totals or exactly the right ones
+  const totals = (x) => (x.match(/₹\s?-?[\d,.]+/g) ?? []).join(' '), whole = totals(await go('/living/statements'))
+  await q('revoke execute on function public.living_cash_position(uuid) from authenticated'); try { t = await go('/living/statements') } finally { await q('grant execute on function public.living_cash_position(uuid) to authenticated') }
+  check('RE-04 THE STATEMENTS PAGE does not show totals while the money cannot be worked out', !/Closing (cash and bank )?balance/i.test(t) && whole !== '', t)
   t = await without('select', 'living_expenses', () => go('/living/statements'))
-  check('RE-04 THE STATEMENTS PAGE does not show totals worked out without the expenses', !/Closing balance/i.test(t), t)
+  check('RE-04 THE STATEMENTS PAGE does not show totals worked out without the expenses', !/Closing (cash and bank )?balance/i.test(t) || totals(t) === whole, totals(t) + ' / ' + whole)
   await p.screenshot({ path: path.join(out, 'statements-unavailable.png') })
   await go('/living/statements'); t = await answered(p.getByRole('button', { name: /Publish/ }).first())
   const st = await q('select opening_balance::float o, collections::float c, closing_balance::float z, maintenance_month_id m from public.living_financial_statements where apartment_id = $1', [A])
