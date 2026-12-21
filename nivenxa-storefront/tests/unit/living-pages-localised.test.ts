@@ -29,7 +29,7 @@ const NO_OWN_TEXT = new Set([
   '(dashboard)/ActionGuard.tsx', '_ui/ZoneContext.tsx', '_ui/DrawAnswers.tsx', // RV-08 and RV-13: they render nothing (a request header, and the apartment's time zone for other components)
   '_ui/Dropdown.tsx', '_ui/SectionTabs.tsx', // the menu's own words and the names of the choices arrive from the caller
   '_ui/Mark.tsx', '_ui/KeyboardSafe.tsx', // the logo drawing, and a helper that renders nothing
-  '_ui/Button.tsx', '_ui/SubjectIcon.tsx', '_ui/Kit.tsx', '_ui/PageTop.tsx', '_ui/Steps.tsx', '_ui/Table.tsx', // the shared components: labels, titles, sentences and column names arrive from the caller
+  '_ui/Button.tsx', '_ui/SubjectIcon.tsx', '_ui/Kit.tsx', '_ui/PageTop.tsx', '_ui/Steps.tsx', '_ui/StepBar.tsx', '_ui/MoneyTile.tsx', '_ui/Table.tsx', // the shared components: labels, titles, sentences and column names arrive from the caller
   '_ui/ui.tsx', '_ui/Page.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.

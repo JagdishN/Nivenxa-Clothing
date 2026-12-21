@@ -1,3 +1,4 @@
+@use './_ui/card' as *;
 @mixin fonts {
   --font-sans: var(--nx-font);
   --font-serif: var(--nx-font);
@@ -29,7 +30,7 @@
   --line-width: var(--nx-width-page);
   @media (max-width: 767.98px), (max-height: 499.98px) { --line-pad: var(--nx-space-page-phone); }
 
-  --living-radius: 10px;
+  --living-radius: var(--nx-radius-tile);
   --living-shadow: none;
 
   // One family for everything: Inter, or Noto Sans in the reader's script. The names below are the ones the global styles and the earlier screens ask for.
@@ -62,10 +63,7 @@
 // ─── Shared primitives — composed into page-level modules ────────────────
 
 .card {
-  background: var(--living-paper-raised);
-  border: 1px solid var(--living-rule);
-  border-radius: var(--living-radius);
-  box-shadow: var(--living-shadow);
+  @include card;
   padding: var(--nx-space-card);
 }
 
@@ -74,6 +72,8 @@
 .pageShell {
   min-width: 0;
 }
+// Links in the content are Deep Jamun and underlined (docs/living-ui-rules.md, Links). A link with a style of its own (a tab, a row, a button) keeps it.
+.pageShell :where(a:not([class])) { color: var(--nx-text); text-decoration: underline; text-underline-offset: 3px; }
 
 .heading {
   font-family: var(--font-living-serif), Georgia, serif;

@@ -17,7 +17,7 @@ function Head({ title, actions, icon, help, helpTitle, line }: HeadProps) {
     <div className={icon ? `${s.head} ${s.main}` : s.head}>
       {icon || help || line ? (
         <div className={s.named}>
-          {icon ? <SubjectIcon solid subject={icon[0]} name={icon[1]} /> : null}
+          {icon ? <SubjectIcon head subject={icon[0]} name={icon[1]} /> : null}
           <div className={s.names}><div className={s.helped}>{name}{help ? <Explain title={title} heading={helpTitle}>{help}</Explain> : null}</div>{line ? <p className={s.line}>{line}</p> : null}</div>
         </div>
       ) : name}

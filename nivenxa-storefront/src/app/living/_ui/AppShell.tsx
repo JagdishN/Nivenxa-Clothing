@@ -7,6 +7,7 @@ import type { LivingRole } from '@/lib/living/types'
 import type { Lang } from '@/lib/living/i18n-shared'
 import FeedbackModal from '@/components/feedback/FeedbackModal'
 import Icon from './Icon'
+import AccountMenu from './AccountMenu'
 import LanguageSelect from './LanguageSelect'
 import Mark from './Mark'
 import { Page } from './Page'
@@ -36,26 +37,22 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   const [over, setOver] = useState(false)   // tablet: the strip is open over the content
   const tablet = useSyncExternalStore(onTablet, () => window.matchMedia(TABLET).matches, () => false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
-  const more = useRef<HTMLDialogElement>(null), account = useRef<HTMLDetailsElement>(null), toggle = useRef<HTMLButtonElement>(null), content = useRef<HTMLDivElement>(null)
+  const more = useRef<HTMLDialogElement>(null), toggle = useRef<HTMLButtonElement>(null), content = useRef<HTMLDivElement>(null)
   useContentScroll(content, path)
 
-  // The account menu, and the open strip on a tablet, close on Escape (focus goes back to their button); the account menu also on a click elsewhere.
+  // The open strip on a tablet closes on Escape, and focus goes back to its button.
   useEffect(() => {
-    const close = (e: Event) => {
-      const d = account.current, key = e.type === 'keydown'
-      if (key && (e as KeyboardEvent).key !== 'Escape') return
-      if (d?.open && (key || !d.contains(e.target as Node))) { d.open = false; if (key) d.querySelector('summary')?.focus() }
-      if (key && over) { setOver(false); toggle.current?.focus() }
-    }
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', close)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close) }
+    if (!over) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOver(false); toggle.current?.focus() } }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
   }, [over])
 
   const toggleMenu = () => {
     if (tablet) { setOver(!over); return }
     const v = !mini; setMini(v); document.cookie = `${NAV_COOKIE}=${v ? 'mini' : 'full'}; path=/living; max-age=31536000; samesite=lax`
   }
-  const picked = () => { setOver(false); if (account.current) account.current.open = false; more.current?.close() }
+  const picked = () => { setOver(false); more.current?.close() }
   const label = (a: NavArea) => t(a.key)
   const wide = tablet ? over : !mini
   // The tabs of the section. A page that is open without a menu entry joins them while it is open, so that the row always shows where the reader is.
@@ -106,21 +103,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
           <span className={s.noTitle}>{current ? t(extra?.key ?? pages.find((x) => x.href === item)?.key ?? current.key) : null}</span>
           <div className={s.topActions}>
             <span className={s.topLang}><LanguageSelect lang={lang} label={t('language')} /></span>
-            <details className={s.account} ref={account}>
-              <summary className={s.accountButton} aria-label={t('accountAs', { role: roleName })}>
-                <span className={s.avatar}><Icon name="user" /></span><span className={s.accountRole}>{roleName}</span><span className={s.accountMore}><Icon name="chevronDown" size={14} /></span>
-              </summary>
-              <div className={s.menu}>
-                <p className={s.menuNote}>{t('signedInAs', { role: roleName })}{email ? <><br /><span className={s.menuEmail}>{email}</span></> : null}</p>
-                {phone.more ? null : <div className={s.menuPhone}>{apartment}<LanguageSelect lang={lang} label={t('language')} /></div>}
-                <Link href="/living/apartments" className={s.menuItem} onClick={picked}>{t('yourApartments')}</Link>
-                <button type="button" className={s.menuItem} onClick={() => { picked(); setFeedbackOpen(true) }}>{t('feedback')}</button>
-                <Link href="/living/terms" className={s.menuItem} onClick={picked}>{t('terms')}</Link>
-                <Link href="/living/privacy" className={s.menuItem} onClick={picked}>{t('privacy')}</Link>
-                <div className={s.menuGroup}>{otherApps}</div>
-                <form action={onSignOut} className={s.menuGroup}><button type="submit" className={s.menuItem}><Icon name="logout" size={18} />{t('signOut')}</button></form>
-              </div>
-            </details>
+            <AccountMenu lang={lang} t={t} roleName={t(ROLE_KEY[role])} email={email} apartmentName={apartmentName} otherApps={OTHER_APPS} onFeedback={() => setFeedbackOpen(true)} onSignOut={onSignOut} />
           </div>
         </div></div></header>
         <div className={s.scroll} ref={content} data-living-content>
@@ -139,7 +122,6 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
         <div className={s.sheetIn}>
           <div className={s.sheetHead}>{apartment}<button type="button" className={s.iconButton} onClick={() => more.current?.close()} aria-label={t('close')}><Icon name="close" /></button></div>
           {sections}
-          <div className={s.menuGroup}><LanguageSelect lang={lang} label={t('language')} /></div>
           <div className={s.menuGroup}>{otherApps}</div>
         </div>
       </dialog>

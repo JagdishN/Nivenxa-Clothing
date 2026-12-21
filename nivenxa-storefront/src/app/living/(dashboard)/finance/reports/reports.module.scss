@@ -1,6 +1,7 @@
+@use '../../../_ui/card' as *;
 // Financial report charts. Text uses the page's text colours, never a series colour; gridlines are hairline and recessive.
 .grid2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
-.figure { margin: 0; padding: 1rem; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); min-width: 0;
+.figure { margin: 0; padding: 1rem; @include card; min-width: 0;
   figcaption { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; strong { color: var(--nx-heading); font-size: 1rem; } }
 }
 .plot { position: relative; width: 100%; overflow: hidden;
@@ -25,7 +26,7 @@
 }
 .table { margin-top: 0.5rem; summary { cursor: pointer; color: var(--nx-text); font-weight: 600; min-height: 44px; display: flex; align-items: center; } }
 .tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin-bottom: 1rem; }
-.tile { padding: 0.9rem 1rem; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); display: flex; flex-direction: column; gap: 0.25rem;
+.tile { padding: 0.9rem 1rem; @include card; display: flex; flex-direction: column; gap: 0.25rem;
   span { font-size: 0.875rem; color: var(--nx-text-secondary); }
   strong { font-size: 1.5rem; font-weight: 600; color: var(--nx-heading); }
   small { font-size: 0.8125rem; color: var(--nx-text-secondary); }

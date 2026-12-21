@@ -50,7 +50,7 @@ $strip: 72px;
 .nav {
   display: flex; align-items: center; gap: 10px; min-height: 44px; box-sizing: border-box; padding: 6px 10px; border-radius: 7px; color: var(--nx-text); text-decoration: none; font-size: 0.875rem; font-weight: 500; line-height: 1.25;
   &:hover { background: var(--nx-hover); }
-  &[data-on] { background: var(--nx-active); color: var(--nx-on-active); font-weight: 700; }
+  &[data-on] { background: var(--nx-current); color: var(--nx-on-current); font-weight: 700; }
 }
 // only icons: the menu collapsed on a laptop, or the strip on a tablet
 @mixin strip {
@@ -84,30 +84,31 @@ $strip: 72px;
   max-width: calc(min(100vw - var(--side) - 2 * var(--line-pad), var(--line-width)) - var(--actions));
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0 !important; font-size: 1.25rem !important; overflow-wrap: anywhere;
 }
+// a title with the page's month beside it: the group is drawn in the header instead. No transform here: the open list of months is placed against the window.
+.main [data-page-head] {
+  position: fixed; z-index: 21; top: calc(var(--nx-visible-top, 0px) + env(safe-area-inset-top, 0px)); height: var(--head); display: flex; align-items: center; gap: 12px;
+  max-width: calc(min(100vw - var(--side) - 2 * var(--line-pad), var(--line-width)) - var(--actions));
+  h1 { position: static; transform: none; flex: 0 1 auto; min-width: 0; max-width: none; }
+}
 .noTitle { @include title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app:has(.main h1) .noTitle { display: none; }
 .back { display: none; }
 .topActions { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 8px; }
-.lang { display: inline-flex; align-items: center; gap: 6px; color: var(--nx-text-secondary); }
-.langSelect { min-height: 44px; border: 1px solid var(--nx-input-border); border-radius: 8px; background: var(--nx-surface); color: var(--nx-text); font: inherit; font-size: 0.875rem; padding: 0 0.5rem; }
-.account { margin-inline-end: -4px; }   // the visible edge, not the pressable box, is on the right line
-.accountButton {
-  list-style: none; display: flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; cursor: pointer; color: var(--nx-text); font-size: 0.875rem; font-weight: 500;
-  &::-webkit-details-marker { display: none; }
+// the language and the account: two white pill buttons
+.pill { display: inline-flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--nx-border); border-radius: 999px; background: var(--nx-surface); color: var(--nx-text); font: inherit; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer;
   &:hover { background: var(--nx-hover); }
+  &[aria-expanded='true'] { border-color: var(--nx-current); }
 }
-.avatar { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--nx-selected); color: var(--nx-on-selected); }
+.accountButton { min-width: 44px; padding-inline-start: 4px; }
+.avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--nx-avatar); color: var(--nx-on-avatar); font-size: 0.9375rem; font-weight: 600; line-height: 1; }
 .accountMore { display: grid; }
-.menu {
-  position: absolute; inset-inline-end: max(var(--line-pad), (100% - var(--line-width)) / 2); inset-block-start: calc(100% + 6px); box-sizing: border-box; width: min(280px, calc(100vw - 24px)); padding: 4px; max-height: calc(var(--nx-visible-height, 100dvh) - var(--head) - 16px); overflow-y: auto; overscroll-behavior: contain;
-  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px; box-shadow: 0 8px 24px var(--nx-shadow);
-}
-.menuNote { margin: 0 0 4px; padding: 8px 12px; font-size: 0.8125rem; color: var(--nx-text-secondary); border-block-end: 1px solid var(--nx-border); }
-.menuEmail { overflow-wrap: anywhere; }
-.menuPhone { display: none; }
+// position fixed (useFloating): the header never cuts it off
+.menu { position: fixed; z-index: 50; box-sizing: border-box; width: min(300px, calc(100vw - 16px)); padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--nx-radius-list); box-shadow: 0 8px 24px var(--nx-shadow); }
+.who { display: grid; gap: 2px; margin-block-end: 4px; padding: 10px 12px; border-radius: 12px; background: var(--nx-tile); font-size: 0.8125rem; line-height: 1.35; color: var(--nx-text-secondary); overflow-wrap: anywhere; strong { font-size: 0.9375rem; font-weight: 600; color: var(--nx-text); } }
+.menuTitle { margin: 0; padding: 6px 12px 2px; font-size: 0.8125rem; font-weight: 600; color: var(--nx-text-secondary); }
 .menuGroup { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--nx-border); }
 .menuItem {
-  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; text-align: start; text-decoration: none; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; text-align: start; text-decoration: none; cursor: pointer;
   &:hover { background: var(--nx-hover); }
 }
 .menuItem:focus-visible { outline-offset: -3px; }
@@ -127,16 +128,17 @@ $strip: 72px;
   position: relative; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; padding: 0 2px; background: none; border: 0; color: var(--nx-text); font: inherit; font-size: 0.75rem; line-height: 1.3; text-decoration: none; cursor: pointer;
   span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &:focus-visible { outline-offset: -3px; }
-  &[data-on] { font-weight: 700; &::before { content: ''; position: absolute; inset: 0 12% auto; height: 3px; background: var(--nx-active); } }
+  &[data-on] { font-weight: 700; &::before { content: ''; position: absolute; inset: 0 12% auto; height: 3px; background: var(--nx-current); } }
 }
 .sheet {
-  box-sizing: border-box; margin: auto 0 0; width: 100%; max-width: 100%; max-height: min(88dvh, var(--nx-visible-height, 100dvh)); padding: 0; border: 0; border-radius: 14px 14px 0 0; background: var(--nx-surface); color: var(--nx-text); overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; margin: auto 0 0; width: 100%; max-width: 100%; max-height: min(88dvh, var(--nx-visible-height, 100dvh)); padding: 0; border: 0; border-radius: var(--nx-radius-card) var(--nx-radius-card) 0 0; background: var(--nx-surface); color: var(--nx-text); overflow-y: auto; overscroll-behavior: contain;
   &::backdrop { background: var(--nx-scrim); }
 }
-.sheetIn { padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); .lang { padding: 4px 12px; } }
+.sheetIn { padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.sheetClose { display: flex; justify-content: flex-end; }
 .sheetHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block-end: 4px; background: var(--nx-surface); .apartment { flex: 1; font-size: 1rem; } }
 
-@media #{$small} { .accountRole, .accountMore { display: none; } .accountButton { padding: 0; justify-content: center; } }
+@media #{$small} { .accountRole { display: none; } .accountButton { gap: 4px; padding-inline-end: 10px; } }
 @media #{$tablet} {
   .app, .app[data-mini] { --side: #{$strip}; --actions: 230px; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 29; background: var(--nx-scrim); }
@@ -151,14 +153,13 @@ $strip: 72px;
 }
 @media #{$phone} {
   .app, .app[data-mini], .app[data-wide] { --side: 0px; --line-width: 100vw; --actions: 56px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .side, .topLang, .footFixed { display: none; }
+  .side, .topLang, .footFixed, .accountMore { display: none; }
+  .accountButton { justify-content: center; padding: 0; border-color: transparent; background: none; }
   .column { grid-column: 1; }
   .main h1 { font-size: 1.125rem !important; }
   .noTitle { font-size: 1.125rem; }
   .back { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-inline-start: -12px; border-radius: 8px; color: var(--nx-text); &:focus-visible { outline-offset: -3px; } }
   .app[data-back] .main h1 { margin-inline-start: 36px !important; max-width: calc(100vw - 2 * var(--line-pad) - var(--actions) - 36px); }
-  .menu { inset-inline-end: max(12px, env(safe-area-inset-right, 0px)); }
-  .menuPhone { display: grid; gap: 4px; padding: 4px 12px 8px; border-block-end: 1px solid var(--nx-border); .apartment { padding: 0; } }
   .footEnd { display: block; flex: none; }
   .phoneBar { display: flex; box-sizing: border-box; background: var(--nx-surface); border-block-start: 1px solid var(--nx-border); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 }
@@ -173,5 +174,6 @@ $strip: 72px;
   .side, .top, .phoneBar, .footEnd, .footFixed, .skip, .scrim { display: none !important; }
   .app, .column, .scroll { display: block; height: auto; overflow: visible; }
   .app { background: none; }
+  .main [data-page-head] { position: static; height: auto; max-width: none; }
   .main h1 { position: static; transform: none; display: block; max-width: none; overflow: visible; margin-block-end: 0.75rem !important; }
 }

@@ -2,7 +2,7 @@
 // Money, dates and flat numbers are formatted the same in every language; only the words change. Every key exists in all three languages
 // (checked by tests/unit/living-i18n.test.ts). The Telugu and Hindi wording needs a native speaker's review before release.
 export type Lang = 'en' | 'te' | 'hi'
-export const LANGS: { code: Lang; native: string }[] = [{ code: 'en', native: 'English' }, { code: 'te', native: 'తెలుగు' }, { code: 'hi', native: 'हिन्दी' }]
+export const LANGS: { code: Lang; native: string; english: string; letter: string }[] = [{ code: 'en', native: 'English', english: 'English', letter: 'A' }, { code: 'te', native: 'తెలుగు', english: 'Telugu', letter: 'అ' }, { code: 'hi', native: 'हिन्दी', english: 'Hindi', letter: 'अ' }]
 export const LANG_COOKIE = 'nx_living_lang'
 
 

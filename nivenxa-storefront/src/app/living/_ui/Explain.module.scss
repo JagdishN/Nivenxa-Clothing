@@ -8,7 +8,7 @@
     @media #{$touch} { width: 44px; height: 44px; margin: -8px; padding: 8px; &:hover { box-shadow: none; } }
   }
 }
-.panel { position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-start: var(--help-start, 0px); box-sizing: border-box; width: min(340px, calc(100vw - 64px)); max-height: 60vh; overflow: auto; padding: var(--nx-space-card); background: var(--nx-surface); color: var(--nx-text); border: 1px solid var(--nx-input-border); border-radius: var(--living-radius); box-shadow: 0 8px 24px var(--nx-shadow); font-size: 0.875rem; font-weight: 400; line-height: 1.45; text-align: start;
+.panel { position: absolute; z-index: 20; inset-block-start: calc(100% + 4px); inset-inline-start: var(--help-start, 0px); box-sizing: border-box; width: min(340px, calc(100vw - 64px)); max-height: 60vh; overflow: auto; padding: var(--nx-space-card); background: var(--nx-surface); color: var(--nx-text); border: 1px solid var(--nx-input-border); border-radius: var(--nx-radius-list); box-shadow: 0 8px 24px var(--nx-shadow); font-size: 0.875rem; font-weight: 400; line-height: 1.45; text-align: start;
   > * { margin: var(--nx-space-label) 0 0; }
   > strong { display: block; margin: 0; font-weight: 600; }
 }

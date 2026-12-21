@@ -1,6 +1,6 @@
 # Nivenxa Living: UI rules
 
-These rules apply to the look and feel of Nivenxa Living, served at `/living`. They cover the interface only. They include the owner's decisions of 21 December 2026.
+These rules apply to the look and feel of Nivenxa Living, served at `/living`. They cover the interface only. They include the owner's decisions of 21 December 2026, with the final look approved that evening.
 
 ## Scope
 
@@ -19,16 +19,21 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 
 | Use | Colour |
 |---|---|
-| **Peacock**: primary button, focus ring, one key link per section. Nothing else, except the app icon and charts | `#316977` |
+| **Peacock**: primary buttons, selected menu item, underline of the current tab, current step, the tick and tile of a selected list choice, focus ring, app icon, billing icons and charts | `#316977` |
+| Light Peacock: the background tint of Peacock (a selected row of a list, the ring of the current step) | `#E3EDEF` |
 | Primary button, hover | `#285763` |
 | Primary button, pressed | `#204751` |
-| **Deep Jamun**: headings, body text, active tab, active menu item, other links | `#4E2A3F` |
+| **Deep Jamun**: headings, body text and all links | `#4E2A3F` |
 | Secondary text | `#6B6560` |
 | Input borders | `#8C857E` |
-| Dividers and card borders | `#E4E0DA` |
+| Borders of the header, the menu and pill buttons | `#E4E0DA` |
+| Thin lines between rows in a card | `#EFECE8` |
 | Row and menu hover | `#F8F6F3` |
 | Disabled | `#6B6560` on `#ECE9E5` |
-| Avatar and text selection | `#4E2A3F` on `#EDE4E9` |
+| Text selection and the info icon | `#4E2A3F` on `#EDE4E9` |
+| Circle of the account | white on `#804868` |
+| Flat number, as a small label | `#70405C` on `#F3E8EE` |
+| Tile of an open item | `#F7F5F2` |
 | Page background | `#F4F2EF` |
 | Left menu background | `#ECE9E5` |
 | Header, cards and footer | white |
@@ -37,20 +42,42 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 |---|---|---|
 | Done | `#3F6B3A` | `#EAF1E6` |
 | Needs attention, including overdue | `#85560F` | `#FAF0DC` |
-| Error or rejected only | `#A3362B` | `#F9E9E6` |
+| Error or rejected (also dues, see Money) | `#A3362B` | `#F9E9E6` |
 | Information | `#5F5A55` | `#ECE9E5` |
 
 - No black, gold, dark teal or blue. The two darker Peacock values above are only for the hover and pressed primary button.
 - Status always shows a word, not colour alone.
+- Red is for dues, errors and rejected items. An error always has an icon and a message as well.
+
+### Links
+
+- Links are never Peacock. Links in the content are Deep Jamun and underlined.
+- A link that opens another page from a card also has a small arrow after it.
+- The links of the footer are not underlined.
+
+### Money
+
+| Amount | Tile | Label | Amount |
+|---|---|---|---|
+| Money the apartment has (bank balance, cash in hand) | `#E6F1E1` | `#3F6B3A` | `#2F5A2B` |
+| Dues (vendors, residents to repay, dues from earlier months) | `#FAE6E3` | `#A3362B` | `#A3362B` |
+| Resident advances | `#E6EAF6` | `#3E4C7A` | `#36446F` |
+| Still to collect this month | `#EBF2F4` | `#4A5A5E` | `#4E2A3F` |
+| Dues or advances of zero | `#F7F5F2` | `#6B6560` | `#4E2A3F` |
+
+- Use the shared amount tile. Red always means that there is something to pay or collect.
+- A bank or cash amount below zero has the colours of dues and keeps its minus sign.
+- Every amount keeps its label. Colour alone never carries the meaning.
+- Overview uses these colours now. Later pages get them when they are redesigned.
 
 ### Subject icons
 
 - Subject icons may use colour: a line icon in a rounded square. Each subject keeps its colour on every page.
-- In the heading of a main card: a 40px solid square in the subject's colour with a 24px white icon.
-- In a row inside a card: a 32px square with the light background.
-- These colours are for icons only, never for amounts, card backgrounds or status.
+- In the heading of a main card: a 40px square with 12px corners, the light background and a 22px icon in the subject's colour.
+- In a row inside a card: a 32px square with the light background, or a white one when the row is a tile.
+- These colours are for icons only, never for card backgrounds or status. Amounts have their own colours (Money).
 
-| Subject | Icon, and solid square | Light background |
+| Subject | Icon | Light background |
 |---|---|---|
 | Billing and collection | `#316977` | `#E3EDEF` |
 | Setup and financial position | `#804868` | `#F3E8EE` |
@@ -62,8 +89,7 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 
 ### Charts
 
-- Use Deep Jamun, Peacock and `#8C857E`, with different line styles and labels.
-- Peacock is allowed here as an exception, for charts only.
+- Use Deep Jamun, Peacock and `#8C857E`, with different line styles and labels. A single bar is Peacock.
 
 ## Type
 
@@ -80,14 +106,41 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - Split buttons are for related actions, not for the two sides of a decision. Wherever a person decides on a request, both choices stand side by side: Approve as the primary button and Reject as the secondary. Reject, or any other side of a decision, is never behind an arrow.
 - Dangerous actions have a Deep Jamun outline on the page and are solid Deep Jamun in the confirmation.
 - Tabs, filters and links never look like buttons.
-- The Peacock focus ring has a small gap around every item, also around Deep Jamun and Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
+- The Peacock focus ring has a small gap around every item, also around Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
+
+## Cards
+
+- White, 20px corners, 16px padding and no border. Shadow: `0 1px 2px rgba(78,42,63,0.05), 0 6px 20px rgba(78,42,63,0.06)`.
+- Overview: amounts stand in tiles with 14px corners. An open item is a `#F7F5F2` tile with 12px corners and a white icon square.
+- Pages with tables and forms: the same white card, with plain rows, thin `#EFECE8` lines and no tiles.
 
 ## Heading of a main card
 
-- Every main card starts with the same heading: the solid subject icon, then the title. An info icon may stand beside the title and one short line under it; a link or a count is on the right.
+- Every main card starts with the same heading: the subject icon in its 40px square, then the title. An info icon may stand beside the title and one short line under it; a link or a count is on the right.
 - Overview: Financial position has the bank icon, Collection the wallet, Needs attention the bell and Recent payments the payment card.
-- On phone the link on the right is shortened to one or two words, with the full wording as its accessible label. The title takes a second line before the link does.
+- On phone the link on the right is shortened to one or two words (Overview: "Dashboard" and "View all"), with the full wording as its accessible label. The title takes a second line before the link does.
 - Use this heading for the main cards of every page (the `icon` of the shared Card).
+- On phone, a button of the card stands below the title, as wide as the card, so that its label stays on one line.
+
+## Month of a page
+
+- The month stands in the header, beside the page title, as a dropdown: "December 2026", and "Dec 2026" on phone. There are no previous and next arrows.
+- The list is newest first, marks the chosen month and offers every month that can be opened, including future ones. Each month is a link to the same address as before.
+- The page's info icon comes after the month. On phone it moves into the first card.
+
+## Steps
+
+- Work done in steps has one white card with numbered circles joined by a line. Every step is a link, and the current one is marked for screen readers.
+- Current: solid Peacock with a light Peacock ring; on phone, its part of the bar is Peacock. To fix: amber, with the count. Not started: outlined. Waiting: grey. Done: green with a tick. The status always stands in words under the name.
+- On phone: "Step 1 of 5", the name of the step, a bar in as many parts as there are steps, any step that needs fixing, and "All steps", which opens the full list.
+- The buttons of a step stand in one white bar at the end of the content, with "Step 1 of 5" on the left. The bar stays visible while long content scrolls. On phone it does not stay fixed and its buttons are full width. A step with another main action keeps its buttons where they are.
+- "To check" beside a step lists the open points as short sentences. If there are none, it says so.
+
+## Forms in a side panel
+
+- A form that adds something opens in a side panel, full screen on phone, with Cancel and the main action at the bottom.
+- It shows only the fields the choices made so far need. A field that is hidden is cleared, so an old value is never sent.
+- A label says when a field is optional. An error stands beside its field, and what was typed stays when saving fails.
 
 ## Help
 
@@ -104,7 +157,7 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 
 ### Tabs of a section
 
-- One row at the top of the content, with a Deep Jamun underline on the current page. The tabs are links to the pages' own addresses.
+- One row at the top of the content, with a Peacock underline on the current page. The tabs are links to the pages' own addresses.
 - At most five tabs; the other pages are under More at the end of the row. On narrow screens, tabs that do not fit move into More. Never a second row.
 - When a page under More is open, its name stands in place of "More".
 - A page the role cannot open is not shown.
@@ -135,16 +188,23 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - Full height, on `#ECE9E5`.
 - The app name, the apartment name and the collapse button are at the top.
 - Only the sections, without nested links. A section stays active on all of its pages.
-- The active item is solid Deep Jamun with white text.
+- The active item is solid Peacock with white text.
 - All sections fit in a window 654px high without a scrollbar.
 
 ### Header
 
-- Beside the menu, white. The page title is on the left; the language and the avatar are on the right.
+- Beside the menu, white. The page title is on the left; the language and the account are on the right.
 - The page title is shown once, in the header. It is not repeated in the content.
-- The avatar replaces the "Administrator" button. For now it shows a person icon, the role and a down arrow, for everyone. Do not show a name or initials, and never use the flat owner's name. Names are a separate, later change.
-- The avatar's menu holds the current account actions, and the links to NIVENXA Technologies and NIVENXA Chess.
-- Phone and tablet show only the circle.
+- The language and the account are two white pill buttons, 44px high, with a `#E4E0DA` border and a small down arrow. The border is Peacock while its list is open.
+- The account button shows a `#804868` circle with a white letter, then the role. The letter is the first letter of the role, such as A for Administrator. Never use the flat owner's name.
+- The language list has one row per language: a tile with A, అ or अ, the language's own name, then its English name in small text.
+- The account menu starts with the role, the email (only when the page already has it) and the apartment name in a light grey block. Then the account's own links, the links to NIVENXA Technologies and NIVENXA Chess, and Sign out last.
+- Tablet shows the circle without the role. Phone shows only the circle, without a border or arrow.
+
+### Lists that open from a button
+
+- 16px corners and rows at least 48px high. The chosen row has a light Peacock background and a tick.
+- They work by keyboard, close on Escape or a press outside, and return focus to the button.
 
 ### Laptop
 
@@ -158,9 +218,9 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 ### Phone
 
 - Also used on any screen under 500px tall.
-- Header: page title and avatar circle, plus a back arrow below a main section.
-- Bottom bar: the first four sections the role can open, in menu order, then More. The order is kept in one small setting, so that it can change per role. If a role has five or fewer, show them all, and put the apartment name and language in the avatar menu.
-- More is a drawer with the apartment name, all sections the role can open, and language. It closes on selection, Escape and tapping outside, and returns focus to the button.
+- Header: page title and the account circle, plus a back arrow below a main section. The circle opens a panel from the bottom with the account block, Language, NIVENXA Technologies and NIVENXA Chess, and Sign out.
+- Bottom bar: the first four sections the role can open, in menu order, then More. The order is kept in one small setting, so that it can change per role. If a role has five or fewer, show them all.
+- More is a drawer with the apartment name and all sections the role can open. The language is in the account panel, not here. It closes on selection, Escape and tapping outside, and returns focus to the button.
 - Respect the notch and home bar areas. The on-screen keyboard must not cover the active field or its button.
 
 ### Footer
@@ -168,15 +228,16 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - Beside the menu, in the same white as the header.
 - One slim line: "© 2026 NIVENXA · India" on the left; Contact, Privacy Policy and Terms of Use on the right.
 - On phone, the footer sits at the end of the content, and the links to NIVENXA Technologies and NIVENXA Chess are also in More.
-- On pages without an avatar (such as the landing, sign-up, Terms and Privacy pages), the links to NIVENXA Technologies and NIVENXA Chess stay in the slim footer. There the footer comes after the content instead of staying on screen.
+- On pages without an account button (such as the landing, sign-up, Terms and Privacy pages), the links to NIVENXA Technologies and NIVENXA Chess stay in the slim footer. There the footer comes after the content instead of staying on screen.
 
 ## Layout
 
 - In the frame, the header and the menu stay fixed, and so does the footer except on phone. Only the content area scrolls.
-- Measure what fits against the visible area of the browser, not the screen: a laptop of 1366x768 shows 1366x654. Overview with four open items and five payments does not scroll there.
+- Measure what fits against the visible area of the browser, not the screen: a laptop of 1366x768 shows 1366x654.
 - No page may have two vertical scrollbars, and no page may scroll sideways.
 - Every screen must work on phone (under 768px), tablet (768 to 1199px) and laptop or larger (1200px and up).
-- Rows of open items are about 48px high and rows of payments about 38px.
+- Overview with four open items and five payments, and step 1 of Prepare bills, both fit there. Rows of open items are about 41px high and rows of payments about 38px.
+- On a phone, two amounts stand side by side only if both fit on one line. What the apartment owes becomes full-width rows, with the label on the left and the amount on the right. An amount is never cut off or shrunk.
 - Touch targets are at least 44px on phone and tablet, also rows and buttons that are lower with a mouse.
 - Nothing may depend on hover alone.
 - Side panels, dialogs, toasts and dropdowns appear above the header and footer.

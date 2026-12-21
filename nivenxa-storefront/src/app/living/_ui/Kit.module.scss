@@ -1,3 +1,4 @@
+@use './card' as *;
 @use './screens' as *;
 
 // What every page with the shared components has: the spacing between its parts, Deep Jamun radio buttons and check boxes, and fields that a phone does not zoom into.
@@ -26,7 +27,7 @@
 .sides { display: grid; gap: var(--nx-space-section); grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 1000px) { .sides { grid-template-columns: minmax(0, 1fr) 380px; } }
 
-.empty { display: grid; justify-items: center; gap: var(--nx-space-heading); padding: 24px var(--nx-space-card); text-align: center; color: var(--nx-text-secondary); background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius);
+.empty { display: grid; justify-items: center; gap: var(--nx-space-heading); padding: 24px var(--nx-space-card); text-align: center; color: var(--nx-text-secondary); @include card;
   p { margin: 0; max-width: 40rem; }
 }
 .emptyIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--nx-information-soft); color: var(--nx-information); }
@@ -41,6 +42,10 @@
   &:hover { background: var(--nx-hover); }
   @media #{$touch} { min-height: 44px; }
 }
+.short { display: none; }
+.headHelp { display: contents; }
+[data-page-head] .monthName { flex: none; min-width: 0; }
+@media #{$phone} { .long, .headHelp { display: none; } .short { display: inline; } }
 strong.monthName { justify-content: center; border-color: transparent; background: none; cursor: default; }
 
 .switch { position: relative; display: inline-flex; align-items: center; gap: var(--nx-space-heading); min-height: 40px; margin: 0; padding: 0; border: 0; background: none; color: var(--nx-text); font: inherit; text-align: start; cursor: pointer;

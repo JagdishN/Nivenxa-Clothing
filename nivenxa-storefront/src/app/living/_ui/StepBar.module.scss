@@ -1,0 +1,14 @@
+@use './card' as *;
+@use './screens' as *;
+
+.bar { position: sticky; inset-block-end: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-button) var(--nx-space-section); padding: var(--nx-space-heading) var(--nx-space-card); @include card; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-heading); min-width: 0; font-size: 0.9375rem; color: var(--nx-text); strong { font-weight: 600; } }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button); margin-inline-start: auto; }
+// what has the focus is never behind the bar
+:global([data-living-content]):has(.bar) { scroll-padding-block-end: 88px; }
+@media #{$phone} {
+  .bar { position: static; }
+  .actions { flex: 1 1 100%; > button { flex: 1 1 100%; } }
+  :global([data-living-content]):has(.bar) { scroll-padding-block-end: 16px; }
+}
+@media print { .bar { display: none; } }

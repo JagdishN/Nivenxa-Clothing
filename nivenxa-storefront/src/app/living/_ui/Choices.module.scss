@@ -12,7 +12,7 @@ $touch: '(pointer: coarse), (max-width: 1199.98px), (max-height: 499.98px)';
   &:first-child { padding-inline-start: 0; }
   &:hover { color: var(--nx-text); }
   &:focus-visible { outline-offset: -3px; }   // inside, as the row would cut it off
-  &[aria-current='page'] { color: var(--nx-text); font-weight: 600; border-block-end-color: var(--nx-active); }
+  &[aria-current='page'] { color: var(--nx-text); font-weight: 600; border-block-end-color: var(--nx-current); }
 }
 button.tab { flex: 0 1 auto; min-width: 0; }
 .tabName { overflow: hidden; text-overflow: ellipsis; }
@@ -41,21 +41,26 @@ button.tab { flex: 0 1 auto; min-width: 0; }
 // ── the open list, over everything (fixed: see Dropdown.tsx) ──
 .list {
   position: fixed; z-index: 50; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px;
-  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px; box-shadow: 0 8px 24px var(--nx-shadow);
+  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--nx-radius-list); box-shadow: 0 8px 24px var(--nx-shadow);
   ul { list-style: none; margin: 0; padding: 0; }
 }
 .group + .group { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--nx-border); }
 .groupName { margin: 0; padding: 8px 12px 4px; color: var(--nx-text-secondary); font-size: 0.8125rem; font-weight: 600; }
 .item {
-  display: flex; align-items: center; width: 100%; min-height: 36px; box-sizing: border-box; margin: 0; padding: 6px 12px; border: 0; border-radius: 6px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; line-height: 1.3; text-align: start; text-decoration: none; cursor: pointer;
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; box-sizing: border-box; margin: 0; padding: 6px 12px; border: 0; border-radius: 12px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; line-height: 1.3; text-align: start; text-decoration: none; cursor: pointer;
   &:hover { background: var(--nx-hover); }
-  &[aria-current] { background: var(--nx-selected); font-weight: 600; }
+  &[aria-current] { background: var(--nx-current-soft); font-weight: 600; }
   &:focus-visible { outline-offset: -3px; }
 }
+
+.text { flex: 1; min-width: 0; small { display: block; color: var(--nx-text-secondary); font-size: 0.8125rem; font-weight: 400; line-height: 1.25; } }
+.letter { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--nx-tile); color: var(--nx-text); font-weight: 600; }
+.item[aria-current] .letter { background: var(--nx-current); color: var(--nx-on-current); }
+.tick { flex: none; display: grid; color: var(--nx-current); }
 
 // the hidden copy the widths are measured in; its words are drawn by the stylesheet, so that they are in the page only once
 .ruler { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; overflow: hidden; visibility: hidden; > span { display: inline-flex; } [data-text] { font-weight: 600; } [data-text]::before { content: attr(data-text); white-space: pre; } }
 
-@media #{$touch} { .switch, .select { height: 44px; } .item { min-height: 44px; } }
+@media #{$touch} { .switch, .select { height: 44px; } }
 @media (forced-colors: active) { .part[aria-current='page'], .part[aria-selected='true'] { border-color: Highlight; } .tab[aria-current='page'] { border-color: Highlight; } }
 @media print { .tabs, .choices { display: none; } }
