@@ -35,6 +35,8 @@
     ".next-synthetic-accept/dev/types/**/*.ts",
     ".next-synthetic/types/**/*.ts",
     ".next-synthetic/dev/types/**/*.ts",
+    ".next-review/types/**/*.ts",
+    ".next-review/dev/types/**/*.ts",
     ".next-prodcheck/types/**/*.ts",
     ".next-prodcheck/dev/types/**/*.ts",
     "**/*.mts"

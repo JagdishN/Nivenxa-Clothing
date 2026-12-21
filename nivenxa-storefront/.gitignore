@@ -49,6 +49,8 @@ next-env.d.ts
 /.synthetic-storage/
 /.next-synthetic-accept/
 /.next-prodcheck/
+/.next-review/
+/.next-review-build.log
 /.next-prodcheck-build.log
 /.next-verify/
 /.next-corr/

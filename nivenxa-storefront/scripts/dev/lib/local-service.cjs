@@ -3,7 +3,7 @@
 // NORMAL PRODUCTION BUILD can be tested in a browser with signed-in people. The application is not changed and does not know: it uses its ordinary client, its ordinary session cookie and its ordinary proxy.
 // It is NOT Supabase: what it answers was written from the documented behaviour, only for the requests the Living screens make, and anything else is refused with an error instead of a guess.
 // Every request runs as the role `authenticated` with the person's id, in its own transaction, so the real row-level security and the real functions decide. The signing secret is made at start and never stored.
-const http = require('http'), crypto = require('crypto')
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path')
 const { Pool } = require('pg')
 const ID = /^[a-z_][a-z0-9_]*$/i, ident = (s) => { if (!ID.test(s)) throw bad('not a name: ' + s); return '"' + s + '"' }
 const bad = (m, code = 'PGRST100', status = 400) => Object.assign(new Error(m), { code, status })
@@ -11,8 +11,11 @@ const b64 = (x) => Buffer.from(x).toString('base64url')
 const splitTop = (s) => { const out = []; let d = 0, q = false, cur = ''; for (const ch of s) { if (ch === '"') q = !q; if (!q && ch === '(') d++; if (!q && ch === ')') d--; if (ch === ',' && d === 0 && !q) { out.push(cur.trim()); cur = '' } else cur += ch } if (cur.trim()) out.push(cur.trim()); return out }
 const OPS = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' }
 
-/** @param {{ databaseUrl: string, port: number }} o */
-exports.startLocalService = async ({ databaseUrl, port }) => {
+/**
+ * reviewCode and filesDir are only for the owner's review (scripts/dev/owner-review-env.cjs): with reviewCode the ordinary sign-in screen works, with this fixed code instead of an email; with filesDir documents can be
+ * uploaded and opened, under the real access rules of storage.objects, and their content is kept in that folder. The automated tests use neither.
+ * @param {{ databaseUrl: string, port: number, reviewCode?: string, filesDir?: string }} o */
+exports.startLocalService = async ({ databaseUrl, port, reviewCode, filesDir }) => {
   const host = new URL(databaseUrl); if (!/^(localhost|127\.0\.0\.1)$/.test(host.hostname) || !/^\/nivenxa_synthetic_[a-z0-9_]+$/.test(host.pathname)) throw new Error('Only a local synthetic database.')
   const pool = new Pool({ connectionString: databaseUrl, max: 8 }), secret = crypto.randomBytes(32), refresh = new Map(), revoked = new Set()
   pool.on('error', () => undefined)   // the test database was made anew between two suites
@@ -21,7 +24,8 @@ exports.startLocalService = async ({ databaseUrl, port }) => {
 
   const sign = (p) => { const h = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' })), b = b64(JSON.stringify(p)); return `${h}.${b}.${crypto.createHmac('sha256', secret).update(h + '.' + b).digest('base64url')}` }
   const userOf = (token) => { const [h, b, s] = String(token).split('.'); if (!s || crypto.createHmac('sha256', secret).update(h + '.' + b).digest('base64url') !== s) return null; const p = JSON.parse(Buffer.from(b, 'base64url')); return p.exp * 1000 > Date.now() && !revoked.has(p.session_id) ? p : null }
-  const person = (id) => ({ id, aud: 'authenticated', role: 'authenticated', email: `${id.slice(0, 2)}@synthetic.invalid`, app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' })
+  const emails = new Map()   // review only: the address the person signed in with
+  const person = (id) => ({ id, aud: 'authenticated', role: 'authenticated', email: emails.get(id) || `${id.slice(0, 2)}@synthetic.invalid`, app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' })
   const session = (id, seconds = 3600, sid = crypto.randomUUID()) => { const now = Math.floor(Date.now() / 1000), rt = crypto.randomBytes(12).toString('hex'); refresh.set(rt, { id, sid })
     return { access_token: sign({ sub: id, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + seconds, session_id: sid }), token_type: 'bearer', expires_in: seconds, expires_at: now + seconds, refresh_token: rt, user: person(id) } }
 
@@ -103,6 +107,35 @@ exports.startLocalService = async ({ databaseUrl, port }) => {
     })
   }
 
+  // ── review only: signing in with the fixed code, and files ──
+  const signIn = async (what, body) => {
+    const email = String(body.email || '').trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw Object.assign(new Error('Unable to validate email address: invalid format'), { status: 400, code: 'validation_failed' })
+    let u = (await pool.query('select id from auth.users where lower(email) = $1', [email])).rows[0]
+    if (what === 'otp') { if (!u && !body.create_user) throw Object.assign(new Error('Signups not allowed for otp'), { status: 422, code: 'otp_disabled' }); return {} }
+    if (body.token !== reviewCode) throw Object.assign(new Error('Token has expired or is invalid'), { status: 403, code: 'otp_expired' })
+    if (!u) u = (await pool.query('insert into auth.users (id, email) values (gen_random_uuid(), $1) returning id', [email])).rows[0]
+    emails.set(u.id, email); return session(u.id)
+  }
+  const knowEmail = async (id) => { if (reviewCode && !emails.has(id)) { const e = (await pool.query('select email from auth.users where id = $1', [id])).rows[0]; if (e) emails.set(id, e.email) } }
+  const signed = new Map()
+  async function files(req, url, raw, uid) {
+    const p = decodeURIComponent(url.pathname.replace('/storage/v1/object/', '')), json = () => JSON.parse(raw.toString() || '{}')
+    const split = (x) => { const i = x.indexOf('/'); return i < 0 ? [x, ''] : [x.slice(0, i), x.slice(i + 1)] }, disk = (b, n) => path.join(filesDir, crypto.createHash('sha256').update(b + '/' + n).digest('hex'))
+    const gone = () => Object.assign(new Error('Object not found'), { status: 400, code: 'not_found' })
+    const read = async (b, n) => { const o = await asUser(uid, false, (q) => q('select metadata from storage.objects where bucket_id = $1 and name = $2', [b, n])); if (!o.rowCount || !fs.existsSync(disk(b, n))) throw gone(); return { bytes: fs.readFileSync(disk(b, n)), type: (o.rows[0].metadata || {}).mimetype || 'application/octet-stream' } }
+    if (req.method === 'GET' && p.startsWith('sign/')) { const s = signed.get(url.searchParams.get('token')); if (!s || s.until < Date.now() || s.path !== p.slice(5)) throw gone(); return s.file }
+    if (req.method === 'POST' && p.startsWith('sign/')) { const file = await read(...split(p.slice(5))), token = crypto.randomBytes(16).toString('hex'); signed.set(token, { path: p.slice(5), file, until: Date.now() + (json().expiresIn || 600) * 1000 }); return { json: { signedURL: `/object/sign/${p.slice(5).split('/').map(encodeURIComponent).join('/')}?token=${token}` } } }
+    if (req.method === 'GET') return read(...split(p.replace(/^authenticated\//, '')))
+    if (req.method === 'DELETE') { const out = []; for (const n of json().prefixes || []) { const r = await asUser(uid, true, (q) => q('delete from storage.objects where bucket_id = $1 and name = $2 returning name', [p, n])); if (r.rowCount) { fs.rmSync(disk(p, n), { force: true }); out.push({ name: n }) } } return { json: out } }
+    if (req.method === 'POST') {
+      const [b, n] = split(p), type = String(req.headers['content-type'] || ''); let bytes = raw, mime = type
+      if (type.startsWith('multipart/')) { const form = await new Response(raw, { headers: { 'content-type': type } }).formData(), f = [...form.values()].find((v) => typeof v !== 'string'); bytes = Buffer.from(await f.arrayBuffer()); mime = f.type }
+      await asUser(uid, true, (q) => q('insert into storage.objects (bucket_id, name, owner, metadata) values ($1, $2, $3, $4)', [b, n, uid, JSON.stringify({ mimetype: mime, size: bytes.length })]))
+      fs.mkdirSync(filesDir, { recursive: true }); fs.writeFileSync(disk(b, n), bytes); return { json: { Key: p, Id: crypto.randomUUID() } }
+    }
+    throw bad('not part of the local service: ' + req.method + ' ' + url.pathname)
+  }
+
   const server = http.createServer(async (req, res) => {
     served++
     const send = (status, body, headers = {}) => { const text = body === null || body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body); res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*', ...headers }); res.end(req.method === 'HEAD' ? '' : text) }
@@ -119,7 +152,10 @@ exports.startLocalService = async ({ databaseUrl, port }) => {
       }
       if (fault.down) return req.socket.destroy()
       if (fault.delay) await new Promise((r) => setTimeout(r, fault.delay))
-      const url = new URL(req.url, 'http://x'), body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null, claims = userOf((req.headers.authorization || '').replace(/^Bearer /i, ''))
+      const url = new URL(req.url, 'http://x'), isFile = url.pathname.startsWith('/storage/v1/object/'), body = chunks.length && !isFile ? JSON.parse(Buffer.concat(chunks).toString()) : null, claims = userOf((req.headers.authorization || '').replace(/^Bearer /i, ''))
+      if (claims) await knowEmail(claims.sub)
+      if (isFile && filesDir) { const a = await files(req, url, Buffer.concat(chunks), claims && claims.sub); if (a.json) return send(200, a.json); res.writeHead(200, { 'content-type': a.type, 'content-length': a.bytes.length, 'access-control-allow-origin': '*' }); return res.end(a.bytes) }
+      if (reviewCode && (url.pathname === '/auth/v1/otp' || url.pathname === '/auth/v1/verify')) return send(200, await signIn(url.pathname.slice(9), body))
       if (url.pathname === '/auth/v1/.well-known/jwks.json') return send(200, { keys: [] })
       if (url.pathname === '/auth/v1/user') return claims ? send(200, person(claims.sub)) : send(403, { code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' })
       if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') { const r = refresh.get(body.refresh_token); if (!r || revoked.has(r.sid)) return send(400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }); return send(200, session(r.id, 3600, r.sid)) }
@@ -127,7 +163,7 @@ exports.startLocalService = async ({ databaseUrl, port }) => {
       if (!url.pathname.startsWith('/rest/v1/')) return send(404, { message: 'not part of the local service: ' + url.pathname })
       if (req.headers.authorization && !claims && (req.headers.authorization.match(/\./g) || []).length === 2) return send(401, { code: 'PGRST303', message: 'JWT expired' })
       const a = await rest(req, url, body, claims && claims.sub); send(a.status, a.raw ?? a.body, a.range ? { 'content-range': a.range } : {})
-    } catch (e) { send(e.status || (e.code === '42501' ? 403 : e.code === '23505' ? 409 : 400), { code: e.code || 'XX000', message: e.message, details: null, hint: null }) }
+    } catch (e) { send(e.status || (e.code === '42501' ? 403 : e.code === '23505' ? 409 : 400), { code: e.code || 'XX000', message: e.message, details: null, hint: null, ...(req.url.startsWith('/auth/') ? { error_code: e.code, msg: e.message } : {}) }) }
   })
   await new Promise((r, j) => { server.once('error', j); server.listen(port, '127.0.0.1', r) })
   return {
