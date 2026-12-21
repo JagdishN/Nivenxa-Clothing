@@ -12,7 +12,8 @@ import { currentFinanceMode, currentLifecycle } from '@/lib/living/lifecycle'
 import LifecycleNotice from './LifecycleNotice'
 import ApartmentGuard from './ApartmentGuard'
 import ActionGuard from './ActionGuard'
-import AppShell, { NAV_COOKIE } from '../_ui/AppShell'
+import AppShell from '../_ui/AppShell'
+import { NAV_COOKIE } from '../_ui/nav'
 import { ToastProvider } from '../_ui/Toast'
 import { getZoneForDisplay } from '@/lib/living/region'
 import { ZoneProvider } from '../_ui/ZoneContext'
@@ -45,7 +46,7 @@ export default async function LivingAppLayout({ children }: { children: React.Re
   const [lang, jar, mode, lifecycle, zone] = await Promise.all([getLang(), cookies(), currentFinanceMode(), currentLifecycle(), getZoneForDisplay(supabase, apartment.id)])
   return (
     <>
-      {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: '#1f1f1f', color: '#fff', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
+      {syntheticUiEnabled() ? <div role="note" data-synthetic-banner style={{ background: 'var(--nx-active)', color: 'var(--nx-on-active)', padding: '0.5rem 1rem', fontWeight: 600 }}>SYNTHETIC UI TEST MODE: synthetic people and data on a local database. This is not real sign-in and not Supabase.</div> : null}
       <LangProvider lang={lang}>
       <ZoneProvider zone={zone}>
       <ToastProvider>
@@ -54,7 +55,7 @@ export default async function LivingAppLayout({ children }: { children: React.Re
         <ApartmentGuard renderedChoice={chosenApartment} apartmentName={apartment.name} />
         <div id="nx-living-app">
         <AppShell role={membership.role} financeModule={mode === 'new'} apartmentName={apartment.name} lang={lang} initialMini={jar.get(NAV_COOKIE)?.value === 'mini'}
-          userId={userId} email={email} onSignOut={signOutAction} footer={<LivingFooter lang={lang} wide />}>
+          userId={userId} email={email} onSignOut={signOutAction} footer={<LivingFooter lang={lang} />}>
           <div className={theme.pageShell}>{mode === 'migrating' ? <LifecycleNotice mode={mode} lifecycle={lifecycle} manager={membership.role === 'admin' || membership.role === 'treasurer'} lang={lang} /> : null}{children}</div>
         </AppShell>
         </div>

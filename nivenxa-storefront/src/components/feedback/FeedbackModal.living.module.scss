@@ -6,7 +6,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(43, 38, 32, 0.4);
+  background: var(--nx-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17,7 +17,7 @@
   position: relative;
   width: 100%;
   max-width: 400px;
-  max-height: calc(100vh - 3rem);
+  max-height: calc(var(--nx-visible-height, 100dvh) - 3rem);
   overflow-y: auto;
   background: var(--living-paper-raised);
   border: 1px solid var(--living-rule);
@@ -226,7 +226,7 @@
   height: 1rem;
   border-radius: 50%;
   background: var(--living-paper-raised);
-  box-shadow: 0 1px 2px rgba(43, 38, 32, 0.25);
+  box-shadow: 0 1px 2px var(--nx-shadow);
   transition: transform 0.15s ease;
 }
 
@@ -244,7 +244,7 @@
   margin: 0.7rem 0 0;
 }
 
-// Matches LivingTheme.module.scss's .button exactly — dark ink, 6px
+// Matches LivingTheme.module.scss's .button exactly — Peacock, 6px
 // radius, no pill/purple treatment; feedback should look like it belongs
 // to the same toolkit as every other Living form.
 .submitBtn {
@@ -252,19 +252,25 @@
   margin-top: 1.1rem;
   padding: 0.65rem 1.2rem;
   border-radius: 6px;
-  border: 1px solid var(--living-ink);
-  background: var(--living-ink);
-  color: var(--living-paper-raised);
+  border: 1px solid var(--nx-primary);
+  background: var(--nx-primary);
+  color: var(--nx-on-primary);
   font-size: 0.9rem;
   font-weight: 600;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    opacity: 0.88;
+    background: var(--nx-primary-hover);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--nx-primary-pressed);
   }
 
   &:disabled {
-    opacity: 0.45;
+    background: var(--nx-disabled-background);
+    border-color: var(--nx-disabled-background);
+    color: var(--nx-disabled-text);
     cursor: not-allowed;
   }
 }

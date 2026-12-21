@@ -3,4 +3,10 @@
   header {
     display: none;
   }
+  /* the frame is as tall as the window; on paper the whole page is needed */
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+  }
 }

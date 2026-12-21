@@ -1,0 +1,20 @@
+// The shared page, section and card (docs/living-ui-rules.md, Spacing). All spacing comes from the --nx-space-* variables in tokens.ts.
+@use './line';
+
+.page { @include line.line; padding-block: var(--line-pad); }
+
+// The page gives the space at its edges; what a page starts or ends with adds none.
+.page > div > :first-child, .page > div > :first-child > :first-child { margin-block-start: 0; }
+.page > div > :last-child, .page > div > :last-child > :last-child { margin-block-end: 0; }
+
+.section { margin-block: var(--nx-space-section); }
+.section:first-child { margin-block-start: 0; }
+.section:last-child { margin-block-end: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-button) var(--nx-space-section); margin-block-end: var(--nx-space-heading); }
+.title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--nx-heading); }
+
+.card { box-sizing: border-box; min-width: 0; padding: var(--nx-space-card); background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); }
+.card > :last-child { margin-block-end: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--nx-space-section); }
+
+@media print { .page { max-width: none; padding: 0; } }

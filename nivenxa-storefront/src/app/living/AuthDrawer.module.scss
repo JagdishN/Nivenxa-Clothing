@@ -1,7 +1,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(43, 38, 32, 0.35);
+  background: var(--nx-scrim);
   z-index: 900;
 }
 
@@ -9,10 +9,10 @@
   position: fixed;
   top: 0;
   right: 0;
-  bottom: 0;
+  height: var(--nx-visible-height, 100dvh);
   width: min(26rem, 100vw);
   background: var(--living-paper-raised);
-  box-shadow: -8px 0 32px rgba(43, 38, 32, 0.18);
+  box-shadow: -8px 0 32px var(--nx-shadow);
   z-index: 901;
   overflow-y: auto;
   padding: 2.25rem 1.75rem 3rem;
@@ -153,5 +153,5 @@
 }
 
 .trouble { margin-top: 1.75rem; border-top: 1px solid var(--nx-border); padding-top: 0.75rem; font-size: 0.9rem; }
-.trouble summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--nx-primary-hover); font-weight: 600; }
+.trouble summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--nx-text); font-weight: 600; }
 .trouble ul { margin: 0.25rem 0 0; padding-inline-start: 1.1rem; display: grid; gap: 0.4rem; color: var(--nx-text-secondary); line-height: 1.45; }

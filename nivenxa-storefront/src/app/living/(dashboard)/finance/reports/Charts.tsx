@@ -1,12 +1,16 @@
 'use client'
-import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
 import s from '@/app/living/_ui/ui.module.scss'
 import c from './reports.module.scss'
 
 // Charts for the financial reports. They draw figures the database already worked out; they add nothing up except where a caller passes totals.
-// Colours: three validated series hues (light surface #FFFFFF; CVD and normal-vision separation checked), assigned in fixed order, never cycled.
+// Colours (docs/living-ui-rules.md, Charts): Deep Jamun, Peacock and grey, in fixed order, never cycled. Each series also has its own line style or fill pattern, in the legend
+// and the tooltip as well, so that colour alone never tells two series apart.
 // Every chart has a legend for two or more series, a tooltip on hover and on keyboard focus (arrow keys), and a table view with the same numbers.
-export const SERIES = ['#007C99', '#BD7A1F', '#9A4580'] as const
+export const SERIES = ['var(--nx-chart-1)', 'var(--nx-chart-2)', 'var(--nx-chart-3)'] as const
+const DASH = [undefined, '7 5', '2 5'] as const
+/** A sample of the series as it is drawn: solid, striped or dotted. */
+const swatch = (i: number) => ({ background: i === 0 ? SERIES[0] : i === 1 ? `repeating-linear-gradient(45deg, ${SERIES[1]} 0 3px, var(--nx-surface) 3px 5px)` : `radial-gradient(circle, ${SERIES[2]} 1.4px, var(--nx-surface) 1.7px) 0 0 / 4px 4px` })
 export interface Series { name: string; values: number[] }
 /** A column series may have gaps: null is drawn as no column and read out as the chart's missing text (for example a month with no approved budget), never as zero. */
 export interface ColumnSeries { name: string; values: (number | null)[] }
@@ -37,7 +41,7 @@ function useWidth() {
 
 function Legend({ names }: { names: string[] }) {
   if (names.length < 2) return null
-  return <ul className={c.legend}>{names.map((n, i) => <li key={n}><span className={c.swatch} style={{ background: SERIES[i] }} aria-hidden="true" />{n}</li>)}</ul>
+  return <ul className={c.legend}>{names.map((n, i) => <li key={n}><span className={c.swatch} style={{ ...swatch(i), border: `1px solid ${SERIES[i]}` }} aria-hidden="true" />{n}</li>)}</ul>
 }
 function TableView({ caption, head, rows, label }: { caption: string; head: string[]; rows: (string | number)[][]; label: string }) {
   return (
@@ -64,12 +68,12 @@ function barPath(x: number, w: number, y0: number, y1: number, horizontal = fals
 
 function Tip({ x, y, width, title, lines, f, missing = '—' }: { x: number; y: number; width: number; title: string; lines: { name: string; value: number | null; i: number }[]; f: Fmt; missing?: string }) {
   const left = Math.max(8, Math.min(x + 12, width - 264))
-  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ background: SERIES[l.i] }} aria-hidden="true" />{l.name}: <b>{l.value == null ? missing : money(f, l.value)}</b></span>)}</div>
+  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ ...swatch(l.i), border: `1px solid ${SERIES[l.i]}` }} aria-hidden="true" />{l.name}: <b>{l.value == null ? missing : money(f, l.value)}</b></span>)}</div>
 }
 
 /** Paired columns per period (for example billed and collected). */
 export function ColumnChart({ title, note, labels, series, fmt, tableLabel, periodLabel, missing = '—' }: { title: string; note?: string; labels: string[]; series: ColumnSeries[]; fmt: Fmt; tableLabel: string; periodLabel: string; missing?: string }) {
-  const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null)
+  const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null); const pid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const H = 240, L = 52, R = 8, T = 12, B = 44
   const all = series.flatMap((x) => x.values.filter((v): v is number => v != null)), ticks = niceTicks(Math.min(...all, 0), Math.max(...all, 0)), lo = ticks[0], hi = ticks[ticks.length - 1]
   const show = (v: number | null | undefined) => v == null ? missing : money(fmt, v)
@@ -85,12 +89,16 @@ export function ColumnChart({ title, note, labels, series, fmt, tableLabel, peri
       <Legend names={series.map((x) => x.name)} />
       <div ref={ref} className={c.plot}>
         <svg width={width} height={H} role="img" aria-label={`${title}. ${summary}`} tabIndex={0} onPointerMove={pick} onPointerLeave={() => setHot(null)} onKeyDown={key} onBlur={() => setHot(null)}>
+          <defs>
+            <pattern id={`${pid}-1`} width={5} height={5} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={5} height={5} fill="var(--nx-surface)" /><rect width={3} height={5} fill={SERIES[1]} /></pattern>
+            <pattern id={`${pid}-2`} width={4} height={4} patternUnits="userSpaceOnUse"><rect width={4} height={4} fill="var(--nx-surface)" /><circle cx={2} cy={2} r={1.4} fill={SERIES[2]} /></pattern>
+          </defs>
           {ticks.map((v) => <g key={v}><line x1={L} x2={width - R} y1={y(v)} y2={y(v)} className={v === 0 ? c.base : c.grid} /><text x={L - 6} y={y(v) + 4} textAnchor="end" className={c.tick}>{tick(fmt, v)}</text></g>)}
           {labels.map((l, i) => {
             const x0 = L + band * i + (band - group) / 2
             return <g key={i}>
               {hot === i ? <rect x={L + band * i} y={T} width={band} height={H - T - B} className={c.hot} /> : null}
-              {series.map((sr, k) => sr.values[i] == null ? null : <path key={k} d={barPath(x0 + k * (bw + 2), bw, y(0), y(sr.values[i] ?? 0))} fill={SERIES[k]} />)}
+              {series.map((sr, k) => sr.values[i] == null ? null : <path key={k} d={barPath(x0 + k * (bw + 2), bw, y(0), y(sr.values[i] ?? 0))} fill={k === 0 ? SERIES[0] : `url(#${pid}-${k})`} stroke={SERIES[k]} strokeWidth={1} />)}
               {i % every === 0 ? <text x={L + band * i + band / 2} y={H - B + 16} textAnchor="middle" className={c.tick}>{l}</text> : null}
             </g>
           })}
@@ -124,8 +132,8 @@ export function LineChart({ title, note, labels, series, fmt, tableLabel, period
           {labels.map((l, i) => i % every === 0 ? <text key={i} x={x(i)} y={H - B + 16} textAnchor="middle" className={c.tick}>{l}</text> : null)}
           {hot != null ? <line x1={x(hot)} x2={x(hot)} y1={T} y2={H - B} className={c.cross} /> : null}
           {series.map((sr, k) => <g key={k}>
-            {labels.length > 1 ? <polyline points={sr.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={SERIES[k]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" /> : null}
-            {sr.values.map((v, i) => (i === sr.values.length - 1 || hot === i || labels.length === 1) ? <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={SERIES[k]} stroke="#FFFFFF" strokeWidth={2} /> : null)}
+            {labels.length > 1 ? <polyline points={sr.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={SERIES[k]} strokeWidth={2} strokeDasharray={DASH[k]} strokeLinejoin="round" strokeLinecap="round" /> : null}
+            {sr.values.map((v, i) => (i === sr.values.length - 1 || hot === i || labels.length === 1) ? <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={SERIES[k]} stroke="var(--nx-surface)" strokeWidth={2} /> : null)}
           </g>)}
         </svg>
         {hot != null ? <Tip x={x(hot)} y={T} width={width} title={labels[hot]} lines={series.map((sr, i) => ({ name: sr.name, value: sr.values[hot] ?? 0, i }))} f={fmt} /> : null}

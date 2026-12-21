@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// One compact footer across Chess, Living and Technologies (Studio excluded and unchanged). Read-only.
+// One compact footer across Chess and Technologies; Living has its own slim footer (docs/living-ui-rules.md). Studio excluded and unchanged. Read-only.
 
 const DESKTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
@@ -25,13 +25,9 @@ const ROUTES: Array<[keyof typeof APPS, string]> = [
   ['chess', '/chess/login'],
   ['chess', '/chess/terms'],
   ['chess', '/chess/privacy'],
-  ['living', '/living'],
-  ['living', '/living/login'],
-  ['living', '/living/signup'],
-  ['living', '/living/terms'],
-  ['living', '/living/privacy'],
   ['technologies', '/technologies'],
 ]
+const LIVING_ROUTES = ['/living', '/living/login', '/living/signup', '/living/terms', '/living/privacy']
 
 async function visibleFooters(page: Page) {
   return page.evaluate(() =>
@@ -93,6 +89,28 @@ test.describe('the same complete footer on every route', () => {
   }
 })
 
+test.describe('Living: the slim footer on every page without an avatar', () => {
+  test.use({ viewport: DESKTOP })
+
+  for (const path of LIVING_ROUTES) {
+    test(`${path}`, async ({ page }) => {
+      await page.goto(path, { waitUntil: 'networkidle' })
+      expect(await visibleFooters(page), 'exactly one footer').toHaveLength(1)
+      const footer = page.locator('footer:visible')
+      await expect(footer).toHaveAttribute('aria-label', 'NIVENXA Living footer')
+      await expect(footer.locator('button, details, summary, [aria-expanded]')).toHaveCount(0)
+      await expect(footer.getByText(/^© \d{4} NIVENXA · India$/)).toBeVisible()
+      const links = footer.getByRole('link')
+      expect(await links.allInnerTexts()).toEqual(['NIVENXA Technologies', 'NIVENXA Chess', 'Contact', 'Privacy Policy', 'Terms of Use'])
+      const hrefs = await links.evaluateAll((a) => a.map((x) => x.getAttribute('href')))
+      expect(hrefs[2]).toMatch(APPS.living.contact)
+      expect([...hrefs.slice(0, 2), ...hrefs.slice(3)]).toEqual(['/technologies', '/chess', '/living/privacy', '/living/terms'])
+      expect((await visibleFooters(page))[0].height, 'one slim line').toBeLessThanOrEqual(42)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
+  }
+})
+
 test.describe('narrow screens and zoom', () => {
   test('phone: everything visible, two-column links, 36px+ targets, no overflow', async ({ page }) => {
     await page.setViewportSize(PHONE)
@@ -142,6 +160,7 @@ test.describe('accessibility basics', () => {
       const bg = await footer.evaluate((f) => getComputedStyle(f).backgroundColor)
       const colours = await footer.evaluate((f) => {
         const c = (sel: string) => getComputedStyle(f.querySelector(sel)!).color
+        if (!f.querySelector('h2')) return { link: c('a'), copy: c('p') } // Living's slim footer
         return { appName: c('p span:first-child'), by: c('p span:last-child'), title: c('h2'), desc: c('p'), link: c('a'), copy: c('p:last-child') }
       })
       for (const [label, colour] of Object.entries(colours)) expect(ratio(colour, bg), `${app} ${label}`).toBeGreaterThanOrEqual(4.5)

@@ -80,10 +80,7 @@ export function LoadingState({ label, rows = 3 }: { label: string; rows?: number
     </div>
   )
 }
-/** A titled block of a page. */
-export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  return <section className={s.section}><div className={s.sectionHead}><h2 className={s.sectionTitle}>{title}</h2>{actions}</div>{children}</section>
-}
+export { Page, Section, Card, CardGrid } from './Page'
 /** A share shown as a bar with its words beside it (the words carry the meaning; the bar is decoration). `pct` null shows an empty track. */
 export function Meter({ pct, label }: { pct: number | null; label: ReactNode }) {
   return (

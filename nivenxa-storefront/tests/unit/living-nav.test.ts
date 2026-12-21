@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeFor, navFor, navHrefs, PHONE_KEYS, SHELL_TEXT } from '../../src/app/living/_ui/nav'
+import { activeFor, navFor, navHrefs, phoneBar, backFor, SHELL_TEXT } from '../../src/app/living/_ui/nav'
 
 // The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx), plus the pages added on purpose since (ADDED). Nothing else may appear or disappear.
 const ADDED = { admin: ['/living/start'], treasurer: ['/living/start'], owner: [] as string[] } // step 2: Getting started
@@ -37,11 +37,30 @@ test('every menu label exists in English, Telugu and Hindi with the same placeho
   }
   for (const role of ['admin', 'treasurer', 'owner'] as const) for (const a of navFor(role, true)) { assert.ok(SHELL_TEXT[a.key]); for (const x of a.items) assert.ok(SHELL_TEXT[x.key]) }
 })
-test('the phone bar shows four areas that exist for the role', () => {
-  for (const role of ['admin', 'treasurer', 'owner'] as const) {
-    assert.equal(PHONE_KEYS[role].length, 4)
-    for (const k of PHONE_KEYS[role]) assert.ok(navFor(role, true).some((a) => a.key === k), `${role} ${k}`)
+test('the phone bar shows the first four sections the role can open, then More', () => {
+  for (const role of ['admin', 'treasurer', 'owner'] as const) for (const fm of [false, true]) {
+    const areas = navFor(role, fm), bar = phoneBar(areas, role)
+    assert.equal(bar.more, true)
+    assert.deepEqual(bar.shown.map((a) => a.key), areas.slice(0, 4).map((a) => a.key))
   }
+  assert.deepEqual(phoneBar(navFor('admin', true), 'admin').shown.map((a) => a.key), ['overview', 'billing', 'expenses', 'payments'])
+})
+test('a role with five sections or fewer has them all in the phone bar and no More', () => {
+  const five = navFor('admin', true).slice(0, 5)
+  assert.deepEqual(phoneBar(five, 'admin'), { shown: five, more: false })
+})
+test('one setting changes the order of the phone bar for a role; a section the role cannot open is skipped', () => {
+  const areas = navFor('admin', true), bar = { places: 4, all: 5, order: { admin: ['payments', 'nothing'] } }
+  assert.deepEqual(phoneBar(areas, 'admin', bar).shown.map((a) => a.key), ['payments', 'overview', 'billing', 'expenses'])
+  assert.deepEqual(phoneBar(areas, 'treasurer', bar).shown.map((a) => a.key), ['overview', 'billing', 'expenses', 'payments'])
+})
+test('the back arrow leads to the section, or to the page a record belongs to; a main section has none', () => {
+  const areas = navFor('admin', true)
+  assert.equal(backFor(areas, '/living/home'), null)
+  assert.equal(backFor(areas, '/living/finance/payments'), null)
+  assert.equal(backFor(areas, '/living/finance/receipts'), '/living/finance/payments')
+  assert.equal(backFor(areas, '/living/meetings/abc'), '/living/meetings')
+  assert.equal(backFor(areas, '/living/apartments'), '/living/home')
 })
 test('the current page is found by the longest matching link', () => {
   const areas = navFor('admin', true)

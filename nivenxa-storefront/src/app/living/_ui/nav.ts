@@ -54,8 +54,18 @@ export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
 export const navHrefs = (role: LivingRole, financeModule: boolean): string[] => [...new Set(navFor(role, financeModule).flatMap((a) => [a.href, ...a.items.map((x) => x.href)]))].sort()
 /** Shorter words for the phone bar, where each label has about 75 px. */
 export const PHONE_LABEL: Partial<Record<NavKey, ShellKey>> = { myPayments: 'payments', accountHistory: 'historyShort', billing: 'bills' }
-/** The phone bar: four areas and "More". */
-export const PHONE_KEYS: Record<LivingRole, NavKey[]> = { admin: ['overview', 'billing', 'payments', 'reports'], treasurer: ['overview', 'billing', 'payments', 'reports'], owner: ['home', 'myBills', 'myPayments', 'accountHistory'] }
+/** Remembers whether the menu is collapsed. Kept here and not in AppShell: the server reads it too, and a server file cannot read a value from a 'use client' file. */
+export const NAV_COOKIE = 'nx_living_nav'
+/**
+ * The phone bar. `places` sections and "More", or all of them when a role has at most `all` (then it needs no "More"). The sections come in menu order; to start a role's bar with others,
+ * name them here, for example order: { owner: ['overview', 'payments'] } (a section the role cannot open is skipped).
+ */
+export const PHONE_BAR: { places: number; all: number; order: Partial<Record<LivingRole, string[]>> } = { places: 4, all: 5, order: {} }
+export function phoneBar(areas: NavArea[], role: LivingRole, bar = PHONE_BAR): { shown: NavArea[]; more: boolean } {
+  if (areas.length <= bar.all) return { shown: areas, more: false }
+  const first = (bar.order[role] ?? []).flatMap((k) => areas.filter((a) => a.key === k))
+  return { shown: [...first, ...areas.filter((a) => !first.includes(a))].slice(0, bar.places), more: true }
+}
 
 const match = (path: string, href: string) => (href === '/living/home' ? path === href : path === href || path.startsWith(href + '/'))
 /** The area and page the reader is on: the longest matching link wins, so "/living/billing/ledgers" is Payments, not Billing. */
@@ -64,6 +74,16 @@ export function activeFor(areas: NavArea[], path: string): { area: NavKey | null
   for (const a of areas) for (const href of [a.href, ...a.items.map((x) => x.href)]) if (match(path, href) && (!best || href.length > best.href.length)) best = { area: a.key, href }
   return { area: best?.area ?? null, item: best?.href ?? null }
 }
+/** Where the phone's back arrow leads: from a page inside a section to that section, from anything deeper to the page it belongs to. Null on a main section (no arrow). */
+export function backFor(areas: NavArea[], path: string): string | null {
+  if (areas.some((a) => a.href === path)) return null
+  const { area, item } = activeFor(areas, path)
+  if (!area || !item) return '/living/home'
+  return item === path ? areas.find((a) => a.key === area)!.href : item
+}
+/** Pages whose main content is a wide table get a wider content area (1440 instead of 1200 px). */
+const WIDE = ['/living/bills', '/living/billing/ledgers', '/living/maintenance', '/living/water', '/living/statements', '/living/finance/billing', '/living/finance/ledger', '/living/finance/water', '/living/finance/history', '/living/finance/reports']
+export const isWide = (path: string): boolean => WIDE.some((h) => match(path, h))
 
 type Entry = Record<Lang, string>
 export const SHELL_TEXT = {
@@ -135,6 +155,8 @@ export const SHELL_TEXT = {
   terms: { en: 'Terms', te: 'నిబంధనలు', hi: 'शर्तें' },
   privacy: { en: 'Privacy', te: 'గోప్యత', hi: 'गोपनीयता' },
   signOut: { en: 'Sign out', te: 'లాగ్ అవుట్', hi: 'साइन आउट' },
+  back: { en: 'Back', te: 'వెనుకకు', hi: 'वापस' },
+  accountAs: { en: 'Account, signed in as {role}', te: 'ఖాతా, {role} గా లాగిన్ అయ్యారు', hi: 'खाता, {role} के रूप में साइन इन' },
   close: { en: 'Close', te: 'మూసివేయండి', hi: 'बंद करें' },
   language: { en: 'Language', te: 'భాష', hi: 'भाषा' },
   roleAdmin: { en: 'Administrator', te: 'నిర్వాహకులు', hi: 'प्रशासक' },

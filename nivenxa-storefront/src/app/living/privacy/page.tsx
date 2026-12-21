@@ -4,9 +4,8 @@ import { LEGAL_ENTITY } from '@/lib/legalEntity'
 import PolicyStats, { type PolicyStat } from '@/components/policy/PolicyStats'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
 import PolicyHelp from '@/components/policy/PolicyHelp'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
-import PageShell from '@/components/global/PageShell'
-import styles from './LivingPrivacy.module.scss'
+import LegalFrame from '../_ui/LegalFrame'
+import styles from '../_ui/Legal.module.scss'
 import { seoMetadata } from '@/lib/seo'
 
 export const metadata = seoMetadata({
@@ -24,9 +23,7 @@ const STATS: PolicyStat[] = [
 
 export default function LivingPrivacyPage() {
   return (
-    // The legal texts exist in English only: declared as English so a screen reader set to Telugu or Hindi reads them correctly (PG-D5).
-    <div lang="en">
-    <PageShell footer={<AppFooter app="living" />}>
+    <LegalFrame>
       <div className={styles.page}>
         <div className={styles.hero}>
           <p className={styles.eyebrow}>NIVENXA LIVING / PRIVACY</p>
@@ -52,7 +49,6 @@ export default function LivingPrivacyPage() {
           mailtoHref={`mailto:${LEGAL_ENTITY.email}?subject=Nivenxa%20Living%20privacy%20request`}
         />
       </div>
-    </PageShell>
-    </div>
+    </LegalFrame>
   )
 }

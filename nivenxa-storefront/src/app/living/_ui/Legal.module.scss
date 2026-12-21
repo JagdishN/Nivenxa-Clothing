@@ -1,0 +1,30 @@
+@use './line';
+// Living's look for Terms and Privacy. The shared policy components (src/components/policy) are also used by Chess, Studio and the parent site, so they are not edited: their colours are
+// set from here, through the variables they read (LivingTheme.module.scss) and, where a colour is typed into them, by the name of the part.
+.main { flex: 1; width: 100%; }
+// a reading column: the header, the text and the footer share its left and right line
+.frame { --line-width: 48rem; }
+.page { @include line.line; padding-block: 2.5rem 4rem; }
+.hero { margin-bottom: 2rem; }
+.eyebrow { margin: 0 0 0.75rem; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; color: var(--nx-text-secondary); }
+.title { margin: 0 0 0.5rem; font-size: clamp(1.625rem, 4vw, 2rem); font-weight: 600; line-height: 1.25; color: var(--nx-heading); }
+.subtitle { margin: 0 0 0.5rem; font-size: 1.0625rem; color: var(--nx-text); }
+.lastUpdated { margin: 0; font-size: 0.8125rem; color: var(--nx-text-secondary); }
+.intro {
+  margin-bottom: 2rem; font-size: 0.9375rem; line-height: 1.75; color: var(--nx-text);
+  a { color: var(--nx-text); text-decoration: underline; text-underline-offset: 2px; }
+}
+.page {
+  :is([class*='itemSummary'], [class*='chevron'], [class*='statLabel'], [class*='helpText']) { color: var(--nx-text-secondary); }
+  // a closed item shows nothing of its text (the shared component leaves the first line half visible)
+  [class*='panelWrapper']:not([class*='panelWrapperOpen']) [class*='panelInner'] { padding-bottom: 0; }
+  [class*='statIcon'] { background: var(--nx-selected); color: var(--nx-on-selected); }
+  [class*='itemTitle'], [class*='statValue'], [class*='helpTitle'] { font-weight: 600; }
+  [class*='helpButton'] {
+    background: var(--nx-primary); color: var(--nx-on-primary);
+    &:hover { background: var(--nx-primary-hover); opacity: 1; }
+    &:active { background: var(--nx-primary-pressed); }
+  }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+}
+@media (max-width: 767.98px) { .page { padding-block: 1.5rem 3rem; } }

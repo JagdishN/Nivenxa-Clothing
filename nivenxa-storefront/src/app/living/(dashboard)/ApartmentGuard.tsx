@@ -33,8 +33,8 @@ export default function ApartmentGuard({ renderedChoice, apartmentName }: { rend
   if (!stale) return null
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="nx-stale-title" aria-describedby="nx-stale-body"
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center', background: 'rgb(0 0 0 / 0.45)', padding: '1rem' }}>
-      <div style={{ background: 'var(--nx-surface)', color: 'var(--nx-text)', borderRadius: 12, padding: '1.25rem 1.5rem', maxWidth: 440, boxShadow: '0 10px 30px rgb(0 0 0 / 0.25)' }}>
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'grid', placeItems: 'center', background: 'var(--nx-scrim)', padding: '1rem' }}>
+      <div style={{ background: 'var(--nx-surface)', color: 'var(--nx-text)', borderRadius: 12, padding: '1.25rem 1.5rem', maxWidth: 440, boxShadow: '0 10px 30px var(--nx-shadow)' }}>
         <h2 id="nx-stale-title" style={{ marginTop: 0, fontSize: '1.15rem' }}>{t('staleTitle')}</h2>
         <p id="nx-stale-body">{t('staleBody', { name: apartmentName })}</p>
         <button ref={button} type="button" className={s.btn} onClick={() => window.location.reload()}>{t('reload')}</button>

@@ -1,108 +1,110 @@
-// Shared Living finance interface primitives. Colours come from the Living tokens (--living-*); the two semantic aliases below are the single place to point at the approved
-// Living Peacock accent and Deep Jamun text colours once their values are supplied (they are not defined anywhere in the repository yet).
+// Shared Living interface primitives. Every colour comes from _ui/tokens.ts through the --nx-* variables (set in living/layout.tsx). No hex values in this file.
 .root {
-  // Every colour below comes from the shared brand tokens (@nivenxa/brand-tokens) through the --nx-* variables set in finance/layout.tsx. No hex values in this file.
   color: var(--nx-text);
   background: var(--nx-background);
 }
-.header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-heading); margin-bottom: var(--nx-space-heading); }
+.header:not(:has(.sub)):not(:has(> :nth-child(2))) { margin: 0; }   // only the title, which the frame draws in its header
 .title { font-size: 1.5rem; margin: 0; color: var(--nx-heading); }
-.sub { margin: 0.25rem 0 0; color: var(--nx-text-secondary); font-size: 0.95rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
-.stat { background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 0.75rem 1rem; }
+.sub { margin: 0; color: var(--nx-text-secondary); font-size: 0.95rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--nx-space-section); margin-bottom: var(--nx-space-section); }
+.stat { background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: var(--nx-space-card); }
 .statLabel { font-size: 0.8rem; color: var(--nx-text-secondary); }
 .statValue { font-size: 1.25rem; font-variant-numeric: tabular-nums; font-weight: 600; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); align-items: center; margin-bottom: 0.75rem; }
 .input, .select, .textarea { min-height: var(--nx-min-target); padding: 0 0.75rem; border: 1px solid var(--nx-input-border); border-radius: 8px; background: var(--nx-surface); color: var(--nx-text); font: inherit; }
 .textarea { padding: 0.5rem 0.75rem; min-height: 88px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: var(--nx-min-target); min-width: var(--nx-min-target); padding: 0 1rem; border-radius: 8px; border: 1px solid var(--nx-primary); background: var(--nx-primary); color: var(--nx-on-primary); font: inherit; font-weight: 600; cursor: pointer; }
-.btn:focus-visible, .linkBtn:focus-visible, .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--nx-heading); outline-offset: 2px; }
+.btn:focus-visible, .linkBtn:focus-visible, .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
 .btn:hover:not([disabled]):not([aria-disabled="true"]) { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
 .btn[disabled], .btn[aria-disabled="true"] { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
-.btnQuiet { composes: btn; background: transparent; color: var(--nx-primary); }
-.btnQuiet:hover:not([disabled]) { color: var(--nx-on-primary); }
-.btnDanger { composes: btn; background: var(--nx-error); border-color: var(--nx-error); }
-.btnDanger:hover:not([disabled]) { filter: brightness(0.9); }
-.linkBtn { min-height: var(--nx-min-target); padding: 0 0.5rem; background: none; border: 0; color: var(--nx-primary); text-decoration: underline; font: inherit; cursor: pointer; text-align: left; }
-.tableWrap { overflow-x: auto; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); }
-.tableWrap:focus-visible { outline: 3px solid var(--nx-heading); outline-offset: 2px; }
+.btn:active:not([disabled]):not([aria-disabled="true"]) { background: var(--nx-primary-pressed); border-color: var(--nx-primary-pressed); }
+.btnQuiet { composes: btn; background: var(--nx-surface); color: var(--nx-text); border-color: var(--nx-input-border); }
+.btnQuiet:is(:hover, :active):not([disabled]):not([aria-disabled="true"]) { background: var(--nx-hover); border-color: var(--nx-input-border); }
+/* a dangerous action is outlined on the page and solid in the confirmation (a confirmation dialog, or the second step below a confirmBox) */
+.btnDanger { composes: btn; background: var(--nx-surface); color: var(--nx-active); border-color: var(--nx-active); }
+.btnDanger:is(:hover, :active):not([disabled]):not([aria-disabled="true"]) { background: var(--nx-selected); border-color: var(--nx-active); }
+.dialog .btnDanger:not([disabled]):not([aria-disabled="true"]), .confirmBox ~ .btnDanger:not([disabled]):not([aria-disabled="true"]), .confirmBox ~ .actions .btnDanger:not([disabled]):not([aria-disabled="true"]) { background: var(--nx-active); color: var(--nx-on-active); }
+.linkBtn { min-height: var(--nx-min-target); padding: 0 0.5rem; background: none; border: 0; color: var(--nx-text); text-decoration: underline; font: inherit; cursor: pointer; text-align: left; }
+.tableWrap { position: relative; container-type: inline-size; overflow-x: auto; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); }
+.tableWrap:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-.table th, .table td { padding: 0.6rem 0.75rem; text-align: left; border-bottom: 1px solid var(--nx-border); vertical-align: top; }
+.table th, .table td { padding: var(--nx-space-cell-block) var(--nx-space-cell-inline); text-align: left; border-bottom: 1px solid var(--nx-border); vertical-align: top; }
 .table th { font-size: 0.8rem; color: var(--nx-text-secondary); font-weight: 600; white-space: nowrap; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.badge { display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid currentColor; }
-.ok { color: var(--nx-success); background: var(--nx-surface); }
-.warn { color: var(--nx-warning); background: var(--nx-surface); }
-.bad { color: var(--nx-error); background: var(--nx-surface); }
-.neutral { color: var(--nx-neutral); background: var(--nx-surface); }
-.info { color: var(--nx-information); background: var(--nx-surface); }
+.badge { display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.ok { color: var(--nx-success); background: var(--nx-success-soft); }
+.warn { color: var(--nx-warning); background: var(--nx-warning-soft); }
+.bad { color: var(--nx-error); background: var(--nx-error-soft); }
+.neutral, .info { color: var(--nx-information); background: var(--nx-information-soft); }
 .state { padding: 2rem 1rem; text-align: center; color: var(--nx-text-secondary); background: var(--nx-surface); border: 1px dashed var(--nx-border); border-radius: var(--living-radius); }
 .stateError { composes: state; color: var(--nx-error); border-style: solid; }
-.layout { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+.layout { display: grid; gap: var(--nx-space-section); grid-template-columns: 1fr; }
 @media (min-width: 1000px) { .layout.withPanel { grid-template-columns: 1fr 380px; } }
-.panel { background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1rem; align-self: start; }
-.field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.75rem; }
+.panel { background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: var(--nx-space-card); align-self: start; }
+.field { display: flex; flex-direction: column; gap: var(--nx-space-label); margin-bottom: var(--nx-space-field); }
 .field label { font-size: 0.85rem; color: var(--nx-text-secondary); }
 .fieldError { color: var(--nx-error); font-size: 0.85rem; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); margin-top: var(--nx-space-field); }
 .notice { padding: 0.6rem 0.9rem; border-radius: 8px; margin-bottom: 0.75rem; }
 /* centred by margin:auto (a platform reset sets margin 0, which pinned modals to the top-left); scrolls inside itself when its content is taller than the screen */
-.dialog { border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; margin: auto; width: min(36rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); overflow: auto; overscroll-behavior: contain; color: var(--nx-text); background: var(--nx-surface); }
+.dialog { border: 1px solid var(--nx-border); border-radius: var(--living-radius); padding: 1.25rem; margin: auto; width: min(36rem, calc(100vw - 2rem)); max-width: none; max-height: calc(var(--nx-visible-height, 100dvh) - 2rem); overflow: auto; overscroll-behavior: contain; color: var(--nx-text); background: var(--nx-surface); }
 .dialog table { width: 100%; }
 /* confirmation of a financial operation: the effect in plain words, above the confirm button */
-.confirmBox { border: 1px solid var(--nx-border); border-left: 4px solid var(--nx-primary); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; background: var(--nx-surface); }
-.confirmBox:focus { outline: 3px solid var(--nx-heading); outline-offset: 2px; }   /* CR-06: focus moves here when a two-step confirmation appears */
+.confirmBox { border: 1px solid var(--nx-border); border-left: 4px solid var(--nx-active); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; background: var(--nx-surface); }
+.confirmBox:focus { outline: 3px solid var(--nx-focus); outline-offset: 2px; }   /* CR-06: focus moves here when a two-step confirmation appears */
 /* side drawer: a modal panel on the right that scrolls on its own, so the page behind keeps its place, its menu and its main actions */
-.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(32rem, 100vw); max-width: none; border: 0; border-left: 1px solid var(--nx-border); border-radius: 0; padding: 0; color: var(--nx-text); background: var(--nx-bg, var(--nx-surface)); overflow: hidden; }
+.drawer { margin: 0 0 0 auto; height: var(--nx-visible-height, 100dvh); max-height: 100dvh; width: min(32rem, 100vw); max-width: none; border: 0; border-left: 1px solid var(--nx-border); border-radius: 0; padding: 0; color: var(--nx-text); background: var(--nx-background); overflow: hidden; }
 .drawer[open] { display: flex; flex-direction: column; }
-.drawer::backdrop { background: rgba(43, 38, 32, 0.45); }
+.drawer::backdrop { background: var(--nx-scrim); }
 .drawerHead { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--nx-border); background: var(--nx-surface); }
 .drawerHead h2 { margin: 0; font-size: 1.15rem; }
 .drawerBody { flex: 1; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0 1rem; }
-.filterBar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; margin: 0.5rem 0; }
+.toolbar { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); align-items: center; margin: 0.5rem 0 1rem; }
+.filterBar { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); align-items: end; margin: 0.5rem 0; }
 .filterBar .field { margin: 0; }
-.dialog::backdrop { background: rgba(43, 38, 32, 0.45); }
+.dialog::backdrop { background: var(--nx-scrim); }
 .dialog button { min-height: var(--nx-min-target); }
 .check { display: flex; align-items: center; gap: 0.6rem; min-height: var(--nx-min-target); cursor: pointer; }
-.check input { width: 24px; height: 24px; accent-color: var(--nx-primary); }
+.check input { width: 24px; height: 24px; accent-color: var(--nx-active); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* toast notifications: white surface with a coloured edge, status text and glyph (so colour alone never carries meaning); 44px close target */
 .toasts { position: fixed; top: 4.25rem; right: 1rem; left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; z-index: 60; pointer-events: none; width: min(26rem, calc(100vw - 2rem)); }
 .toasts > div { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; }
-.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; background: var(--nx-surface); color: var(--nx-text); border: 1px solid var(--nx-border); border-left-width: 6px; border-radius: 8px; padding: 0.4rem 0.4rem 0.4rem 0.9rem; box-shadow: 0 6px 20px rgba(43, 38, 32, 0.18); }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; background: var(--nx-surface); color: var(--nx-text); border: 1px solid var(--nx-border); border-left-width: 6px; border-radius: 8px; padding: 0.4rem 0.4rem 0.4rem 0.9rem; box-shadow: 0 6px 20px var(--nx-shadow); }
 .toast > span:nth-child(2) { flex: 1; }
 .toast_ok { border-left-color: var(--nx-success); }
 .toast_bad { border-left-color: var(--nx-error); }
-.toast_info { border-left-color: var(--nx-primary); }
+.toast_info { border-left-color: var(--nx-information); }
 .toastClose { min-width: var(--nx-min-target); min-height: var(--nx-min-target); border: 0; background: transparent; font-size: 1.4rem; cursor: pointer; color: var(--nx-text); }
 .radioGroup { border: 0; margin: 0 0 0.75rem; padding: 0; }
 .radioGroup legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
 .radioRow { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; }
-.infoBox { background: var(--nx-surface); border: 1px solid var(--nx-border); border-left: 6px solid var(--nx-primary); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0 0 0.75rem; }
+.infoBox { background: var(--nx-surface); border: 1px solid var(--nx-border); border-left: 6px solid var(--nx-information); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0 0 0.75rem; }
 .fileRow { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 
 /* ── step 1 additions ── */
-.section { margin-block: 1.5rem; }
-.sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
-.sectionTitle { font-size: 1.125rem; margin: 0; color: var(--nx-text); }
+/* the names pages use directly; the look and the spacing are the shared Section's */
+.section { composes: section from './Page.module.scss'; }
+.sectionHead { composes: head from './Page.module.scss'; }
+.sectionTitle { composes: title from './Page.module.scss'; }
 .callout { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.75rem 1rem; margin: 0 0 0.75rem; border: 1px solid var(--nx-border); border-inline-start-width: 5px; border-radius: 8px; background: var(--nx-surface); }
 .callout strong { display: block; }
 .calloutGlyph { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; color: var(--nx-surface); font-size: 0.8rem; font-weight: 700; flex: none; }
 .callout_ok { border-inline-start-color: var(--nx-success); .calloutGlyph { background: var(--nx-success); } }
 .callout_warn { border-inline-start-color: var(--nx-warning); .calloutGlyph { background: var(--nx-warning); } }
 .callout_bad { border-inline-start-color: var(--nx-error); .calloutGlyph { background: var(--nx-error); } }
-.callout_info { border-inline-start-color: var(--nx-primary); .calloutGlyph { background: var(--nx-primary); } }
-.callout_neutral { border-inline-start-color: var(--nx-neutral); .calloutGlyph { background: var(--nx-neutral); } }
+.callout_info { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }
+.callout_neutral { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }
 .stateGlyph { display: block; font-size: 1.5rem; margin-bottom: 0.25rem; }
-.skeleton { background: linear-gradient(90deg, #eeebe8 0%, #f6f4f2 50%, #eeebe8 100%); background-size: 200% 100%; border-radius: 6px; animation: sk 1.4s linear infinite; }
+.skeleton { background: linear-gradient(90deg, var(--nx-menu) 0%, var(--nx-hover) 50%, var(--nx-menu) 100%); background-size: 200% 100%; border-radius: 6px; animation: sk 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 @keyframes sk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .skTitle { height: 1.75rem; width: 40%; margin-bottom: 1rem; }
 .skCard { height: 5rem; }
 .skLine { height: 1rem; margin-block: 0.75rem; }
-/* a table that becomes labelled rows on a narrow page (the page area is a size container) */
+/* a table that becomes labelled rows on a narrow page (the table's own box is the size container) */
 @container (max-width: 640px) {
   .stack thead { display: none; }
   .stack tr { display: block; padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--nx-border); }
@@ -114,7 +116,7 @@
 /* meter: a thin track with a rounded fill; the text beside it is what screen readers and colour-blind readers rely on */
 .meter { display: flex; flex-direction: column; gap: 0.35rem; }
 .meterTrack { block-size: 10px; border-radius: 999px; background: var(--nx-border); overflow: hidden; }
-.meterTrack > span { display: block; block-size: 100%; border-radius: 999px; background: var(--nx-primary); }
+.meterTrack > span { display: block; block-size: 100%; border-radius: 999px; background: var(--nx-active); }
 .meterLabel { font-size: 0.875rem; color: var(--nx-text-secondary); }
 @media (forced-colors: active) { .meterTrack { border: 1px solid CanvasText; } .meterTrack > span { background: Highlight; } }
 .plainList { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }

@@ -59,7 +59,7 @@ export default async function LivingLandingPage({ searchParams }: { searchParams
             </section>
           </div>
         </main>
-        <LivingFooter lang={lang} />
+        <LivingFooter lang={lang} apps />
       </div>
     </AuthDrawerProvider>
   )

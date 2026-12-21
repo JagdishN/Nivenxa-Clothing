@@ -10,7 +10,7 @@
   box-shadow: var(--living-shadow);
 
   &::backdrop {
-    background: rgba(43, 38, 32, 0.35);
+    background: var(--nx-scrim);
   }
 }
 
@@ -64,14 +64,13 @@
   font-weight: 600;
   padding: 0.5rem 0.9rem;
   border-radius: 7px;
-  border: 1px solid var(--living-flag);
-  background: var(--living-flag);
+  border: 1px solid var(--nx-active);
+  background: var(--nx-active);
   color: var(--living-paper-raised);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #8a3527;
-    border-color: #8a3527;
+    opacity: 0.9;
   }
 
   &:disabled,

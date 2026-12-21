@@ -1,33 +1,63 @@
-// ─── Living section design tokens ──────────────────────────────────────────
-// Scoped as a class, same convention as chess/ChessTheme.module.scss — applied
-// once on the wrapper in living/layout.tsx, referenced as var(--living-*)
-// everywhere under /living/*. Carries the "ledger paper" identity from the
-// published spec forward into the working app: a paper ground, ink neutrals,
-// and three functional accents (water, brass, flag) rather than one brand color.
+@mixin fonts {
+  --font-sans: var(--nx-font);
+  --font-serif: var(--nx-font);
+  --font-living-sans: var(--nx-font);
+  --font-living-serif: var(--nx-font);
+  --font-living-mono: var(--nx-font);
+}
+
+// ─── Living: page ground, fonts and the names the earlier screens use ─────
+// The colours are defined once in _ui/tokens.ts (--nx-*, set on the same element in living/layout.tsx); the --living-* names point at them.
 .theme {
-  --living-paper: #f7f5ef;
-  --living-paper-raised: #ffffff;
-  --living-rule: #ded7c4;
-  --living-ink: #2b2620;
-  --living-ink-soft: #6b6355;
-  --living-ink-faint: #9c9483;
-  --living-water: #2c6e7a;
-  --living-water-soft: #e2eff0;
-  --living-brass: #8f5600; // was #a5722c (3.9:1 on white); #8f5600 meets 4.5:1 on white and on paper
-  --living-brass-soft: #f5ebda;
-  --living-flag: #a1402f;
-  --living-flag-soft: #f6e6e1;
-  --living-ok: #2f6b3e; // was #3f7a4e (4.4:1 on its soft green); #2f6b3e meets 4.5:1 on every Living surface
-  --living-ok-soft: #e5f0e6;
+  --living-paper: var(--nx-background);
+  --living-paper-raised: var(--nx-surface);
+  --living-rule: var(--nx-border);
+  --living-ink: var(--nx-text);
+  --living-ink-soft: var(--nx-text-secondary);
+  --living-ink-faint: var(--nx-text-secondary);
+  --living-water: var(--nx-heading);
+  --living-water-soft: var(--nx-selected);
+  --living-brass: var(--nx-warning);
+  --living-brass-soft: var(--nx-warning-soft);
+  --living-flag: var(--nx-error);
+  --living-flag-soft: var(--nx-error-soft);
+  --living-ok: var(--nx-success);
+  --living-ok-soft: var(--nx-success-soft);
+
+  // The page's left and right line (see _ui/_line.scss).
+  --line-pad: var(--nx-space-page);
+  --line-width: var(--nx-width-page);
+  @media (max-width: 767.98px), (max-height: 499.98px) { --line-pad: var(--nx-space-page-phone); }
 
   --living-radius: 10px;
-  --living-shadow: 0 1px 2px rgba(43, 38, 32, 0.06), 0 6px 20px rgba(43, 38, 32, 0.05);
+  --living-shadow: none;
 
-  background: var(--living-paper);
-  color: var(--living-ink);
+  // One family for everything: Inter, or Noto Sans in the reader's script. The names below are the ones the global styles and the earlier screens ask for.
+  --nx-font: var(--font-inter), system-ui, sans-serif;
+  @include fonts;
+  --color-ink: var(--nx-text);
+
+  // The parent brand's names used by the shared policy components, in Living's colours.
+  --nivenxa-text-primary: var(--nx-text);
+  --nivenxa-border: var(--nx-border);
+  --nivenxa-cta-forest: var(--nx-text);
+
+  background: var(--nx-background);
+  color: var(--nx-text);
   min-height: 100vh;
-  font-family: var(--font-living-sans), system-ui, sans-serif;
+  min-height: 100dvh;
+  font-family: var(--nx-font);
+
+  &:lang(te) { --nx-font: var(--font-living-telugu), var(--font-inter), system-ui, sans-serif; }
+  &:lang(hi) { --nx-font: var(--font-living-devanagari), var(--font-inter), system-ui, sans-serif; }
+  // A text that exists in English only (Terms, Privacy) keeps Inter, whatever the reader's language.
+  [lang='en'] { --nx-font: var(--font-inter), system-ui, sans-serif; @include fonts; font-family: var(--nx-font); }
+
+  ::selection { background: var(--nx-selected); color: var(--nx-on-selected); }
 }
+:where(.theme) :is(h1, h2, h3, h4) { line-height: 1.3; font-weight: 600; }
+// Peacock ring with a gap, so that it sits on the light background and not on a dark button or menu item.
+:where(.theme) :focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
 
 // ─── Shared primitives — composed into page-level modules ────────────────
 
@@ -36,7 +66,7 @@
   border: 1px solid var(--living-rule);
   border-radius: var(--living-radius);
   box-shadow: var(--living-shadow);
-  padding: 1.5rem;
+  padding: var(--nx-space-card);
 }
 
 // Page container inside the member-area frame. The frame's <main> (_ui/AppShell) already sets the page width and padding,
@@ -58,7 +88,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--living-ink-soft);
-  margin-bottom: 0.35rem;
+  margin-bottom: var(--nx-space-label);
 }
 
 .input,
@@ -68,14 +98,14 @@
   font: inherit;
   font-size: 0.95rem;
   color: var(--living-ink);
-  background: var(--living-paper);
-  border: 1px solid var(--living-rule);
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-input-border);
   border-radius: 6px;
   padding: 0.6rem 0.75rem;
 
   &:focus-visible {
-    outline: 2px solid var(--living-water);
-    outline-offset: 1px;
+    outline: 3px solid var(--nx-focus);
+    outline-offset: 2px;
   }
 }
 
@@ -85,7 +115,7 @@
 }
 
 .field {
-  margin-bottom: 1rem;
+  margin-bottom: var(--nx-space-field);
 }
 
 // A real toggle switch — reads as an on/off setting at a glance, which a
@@ -113,7 +143,7 @@
   width: 2.1rem;
   height: 1.2rem;
   border-radius: 9999px;
-  background: var(--living-rule);
+  background: var(--nx-input-border);
   transition: background 0.15s ease;
 }
 
@@ -125,7 +155,7 @@
   height: 1rem;
   border-radius: 50%;
   background: var(--living-paper-raised);
-  box-shadow: 0 1px 2px rgba(43, 38, 32, 0.25);
+  box-shadow: 0 1px 2px var(--nx-shadow);
   transition: transform 0.15s ease;
 }
 
@@ -138,7 +168,7 @@
 }
 
 .toggleInput:focus-visible + .toggleTrack {
-  outline: 2px solid var(--living-water);
+  outline: 3px solid var(--nx-focus);
   outline-offset: 2px;
 }
 
@@ -148,36 +178,56 @@
   font-size: 0.9rem;
   border-radius: 6px;
   padding: 0.65rem 1.2rem;
-  border: 1px solid var(--living-ink);
-  background: var(--living-ink);
-  color: var(--living-paper-raised);
+  border: 1px solid var(--nx-primary);
+  background: var(--nx-primary);
+  color: var(--nx-on-primary);
   cursor: pointer;
 
-  &:hover {
-    opacity: 0.88;
+  &:hover:not(:disabled) {
+    background: var(--nx-primary-hover);
+    border-color: var(--nx-primary-hover);
+  }
+  &:active:not(:disabled) {
+    background: var(--nx-primary-pressed);
+    border-color: var(--nx-primary-pressed);
   }
   &:disabled {
-    opacity: 0.45;
+    background: var(--nx-disabled-background);
+    border-color: var(--nx-disabled-background);
+    color: var(--nx-disabled-text);
     cursor: not-allowed;
   }
 }
 
 .buttonGhost {
   composes: button;
-  background: transparent;
-  color: var(--living-ink);
-  border-color: var(--living-rule);
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  border-color: var(--nx-input-border);
 
-  &:hover {
-    background: var(--living-paper);
-    opacity: 1;
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
+    background: var(--nx-hover);
+    border-color: var(--nx-input-border);
   }
 }
 
+// A dangerous action is outlined on the page and solid in the confirmation.
 .buttonDanger {
   composes: button;
-  background: var(--living-flag);
-  border-color: var(--living-flag);
+  background: var(--nx-surface);
+  color: var(--nx-active);
+  border-color: var(--nx-active);
+
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
+    background: var(--nx-selected);
+    border-color: var(--nx-active);
+  }
+  dialog &:not(:disabled) {
+    background: var(--nx-active);
+    color: var(--nx-on-active);
+  }
 }
 
 // Compact icon-only actions for table rows (row-level save / delete) — same
@@ -230,7 +280,7 @@
   th,
   td {
     text-align: left;
-    padding: 0.55rem 0.7rem;
+    padding: var(--nx-space-cell-block) var(--nx-space-cell-inline);
     border-bottom: 1px solid var(--living-rule);
   }
 
@@ -244,6 +294,7 @@
 }
 
 .tableScroll {
+  position: relative; // keeps a hidden label inside the box that scrolls
   overflow-x: auto;
 }
 
@@ -261,8 +312,8 @@
   text-transform: uppercase;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  background: var(--living-water-soft);
-  color: var(--living-water);
+  background: var(--nx-information-soft);
+  color: var(--nx-information);
 }
 
 .pillBrass {
@@ -295,8 +346,8 @@
 
 .alertInfo {
   composes: alert;
-  background: var(--living-water-soft);
-  color: var(--living-water);
+  background: var(--nx-information-soft);
+  color: var(--nx-information);
 }
 
 .muted {
@@ -304,10 +355,12 @@
   font-size: 0.88rem;
 }
 
-// Compact underline tabs — no boxes/borders, just a 3px teal underline on
+// Compact underline tabs — no boxes/borders, just a 3px Deep Jamun underline on
 // the active one, sitting on the row's own hairline baseline so the whole
 // bar reads as one connected unit right above the card below it.
 .tabRow {
+  overflow: auto hidden; // on a narrow screen the tabs scroll, not the page
+  scrollbar-width: thin;
   display: flex;
   gap: 1.75rem;
   border-bottom: 1px solid var(--living-rule);
@@ -327,6 +380,9 @@
   text-decoration: none;
   white-space: nowrap;
 
+  &:focus-visible {
+    outline-offset: -3px; // inside, as the row that scrolls would cut it off
+  }
   &:hover {
     color: var(--living-ink);
   }

@@ -25,7 +25,7 @@ export default async function LivingSignupPage({ searchParams }: { searchParams:
   const supabase = await createLivingServerClient()
   const user = await readUser(supabase)
   const frame = (body: React.ReactNode) => (
-    <div className={s.page}><PublicHeader lang={lang} drawer={false} signedInAs={user ? (user.email ?? user.phone ?? null) : undefined} /><main id="main" className={s.narrow}>{body}</main><LivingFooter lang={lang} /></div>
+    <div className={s.page}><PublicHeader lang={lang} drawer={false} signedInAs={user ? (user.email ?? user.phone ?? null) : undefined} /><main id="main" className={s.narrow}>{body}</main><LivingFooter lang={lang} apps /></div>
   )
 
   if (!user) return frame(<><h1 className={s.title}>{t('register')}</h1><p className={s.sub}>{t('registerLead')}</p><div className={s.otpBox}><OtpForm mode="signup" lang={lang} /></div></>)

@@ -27,7 +27,8 @@ const NO_OWN_TEXT = new Set([
   '[...missing]/page.tsx', // only calls notFound(): the words come from not-found.tsx, which is translated
   '(dashboard)/ConfirmDialog.tsx', // CR-06 confirmation dialog: title, message and both button labels are required props, in the caller's language
   '(dashboard)/ActionGuard.tsx', '_ui/ZoneContext.tsx', '_ui/DrawAnswers.tsx', // RV-08 and RV-13: they render nothing (a request header, and the apartment's time zone for other components)
-  '_ui/ui.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
+  '_ui/Mark.tsx', '_ui/KeyboardSafe.tsx', // the logo drawing, and a helper that renders nothing
+  '_ui/ui.tsx', '_ui/Page.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.
 const USES_DICTIONARY = /\btranslator\(|\buseT\(|\buseLang\(|\bgetLang\(|\bmoneyCtx\(|\blang: Lang\b/

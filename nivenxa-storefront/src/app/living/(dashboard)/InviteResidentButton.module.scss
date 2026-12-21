@@ -13,7 +13,7 @@
   color: var(--living-ink);
 
   &::backdrop {
-    background: rgba(43, 38, 32, 0.4);
+    background: var(--nx-scrim);
   }
 }
 
