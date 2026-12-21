@@ -10,6 +10,7 @@ import type { ClaimReviewRow } from './ClaimReview'
 import ExpenseWorkspace, { type ApprovalRow, type CategoryRow, type ExpenseRow, type InstalmentRow, type PaymentRow, type PolicyRow, type ScheduleRow, type CorrectionRow } from './ExpenseWorkspace'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Expenses on the relational ledger. The list is read ONE PAGE at a time in the database (status filter and description search are applied there too), so an apartment with
 // thousands of expenses never loads them all into the browser. The totals at the top are summed from the database view over all rows, not from the page shown.
@@ -54,7 +55,7 @@ export default async function LedgerExpensesPage({ searchParams }: { searchParam
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={isManager ? t('leadM') : t('leadR')} />
+      <PageHeader title={navTitle(lang, 'expenses')} sub={isManager ? t('leadM') : t('leadR')} />
       {!list.ok ? <ErrorState title={t('notAvailable')} /> : <>
         <div className={s.cards}>
           <StatCard label={t('spent')} value={<Money value={spent} />} />

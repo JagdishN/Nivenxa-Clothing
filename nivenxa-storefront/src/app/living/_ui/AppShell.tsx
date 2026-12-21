@@ -11,7 +11,8 @@ import LanguageSelect from './LanguageSelect'
 import Mark from './Mark'
 import { Page } from './Page'
 import { OTHER_APPS } from './LivingFooter'
-import { activeFor, backFor, isWide, NAV_COOKIE, navFor, PHONE_LABEL, phoneBar, ROLE_KEY, shellT, type NavArea } from './nav'
+import { backFor, isWide, NAV_COOKIE, navFor, PHONE_LABEL, phoneBar, placeFor, ROLE_KEY, shellT, type NavArea, type NavItem } from './nav'
+import SectionTabs from './SectionTabs'
 import { useContentScroll } from './useContentScroll'
 import s from './AppShell.module.scss'
 
@@ -20,7 +21,7 @@ const TABLET = '(min-width: 768px) and (max-width: 1199.98px) and (min-height: 5
 const onTablet = (cb: () => void) => { const m = window.matchMedia(TABLET); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) }
 
 // The Living application frame (docs/living-ui-rules.md, Frame). Laptop: a full-height menu that collapses to icons. Tablet: a strip of icons that opens over the content. Phone: a
-// bottom bar with "More". Beside it the header, the content (the only part that scrolls) and the footer. Each page's own <h1> is drawn in the header by the stylesheet, so there is one
+// bottom bar with "More". The menu holds the sections only; the pages of the current section are the tabs above the content (SectionTabs.tsx). Beside it the header, the content (the only part that scrolls) and the footer. Each page's own <h1> is drawn in the header by the stylesheet, so there is one
 // title, it is there from the first byte, and a page needs no extra code. Labels follow the reader's language.
 export default function AppShell({ role, financeModule, apartmentName, lang, initialMini, userId, email, onSignOut, footer, children }: {
   role: LivingRole; financeModule: boolean; apartmentName: string; lang: Lang; initialMini: boolean; userId: string; email: string | null
@@ -29,7 +30,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   const t = shellT(lang)
   const path = usePathname()
   const areas = navFor(role, financeModule)
-  const { area, item } = activeFor(areas, path)
+  const { area, item, extra } = placeFor(role, financeModule, path)
   const current = areas.find((a) => a.key === area) ?? null
   const [mini, setMini] = useState(initialMini)
   const [over, setOver] = useState(false)   // tablet: the strip is open over the content
@@ -57,8 +58,12 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
   const picked = () => { setOver(false); if (account.current) account.current.open = false; more.current?.close() }
   const label = (a: NavArea) => t(a.key)
   const wide = tablet ? over : !mini
-  const subItems = current && current.items.length > 1 ? current.items : []
-  const phone = phoneBar(areas, role), back = backFor(areas, path)
+  // The tabs of the section. A page that is open without a menu entry joins them while it is open, so that the row always shows where the reader is.
+  const pages = current && current.items.length > 1 ? current.items : []
+  const option = (x: NavItem) => ({ id: x.href, label: t(x.key), href: x.href })
+  const later = pages.filter((x) => x.more).map(option), extras = extra ? [option(extra)] : []
+  const tabs = [...pages.filter((x) => !x.more).map(option), ...(later.length ? [] : extras)], under = later.length ? [...later, ...extras] : []
+  const phone = phoneBar(areas, role), back = backFor(role, financeModule, path)
   const roleName = t(ROLE_KEY[role])
 
   const sections = (
@@ -67,28 +72,12 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
         const on = a.key === area
         return (
           <li key={a.key}>
-            <Link href={a.href} className={s.nav} data-on={on ? '' : undefined} aria-current={on && item === a.href ? 'page' : undefined} title={label(a)} onClick={picked}>
+            <Link href={a.href} className={s.nav} data-on={on ? '' : undefined} aria-current={on ? (item === a.href ? 'page' : 'true') : undefined} title={label(a)} onClick={picked}>
               <Icon name={a.icon} /><span className={s.navLabel}>{label(a)}</span>
             </Link>
-            {on && a.items.length > 1 ? (
-              <ul className={s.subList} aria-label={t('pagesIn', { area: label(a) })}>
-                {a.items.map((x) => <li key={x.href}><Link href={x.href} className={s.sub} aria-current={item === x.href ? 'page' : undefined} onClick={picked}>{t(x.key)}</Link></li>)}
-              </ul>
-            ) : null}
           </li>
         )
       })}
-    </ul>
-  )
-  // On a phone "More" lists every page of every section, as before: the bottom bar and the row of tabs show only the current section's.
-  const everything = (
-    <ul className={s.list}>
-      {areas.map((a) => (
-        <li key={a.key}>
-          <Link href={a.href} className={s.nav} data-on={a.key === area ? '' : undefined} aria-current={item === a.href ? 'page' : undefined} onClick={picked}><Icon name={a.icon} /><span>{label(a)}</span></Link>
-          {a.items.length > 1 ? <ul className={s.subList}>{a.items.map((x) => <li key={x.href}><Link href={x.href} className={s.sub} aria-current={item === x.href ? 'page' : undefined} onClick={picked}>{t(x.key)}</Link></li>)}</ul> : null}
-        </li>
-      ))}
     </ul>
   )
   // PG-D2: the current apartment opens the apartment switcher (switch, join another, requests).
@@ -114,7 +103,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
         <header className={s.top}><div className={s.gutter}><div className={s.topLine}>
           {back ? <Link href={back} className={s.back} aria-label={t('back')}><Icon name="arrowLeft" /></Link> : null}
           {/* shown only while a page has no title of its own yet (loading), or has none at all */}
-          <span className={s.noTitle}>{current ? t(subItems.find((x) => x.href === item)?.key ?? current.key) : null}</span>
+          <span className={s.noTitle}>{current ? t(extra?.key ?? pages.find((x) => x.href === item)?.key ?? current.key) : null}</span>
           <div className={s.topActions}>
             <span className={s.topLang}><LanguageSelect lang={lang} label={t('language')} /></span>
             <details className={s.account} ref={account}>
@@ -135,11 +124,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
           </div>
         </div></div></header>
         <div className={s.scroll} ref={content} data-living-content>
-          {subItems.length ? (
-            <nav className={s.tabs} aria-label={t('pagesIn', { area: label(current!) })}><div className={s.tabLine}>
-              {subItems.map((x) => <Link key={x.href} href={x.href} className={s.tab} aria-current={item === x.href ? 'page' : undefined}>{t(x.key)}</Link>)}
-            </div></nav>
-          ) : null}
+          {pages.length ? <SectionTabs key={current!.key} label={t('pagesIn', { area: label(current!) })} tabs={tabs} more={under} active={item} moreLabel={t('more')} /> : null}
           <main id="main" tabIndex={-1} className={s.main}><Page>{children}</Page></main>
           {footer ? <div className={s.footEnd}>{footer}</div> : null}
         </div>
@@ -153,7 +138,7 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
       <dialog ref={more} className={s.sheet} aria-label={t('more')} onClick={(e) => { if (e.target === e.currentTarget) more.current?.close() }}>
         <div className={s.sheetIn}>
           <div className={s.sheetHead}>{apartment}<button type="button" className={s.iconButton} onClick={() => more.current?.close()} aria-label={t('close')}><Icon name="close" /></button></div>
-          {everything}
+          {sections}
           <div className={s.menuGroup}><LanguageSelect lang={lang} label={t('language')} /></div>
           <div className={s.menuGroup}>{otherApps}</div>
         </div>

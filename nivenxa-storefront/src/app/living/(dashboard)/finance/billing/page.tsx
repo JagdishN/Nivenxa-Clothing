@@ -19,6 +19,7 @@ import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Unified Monthly Billing workspace: five steps, any order for the first three, real dependencies for the last two. Every figure and every readiness item comes from the database (biz_billing_workspace and the
 // consolidated preview view); this page shows them and offers the action that resolves each item in place. Maintenance and water remain separate financial modules underneath.
@@ -51,7 +52,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const lang = await getLang(), t = translator(BILLING, lang), c = translator(COMMON, lang)
   const monthLabel = (m: string) => new Date(m + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const r = await runOperation(supabase, 'apartment', apartment.id, 'billing/workspace', { month }, null)
-  if (!r.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
+  if (!r.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'monthlyBilling')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const w = r.value as Workspace
   const stepOf = (k: string) => w.steps.find((x) => x.step === k)
   const visible = ['common_maintenance', ...(w.water_applicable ? ['meter_readings', 'water_supply'] : []), 'calculate', 'review']
@@ -224,7 +225,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')}><Link className={s.btnQuiet} href="/living/finance/adjustments">{t('adjLink')}</Link></PageHeader>
+      <PageHeader title={navTitle(lang, 'monthlyBilling')} sub={t('lead')}><Link className={s.btnQuiet} href="/living/finance/adjustments">{t('adjLink')}</Link></PageHeader>
       <MonthPicker base={BASE} tab={wanted} month={month} param="step" lang={lang} />
       <nav aria-label={t('steps')} className={s.toolbar} style={{ borderBottom: '1px solid var(--nx-border)', paddingBottom: '0.5rem' }}>{visible.map((k, n) => {
         const st = status(k)

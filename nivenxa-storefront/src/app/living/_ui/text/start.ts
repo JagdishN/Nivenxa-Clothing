@@ -120,7 +120,6 @@ export const START = {
   requestPendingAlready: { en: 'A request for this flat is already waiting for approval.', te: 'ఈ ఫ్లాట్ కోసం ఒక అభ్యర్థన ఇప్పటికే ఆమోదం కోసం వేచి ఉంది.', hi: 'इस फ़्लैट का एक अनुरोध पहले से मंज़ूरी का इंतज़ार कर रहा है।' },
   back: { en: '← Back', te: '← వెనుకకు', hi: '← वापस' },
   // getting started
-  startTitle: { en: 'Getting started', te: 'ప్రారంభం', hi: 'शुरुआत' },
   startLead: { en: 'Finish these steps in any order. You can leave and come back; your progress is saved.', te: 'ఈ దశలను ఏ క్రమంలోనైనా పూర్తి చేయండి. మధ్యలో వెళ్ళి తిరిగి రావచ్చు; మీ పురోగతి భద్రంగా ఉంటుంది.', hi: 'ये चरण किसी भी क्रम में पूरे करें। बीच में जाकर लौट सकते हैं; आपकी प्रगति सहेजी रहती है।' },
   progress: { en: '{done} of {total} done', te: '{total} లో {done} పూర్తయ్యాయి', hi: '{total} में से {done} पूरे' },
   stepDone: { en: 'Done', te: 'పూర్తయింది', hi: 'पूरा' },

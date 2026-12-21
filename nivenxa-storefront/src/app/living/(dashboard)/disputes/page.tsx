@@ -9,6 +9,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 function disputeStatusPillClass(status: string): string {
   if (status === 'reviewed') return theme.pill
@@ -41,7 +42,7 @@ export default async function LivingDisputesPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {t('disputesTitle')}
+        {navTitle(lang, 'disputes')}
       </h1>
 
       {disputes.length === 0 ? (

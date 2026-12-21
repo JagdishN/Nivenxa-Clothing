@@ -10,6 +10,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { RES } from '@/app/living/_ui/text/resident'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 function statusPillClass(status: RequestStatus): string {
   if (status === 'resolved') return theme.pillOk
@@ -95,7 +96,7 @@ export default async function LivingRequestsPage() {
     return (
       <>
         <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-          {t('requests')}
+          {navTitle(lang, 'requests')}
         </h1>
         <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
           {t('requestsIntro')}
@@ -153,7 +154,7 @@ export default async function LivingRequestsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {t('requests')}
+        {navTitle(lang, 'requests')}
       </h1>
 
       {requests.length === 0 ? (

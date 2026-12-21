@@ -41,6 +41,7 @@ import { LW } from '@/app/living/_ui/text/legacyWater'
 import Tabs from '../Tabs'
 import ReadingsTable from './ReadingsTable'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function ensureReadingsAction() {
   'use server'
@@ -255,8 +256,9 @@ export default async function LivingWaterPage({ searchParams }: { searchParams: 
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('waterReadingsFor', { month: formatMonthLabel(viewMonth, lang) })}
+        {navTitle(lang, 'water')}
       </h1>
+      <p className={theme.muted}><strong>{t('waterReadingsFor', { month: formatMonthLabel(viewMonth, lang) })}</strong></p>
 
       <form method="get" style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <label className={theme.label} htmlFor="month" style={{ margin: 0 }}>

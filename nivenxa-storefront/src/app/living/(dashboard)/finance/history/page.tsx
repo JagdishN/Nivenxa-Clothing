@@ -5,6 +5,8 @@ import { DataTable, EmptyState, ErrorState, Money, PageHeader, StatusBadge } fro
 import { Pager, moneyCtx, pageParam, statusText, statusTone, accountText, methodText, str, type Row, type TM } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 // Transaction history: payments from flats (biz_v_resident_payments) and every other money entry (biz_v_money_entries: income, transfers, deposits, prepaid costs),
 // newest first, filtered by type and date in the database. For "all", each source is read in the database up to the page asked for and the two are merged by date.
@@ -39,8 +41,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const q = (k: string) => `${BASE}?${new URLSearchParams({ ...(k ? { type: k } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString()}`
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('hiTitle')} sub={t('hiLead')} />
-      <nav className={s.toolbar} aria-label={t('showType')}>{(['', ...(isManager ? TYPES : ['payment'])] as string[]).map((k) => <Link key={k} href={q(k)} aria-current={type === k ? 'page' : undefined} className={type === k ? s.btn : s.btnQuiet}>{k ? typeText(t, k) : t('all')}</Link>)}</nav>
+      <PageHeader title={navTitle(lang, 'moneyHistory')} sub={t('hiLead')} />
+      <Choices label={t('showType')} caption={t('showType')} active={type} options={(['', ...(isManager ? TYPES : ['payment'])] as string[]).map((k) => ({ id: k, label: k ? typeText(t, k) : t('all'), href: q(k) }))} />
       <form className={s.filterBar} method="get" action={BASE} role="search" aria-label={t('search')}>
         {type ? <input type="hidden" name="type" value={type} /> : null}
         <div className={s.field}><label htmlFor="h-from">{t('fromDate')}</label><input id="h-from" name="from" type="date" className={s.input} defaultValue={from} /></div>

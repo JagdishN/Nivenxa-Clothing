@@ -52,7 +52,6 @@ export const MONEY = {
   managersOnly: { en: 'This page is for the apartment’s managers.', te: 'ఈ పేజీ అపార్ట్‌మెంట్ నిర్వాహకుల కోసం.', hi: 'यह पेज अपार्टमेंट के प्रबंधकों के लिए है।' },
 
   // payments page
-  payTitle: { en: 'Payments', te: 'చెల్లింపులు', hi: 'भुगतान' },
   payLeadM: { en: 'Record confirmed payments, see what each payment settled, and decide about money that was held back.', te: 'నిర్ధారించిన చెల్లింపులు నమోదు చేయండి, ప్రతి చెల్లింపు ఏది తీర్చిందో చూడండి, పక్కన పెట్టిన డబ్బు గురించి నిర్ణయించండి.', hi: 'पुष्टि किए गए भुगतान दर्ज करें, देखें कि हर भुगतान से क्या चुकाया गया, और रोकी गई राशि पर निर्णय लें।' },
   payLeadR: { en: 'Your payments and what each one paid for.', te: 'మీ చెల్లింపులు, ప్రతిదీ దేనికి చెల్లించబడిందో.', hi: 'आपके भुगतान और हर भुगतान किस चीज़ के लिए गया।' },
   tabRecord: { en: 'Record a payment', te: 'చెల్లింపు నమోదు', hi: 'भुगतान दर्ज करें' },
@@ -156,7 +155,6 @@ export const MONEY = {
   decideHeldEffect: { en: 'Of the money held for flat {flat}, {dues} pays the bills you entered and {adv} becomes its advance; {left} stays held. No new money is received and nothing becomes income.', te: 'ఫ్లాట్ {flat} కోసం పక్కన ఉంచిన డబ్బులో {dues} మీరు రాసిన బిల్లులు చెల్లిస్తుంది, {adv} దాని ముందస్తు అవుతుంది; {left} పక్కనే ఉంటుంది. కొత్త డబ్బు రాదు, ఏదీ ఆదాయం కాదు.', hi: 'फ़्लैट {flat} की रोकी गई राशि में से {dues} आपके लिखे बिल चुकाएगी और {adv} उसका अग्रिम बनेगी; {left} रुकी रहेगी। कोई नई राशि नहीं आती और कुछ आय नहीं बनता।' },
 
   // advances and money owed to residents
-  crTitle: { en: 'Advances and money owed to residents', te: 'ముందస్తులు, నివాసులకు రావలసిన డబ్బు', hi: 'अग्रिम और निवासियों को देय राशि' },
   crLead: { en: 'An advance is money a resident paid ahead. Money owed to a resident is what the apartment owes them, for example for an expense they paid. The two are kept apart.', te: 'ముందస్తు అంటే నివాసి ముందుగా చెల్లించిన డబ్బు. నివాసికి రావలసిన డబ్బు అంటే అపార్ట్‌మెంట్ వారికి ఇవ్వాల్సినది, ఉదాహరణకు వారు చెల్లించిన ఖర్చు. రెండూ వేరుగా ఉంచబడతాయి.', hi: 'अग्रिम वह राशि है जो निवासी ने पहले से चुकाई। निवासी को देय राशि वह है जो अपार्टमेंट उन्हें देता है, जैसे उनके चुकाए ख़र्च के लिए। दोनों अलग रखे जाते हैं।' },
   tabAdvances: { en: 'Advances', te: 'ముందస్తులు', hi: 'अग्रिम' },
   tabOwedTo: { en: 'Owed to residents', te: 'నివాసులకు రావలసినది', hi: 'निवासियों को देय' },
@@ -235,7 +233,6 @@ export const MONEY = {
   noOpenMonth: { en: 'There is no billing month to attach it to yet.', te: 'దీన్ని జోడించడానికి ఇంకా బిల్లింగ్ నెల లేదు.', hi: 'इसे जोड़ने के लिए अभी कोई बिलिंग महीना नहीं है।' },
 
   // other income and transfers between funds
-  inTitle: { en: 'Other income and transfers', te: 'ఇతర ఆదాయం, బదిలీలు', hi: 'अन्य आय और स्थानांतरण' },
   inLead: { en: 'Money the apartment receives that is not a flat’s bill (hall rent, interest, sale of scrap), and moving money between bank, cash and funds.', te: 'ఫ్లాట్ బిల్లు కాని అపార్ట్‌మెంట్ ఆదాయం (హాల్ అద్దె, వడ్డీ, పాత సామాన్ల అమ్మకం), బ్యాంక్, నగదు, నిధుల మధ్య డబ్బు మార్పు.', hi: 'अपार्टमेंट को मिलने वाली वह राशि जो फ़्लैट का बिल नहीं है (हॉल किराया, ब्याज, कबाड़ बिक्री), और बैंक, नकद और निधियों के बीच पैसा ले जाना।' },
   tabEntries: { en: 'Income and transfers', te: 'ఆదాయం, బదిలీలు', hi: 'आय और स्थानांतरण' },
   tabFunds: { en: 'Funds', te: 'నిధులు', hi: 'निधियाँ' },
@@ -323,7 +320,6 @@ export const MONEY = {
   noHistory: { en: 'Nothing matches', te: 'ఏదీ సరిపోలలేదు', hi: 'कुछ मेल नहीं खाता' },
 
   // approvals
-  apTitle: { en: 'Approvals', te: 'ఆమోదాలు', hi: 'स्वीकृतियाँ' },
   apLead: { en: 'Money actions that wait for a second person. You cannot approve your own request. Approving carries out the action exactly as requested; rejecting changes nothing.', te: 'రెండో వ్యక్తి కోసం వేచి ఉన్న డబ్బు చర్యలు. మీ సొంత అభ్యర్థనను మీరు ఆమోదించలేరు. ఆమోదిస్తే అభ్యర్థించినట్లే చర్య జరుగుతుంది; తిరస్కరిస్తే ఏదీ మారదు.', hi: 'पैसे के काम जो दूसरे व्यक्ति की प्रतीक्षा में हैं। आप अपना अनुरोध स्वीकृत नहीं कर सकते। स्वीकृति से काम ठीक अनुरोध अनुसार होता है; अस्वीकृति से कुछ नहीं बदलता।' },
   waitingYou: { en: 'Waiting for you', te: 'మీ కోసం వేచి ఉన్నవి', hi: 'आपकी प्रतीक्षा में' },
   waitingOthers: { en: 'Your requests waiting for someone else', te: 'ఇతరుల కోసం వేచి ఉన్న మీ అభ్యర్థనలు', hi: 'दूसरों की प्रतीक्षा में आपके अनुरोध' },

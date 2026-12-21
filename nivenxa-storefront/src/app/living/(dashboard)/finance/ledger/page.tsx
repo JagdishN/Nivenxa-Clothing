@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { getLang } from '@/lib/living/i18n'
 import { translator } from '@/app/living/_ui/i18n'
@@ -8,6 +7,8 @@ import { systemLabel } from '@/lib/living/systemText'
 import { EmptyState, ErrorState, Money, PageHeader, StatCard } from '@/app/living/_ui/ui'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 // Flat financial ledger. Managers choose a flat; a resident sees only their own (the database decides, the page never filters by role). Shows far more than billed and paid: charges by kind, payments,
 // advances paid, used and refunded, what the resident spent for the apartment, reimbursements received or applied to bills, adjustments and reversals, with running balances.
@@ -29,20 +30,20 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
   const typeText = (code: string) => { const k = lineType(code); return k in LEDGER ? t(k as keyof typeof LEDGER) : code }
   const manager = membership.role === 'admin' || membership.role === 'treasurer'
   const pv = await readView(supabase, 'flatPosition', apartment.id, {}, { all: true, order: 'flat_no' })
-  if (!pv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('flatLedger')} /><ErrorState title={t('ledgerUnavailable')} hint={t('ledgerUnavailableHint')} /></div>
+  if (!pv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, manager ? 'ledgers' : 'accountHistory')} /><ErrorState title={t('ledgerUnavailable')} hint={t('ledgerUnavailableHint')} /></div>
   const positions = pv.value as Row[]
   const want = typeof sp.flat === 'string' && /^[0-9a-f-]{36}$/i.test(sp.flat) ? sp.flat : null
   const pos = positions.find((p) => String(p.flat_id) === want) ?? positions[0]
-  if (!pos) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('flatLedger')} /><EmptyState title={t('noFlat')} hint={manager ? t('noFlatManager') : t('noFlatResident')} /></div>
+  if (!pos) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, manager ? 'ledgers' : 'accountHistory')} /><EmptyState title={t('noFlat')} hint={manager ? t('noFlatManager') : t('noFlatResident')} /></div>
   const lv = await readView(supabase, 'flatLedger', apartment.id, { flat_id: String(pos.flat_id) }, { all: true, order: 'entry_id' })
   const lines = ((lv.ok ? lv.value : []) as Row[]).sort((a, b) => String(a.txn_date).localeCompare(String(b.txn_date)) || String(a.posted_at).localeCompare(String(b.posted_at)) || num(a.entry_id) - num(b.entry_id))
   const exportBase = `/api/v1/living/finance/apartments/${apartment.id}/export/flat-ledger?flat=${pos.flat_id}`
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('flatLedgerOf', { flat: String(pos.flat_no) })} sub={t('ledgerIntro')}>
+      <PageHeader title={navTitle(lang, manager ? 'ledgers' : 'accountHistory')} sub={`${t('flatLedgerOf', { flat: String(pos.flat_no) })}. ${t('ledgerIntro')}`}>
         <div className={s.actions}><a className={s.btnQuiet} href={`${exportBase}&format=xlsx`} download>{t('downloadExcel')}</a><a className={s.btnQuiet} href={`${exportBase}&format=pdf`} download>{t('downloadPdf')}</a></div>
       </PageHeader>
-      {manager && positions.length > 1 ? <nav aria-label={t('flats')} className={s.toolbar}>{positions.map((p) => <Link key={String(p.flat_id)} prefetch={false} href={`/living/finance/ledger?flat=${p.flat_id}`} aria-current={p.flat_id === pos.flat_id ? 'page' : undefined} className={p.flat_id === pos.flat_id ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{p.flat_no}</Link>)}</nav> : null}
+      {manager && positions.length > 1 ? <Choices label={t('flats')} caption={t('flats')} prefetch={false} active={String(pos.flat_id)} options={positions.map((p) => ({ id: String(p.flat_id), label: String(p.flat_no), href: `/living/finance/ledger?flat=${p.flat_id}` }))} /> : null}
       <div className={s.cards}>
         <StatCard label={t('stillOwed')} value={<Money value={pos.outstanding} />} />
         <StatCard label={t('advanceHeld')} value={<Money value={pos.advance_balance} />} />

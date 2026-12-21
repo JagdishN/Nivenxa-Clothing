@@ -19,6 +19,7 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Blank rows offered on the "Add Items" manual grid — leaving a row's Item
 // field empty just skips it, so this is a convenience count, not a cap.
@@ -247,7 +248,7 @@ export default async function LivingInventoryPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {tx('inventory')}
+        {navTitle(lang, 'inventory')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {tx('inventoryIntro')}

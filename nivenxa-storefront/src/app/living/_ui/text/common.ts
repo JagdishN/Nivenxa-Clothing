@@ -3,6 +3,7 @@ import type { Dict } from '../i18n'
 
 export const COMMON = {
   sections: { en: 'Sections', te: 'విభాగాలు', hi: 'अनुभाग' },
+  view: { en: 'View', te: 'వీక్షణ', hi: 'दृश्य' },
   required: { en: '(required)', te: '(తప్పనిసరి)', hi: '(अनिवार्य)' },
   optional: { en: '(optional)', te: '(ఐచ్ఛికం)', hi: '(वैकल्पिक)' },
   choose: { en: 'Choose…', te: 'ఎంచుకోండి…', hi: 'चुनें…' },

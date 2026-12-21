@@ -10,6 +10,7 @@ import { Tabs } from '../shared'
 import { moneyCtx, num, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Dated configuration (packages 6m to 6s): each tab shows what has been in force and offers one PROPOSAL form (change/propose-*). A proposal is decided and
 // applied under the apartment's approval rule in the list below it (ChangeRequests); the direct set-operations are deliberately not offered here.
@@ -25,7 +26,7 @@ export default async function ConfigPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams
   const { isManager, get, A, lang, money, apartment, today } = await moneyCtx()
   const t = translator(CONFIG, lang), tc = translator(EXPENSE_CATEGORY, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'config')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tab = (TABS as readonly string[]).includes(str(sp.tab)) ? (str(sp.tab) as (typeof TABS)[number]) : 'billing'
   const tabs = TABS.map((id) => ({ id, label: t(`tab${id[0].toUpperCase()}${id.slice(1)}` as keyof typeof CONFIG) }))
   const [changes, impacts, details, effects] = await Promise.all([get('changeRequests'), get('changeImpact'), get('changeDetails'), get('changeFlatEffects', {}, 'flat_no')])
@@ -101,7 +102,7 @@ export default async function ConfigPage({ searchParams }: { searchParams: Promi
   }
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'config')} sub={t('lead')} />
       <Tabs base={BASE} month={today.slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
       {body}
       <ChangeRequests apartmentId={apartment.id} changes={changes} impacts={impacts} details={details} effects={effects} kinds={KINDS[tab]} />

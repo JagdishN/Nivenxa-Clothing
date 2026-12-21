@@ -20,6 +20,7 @@ import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import Tabs from '../Tabs'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 
@@ -122,7 +123,7 @@ export default async function LivingPaymentsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('payments')}
+        {navTitle(lang, 'payments')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('paymentsIntro')}

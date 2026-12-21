@@ -64,7 +64,7 @@ const READ = `/living/finance/water?tab=readings&month=${MONTH}`
     await q(`revoke select on public.${v} from authenticated`); try { await reload(p1); check(`${w.toUpperCase()} CANNOT BE READ: no grid is offered (an empty one would look like "nothing entered"), and what was typed stays kept`, (await p1.getByLabel(/^Closing reading, flat/).count()) === 0 && JSON.stringify(await kept(p1)).includes('131'), await text(p1)) } finally { await q(`grant select on public.${v} to authenticated`) } }
 
   // ── navigation, language, another month ──
-  await go(p1); await cell(p1, '301').fill('132'); await p1.waitForTimeout(200); await p1.getByRole('link', { name: /Supply/ }).first().click(); await p1.waitForURL('**tab=supply**', { timeout: 60000 }); await settle(p1); await p1.goBack(); await settle(p1)
+  await go(p1); await cell(p1, '301').fill('132'); await p1.waitForTimeout(200); await p1.getByRole('button', { name: /^View: / }).click(); await p1.getByRole('link', { name: /Supply/ }).first().click(); await p1.waitForURL('**tab=supply**', { timeout: 60000 }); await settle(p1); await p1.goBack(); await settle(p1)
   check('LEAVING THE TAB AND COMING BACK: the typed value is there', (await val(p1, '301')) === '132', await text(p1))
   const prev = new Date(Date.UTC(Number(MONTH.slice(0, 4)), Number(MONTH.slice(5)) - 2, 1)).toISOString().slice(0, 7); await go(p1, `/living/finance/water?tab=readings&month=${prev}`)
   check('ANOTHER BILLING MONTH does not get the value', !(await p1.getByLabel(/^Closing reading, flat/).evaluateAll((x) => x.map((i) => i.value))).includes('132') && !/unsaved reading/.test(await text(p1)))

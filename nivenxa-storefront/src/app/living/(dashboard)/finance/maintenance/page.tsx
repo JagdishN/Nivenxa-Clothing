@@ -13,6 +13,7 @@ import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Maintenance in detail for one month: what is ready, the charges, each flat's bill and why, collection and history. Every amount is the database's; this page formats and explains.
 // Monthly billing (/living/finance/billing) is the usual place to calculate and publish maintenance and water together; this page is the maintenance-only view.
@@ -30,7 +31,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
   const lang = await getLang(), t = translator(MAINT, lang)
   const TABS = [{ id: 'readiness', label: t('tabReadiness') }, { id: 'calculation', label: t('tabCalculation') }, { id: 'preview', label: t('tabPreview') }, { id: 'collection', label: t('tabCollection') }, { id: 'history', label: t('tabHistory') }]
   const month = monthParam(sp.month, today), tab = TABS.some((x) => x.id === sp.tab) ? String(sp.tab) : 'readiness'
-  const header = <PageHeader title={t('title')} sub={t('sub')}><Link className={s.btnQuiet} href={`/living/finance/billing?month=${month.slice(0, 7)}`}>{t('toMonthly')}</Link></PageHeader>
+  const header = <PageHeader title={navTitle(lang, 'maintenance')} sub={t('sub')}><Link className={s.btnQuiet} href={`/living/finance/billing?month=${month.slice(0, 7)}`}>{t('toMonthly')}</Link></PageHeader>
   const rd = await readiness(supabase, 'maintenance', apartment.id, month)
   if (!rd.ok) return <div className={`${theme.pageShell} ${s.root}`}>{header}<ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const r = rd.value as ReadinessResult

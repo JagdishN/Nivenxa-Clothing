@@ -4,7 +4,6 @@ type E = Record<Lang, string>
 
 export const GOV = {
   // people and approvals
-  gTitle: { en: 'People and approvals', te: 'వ్యక్తులు మరియు ఆమోదాలు', hi: 'लोग और मंज़ूरियाँ' },
   gLead: { en: 'Who can approve money, and how. A change to who can approve needs a second person; nothing on this page skips that.', te: 'డబ్బును ఎవరు ఆమోదించగలరు, ఎలా. ఆమోదించేవారిలో మార్పుకు రెండవ వ్యక్తి అవసరం; ఈ పేజీలో ఏదీ దాన్ని దాటవేయదు.', hi: 'पैसे को कौन मंज़ूर कर सकता है, और कैसे। मंज़ूर करने वालों में बदलाव के लिए दूसरे व्यक्ति की ज़रूरत है; इस पेज पर कुछ भी इसे नहीं छोड़ता।' },
   gResidentLead: { en: 'When nobody independent is left to approve money, the administrator can ask for one-person approval. Any member may object, and an independent member must confirm it.', te: 'డబ్బును ఆమోదించడానికి స్వతంత్ర వ్యక్తి ఎవరూ లేనప్పుడు, నిర్వాహకుడు ఒక్కరి ఆమోదాన్ని అడగవచ్చు. ఏ సభ్యుడైనా అభ్యంతరం చెప్పవచ్చు, స్వతంత్ర సభ్యుడు దాన్ని నిర్ధారించాలి.', hi: 'जब पैसे मंज़ूर करने के लिए कोई स्वतंत्र व्यक्ति न बचे, तो प्रशासक एक-व्यक्ति मंज़ूरी माँग सकता है। कोई भी सदस्य आपत्ति कर सकता है, और एक स्वतंत्र सदस्य को इसकी पुष्टि करनी होगी।' },
   tabsLabel: { en: 'People and approvals sections', te: 'వ్యక్తులు మరియు ఆమోదాల విభాగాలు', hi: 'लोग और मंज़ूरियाँ अनुभाग' },

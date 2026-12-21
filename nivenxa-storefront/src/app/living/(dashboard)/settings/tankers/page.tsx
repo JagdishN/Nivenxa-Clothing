@@ -16,6 +16,7 @@ import { getApartmentToday, monthOf } from '@/lib/living/today'
 import { getTankerRateStates } from '@/lib/living/queries'
 import { readAll, WITH_TOTAL, writeProblem } from '@/lib/living/readOrFail'
 import type { TankerRates } from '@/lib/living/types'
+import { navTitle } from '@/app/living/_ui/nav'
 
 type Group = 'private' | 'government'
 const FIELDS: Record<Group, string[]> = { private: ['rate_small_5000l', 'rate_large_10000l', 'rate_xlarge_25000l'], government: ['rate_govt_small_5000l', 'rate_govt_large_10000l'] }
@@ -83,7 +84,7 @@ export default async function LivingTankerSettingsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('tankerTitle')}
+        {navTitle(lang, 'tankers')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('tankerIntro')}

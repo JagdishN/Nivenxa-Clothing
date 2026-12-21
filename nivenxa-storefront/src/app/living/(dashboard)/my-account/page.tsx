@@ -9,6 +9,7 @@ import { formatBalanceMeaning, formatCurrency, formatPaymentMethod, formatPeriod
 import { getFlatLedgerHistory, getFlats, getReimbursementBalanceForFlat } from '@/lib/living/queries'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 function Amount({ value, variant }: { value: number; variant?: 'warn' | 'credit' }): ReactNode {
   if (Math.abs(value) < 0.005) return <span className={theme.dash}>—</span>
@@ -48,7 +49,7 @@ export default async function LivingMyAccountPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('accountHistory')}
+        {navTitle(lang, 'accountHistory')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('accountIntro', { flat: flat.flat_no })}

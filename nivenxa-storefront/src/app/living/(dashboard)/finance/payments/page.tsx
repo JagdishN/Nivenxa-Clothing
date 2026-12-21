@@ -9,6 +9,7 @@ import ApplyHeld, { type HeldBill } from './ApplyHeld'
 import { Pager, moneyCtx, num, pageParam, statusText, statusTone, methodText, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Payments: record a confirmed payment (managers), the payments received (read a page at a time in the database), what each payment paid for, and money held back
 // for a manager's decision. A resident sees only their own flat (the database decides, not this page). Money never moves from here without a manager-confirmed record.
@@ -97,7 +98,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('payTitle')} sub={isManager ? t('payLeadM') : t('payLeadR')} />
+      <PageHeader title={navTitle(lang, isManager ? 'payments' : 'myPayments')} sub={isManager ? t('payLeadM') : t('payLeadR')} />
       <Tabs base={BASE} month={month} active={tab} tabs={tabs} lang={lang} />
       {body}
     </div>

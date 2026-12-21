@@ -31,6 +31,7 @@ import { addMonths, freeMonths, isWholeMonth, lastOfMonth, monthAfter, monthFrom
 import { getApartmentRegion } from '@/lib/living/region'
 import { nextDay } from '@/lib/living/zoneDates'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // "Common Water Bill" (the shared/common meter's own charge) and "Majeera
 // water pipeline repairing" (a one-off repair line item) are real
@@ -479,8 +480,9 @@ export default async function LivingMaintenancePage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {maintenanceMonth ? t('maintenanceFor', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) }) : t('maintenance')}
+        {navTitle(lang, 'maintenance')}
       </h1>
+      {maintenanceMonth ? <p className={theme.muted}><strong>{t('maintenanceFor', { period: formatPeriodLabel(maintenanceMonth.month, maintenanceMonth.period_end, lang) })}</strong></p> : null}
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('waterMovedBefore')} <Link href="/living/water">{t('water')}</Link> {t('waterMovedAfter')}
       </p>

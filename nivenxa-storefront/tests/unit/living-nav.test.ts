@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeFor, navFor, navHrefs, phoneBar, backFor, SHELL_TEXT } from '../../src/app/living/_ui/nav'
+import { navFor, navHrefs, navTitle, phoneBar, backFor, placeFor, SHELL_TEXT } from '../../src/app/living/_ui/nav'
 
 // The pages each role's menu offered before the redesign (the old top bar, AppNav.tsx), plus the pages added on purpose since (ADDED). Nothing else may appear or disappear.
 const ADDED = { admin: ['/living/start'], treasurer: ['/living/start'], owner: [] as string[] } // step 2: Getting started
@@ -54,20 +54,69 @@ test('one setting changes the order of the phone bar for a role; a section the r
   assert.deepEqual(phoneBar(areas, 'admin', bar).shown.map((a) => a.key), ['payments', 'overview', 'billing', 'expenses'])
   assert.deepEqual(phoneBar(areas, 'treasurer', bar).shown.map((a) => a.key), ['overview', 'billing', 'expenses', 'payments'])
 })
-test('the back arrow leads to the section, or to the page a record belongs to; a main section has none', () => {
-  const areas = navFor('admin', true)
-  assert.equal(backFor(areas, '/living/home'), null)
-  assert.equal(backFor(areas, '/living/finance/payments'), null)
-  assert.equal(backFor(areas, '/living/finance/receipts'), '/living/finance/payments')
-  assert.equal(backFor(areas, '/living/meetings/abc'), '/living/meetings')
-  assert.equal(backFor(areas, '/living/apartments'), '/living/home')
+const tabs = (role: 'admin' | 'treasurer' | 'owner', fm: boolean, area: string) => { const a = navFor(role, fm).find((x) => x.key === area)!; return { tabs: a.items.filter((x) => !x.more).map((x) => x.key), more: a.items.filter((x) => x.more).map((x) => x.key) } }
+test('managers have the nine sections, in this order', () => {
+  for (const role of ['admin', 'treasurer'] as const) for (const fm of [false, true]) assert.deepEqual(navFor(role, fm).map((a) => a.key), ['overview', 'billing', 'expenses', 'payments', 'reports', 'operations', 'community', 'documents', 'settings'])
 })
+test('each section has the tabs the owner chose, and the rest under More', () => {
+  assert.deepEqual(tabs('admin', true, 'billing'), { tabs: ['monthlyBilling', 'water', 'maintenance', 'bills', 'billingOverview'], more: ['adjustments', 'lateCharges'] })
+  assert.deepEqual(tabs('admin', true, 'payments'), { tabs: ['payments', 'receipts', 'approvals', 'ledgers', 'moneyHistory'], more: ['credits', 'charges', 'income', 'deposits', 'bank'] })
+  assert.deepEqual(tabs('admin', true, 'settings'), { tabs: ['apartmentSetup', 'people', 'config', 'waterRates', 'tankers'], more: ['gettingStarted', 'financeSetup', 'opening', 'audit'] })
+  assert.deepEqual(tabs('admin', true, 'reports'), { tabs: ['dashboard', 'statements', 'financialReports'], more: [] })
+  assert.deepEqual(tabs('admin', true, 'operations'), { tabs: ['pendingWorks', 'providers', 'inventory'], more: [] })
+  assert.deepEqual(tabs('admin', true, 'community'), { tabs: ['events', 'notices', 'meetings', 'requests', 'disputes'], more: [] })
+})
+test('a page the role is not offered is not a tab; a section left with only More pages shows them as tabs', () => {
+  assert.deepEqual(tabs('treasurer', true, 'billing').tabs, ['monthlyBilling', 'maintenance', 'bills', 'billingOverview'])
+  assert.deepEqual(tabs('treasurer', true, 'settings'), { tabs: ['people', 'config'], more: ['gettingStarted', 'financeSetup', 'opening', 'audit'] })
+  assert.deepEqual(tabs('treasurer', false, 'settings'), { tabs: ['gettingStarted', 'financeSetup'], more: [] })
+  assert.deepEqual(tabs('admin', false, 'payments'), { tabs: ['payments', 'ledgers'], more: ['bank'] })
+  assert.deepEqual(tabs('owner', true, 'community'), { tabs: ['notices', 'meetings', 'requests', 'people'], more: [] })
+  for (const role of ['admin', 'treasurer', 'owner'] as const) for (const fm of [false, true]) for (const a of navFor(role, fm)) assert.ok(a.items.filter((x) => !x.more).length <= 5, a.key)
+})
+test('a section opens the page it opened before', () => {
+  assert.deepEqual(navFor('admin', true).map((a) => a.href), ['/living/home', '/living/finance/billing', '/living/finance/expenses', '/living/finance/payments', '/living/finance/dashboard', '/living/pending-works', '/living/events', '/living/documents', '/living/setup'])
+  assert.equal(navFor('treasurer', true).at(-1)!.href, '/living/finance/setup')
+})
+const at = (role: 'admin' | 'treasurer' | 'owner', fm: boolean, path: string) => { const p = placeFor(role, fm, path); return [p.area, p.item, p.extra?.key ?? null] }
 test('the current page is found by the longest matching link', () => {
-  const areas = navFor('admin', true)
-  assert.deepEqual(activeFor(areas, '/living/home'), { area: 'overview', item: '/living/home' })
-  assert.deepEqual(activeFor(areas, '/living/finance/ledger'), { area: 'payments', item: '/living/finance/ledger' })
-  assert.deepEqual(activeFor(areas, '/living/billing'), { area: 'billing', item: '/living/billing' })
-  assert.equal(activeFor(areas, '/living/expenses/123').area, null) // legacy page not in the finance menu: no area is falsely highlighted
-  assert.equal(activeFor(areas, '/living/finance/expenses/abc').area, 'expenses')
-  assert.equal(activeFor(areas, '/living/homework').area, null)
+  assert.deepEqual(at('admin', true, '/living/home'), ['overview', '/living/home', null])
+  assert.deepEqual(at('admin', true, '/living/finance/ledger'), ['payments', '/living/finance/ledger', null])
+  assert.deepEqual(at('admin', true, '/living/billing'), ['billing', '/living/billing', null])
+  assert.deepEqual(at('admin', false, '/living/billing/ledgers/f1'), ['payments', '/living/billing/ledgers', null])
+  assert.deepEqual(at('admin', true, '/living/homework'), [null, null, null])
+  assert.deepEqual(at('admin', true, '/living/apartments'), [null, null, null])
+})
+test('an earlier address of a page belongs to the same section and tab as its new one, and the other way round', () => {
+  assert.deepEqual(at('admin', true, '/living/expenses/123'), ['expenses', '/living/finance/expenses', null])
+  assert.deepEqual(at('admin', true, '/living/billing/ledgers/f1'), ['payments', '/living/finance/ledger', null])
+  assert.deepEqual(at('admin', true, '/living/payments/receipts/r1'), ['payments', '/living/finance/receipts', null])
+  assert.deepEqual(at('admin', false, '/living/payments/receipts/r1'), ['payments', '/living/payments', null])
+  assert.deepEqual(at('admin', false, '/living/finance/water'), ['billing', '/living/water', null])
+  assert.deepEqual(at('admin', false, '/living/finance/ledger'), ['payments', '/living/billing/ledgers', null])
+  assert.deepEqual(at('owner', false, '/living/finance/ledger'), ['accountHistory', '/living/my-account', null])
+  assert.deepEqual(at('owner', true, '/living/payments/receipts/r1'), ['myPayments', '/living/finance/payments', null])
+})
+test('a page that is open without a menu entry still shows its section and its name', () => {
+  assert.deepEqual(at('treasurer', true, '/living/finance/water'), ['billing', '/living/finance/water', 'water'])
+  assert.deepEqual(at('admin', false, '/living/finance/my-bills'), ['billing', '/living/finance/my-bills', 'myBills'])
+  assert.deepEqual(at('admin', true, '/living/finance/claims'), ['expenses', '/living/finance/claims', 'myClaims'])
+  assert.deepEqual(at('admin', true, '/living/finance/notifications'), ['overview', '/living/finance/notifications', 'notifications'])
+  assert.deepEqual(at('admin', false, '/living/activity'), ['overview', '/living/activity', 'overview'])
+  assert.deepEqual(at('admin', false, '/living/finance/receipts'), ['payments', '/living/finance/receipts', 'receipts'])
+  assert.deepEqual(at('owner', true, '/living/finance/receipts'), ['myPayments', '/living/finance/receipts', 'receipts'])
+  assert.deepEqual(at('owner', true, '/living/finance/charges'), [null, null, null])
+  assert.ok(!navHrefs('treasurer', true).includes('/living/finance/water'))
+})
+test('the back arrow leads to the section, or to the page a record belongs to; a main section has none', () => {
+  assert.equal(backFor('admin', true, '/living/home'), null)
+  assert.equal(backFor('admin', true, '/living/finance/payments'), null)
+  assert.equal(backFor('admin', true, '/living/finance/receipts'), '/living/finance/payments')
+  assert.equal(backFor('admin', true, '/living/meetings/abc'), '/living/meetings')
+  assert.equal(backFor('admin', true, '/living/payments/receipts/r1'), '/living/finance/receipts')
+  assert.equal(backFor('treasurer', true, '/living/finance/water'), '/living/finance/billing')
+  assert.equal(backFor('admin', true, '/living/apartments'), '/living/home')
+})
+test('the title of a page is the name of its tab', () => {
+  assert.equal(navTitle('en', 'financeSetup'), 'Money setup'); assert.equal(navTitle('hi', 'financeSetup'), SHELL_TEXT.financeSetup.hi)
 })

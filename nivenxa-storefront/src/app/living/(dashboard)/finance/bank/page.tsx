@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { readView } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
@@ -18,6 +17,8 @@ import theme from '../../../LivingTheme.module.scss'
 import { getApartmentRegion } from '@/lib/living/region'
 import { dayOf } from '@/lib/living/zoneDates'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 // Bank reconciliation. Every statement line is in one of the states the database decides (biz_v_bank_lines.match_status): matched, partly matched or not matched.
 // "Needs review" collects what is waiting for a person: an imported statement not yet confirmed (with its errors and duplicates) and recorded payments a statement only partly supports.
@@ -37,7 +38,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const { zone } = await getApartmentRegion(supabase, apartment.id, today)
   const lang = await getLang(); const t = translator(BANK, lang)
   const admin = membership.role === 'admin'
-  const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} />{body}</div>
+  const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'bank')} />{body}</div>
   if (membership.role !== 'admin' && membership.role !== 'treasurer') return shell(<ErrorState title={t('managersOnly')} />)
   const av = await readView(supabase, 'moneyAccounts', apartment.id, {}, { all: true, order: 'name' })
   if (!av.ok) return shell(<ErrorState title={t('managersOnly')} />)
@@ -70,8 +71,8 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
   const rowStatus = (st: unknown) => (st === 'error' || st === 'duplicate' || st === 'new' || st === 'ok' ? t(`r_${st}`) : String(st))
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
-      {accounts.length > 1 ? <nav aria-label={t('accounts')} className={s.toolbar}>{accounts.map((a) => <Link key={String(a.money_account_id)} className={a.money_account_id === acct.money_account_id ? s.btn : s.btnQuiet} href={`${BASE}?account=${a.money_account_id}`} aria-current={a.money_account_id === acct.money_account_id ? 'page' : undefined}>{String(a.name)}</Link>)}</nav> : null}
+      <PageHeader title={navTitle(lang, 'bank')} sub={t('lead')} />
+      {accounts.length > 1 ? <Choices label={t('accounts')} caption={t('accounts')} active={String(acct.money_account_id)} options={accounts.map((a) => ({ id: String(a.money_account_id), label: String(a.name), href: `${BASE}?account=${a.money_account_id}` }))} /> : null}
       <div className={s.cards}>
         <StatCard label={t('s_matched')} value={t('nLines', { n: by('matched').length, amt: formatCurrency(sum(by('matched'), 'amount')) })} />
         <StatCard label={t('s_partly_matched')} value={t('nLines', { n: by('partly_matched').length, amt: formatCurrency(sum(by('partly_matched'), 'unmatched')) })} />
@@ -88,7 +89,7 @@ export default async function BankPage({ searchParams }: { searchParams: Promise
         </Drawer>
         {['xlsx', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/bank-reconciliation?format=${f}&account=${aid}`}>{t('download', { f: f.toUpperCase() })}</a>)}
       </div>
-      <nav className={s.toolbar} aria-label={t('showState')}>{STATES.map((st) => <Link key={st} href={href(st)} aria-current={state === st ? 'page' : undefined} className={state === st ? s.btn : s.btnQuiet}>{t(`s_${st}`)}</Link>)}</nav>
+      <Choices label={t('showState')} caption={t('showState')} active={state} options={STATES.map((st) => ({ id: st, label: t(`s_${st}`), href: href(st) }))} />
 
       {state === 'review' ? <section aria-label={t('s_review')}>
         <p className={s.sub}>{t('reviewLead')}</p>

@@ -9,6 +9,7 @@ import { AddBlock, AddFlats, FinishRecords } from './SetupTools'
 import s from '../../_ui/ui.module.scss'
 import g from './Start.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,7 +46,7 @@ export default async function GettingStartedPage() {
   const required = steps.filter((x) => !x.optional)
   return (
     <div className={s.root}>
-      <PageHeader title={t('startTitle')} sub={t('startLead')}>
+      <PageHeader title={navTitle(lang, 'gettingStarted')} sub={t('startLead')}>
         <span className={g.progress} role="status">{t('progress', { done: required.filter((x) => x.done).length, total: required.length })}
           <progress max={required.length} value={required.filter((x) => x.done).length} aria-hidden="true" /></span>
       </PageHeader>

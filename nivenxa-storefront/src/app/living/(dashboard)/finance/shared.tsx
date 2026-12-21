@@ -9,6 +9,7 @@ import { READINESS } from '@/app/living/_ui/text/messages'
 import { MAINT } from '@/app/living/_ui/text/maintenance'
 import { readinessDetail, readinessText } from '@/lib/living/messages'
 import { formatCurrency } from '@/lib/living/format'
+import Choices from '@/app/living/_ui/Choices'
 
 // Helpers shared by the water and maintenance workspaces (server components).
 /** First day of the month from ?month=YYYY-MM (defaults to the month of `today`, the apartment's own day: getApartmentToday). */
@@ -20,9 +21,9 @@ export function monthParam(raw: string | string[] | undefined, today: string): s
 export const monthLabel = (m: string) => new Date(m + 'T00:00:00Z').toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 export const monthKey = (m: string) => m.slice(0, 7)
 
-export function Tabs({ base, month, active, tabs, lang = 'en', label }: { base: string; month: string; active: string; tabs: { id: string; label: string }[]; lang?: Lang; label?: string }) {
-  return <nav aria-label={label ?? translator(COMMON, lang)('sections')} className={s.toolbar} style={{ borderBottom: '1px solid var(--nx-border)' }}>{tabs.map((t) => (
-    <Link key={t.id} href={`${base}?tab=${t.id}&month=${monthKey(month)}`} aria-current={t.id === active ? 'page' : undefined} className={t.id === active ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t.label}</Link>))}</nav>
+/** The choices of a page that are kept in its address (?tab=…&month=…): a small switch, or the "View" dropdown when there are more than four or they stand in groups. */
+export function Tabs({ base, month, active, tabs, lang = 'en', label }: { base: string; month: string; active: string; tabs: { id: string; label: string; group?: string }[]; lang?: Lang; label?: string }) {
+  return <Choices label={label ?? translator(COMMON, lang)('sections')} active={active} options={tabs.map((t) => ({ ...t, href: `${base}?tab=${t.id}&month=${monthKey(month)}` }))} />
 }
 export function MonthPicker({ base, tab, month, param = 'tab', lang = 'en' }: { base: string; tab: string; month: string; param?: 'tab' | 'step'; lang?: Lang }) {
   const d = new Date(month + 'T00:00:00Z'); const prev = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7), next = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 7)

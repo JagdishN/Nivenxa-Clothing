@@ -10,7 +10,6 @@ export const LSET = {
   multiplier: { en: 'Multiplier', te: 'గుణకం', hi: 'गुणक' },
 
   // Water billing settings
-  slabTitle: { en: 'Water billing configuration', te: 'నీటి బిల్లింగ్ అమరిక', hi: 'पानी बिलिंग की व्यवस्था' },
   slabIntroBefore: { en: 'How water is billed against each flat’s own use, what happens when a meter is broken, and when to alert about a steady rise in use. The base rate itself always comes from the actual tanker and Majeera spending of each month. See the', te: 'ప్రతి ఫ్లాట్ సొంత వాడకంపై నీటి బిల్లు ఎలా వేస్తారు, మీటర్ పాడైతే ఏమవుతుంది, వాడకం నిరంతరం పెరిగితే ఎప్పుడు హెచ్చరించాలి. ప్రాథమిక రేటు ఎప్పుడూ ప్రతి నెల ట్యాంకర్ మరియు మంజీరా అసలు ఖర్చు నుండే వస్తుంది. చూడండి:', hi: 'हर फ़्लैट के अपने उपयोग पर पानी का बिल कैसे बनता है, मीटर ख़राब होने पर क्या होता है, और उपयोग लगातार बढ़ने पर कब सूचना दी जाए। मूल दर हमेशा हर महीने के टैंकर और मंजीरा के असली ख़र्च से आती है। देखें:' },
   waterPage: { en: 'Water page', te: 'నీటి పేజీ', hi: 'पानी पेज' },
   tabMethod: { en: 'Billing method', te: 'బిల్లింగ్ పద్ధతి', hi: 'बिलिंग का तरीका' },
@@ -51,7 +50,6 @@ export const LSET = {
   actions: { en: 'Actions', te: 'చర్యలు', hi: 'कार्य' },
 
   // Tanker rates
-  tankerTitle: { en: 'Tanker rates', te: 'ట్యాంకర్ రేట్లు', hi: 'टैंकर दरें' },
   tankerIntro: { en: 'Set once here. The Water page only asks how many of each tanker came, and multiplies automatically. Majeera has no rate; its amount is entered each month on the Water page.', te: 'ఇక్కడ ఒకసారి సెట్ చేయండి. నీటి పేజీ ప్రతి రకం ట్యాంకర్లు ఎన్ని వచ్చాయో మాత్రమే అడిగి, స్వయంగా గుణిస్తుంది. మంజీరాకు రేటు లేదు; దాని మొత్తం ప్రతి నెల నీటి పేజీలో నమోదు చేస్తారు.', hi: 'यहाँ एक बार सेट करें। पानी पेज केवल पूछता है कि हर तरह के कितने टैंकर आए, और अपने आप गुणा करता है। मंजीरा की कोई दर नहीं है; उसकी राशि हर महीने पानी पेज पर दर्ज की जाती है।' },
   tabPrivate: { en: 'Private tankers', te: 'ప్రైవేట్ ట్యాంకర్లు', hi: 'निजी टैंकर' },
   tabGovt: { en: 'Government tankers', te: 'ప్రభుత్వ ట్యాంకర్లు', hi: 'सरकारी टैंकर' },

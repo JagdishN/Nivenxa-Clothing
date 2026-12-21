@@ -55,7 +55,6 @@ export const LM = {
   periodNotFound: { en: 'That billing period could not be found.', te: 'ఆ బిల్లింగ్ కాలం కనబడలేదు.', hi: 'वह बिलिंग अवधि नहीं मिली।' },
   statementPublished: { en: 'Published. Residents can now see this statement, and this period is now permanently locked.', te: 'ప్రచురించారు. నివాసులు ఇప్పుడు ఈ నివేదికను చూడవచ్చు, ఈ కాలం శాశ్వతంగా లాక్ అయింది.', hi: 'प्रकाशित हुआ। निवासी अब यह विवरण देख सकते हैं, और यह अवधि अब स्थायी रूप से बंद है।' },
   // flat ledgers (earlier records)
-  flatLedgers: { en: 'Flat ledgers', te: 'ఫ్లాట్ ఖాతాలు', hi: 'फ़्लैट खाते' },
   flatLedgersIntro: { en: 'Every flat’s running account: what it carried in, what this period billed, what came in and what is left. Open a flat for its full history.', te: 'ప్రతి ఫ్లాట్ నడుస్తున్న ఖాతా: తీసుకొచ్చిన బాకీ, ఈ కాలం బిల్లు, వచ్చినది, మిగిలినది. పూర్తి చరిత్ర కోసం ఫ్లాట్‌ను తెరవండి.', hi: 'हर फ़्लैट का चालू खाता: पिछला बकाया, इस अवधि का बिल, जो मिला और जो बाक़ी है। पूरा इतिहास देखने के लिए फ़्लैट खोलें।' },
   addFlatsFirst: { en: 'Add flats in Setup first.', te: 'ముందుగా సెటప్‌లో ఫ్లాట్లు జోడించండి.', hi: 'पहले सेटअप में फ़्लैट जोड़ें।' },
   openingThisPeriod: { en: 'Opening (this period)', te: 'ప్రారంభం (ఈ కాలం)', hi: 'प्रारंभिक (इस अवधि)' },

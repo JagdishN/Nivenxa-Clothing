@@ -9,6 +9,7 @@ import { MonthPicker } from '../finance/shared'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../LivingTheme.module.scss'
 import { FILTERS, keepBill, type Filter } from '@/lib/living/billsView'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Bills list (finance module): every published bill of a month, flat by flat, from biz_v_bill_dues (amounts, due date, due status, days overdue are the database's).
 // Filtering happens on the server from the query string, so the page works without scripts and a filtered view can be bookmarked.
@@ -20,7 +21,7 @@ export default async function BillsList({ supabase, apartmentId, month, filter, 
     readView(supabase, 'billDues', apartmentId, {}, { all: true, order: 'flat_no' }),
     readView(supabase, 'bills', apartmentId, {}, { all: true }),
   ])
-  const header = <PageHeader title={t('billsTitle')} sub={t('billsSub')}><Link className={s.btnQuiet} href={`/living/billing?month=${m7}`}>{t('sumTitle')}</Link></PageHeader>
+  const header = <PageHeader title={navTitle(lang, 'bills')} sub={t('billsSub')}><Link className={s.btnQuiet} href={`/living/billing?month=${m7}`}>{t('sumTitle')}</Link></PageHeader>
   if (!dv.ok) return <div className={`${theme.pageShell} ${s.root}`}>{header}<ErrorState title={t('unavailable')} hint={t('unavailableHint')} /></div>
   const kind = new Map((kv.ok ? (kv.value as Row[]) : []).map((b) => [String(b.bill_id), String(b.period_kind)]))
   const month_ = (dv.value as Row[]).filter((r) => String(r.billing_month ?? '').slice(0, 7) === m7)

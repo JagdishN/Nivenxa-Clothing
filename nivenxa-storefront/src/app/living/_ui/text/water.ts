@@ -4,10 +4,10 @@ type E = Record<Lang, string>
 
 export const WATER = {
   title: { en: 'Water', te: 'నీరు', hi: 'पानी' },
-  lead: { en: 'Monthly work comes first: readings, supply and billing. Settings and meter faults are kept separately below.', te: 'ముందుగా నెలవారీ పని: రీడింగ్‌లు, సరఫరా, బిల్లింగ్. సెట్టింగ్‌లు, మీటర్ లోపాలు కింద వేరుగా ఉన్నాయి.', hi: 'पहले हर महीने का काम: रीडिंग, आपूर्ति और बिलिंग। सेटिंग और मीटर की ख़राबी नीचे अलग रखी गई हैं।' },
+  lead: { en: 'Monthly work comes first: readings, supply and billing. Settings and faults have their own group in the View list.', te: 'ముందుగా నెలవారీ పని: రీడింగ్‌లు, సరఫరా, బిల్లింగ్. సెట్టింగ్‌లు, లోపాలు వీక్షణ జాబితాలో వేరే సమూహంగా ఉన్నాయి.', hi: 'पहले हर महीने का काम: रीडिंग, आपूर्ति और बिलिंग। सेटिंग और ख़राबी दृश्य सूची में अलग समूह में हैं।' },
   notAvailable: { en: 'The water records are not available for this apartment yet. Your existing water pages are unaffected.', te: 'ఈ అపార్ట్‌మెంట్‌కు నీటి రికార్డులు ఇంకా అందుబాటులో లేవు. మీ ప్రస్తుత నీటి పేజీలకు ప్రభావం లేదు.', hi: 'इस अपार्टमेंट के पानी के रिकॉर्ड अभी उपलब्ध नहीं हैं। आपके मौजूदा पानी पेजों पर असर नहीं है।' },
   routine: { en: 'Monthly work', te: 'నెలవారీ పని', hi: 'हर महीने का काम' },
-  settings: { en: 'Settings and meter faults', te: 'సెట్టింగ్‌లు, మీటర్ లోపాలు', hi: 'सेटिंग और मीटर की ख़राबी' },
+  settings: { en: 'Settings and faults', te: 'సెట్టింగ్‌లు, లోపాలు', hi: 'सेटिंग और ख़राबी' },
   tab_billing: { en: 'This month', te: 'ఈ నెల', hi: 'यह महीना' },
   tab_readings: { en: 'Readings', te: 'రీడింగ్‌లు', hi: 'रीडिंग' },
   tab_supply: { en: 'Supply and cost', te: 'సరఫరా, ఖర్చు', hi: 'आपूर्ति और लागत' },

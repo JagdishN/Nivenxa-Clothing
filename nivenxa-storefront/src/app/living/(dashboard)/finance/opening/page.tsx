@@ -8,6 +8,7 @@ import ActivationPanel from './ActivationPanel'
 import { moneyCtx, statusTone, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Opening balances (cutover package) and the independent reviewer (package 6y-r). Draft → sent for approval → approved by ANOTHER person or an independent
 // reviewer → posted. Nothing is approved automatically; the person who sent the list never sees an approve button (the database refuses it as well).
@@ -22,9 +23,9 @@ const SHOW = 200
 export default async function OpeningPage() {
   const { isManager, get, A, lang, flats, userId, on } = await moneyCtx()
   const t = translator(GOV, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('oTitle')} /><PermissionState title={t('oManagers')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'opening')} /><PermissionState title={t('oManagers')} hint="" /></div>
   const [batches, cut] = await Promise.all([get('openingBatches', {}, 'created_at'), get('cutover')])
-  if (batches === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('oTitle')} /><ErrorState title={t('notAvailable')} /></div>
+  if (batches === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'opening')} /><ErrorState title={t('notAvailable')} /></div>
   const live = [...batches].reverse().find((b) => b.status !== 'cancelled') ?? null
   const [items, reviewers, log, earlier] = live ? await Promise.all([get('openingItems', { batch_id: String(live.id) }), get('openingReviewers', { batch_id: String(live.id) }), get('openingReviewLog', { batch_id: String(live.id) }), get('earlierRecords')]) : [[], [], [], await get('earlierRecords')]
   const flatOpts = flats.map((f) => ({ value: f.id, label: f.flat_no }))
@@ -36,7 +37,7 @@ export default async function OpeningPage() {
   const B = live ? { batchId: live.id } : {}
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('oTitle')} sub={t('oLead')} />
+      <PageHeader title={navTitle(lang, 'opening')} sub={t('oLead')} />
       <ActivationPanel apiBase={A} lang={lang} />
       {!live ? <Section title={t('oTitle')} actions={<Drawer label={t('startBatch')}>
         <OpForm compact path={`${A}/opening/start`} submit={t('startBatch')} needsKey effect={t('startEffect', { cutoverDate: '{cutoverDate}' })} fields={[{ name: 'cutoverDate', label: t('cutover'), type: 'date', required: true, initial: String((cut ?? [])[0]?.cutover_date ?? '') }]} />

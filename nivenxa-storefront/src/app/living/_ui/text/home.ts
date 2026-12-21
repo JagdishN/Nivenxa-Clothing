@@ -103,7 +103,6 @@ export const HOME = {
   notReadyHint: { en: 'Finish the steps in Getting started; the figures appear once the records are open.', te: '“ప్రారంభం”లోని దశలు పూర్తి చేయండి; రికార్డులు తెరిచిన తర్వాత లెక్కలు కనిపిస్తాయి.', hi: '“शुरुआत” के चरण पूरे करें; रिकॉर्ड खुलने के बाद आँकड़े दिखेंगे।' },
 
   // full financial dashboard
-  dashTitle: { en: 'Financial dashboard', te: 'ఆర్థిక డాష్‌బోర్డ్', hi: 'वित्तीय डैशबोर्ड' },
   cashFunds: { en: 'Cash and funds', te: 'నగదు మరియు నిధులు', hi: 'नकद और निधियाँ' },
   fundName: { en: '{fund} fund', te: '{fund} నిధి', hi: '{fund} निधि' },
   fundsNote: { en: 'Fund balances are the bank and cash held for each fund; they are not additional money.', te: 'నిధి నిల్వలు ప్రతి నిధి కోసం ఉంచిన బ్యాంక్, నగదు మాత్రమే; అదనపు డబ్బు కాదు.', hi: 'निधि शेष हर निधि के लिए रखा बैंक और नकद है; यह अतिरिक्त पैसा नहीं है।' },

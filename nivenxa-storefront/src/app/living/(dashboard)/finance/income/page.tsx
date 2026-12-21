@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { readViewPage } from '@/lib/living/api/finance'
 import { fundName, incomeCategoryName } from '@/lib/living/messages'
 import { DataTable, EmptyState, ErrorState, Money, PageHeader, PermissionState, StatusBadge } from '@/app/living/_ui/ui'
@@ -8,6 +7,8 @@ import { Tabs, monthParam } from '../shared'
 import { Pager, moneyCtx, pageParam, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 // Other income (not a flat's bill) and moving money between bank, cash and funds. Entries are read a page at a time in the database. Each action is one database
 // operation; the database applies the approval rule (a second person where required), the fund rules and the reversal rule. System names are translated by code;
@@ -19,7 +20,7 @@ const SIZE = 25
 export default async function IncomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
   const { supabase, apartment, isManager, lang, t, c, get, flats, A, money, today } = await moneyCtx()
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('inTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'income')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tabs = [{ id: 'entries', label: t('tabEntries') }, { id: 'funds', label: t('tabFunds') }, { id: 'categories', label: t('tabCategories') }]
   const tab = tabs.some((x) => x.id === sp.tab) ? String(sp.tab) : tabs[0].id
   const month = monthParam(sp.month, today), page = pageParam(sp.page)
@@ -58,7 +59,7 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
           { name: 'description', label: t('description'), required: true },
         ]} /></Drawer>
       </div>
-      <nav className={s.toolbar} aria-label={t('showType')}>{[['', t('all')], ['income', t('k_income')], ['transfer', t('k_transfer')]].map(([k, l]) => <Link key={k} href={`${BASE}?tab=entries${k ? `&kind=${k}` : ''}`} aria-current={kind === k ? 'page' : undefined} className={kind === k ? s.btn : s.btnQuiet}>{l}</Link>)}</nav>
+      <Choices label={t('showType')} caption={t('showType')} active={kind} options={[['', t('all')], ['income', t('k_income')], ['transfer', t('k_transfer')]].map(([k, l]) => ({ id: k, label: l, href: `${BASE}?tab=entries${k ? `&kind=${k}` : ''}` }))} />
       {rows === null ? <ErrorState title={t('notAvailable')} /> : <DataTable<Row> caption={t('tabEntries')} rows={rows} rowKey={(x) => String(x.entry_id)} empty={<EmptyState title={t('noEntries')} />} columns={[
         { key: 'd', label: t('date'), render: (x) => String(x.entry_date) },
         { key: 'k', label: t('colKindOf'), render: (x) => <>{kindText(x.kind)}{x.category_code ? <div className={s.sub}>{incomeCategoryName(String(x.category_code), String(x.category_name ?? ''), lang)}</div> : null}</> },
@@ -96,7 +97,7 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('inTitle')} sub={t('inLead')} />
+      <PageHeader title={navTitle(lang, 'income')} sub={t('inLead')} />
       <Tabs base={BASE} month={month} active={tab} tabs={tabs} lang={lang} />
       {body}
     </div>

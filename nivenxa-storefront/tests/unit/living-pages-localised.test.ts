@@ -21,12 +21,13 @@ const rel = (f: string) => path.relative(ROOT, f).split(path.sep).join('/')
 const NO_OWN_TEXT = new Set([
   'terms/page.tsx', 'privacy/page.tsx',
   '_ui/Icon.tsx', '_ui/DocumentLang.tsx', '_ui/LanguageSelect.tsx', '_ui/LangContext.tsx', 'MaterialIcon.tsx', 'AuthTrigger.tsx', 'AuthDrawerProvider.tsx',
-  '_auth/OtpInput.tsx', '_auth/OtpForm.tsx', 'login/page.tsx', '(dashboard)/Tabs.tsx', '(dashboard)/SessionTimeout.tsx',
+  '_auth/OtpInput.tsx', '_auth/OtpForm.tsx', 'login/page.tsx', '(dashboard)/SessionTimeout.tsx',
   '(dashboard)/finance/reports/Charts.tsx', '(dashboard)/finance/MigrationGate.tsx',
   'Toast.tsx', // the root flash toast: its one label arrives as a prop from the layout, in the reader's language
   '[...missing]/page.tsx', // only calls notFound(): the words come from not-found.tsx, which is translated
   '(dashboard)/ConfirmDialog.tsx', // CR-06 confirmation dialog: title, message and both button labels are required props, in the caller's language
   '(dashboard)/ActionGuard.tsx', '_ui/ZoneContext.tsx', '_ui/DrawAnswers.tsx', // RV-08 and RV-13: they render nothing (a request header, and the apartment's time zone for other components)
+  '_ui/Dropdown.tsx', '_ui/SectionTabs.tsx', // the menu's own words and the names of the choices arrive from the caller
   '_ui/Mark.tsx', '_ui/KeyboardSafe.tsx', // the logo drawing, and a helper that renders nothing
   '_ui/ui.tsx', '_ui/Page.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
 ])

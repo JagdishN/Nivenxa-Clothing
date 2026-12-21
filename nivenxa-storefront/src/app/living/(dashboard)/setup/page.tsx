@@ -15,6 +15,7 @@ import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
 import FlatRow from './FlatRow'
 import styles from './Setup.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // The platform's absolute ceiling on Apartment.flat_count itself (validated
 // when that field is set/edited) — NOT the number used for the "X / Y" cap
@@ -229,7 +230,7 @@ export default async function LivingSetupPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {t('title')}
+        {navTitle(lang, 'apartmentSetup')}
       </h1>
 
       <Tabs

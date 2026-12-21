@@ -6,6 +6,7 @@ import TransferAdvance from './TransferAdvance'
 import { moneyCtx, num, statusText, statusTone, accountOptions, type Row, type TM } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Advances (money a resident paid ahead) and money owed to residents (for example an expense they paid), kept apart. For each flat the database's credit breakdown
 // (biz_v_credit_breakdown, package 7h) separates what was received, transferred, set against bills automatically at publication, settled by a manager, refunded and what remains.
@@ -100,7 +101,7 @@ export default async function CreditsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('crTitle')} sub={t('crLead')} />
+      <PageHeader title={navTitle(lang, 'credits')} sub={t('crLead')} />
       <Tabs base={BASE} month={month} active={tab} tabs={tabs} lang={lang} />
       {body}
     </div>

@@ -7,6 +7,7 @@ import { nextDay, startOfDay } from '@/lib/living/zoneDates'
 import { formatInstant } from '@/lib/living/format'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Audit history: fnd_audit_events, read-only (the database lets managers read it and nobody change it). Paged and filtered in the database.
 // An entry is described by its object type and the last word of its action code; an unknown code is shown exactly as stored.
@@ -27,7 +28,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams
   const { isManager, supabase, apartment, userId, lang, get, today, t: tm } = await moneyCtx()
   const t = translator(AUDIT, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'audit')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const page = pageParam(sp.page), object = OBJECTS.includes(str(sp.object)) ? str(sp.object) : ''
   const from = /^\d{4}-\d{2}-\d{2}$/.test(str(sp.from)) ? str(sp.from) : '', to = /^\d{4}-\d{2}-\d{2}$/.test(str(sp.to)) ? str(sp.to) : ''
   // the days are the apartment's own days (RV-13); the recorded instants are unchanged
@@ -48,7 +49,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const params: Record<string, string> = { ...(object ? { object } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) }
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'audit')} sub={t('lead')} />
       <form method="get" className={s.filterBar} role="search" aria-label={t('search')}>
         <div className={s.field}><label htmlFor="au-ob">{t('filter')}</label>
           <select id="au-ob" name="object" className={s.select} defaultValue={object}><option value="">{t('all')}</option>{OBJECTS.map((o) => <option key={o} value={o}>{t(`ob_${o}` as keyof typeof AUDIT)}</option>)}</select></div>

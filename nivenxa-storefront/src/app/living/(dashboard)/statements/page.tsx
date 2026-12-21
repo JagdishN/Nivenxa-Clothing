@@ -12,6 +12,7 @@ import { translator, type T } from '@/app/living/_ui/i18n'
 import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function publishStatementAction(periodId: string) {
   'use server'
@@ -64,7 +65,7 @@ export default async function LivingStatementsPage() {
     return (
       <>
         <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-          {t('statements')}
+          {navTitle(lang, 'statements')}
         </h1>
         <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
           {t('statementsResidentIntro')}
@@ -98,7 +99,7 @@ export default async function LivingStatementsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('statements')}
+        {navTitle(lang, 'statements')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('statementsManagerIntro')}

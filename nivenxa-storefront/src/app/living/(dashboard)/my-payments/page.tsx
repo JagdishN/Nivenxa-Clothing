@@ -8,6 +8,7 @@ import { RES } from '@/app/living/_ui/text/resident'
 import { formatCurrency, formatPaymentMethod } from '@/lib/living/format'
 import { getAllPaymentsForFlat, getFlats } from '@/lib/living/queries'
 import theme from '../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 export default async function LivingMyPaymentsPage() {
   // the new financial module bills this flat; the old figures here would disagree with the published bills
@@ -30,7 +31,7 @@ export default async function LivingMyPaymentsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('payments')}
+        {navTitle(lang, 'myPayments')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('paymentsIntro', { flat: flat.flat_no })}

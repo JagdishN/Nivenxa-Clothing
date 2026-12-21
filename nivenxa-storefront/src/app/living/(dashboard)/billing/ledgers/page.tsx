@@ -11,6 +11,7 @@ import MaterialIcon from '../../../MaterialIcon'
 import theme from '../../../LivingTheme.module.scss'
 import homeStyles from '../../Home.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 /** Zero is noise in a 30-row table — render it as a plain dash instead of ₹0.00. */
 function Amount({ value, variant }: { value: number; variant?: 'warn' | 'credit' }): ReactNode {
@@ -63,7 +64,7 @@ export default async function LivingLedgersPage({ searchParams }: { searchParams
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('flatLedgers')}
+        {navTitle(lang, 'ledgers')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('flatLedgersIntro')}

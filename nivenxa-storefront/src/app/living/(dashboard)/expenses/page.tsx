@@ -38,6 +38,8 @@ import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 const RECEIPT_BUCKET = 'expense-receipts'
@@ -459,7 +461,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('expenses')}
+        {navTitle(lang, 'expenses')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('expensesIntro')}
@@ -619,15 +621,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                         {t('search')}
                       </button>
                     </form>
-                    <Link href={expensesFilterHref(q, 'all')} aria-current={status === 'all' ? 'page' : undefined} className={status === 'all' ? theme.filterChipActive : theme.filterChip}>
-                      {t('filterAll')}
-                    </Link>
-                    <Link href={expensesFilterHref(q, 'recorded')} aria-current={status === 'recorded' ? 'page' : undefined} className={status === 'recorded' ? theme.filterChipActive : theme.filterChip}>
-                      {t('recorded')}
-                    </Link>
-                    <Link href={expensesFilterHref(q, 'reversed')} aria-current={status === 'reversed' ? 'page' : undefined} className={status === 'reversed' ? theme.filterChipActive : theme.filterChip}>
-                      {t('reversed')}
-                    </Link>
+                    <Choices label={t('showExpenses')} active={status} options={([['all', 'filterAll'], ['recorded', 'recorded'], ['reversed', 'reversed']] as const).map(([k, l]) => ({ id: k, label: t(l), href: expensesFilterHref(q, k) }))} />
                   </div>
                   <div className={theme.card}>
                     <div className={theme.tableScroll}>

@@ -4,14 +4,15 @@ import OpForm from '../OpForm'
 import { moneyCtx, num, statusText, statusTone, accountOptions, accountText, methodOptions, methodText, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Refundable deposits: money held for someone is a liability, not income. Only a deduction (keeping part of a deposit, with a reason) is recognised as income.
 // The totals are the sums of the database's own per-deposit figures (biz_v_deposits); every action is one database operation.
 export const dynamic = 'force-dynamic'
 
 export default async function DepositsPage() {
-  const { isManager, t, get, flats, A, money, today } = await moneyCtx()
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('dpTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  const { isManager, lang, t, get, flats, A, money, today } = await moneyCtx()
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'deposits')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const [deposits, entries, purposes] = await Promise.all([get('deposits'), get('depositEntries'), get('depositPurposes')])
   const sum = (k: string) => (deposits ?? []).reduce((a, x) => a + num(x[k]), 0)
   const purposeOpts = (purposes ?? []).filter((p) => p.active !== false).map((p) => ({ value: String(p.code), label: String(p.name) }))
@@ -19,7 +20,7 @@ export default async function DepositsPage() {
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('dpTitle')} sub={t('dpLead')} />
+      <PageHeader title={navTitle(lang, 'deposits')} sub={t('dpLead')} />
       {deposits === null ? <ErrorState title={t('notAvailable')} /> : <>
         <div className={s.cards}><StatCard label={t('heldNow')} value={<Money value={sum('held')} />} /><StatCard label={t('keptAsIncome')} value={<Money value={sum('deducted')} />} /><StatCard label={t('refundedTotal')} value={<Money value={sum('refunded')} />} /></div>
         <div className={s.toolbar}>

@@ -5,6 +5,7 @@ import { translator } from '@/app/living/_ui/i18n'
 import { RES } from '@/app/living/_ui/text/resident'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 export default async function LivingMyFlatPage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(['owner']), getLang()])
@@ -23,7 +24,7 @@ export default async function LivingMyFlatPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {t('myFlat')}
+        {navTitle(lang, 'myFlat')}
       </h1>
 
       <div className={theme.card} style={{ marginBottom: '1.5rem' }}>

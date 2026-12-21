@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react'
 export const LIVING_TOKENS = {
   primary: '#316977', primaryHover: '#285763', primaryPressed: '#204751', onPrimary: '#FFFFFF', focus: '#316977',
   text: '#4E2A3F', heading: '#4E2A3F', textSecondary: '#6B6560', textMuted: '#6B6560',
-  background: '#F4F2EF', surface: '#FFFFFF', menu: '#ECE9E5', hover: '#F8F6F3', border: '#E4E0DA', inputBorder: '#8C857E',
+  background: '#F4F2EF', surface: '#FFFFFF', menu: '#ECE9E5', track: '#ECE9E5', hover: '#F8F6F3', border: '#E4E0DA', inputBorder: '#8C857E',
   active: '#4E2A3F', onActive: '#FFFFFF', selected: '#EDE4E9', onSelected: '#4E2A3F',
   disabledBackground: '#ECE9E5', disabledText: '#6B6560',
   success: '#3F6B3A', successSoft: '#EAF1E6', warning: '#85560F', warningSoft: '#FAF0DC', error: '#A3362B', errorSoft: '#F9E9E6', information: '#5F5A55', informationSoft: '#ECE9E5',

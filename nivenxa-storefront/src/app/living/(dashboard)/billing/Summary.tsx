@@ -10,6 +10,7 @@ import { MonthPicker } from '../finance/shared'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../LivingTheme.module.scss'
 import { BUCKETS, bucketOf } from '@/lib/living/billsView'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Billing summary (finance module): where one month's billing stands, what its published bills came to, and how long money has been owed across all months.
 // Every amount is a published bill's own figure from biz_v_bill_dues; this page only adds bills up for the cards and groups them by the database's days_overdue.
@@ -23,7 +24,7 @@ export default async function BillingSummary({ supabase, apartmentId, month, lan
     readView(supabase, 'billDues', apartmentId, {}, { all: true, order: 'billing_month' }),
     runOperation(supabase, 'apartment', apartmentId, 'billing/workspace', { month }, null),
   ])
-  const header = <PageHeader title={t('sumTitle')} sub={t('sumSub')}><Link className={s.btnQuiet} href={`/living/bills?month=${m7}`}>{t('seeBills')}</Link></PageHeader>
+  const header = <PageHeader title={navTitle(lang, 'billingOverview')} sub={t('sumSub')}><Link className={s.btnQuiet} href={`/living/bills?month=${m7}`}>{t('seeBills')}</Link></PageHeader>
   if (!dv.ok) return <div className={`${theme.pageShell} ${s.root}`}>{header}<ErrorState title={t('unavailable')} hint={t('unavailableHint')} /></div>
   const all = dv.value as Row[]
   const mine = all.filter((r) => String(r.billing_month ?? '').slice(0, 7) === m7)

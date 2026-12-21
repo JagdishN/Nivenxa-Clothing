@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { getApartmentRegion } from '@/lib/living/region'
 import { getApartmentToday } from '@/lib/living/today'
@@ -9,6 +8,7 @@ import { translator, type T } from '@/app/living/_ui/i18n'
 import { LEDGER } from '@/app/living/_ui/text/ledger'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import Choices from '@/app/living/_ui/Choices'
 
 type Filter = 'all' | 'payments' | 'expenses'
 type Tr = T<typeof LEDGER>
@@ -35,17 +35,7 @@ export default async function LivingActivityPage({ searchParams }: { searchParam
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.25rem' }}>{t('activityIntro')}</p>
 
-      <nav aria-label={t('activityFilter')} className={theme.filterBar}>
-        <Link href={filterHref('all')} aria-current={filter === 'all' ? 'page' : undefined} className={filter === 'all' ? theme.filterChipActive : theme.filterChip}>
-          {t('filterAll')}
-        </Link>
-        <Link href={filterHref('payments')} aria-current={filter === 'payments' ? 'page' : undefined} className={filter === 'payments' ? theme.filterChipActive : theme.filterChip}>
-          {t('filterPayments')}
-        </Link>
-        <Link href={filterHref('expenses')} aria-current={filter === 'expenses' ? 'page' : undefined} className={filter === 'expenses' ? theme.filterChipActive : theme.filterChip}>
-          {t('filterExpenses')}
-        </Link>
-      </nav>
+      <Choices label={t('activityFilter')} active={filter} options={([['all', 'filterAll'], ['payments', 'filterPayments'], ['expenses', 'filterExpenses']] as const).map(([k, l]) => ({ id: k, label: t(l), href: filterHref(k) }))} />
 
       <div className={theme.card}>
         {visible.length === 0 && <p className={theme.muted}>{t('noActivity')}</p>}

@@ -8,6 +8,7 @@ import type { DocumentRow } from '../expenses/ExpenseDocuments'
 import ClaimsWorkspace, { type ClaimRow, type ClaimEventRow, type SettlementRow } from './ClaimsWorkspace'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // A resident's own expense claims (R55, package 7l): money they paid for the apartment, claimed back with the bill or receipt. Every row comes from the database views
 // biz_v_my_expense_claims, biz_v_my_claim_settlements and biz_v_my_claim_events, which return only claims made by the caller or paid by a flat they belong to.
@@ -30,7 +31,7 @@ export default async function MyClaimsPage() {
   const { data: cats } = await supabase.from('biz_expense_categories').select('code, name').order('name', { ascending: true }).limit(200)
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'myClaims')} sub={t('lead')} />
       {!claims.ok ? <ErrorState title={t('notAvailable')} /> : (
         <ClaimsWorkspace today={today} apartmentId={apartment.id} flats={myFlats} categories={(cats ?? []) as { code: string; name: string }[]}
           claims={([...claims.value] as ClaimRow[]).reverse()} settlements={(settlements.ok ? settlements.value : []) as SettlementRow[]}

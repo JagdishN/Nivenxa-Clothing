@@ -15,6 +15,7 @@ import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 type QuickFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'advance' | 'reimbursement_due'
 
@@ -141,8 +142,9 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-            {t('billsFor', { month: formatMonthLabel(month, lang) })}
+            {navTitle(lang, 'bills')}
           </h1>
+          <p className={theme.muted}><strong>{t('billsFor', { month: formatMonthLabel(month, lang) })}</strong></p>
           <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
             {maintenancePeriod ? (
               <>{t('maintenancePeriodIs', { period: formatPeriodLabel(maintenancePeriod.start, maintenancePeriod.end, lang) })}</>

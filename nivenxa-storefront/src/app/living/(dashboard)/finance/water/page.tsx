@@ -19,9 +19,10 @@ import UtilityFaults from './UtilityFaults'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
-// Water workspace. Routine monthly work (this month's billing, readings, supply and cost, history) is in the first tab row; settings that are entered once or rarely
-// (sources and the billing rule, tariffs, flats and meters, approvals) and meter faults are in a second, separately labelled row, so the monthly work never sits among configuration forms.
+// Water workspace. Routine monthly work (this month's billing, readings, supply and cost, history) is in the first group of the View dropdown; settings that are entered once or rarely
+// (sources and the billing rule, tariffs, flats and meters, approvals) and meter faults are in a second group with its own heading, so the monthly work never sits among configuration forms.
 // Everything is read through the caller's own client and every figure comes from the database (readiness, prepare-and-calculate, snapshots); this page computes nothing.
 export const dynamic = 'force-dynamic'
 const ROUTINE = ['billing', 'readings', 'supply', 'history'] as const
@@ -49,7 +50,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
   const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
   const bulkLines = (meters ?? []).filter((m) => String(m.installed_on).slice(0, 10) <= monthEnd && (!m.removed_on || String(m.removed_on).slice(0, 10) >= month)).map((m) => ({ serial: String(m.serial), flat_no: m.flat_id ? (flatNo.get(String(m.flat_id)) ?? '') : '', scope: String(m.scope), closing: String((readings ?? []).find((x) => String(x.serial) === String(m.serial))?.closing ?? '') }))
-  if (!rd.ok || sources === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><ErrorState title={t('notAvailable')} /></div>
+  if (!rd.ok || sources === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'water')} /><ErrorState title={t('notAvailable')} /></div>
   const r = rd.value as ReadinessResult
   const snap = (snaps ?? []).find((x) => String(x.month).slice(0, 7) === month.slice(0, 7))
   const kindText = (k: unknown) => ((KINDS as readonly string[]).includes(String(k)) ? t(`k_${k}` as 'k_other') : String(k))
@@ -60,14 +61,13 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
   const monthName = new Date(month + 'T00:00:00Z').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' })
   const psText = (st: unknown) => (['published', 'collection', 'calculated', 'draft', 'closed'].includes(String(st)) ? t(`ps_${st}` as 'ps_draft') : String(st ?? ''))
   const A = `apartments/${apartment.id}/ops/water`
-  const tabsOf = (ids: readonly string[]) => ids.map((id) => ({ id, label: t(`tab_${id}` as 'tab_billing') }))
+  const tabsOf = (ids: readonly string[], group: string) => ids.map((id) => ({ id, group, label: t(`tab_${id}` as 'tab_billing') }))
   const supplyTotal = (supply ?? []).reduce((a, x) => a + (Number(x.cost) || 0), 0)
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'water')} sub={t('lead')} />
       <MonthPicker base={BASE} tab={tab} month={month} lang={lang} />
-      <Tabs base={BASE} month={month} active={tab} tabs={tabsOf(ROUTINE)} lang={lang} label={t('routine')} />
-      <Tabs base={BASE} month={month} active={tab} tabs={tabsOf(SETTINGS)} lang={lang} label={t('settings')} />
+      <Tabs base={BASE} month={month} active={tab} tabs={[...tabsOf(ROUTINE, t('routine')), ...tabsOf(SETTINGS, t('settings'))]} lang={lang} />
 
       {tab === 'billing' ? <div>
         <Readiness r={r} month={month} lang={lang}>

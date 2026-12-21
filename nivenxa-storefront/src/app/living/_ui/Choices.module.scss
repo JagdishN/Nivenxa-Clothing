@@ -1,0 +1,61 @@
+@use './line';
+// Tabs and choices (docs/living-ui-rules.md). The tabs of a section are text with a line under the current one; the choices inside a page are a small switch or a dropdown.
+// Colours and spacing only from _ui/tokens.ts. Controls are 36 px high, and 44 px on touch, tablet and phone.
+$touch: '(pointer: coarse), (max-width: 1199.98px), (max-height: 499.98px)';
+
+// ── the tabs of a section ──
+.tabs { flex: none; background: var(--nx-surface); border-block-end: 1px solid var(--nx-border); }
+.tabLine { @include line.line; position: relative; display: flex; gap: 0; overflow: hidden; white-space: nowrap; }
+.tab {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; box-sizing: border-box; padding: 3px 12px 0; margin: 0; border: 0; border-block-end: 3px solid transparent; background: none;
+  color: var(--nx-text-secondary); font: inherit; font-size: 0.9375rem; line-height: 1.3; text-decoration: none; white-space: nowrap; cursor: pointer;
+  &:first-child { padding-inline-start: 0; }
+  &:hover { color: var(--nx-text); }
+  &:focus-visible { outline-offset: -3px; }   // inside, as the row would cut it off
+  &[aria-current='page'] { color: var(--nx-text); font-weight: 600; border-block-end-color: var(--nx-active); }
+}
+button.tab { flex: 0 1 auto; min-width: 0; }
+.tabName { overflow: hidden; text-overflow: ellipsis; }
+
+// ── the choices inside a page ──
+.choices { position: relative; display: flex; min-width: 0; margin-block-end: var(--nx-space-section); }
+.switch { display: inline-flex; flex: none; box-sizing: border-box; height: 36px; border-radius: 8px; background: var(--nx-track); }
+.part {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; min-width: 44px; height: 100%; margin: 0; padding: 0 13px; cursor: pointer;
+  // the white part is 3 px smaller than what can be pressed
+  border: 3px solid transparent; border-radius: 8px; background: transparent padding-box; color: var(--nx-text); font: inherit; font-size: 0.875rem; font-weight: 500; line-height: 1.2; text-decoration: none; white-space: nowrap;
+  &:hover { background-color: var(--nx-hover); }
+  &[aria-current='page'], &[aria-selected='true'] { background-color: var(--nx-surface); font-weight: 600; }
+}
+.view { display: flex; align-items: center; gap: var(--nx-space-label); min-width: 0; max-width: 100%; }
+.caption { flex: none; color: var(--nx-text-secondary); font-size: 0.875rem; }
+.select {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; height: 36px; box-sizing: border-box; margin: 0; padding: 0 10px 0 12px; border: 1px solid var(--nx-input-border); border-radius: 8px;
+  background: var(--nx-surface); color: var(--nx-text); font: inherit; font-size: 0.875rem; font-weight: 500; line-height: 1.2; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  svg { flex: none; }
+}
+.selectName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; box-sizing: border-box; margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px; background: var(--nx-selected); color: var(--nx-on-selected); font-size: 0.75rem; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; }
+
+// ── the open list, over everything (fixed: see Dropdown.tsx) ──
+.list {
+  position: fixed; z-index: 50; box-sizing: border-box; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 10px; box-shadow: 0 8px 24px var(--nx-shadow);
+  ul { list-style: none; margin: 0; padding: 0; }
+}
+.group + .group { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--nx-border); }
+.groupName { margin: 0; padding: 8px 12px 4px; color: var(--nx-text-secondary); font-size: 0.8125rem; font-weight: 600; }
+.item {
+  display: flex; align-items: center; width: 100%; min-height: 36px; box-sizing: border-box; margin: 0; padding: 6px 12px; border: 0; border-radius: 6px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; line-height: 1.3; text-align: start; text-decoration: none; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  &[aria-current] { background: var(--nx-selected); font-weight: 600; }
+  &:focus-visible { outline-offset: -3px; }
+}
+
+// the hidden copy the widths are measured in; its words are drawn by the stylesheet, so that they are in the page only once
+.ruler { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; overflow: hidden; visibility: hidden; > span { display: inline-flex; } [data-text] { font-weight: 600; } [data-text]::before { content: attr(data-text); white-space: pre; } }
+
+@media #{$touch} { .switch, .select { height: 44px; } .item { min-height: 44px; } }
+@media (forced-colors: active) { .part[aria-current='page'], .part[aria-selected='true'] { border-color: Highlight; } .tab[aria-current='page'] { border-color: Highlight; } }
+@media print { .tabs, .choices { display: none; } }

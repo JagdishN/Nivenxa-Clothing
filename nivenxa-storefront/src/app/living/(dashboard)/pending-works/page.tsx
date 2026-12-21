@@ -14,6 +14,7 @@ import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function addPendingItemAction(formData: FormData) {
   'use server'
@@ -110,7 +111,7 @@ export default async function LivingPendingWorksPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('pendingWorks')}
+        {navTitle(lang, 'pendingWorks')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('pendingIntro')}

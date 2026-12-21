@@ -14,6 +14,7 @@ import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import Tabs from '../Tabs'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function addProviderAction(formData: FormData): Promise<KeepResult> {
   'use server'
@@ -141,7 +142,7 @@ export default async function LivingServiceProvidersPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {tx('providersTitle')}
+        {navTitle(lang, 'providers')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {tx('providersIntro')}

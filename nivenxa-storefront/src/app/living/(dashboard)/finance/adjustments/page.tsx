@@ -12,6 +12,7 @@ import ActionButton from '../ActionButton'
 import { monthParam } from '../shared'
 import s from '@/app/living/_ui/ui.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Automatic adjustments (package 7e): whether publication applies advances and money owed to residents to their bills, and every adjustment made. The setting and its
 // approval, the exclusions and the history all live in the database (biz_v_adjustment_settings, biz_v_bill_adjustments, biz_propose/decide_adjustment_policy,
@@ -28,7 +29,7 @@ export default async function AdjustmentsPage() {
     readView(supabase, 'billAdjustments', apartment.id, {}, { all: true, order: 'created_at' }),
     getFlatNumbers(supabase, apartment.id, switched, { unmergedOnly: true }),
   ])
-  if (!sv.ok || !hv.ok) return <div className={s.root}><PageHeader title={t('adjTitle')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
+  if (!sv.ok || !hv.ok) return <div className={s.root}><PageHeader title={navTitle(lang, 'adjustments')} /><ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /></div>
   const settings = sv.value as Row[]
   const order = (p: unknown) => (p === 'advance_first' ? t('orderAdvFirst') : t('orderReimbFirst'))
   const thisMonth = monthParam(undefined, today).slice(0, 7) // the current month of the apartment
@@ -45,7 +46,7 @@ export default async function AdjustmentsPage() {
 
   return (
     <div className={s.root}>
-      <PageHeader title={t('adjTitle')} sub={t('adjLead')}><Link className={s.btnQuiet} href="/living/finance/billing?step=review">{t('s_review')}</Link></PageHeader>
+      <PageHeader title={navTitle(lang, 'adjustments')} sub={t('adjLead')}><Link className={s.btnQuiet} href="/living/finance/billing?step=review">{t('s_review')}</Link></PageHeader>
 
       <Section title={t('policyTitle')}>
         {current ? <Notice tone={current.enabled ? 'ok' : 'neutral'}>{policyText(current)}</Notice> : <Notice tone="neutral">{t('policyNone')}</Notice>}

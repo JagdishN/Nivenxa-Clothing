@@ -12,6 +12,7 @@ import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
 import styles from './Notices.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function addNoticeAction(formData: FormData) {
   'use server'
@@ -55,7 +56,7 @@ export default async function LivingNoticesPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('notices')}
+        {navTitle(lang, 'notices')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('noticesIntro')}

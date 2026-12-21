@@ -48,7 +48,9 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
   const without = async (priv, table, fn) => { await q(`revoke ${priv} on public.${table} from authenticated`); try { return await fn() } finally { await q(`grant ${priv} on public.${table} to authenticated`) } }
   /** opens the tab of the page on which something is */
   const reach = async (x, target) => { await x.waitForFunction(() => [...document.querySelectorAll('button')].every((e) => Object.keys(e).some((k) => k.startsWith('__reactProps$'))), null, { timeout: 60000 }).catch(() => undefined)   // a press before that is held back (RV-18)
-    if (await target.isVisible()) return true; for (const b of await x.getByRole('tab').all()) { await b.click(); if (await target.isVisible()) return true } return false }
+    if (await target.isVisible()) return true; for (const b of await x.getByRole('tab').all()) { await b.click(); if (await target.isVisible()) return true }
+    const view = x.locator('main [data-choices] [data-menu-button]').first(), n = (await view.count()) ? (await view.click(), await x.locator('[data-menu] button').count()) : 0   // five or more: the View dropdown
+    for (let i = 0; i < n; i++) { if (!(await x.locator('[data-menu]').isVisible())) await view.click(); await x.locator('[data-menu] button').nth(i).click(); if (await target.isVisible()) return true } return false }
   const money = (x) => [...x.matchAll(/(-|−)?\s?₹\s?(-?[\d,]+(?:\.\d+)?)/g)].map((m) => (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')))
   const near = (list, v) => list.some((m) => Math.abs(m - v) < 0.011)
 

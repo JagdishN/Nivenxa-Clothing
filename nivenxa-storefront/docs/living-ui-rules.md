@@ -63,6 +63,21 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - Tabs, filters and links never look like buttons.
 - The Peacock focus ring has a small gap around every item, also around Deep Jamun and Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
 
+## Tabs and choices
+
+- Pages inside a section: text tabs with an underline.
+- Two to four short choices on one page: a small switch (grey track `#ECE9E5`, white selected part, Deep Jamun text, 36px high, 44px on touch).
+- Five or more choices on one page: a "View" dropdown.
+- If two to four choices do not fit on one line, use the dropdown.
+
+### Tabs of a section
+
+- One row at the top of the content, with a Deep Jamun underline on the current page. The tabs are links to the pages' own addresses.
+- At most five tabs; the other pages are under More at the end of the row. On narrow screens, tabs that do not fit move into More. Never a second row.
+- When a page under More is open, its name stands in place of "More".
+- A page the role cannot open is not shown.
+- The title of a page is the name of its tab, in every language.
+
 ## Spacing
 
 | Where | Space |
@@ -87,7 +102,9 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 
 - Full height, on `#ECE9E5`.
 - The app name, the apartment name and the collapse button are at the top.
+- Only the sections, without nested links. A section stays active on all of its pages.
 - The active item is solid Deep Jamun with white text.
+- All sections fit in a window 768px high without a scrollbar.
 
 ### Header
 

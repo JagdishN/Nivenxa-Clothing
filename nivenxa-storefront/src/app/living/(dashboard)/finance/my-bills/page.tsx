@@ -12,6 +12,7 @@ import OpForm from '../OpForm'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // A resident's bills, month by month, from the published bills only: what each month charged (maintenance share, water, expense instalments, adjustments),
 // what has been paid or credited against it, what is still owed and by when, and the meter readings behind the water charge. Nothing is worked out here;
@@ -29,7 +30,7 @@ export default async function MyBillsPage() {
   const lang = await getLang(), t = makeT(lang)
   const monthName = (x: unknown) => (x ? new Date(String(x).slice(0, 10) + 'T00:00:00').toLocaleDateString(LOCALE[lang], { month: 'long', year: 'numeric' }) : '')
   const flatId = membership.flat_id
-  if (!flatId) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><EmptyState title={t('notLinked')} hint={t('askAdminLink')} /></div>
+  if (!flatId) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'myBills')} /><EmptyState title={t('notLinked')} hint={t('askAdminLink')} /></div>
   const tl = translator(LATE, lang)
   const [dv, lv, rv, qv] = await Promise.all([
     readView(supabase, 'billDues', apartment.id, { flat_id: flatId }, { all: true, order: 'billing_month' }),
@@ -37,15 +38,15 @@ export default async function MyBillsPage() {
     readView(supabase, 'waterReadings', apartment.id, { flat_id: flatId }, { all: true, order: 'month' }),
     readView(supabase, 'billDisputes', apartment.id, { flat_id: flatId }, { all: true }),
   ])
-  if (!dv.ok || !lv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><ErrorState title={t('billsUnavailable')} hint={t('billsUnavailableHint')} /></div>
+  if (!dv.ok || !lv.ok) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'myBills')} /><ErrorState title={t('billsUnavailable')} hint={t('billsUnavailableHint')} /></div>
   const dues = dv.value as Row[], lines = lv.value as Row[], readings = (rv.ok ? rv.value : []) as Row[], disputes = (qv.ok ? qv.value : []) as Row[]
   const months = [...new Set(dues.map((d) => day(d.billing_month)))].sort().reverse()
-  if (months.length === 0) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('myBills')} /><EmptyState title={t('noBillYet')} /></div>
+  if (months.length === 0) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'myBills')} /><EmptyState title={t('noBillYet')} /></div>
   const owed = dues.reduce((a, d) => a + n(d.outstanding), 0)
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('myBills')} sub={owed > 0 ? undefined : t('allPaid')}>
+      <PageHeader title={navTitle(lang, 'myBills')} sub={owed > 0 ? undefined : t('allPaid')}>
         <Link className={s.btnQuiet} href="/living/finance/ledger">{t('accountHistory')}</Link>
       </PageHeader>
       {owed > 0 ? <p><strong>{t('stillOwedOnBills', { amount: formatCurrency(owed) })}</strong></p> : null}

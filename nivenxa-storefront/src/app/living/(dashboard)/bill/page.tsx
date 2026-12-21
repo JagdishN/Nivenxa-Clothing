@@ -16,6 +16,7 @@ import { COMM } from '@/app/living/_ui/text/community'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 function disputeStatusPillClass(status: string): string {
   if (status === 'resolved') return theme.pillOk
@@ -115,7 +116,7 @@ export default async function LivingBillPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('myBills')}
+        {navTitle(lang, 'myBills')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('myBillsIntro', { flat: flat.flat_no, month: formatMonthLabel(billMonth, lang) })}{' '}

@@ -5,6 +5,7 @@ import OpForm from '../OpForm'
 import { Pager, moneyCtx, pageParam, statusText, statusTone, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Receipts, newest first, read a page at a time in the database. A receipt is never edited; a reversed payment's receipt is cancelled and stays listed.
 // A resident sees only their own flat's receipts (the database decides).
@@ -13,13 +14,13 @@ const BASE = '/living/finance/receipts'
 
 export default async function ReceiptsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams
-  const { supabase, apartment, isManager, t, A } = await moneyCtx()
+  const { supabase, apartment, isManager, lang, t, A } = await moneyCtx()
   const page = pageParam(sp.page)
   const r = await readViewPage(supabase, 'receipts', apartment.id, { order: 'seq', page, size: 25 })
   const rows = r.ok ? (r.value.rows as Row[]) : null
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('rcTitle')} sub={t('rcLead')} />
+      <PageHeader title={navTitle(lang, 'receipts')} sub={t('rcLead')} />
       {isManager ? <div className={s.toolbar}><Drawer quiet label={t('issueMissing')}><OpForm compact path={`${A}/receipt/issue-missing`} submit={t('issueMissing')} effect={t('issueMissingEffect')} fields={[]} /></Drawer></div> : null}
       {rows === null ? <ErrorState title={t('notAvailable')} /> : <DataTable<Row> caption={t('rcTitle')} rows={rows} rowKey={(x) => String(x.receipt_id)} empty={<EmptyState title={t('noReceipts')} />} columns={[
         { key: 'n', label: t('receiptNo'), render: (x) => <strong>{String(x.receipt_no)}</strong> },

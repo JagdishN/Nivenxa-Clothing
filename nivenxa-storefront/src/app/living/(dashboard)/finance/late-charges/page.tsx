@@ -8,6 +8,7 @@ import { Tabs } from '../shared'
 import { moneyCtx, num, str, type Row } from '../_money/kit'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Late charges (package 7f), bill disputes and due-date extensions. The rule is proposed and decided by a second person; charges are prepared, checked,
 // then posted, and the database works each one out again at posting. Waivers and reversals are new entries; the corrections list is read-only (a stable function).
@@ -22,17 +23,17 @@ export default async function LateChargesPage({ searchParams }: { searchParams: 
   const sp = await searchParams
   const { isManager, get, A, lang, money, supabase, apartment, today, on } = await moneyCtx()
   const t = translator(LATE, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'lateCharges')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const tabs = (['charges', 'prepare', 'policy', 'disputes', 'corrections'] as const).map((id) => ({ id, label: t(`tab${id[0].toUpperCase()}${id.slice(1)}` as keyof typeof LATE) }))
   const tab = tabs.some((x) => x.id === str(sp.tab)) ? str(sp.tab) : 'charges'
   const policies = await get('lateChargePolicies')
-  if (policies === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><ErrorState title={t('notAvailable')} /></div>
+  if (policies === null) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'lateCharges')} /><ErrorState title={t('notAvailable')} /></div>
   const flatText = (x: Row) => String(x.flat_no ?? '')
   const polText = (p: Row) => p.enabled === false ? t('polOff', { date: day(p.effective_from).slice(0, 7) }) : t('polText', {
     date: day(p.effective_from).slice(0, 7), amount: p.charge_type === 'percentage' ? `${num(p.rate)}%` : money(p.rate), type: k(t, 'ty_', p.charge_type), frequency: k(t, 'fr_', p.frequency), grace: String(p.grace_days ?? 0), cap: p.cap != null ? t('capText', { cap: money(p.cap) }) : '' })
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'lateCharges')} sub={t('lead')} />
       <Tabs base={BASE} month={today.slice(0, 8) + '01'} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} />
       {tab === 'charges' ? await Charges() : tab === 'prepare' ? await Prepare() : tab === 'policy' ? Policy() : tab === 'disputes' ? await Disputes() : await Corrections()}
     </div>

@@ -30,6 +30,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('button', { name: 'Report a faulty meter', exact: true }).count()) === 1 && (await page.getByRole('button', { name: 'Record a policy', exact: true }).count()) === 1)
   // the permanent replacement form is gone from routine reading collection
   const readTab = await ctx.newPage(); await go(`/living/finance/water?tab=readings&month=${MONTH}`, readTab)
+  await readTab.getByRole('button', { name: /^View: / }).click()   // the views of the Water page are in its View dropdown
   const rt = await readTab.locator('body').innerText()
   check('THE PERMANENT "REPLACE A METER" FORM IS REMOVED FROM THE READINGS TAB: a pointer to Meter faults replaces it', !/Replace meter/.test(rt) && /Meter faults/.test(rt) && (await readTab.getByRole('form', { name: 'Replace a meter' }).count()) === 0)
   await readTab.close()

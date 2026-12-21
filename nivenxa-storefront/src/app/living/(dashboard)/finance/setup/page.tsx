@@ -13,6 +13,7 @@ import ChangeRequests from '../ChangeRequests'
 import ImportPanel from '../ImportPanel'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Apartment setup: checklist, flats with their effective-dated configuration, occupancy, facilities, bulk import with review, and expected residents.
 // Management only; imports, links and facilities are administrator only. A flat change is a proposal that goes through the approval rule (no shortcut).
@@ -27,7 +28,7 @@ export default async function SetupPage() {
   const { supabase, apartment, membership } = await requireMembership()
   const lang = await getLang(); const t = translator(SETUP, lang), g = translator(GOV, lang)
   const admin = membership.role === 'admin'
-  const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} sub={t('lead')} />{body}</div>
+  const shell = (body: React.ReactNode) => <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'financeSetup')} sub={t('lead')} />{body}</div>
   if (membership.role !== 'admin' && membership.role !== 'treasurer') return shell(<PermissionState title={t('managersOnly')} hint="" />)
   const sv = await readView(supabase, 'apartmentSetup', apartment.id, {}, { all: true })
   if (!sv.ok) return shell(<PermissionState title={t('managersOnly')} hint="" />)

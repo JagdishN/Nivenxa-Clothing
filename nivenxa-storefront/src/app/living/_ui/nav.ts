@@ -1,4 +1,4 @@
-// The Living navigation model (pure data, shared by the sidebar, the tablet rail and the phone bar; tested in tests/unit/living-nav.test.ts).
+// The Living navigation model: the sections of the left menu, the tabs of each section, and where a page belongs (pure data, tested in tests/unit/living-nav.test.ts).
 // Each role sees exactly the pages it saw before the redesign: the server still decides what each page shows; the menu never offers a page a role could not open before.
 import type { LivingRole } from '@/lib/living/types'
 import type { Lang } from '@/lib/living/i18n-shared'
@@ -10,20 +10,25 @@ export type NavKey =
   | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
   | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments' | 'credits' | 'charges' | 'income' | 'deposits' | 'receipts' | 'moneyHistory' | 'approvals'
   | 'people' | 'opening' | 'audit' | 'lateCharges' | 'config' | 'myClaims'
-export interface NavItem { key: NavKey; href: string }
+/** A page of a section. `more`: it is under "More" at the end of the section's row of tabs. */
+export interface NavItem { key: NavKey; href: string; more?: true }
 export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }
 
 const i = (key: NavKey, href: string): NavItem => ({ key, href })
+const m = (key: NavKey, href: string): NavItem => ({ key, href, more: true })
 const managerAreas = (admin: boolean): NavArea[] => [
   { key: 'overview', icon: 'home', href: '/living/home', items: [] },
-  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), i('adjustments', '/living/finance/adjustments'), i('lateCharges', '/living/finance/late-charges'), i('billingOverview', '/living/billing'), i('maintenance', '/living/maintenance'), ...(admin ? [i('water', '/living/water')] : []), i('bills', '/living/bills')] },
+  { key: 'billing', icon: 'receipt', href: '/living/finance/billing', items: [i('monthlyBilling', '/living/finance/billing'), ...(admin ? [i('water', '/living/water')] : []), i('maintenance', '/living/maintenance'), i('bills', '/living/bills'), i('billingOverview', '/living/billing'),
+    m('adjustments', '/living/finance/adjustments'), m('lateCharges', '/living/finance/late-charges')] },
   { key: 'expenses', icon: 'wallet', href: '/living/expenses', items: [] },
-  { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('approvals', '/living/finance/approvals'), i('credits', '/living/finance/credits'), i('charges', '/living/finance/charges'), i('income', '/living/finance/income'), i('deposits', '/living/finance/deposits'), i('receipts', '/living/finance/receipts'), i('moneyHistory', '/living/finance/history'), i('ledgers', '/living/billing/ledgers'), i('bank', '/living/finance/bank')] },
+  { key: 'payments', icon: 'card', href: '/living/payments', items: [i('payments', '/living/payments'), i('receipts', '/living/finance/receipts'), i('approvals', '/living/finance/approvals'), i('ledgers', '/living/billing/ledgers'), i('moneyHistory', '/living/finance/history'),
+    m('credits', '/living/finance/credits'), m('charges', '/living/finance/charges'), m('income', '/living/finance/income'), m('deposits', '/living/finance/deposits'), m('bank', '/living/finance/bank')] },
   { key: 'reports', icon: 'chart', href: '/living/finance/dashboard', items: [i('dashboard', '/living/finance/dashboard'), i('statements', '/living/statements'), i('financialReports', '/living/finance/reports')] },
   { key: 'operations', icon: 'wrench', href: '/living/pending-works', items: [i('pendingWorks', '/living/pending-works'), i('providers', '/living/service-providers'), i('inventory', '/living/inventory')] },
   { key: 'community', icon: 'users', href: '/living/events', items: [i('events', '/living/events'), i('notices', '/living/notices'), i('meetings', '/living/meetings'), i('requests', '/living/requests'), i('disputes', '/living/disputes')] },
   { key: 'documents', icon: 'folder', href: '/living/documents', items: [] },
-  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: admin ? [i('gettingStarted', '/living/start'), i('apartmentSetup', '/living/setup'), i('financeSetup', '/living/finance/setup'), i('config', '/living/finance/config'), i('people', '/living/finance/governance'), i('opening', '/living/finance/opening'), i('audit', '/living/finance/audit'), i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : [i('gettingStarted', '/living/start'), i('financeSetup', '/living/finance/setup'), i('config', '/living/finance/config'), i('people', '/living/finance/governance'), i('opening', '/living/finance/opening'), i('audit', '/living/finance/audit')] },
+  { key: 'settings', icon: 'settings', href: admin ? '/living/setup' : '/living/finance/setup', items: [...(admin ? [i('apartmentSetup', '/living/setup')] : []), i('people', '/living/finance/governance'), i('config', '/living/finance/config'), ...(admin ? [i('waterRates', '/living/settings/slabs'), i('tankers', '/living/settings/tankers')] : []),
+    m('gettingStarted', '/living/start'), m('financeSetup', '/living/finance/setup'), m('opening', '/living/finance/opening'), m('audit', '/living/finance/audit')] },
 ]
 // A resident's menu is short and in their words ("My bills", "Account history"); "ledger" never appears.
 const ownerAreas: NavArea[] = [
@@ -44,11 +49,15 @@ export const FINANCE_HREF: Record<string, string> = { '/living/expenses': '/livi
 const FINANCE_ONLY = new Set(['/living/finance/claims', '/living/finance/adjustments', '/living/finance/approvals', '/living/finance/credits', '/living/finance/charges', '/living/finance/income', '/living/finance/deposits', '/living/finance/receipts', '/living/finance/history', '/living/finance/governance', '/living/finance/opening', '/living/finance/audit', '/living/finance/late-charges', '/living/finance/config'])
 const fin = (h: string, on: boolean) => (on ? FINANCE_HREF[h] ?? h : h)
 
+const areasOf = (role: LivingRole) => (role === 'owner' ? ownerAreas : managerAreas(role === 'admin'))
 export function navFor(role: LivingRole, financeModule: boolean): NavArea[] {
-  const areas = role === 'owner' ? ownerAreas : managerAreas(role === 'admin')
   // Pages that exist only in the new financial module are left out of the menu when it is off.
   const only = (x: NavItem) => financeModule || !FINANCE_ONLY.has(x.href)
-  return areas.filter((a) => financeModule || !FINANCE_ONLY.has(a.href)).map((a) => ({ ...a, href: fin(a.href, financeModule), items: a.items.filter(only).map((x) => ({ ...x, href: fin(x.href, financeModule) })) }))
+  return areasOf(role).filter((a) => financeModule || !FINANCE_ONLY.has(a.href)).map((a) => {
+    const items = a.items.filter(only).map((x) => ({ ...x, href: fin(x.href, financeModule) }))
+    // a "More" with nothing before it is no help: those pages are then the tabs
+    return { ...a, href: fin(a.href, financeModule), items: items.some((x) => !x.more) ? items : items.map(({ key, href }) => ({ key, href })) }
+  })
 }
 /** Every page a role's menu offers. */
 export const navHrefs = (role: LivingRole, financeModule: boolean): string[] => [...new Set(navFor(role, financeModule).flatMap((a) => [a.href, ...a.items.map((x) => x.href)]))].sort()
@@ -68,16 +77,41 @@ export function phoneBar(areas: NavArea[], role: LivingRole, bar = PHONE_BAR): {
 }
 
 const match = (path: string, href: string) => (href === '/living/home' ? path === href : path === href || path.startsWith(href + '/'))
-/** The area and page the reader is on: the longest matching link wins, so "/living/billing/ledgers" is Payments, not Billing. */
-export function activeFor(areas: NavArea[], path: string): { area: NavKey | null; item: string | null } {
-  let best: { area: NavKey; href: string } | null = null
-  for (const a of areas) for (const href of [a.href, ...a.items.map((x) => x.href)]) if (match(path, href) && (!best || href.length > best.href.length)) best = { area: a.key, href }
-  return { area: best?.area ?? null, item: best?.href ?? null }
+const hrefsOf = (a: NavArea) => [a.href, ...a.items.map((x) => x.href)]
+
+// Pages a role can open without a menu entry (from a link on a page, or by address), and the section they belong to.
+const UNLISTED: Record<'manager' | 'owner', { area: NavKey; page: NavItem }[]> = {
+  manager: [{ area: 'billing', page: i('water', '/living/finance/water') }, { area: 'billing', page: i('myBills', '/living/finance/my-bills') }, { area: 'expenses', page: i('myClaims', '/living/finance/claims') }, { area: 'overview', page: i('notifications', '/living/finance/notifications') }, { area: 'overview', page: i('overview', '/living/activity') }],
+  owner: [{ area: 'myPayments', page: i('receipts', '/living/finance/receipts') }, { area: 'myPayments', page: i('moneyHistory', '/living/finance/history') }, { area: 'accountHistory', page: i('credits', '/living/finance/credits') }, { area: 'reports', page: i('expenses', '/living/finance/expenses') }],
+}
+/** The address a page has in this apartment's menu: the earlier and the newer address of one page are the same place. */
+function inMenu(role: LivingRole, financeModule: boolean, path: string): string {
+  const owner = role === 'owner'
+  if (match(path, '/living/payments/receipts')) return owner ? fin('/living/my-payments', financeModule) : financeModule ? '/living/finance/receipts' : '/living/payments'
+  for (const [earlier, newer] of Object.entries(FINANCE_HREF)) {
+    if (financeModule) { if (match(path, earlier)) return newer + path.slice(earlier.length) }
+    // two earlier pages can share a newer one (a resident's and a manager's): take this role's
+    else if (match(path, newer) && areasOf(role).some((a) => hrefsOf(a).includes(earlier))) return earlier + path.slice(newer.length)
+  }
+  return path
+}
+/** Where the reader is: the section, the page in it (the longest matching link wins, so "/living/billing/ledgers" is Payments, not Billing), and `extra` when that page has no menu entry. */
+export function placeFor(role: LivingRole, financeModule: boolean, path: string): { area: NavKey | null; item: string | null; extra: NavItem | null } {
+  const at = inMenu(role, financeModule, path)
+  let best: { area: NavKey; href: string; extra: NavItem | null } | null = null
+  const see = (area: NavKey, href: string, extra: NavItem | null) => { if (match(at, href) && (!best || href.length > best.href.length)) best = { area, href, extra } }
+  for (const a of navFor(role, financeModule)) for (const href of hrefsOf(a)) see(a.key, href, null)
+  // a page of the financial module opened by its address in an apartment without the module: it only says so, in its own section
+  if (!financeModule) for (const a of areasOf(role)) for (const x of a.items) if (FINANCE_ONLY.has(x.href)) see(a.key, x.href, { key: x.key, href: x.href })
+  for (const u of UNLISTED[role === 'owner' ? 'owner' : 'manager']) see(u.area, u.page.href, u.page)
+  const found = best as { area: NavKey; href: string; extra: NavItem | null } | null
+  return { area: found?.area ?? null, item: found?.href ?? null, extra: found?.extra ?? null }
 }
 /** Where the phone's back arrow leads: from a page inside a section to that section, from anything deeper to the page it belongs to. Null on a main section (no arrow). */
-export function backFor(areas: NavArea[], path: string): string | null {
+export function backFor(role: LivingRole, financeModule: boolean, path: string): string | null {
+  const areas = navFor(role, financeModule)
   if (areas.some((a) => a.href === path)) return null
-  const { area, item } = activeFor(areas, path)
+  const { area, item } = placeFor(role, financeModule, path)
   if (!area || !item) return '/living/home'
   return item === path ? areas.find((a) => a.key === area)!.href : item
 }
@@ -164,5 +198,7 @@ export const SHELL_TEXT = {
   roleOwner: { en: 'Resident', te: 'నివాసి', hi: 'निवासी' },
 } satisfies Record<string, Entry>
 export type ShellKey = keyof typeof SHELL_TEXT
+/** The title of a page: always the same words as its tab or menu entry. */
+export const navTitle = (lang: Lang, key: ShellKey): string => SHELL_TEXT[key][lang]
 export const shellT = (lang: Lang) => (key: ShellKey, vars: Record<string, string> = {}) => SHELL_TEXT[key][lang].replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)
 export const ROLE_KEY: Record<LivingRole, ShellKey> = { admin: 'roleAdmin', treasurer: 'roleTreasurer', owner: 'roleOwner' }

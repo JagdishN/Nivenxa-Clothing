@@ -6,6 +6,7 @@ import { moneyCtx, statusText, statusTone, type Row, type TM } from '../_money/k
 import { MONEY } from '@/app/living/_ui/text/money'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // Money actions waiting for a second person (biz_v_financial_requests, package 7d), plus counts of the other queues that wait for a second person, with links.
 // The database decides who may decide (never the person who asked) and carries out the action exactly as requested when approved. Nothing here bypasses it.
@@ -13,8 +14,8 @@ export const dynamic = 'force-dynamic'
 const opText = (t: TM, op: unknown) => { const k = `op_${String(op)}` as keyof typeof MONEY; return k in MONEY ? t(k) : t('op_other') }
 
 export default async function ApprovalsPage() {
-  const { isManager, t, get, A, money, on } = await moneyCtx()
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('apTitle')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  const { isManager, lang, t, get, A, money, on } = await moneyCtx()
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'approvals')} /><PermissionState title={t('managersOnly')} hint="" /></div>
   const [reqs, expenses, entries, transfers] = await Promise.all([get('financialRequests'), get('expenseManagement'), get('moneyEntries', { status: 'waiting' }), get('advanceTransfers', { status: 'waiting' })])
   const all = reqs ?? []
   const forMe = all.filter((x) => x.status === 'waiting' && x.i_can_decide), mine = all.filter((x) => x.status === 'waiting' && x.mine), done = all.filter((x) => x.status !== 'waiting').slice(0, 50)
@@ -31,7 +32,7 @@ export default async function ApprovalsPage() {
   const waitingExpenses = (expenses ?? []).filter((e) => e.status === 'submitted' || e.status === 'approved').length
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('apTitle')} sub={t('apLead')} />
+      <PageHeader title={navTitle(lang, 'approvals')} sub={t('apLead')} />
       {reqs === null ? <ErrorState title={t('notAvailable')} /> : <>
         <Section title={t('waitingYou')}><DataTable<Row> caption={t('waitingYou')} rows={forMe} rowKey={(x) => String(x.request_id)} empty={<EmptyState title={t('nothingWaiting')} />} columns={cols(true)} /></Section>
         {mine.length ? <Section title={t('waitingOthers')}><DataTable<Row> caption={t('waitingOthers')} rows={mine} rowKey={(x) => String(x.request_id)} columns={cols(false)} /></Section> : null}

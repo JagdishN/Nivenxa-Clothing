@@ -14,6 +14,7 @@ import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import styles from './BillingOverview.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 /**
  * "What is the status of this month's billing?" — distinct from the Bills
@@ -64,7 +65,7 @@ export default async function LivingBillingOverviewPage({ searchParams }: { sear
     <>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
         <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-          {t('billing')}
+          {navTitle(lang, 'billingOverview')}
         </h1>
         <p className={theme.muted}>{formatMonthLabel(month, lang)}</p>
       </div>

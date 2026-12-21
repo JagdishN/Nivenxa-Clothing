@@ -15,6 +15,7 @@ import { LSET } from '@/app/living/_ui/text/legacySettings'
 import Tabs from '../../Tabs'
 import BillingMethodEditor, { type TierRow } from './BillingMethodEditor'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 const METER_FIELDS = ['grace_period_days', 'escalation_cadence', 'escalation_multiplier', 'rise_threshold_percent', 'notify_admin_at_streak']
 
@@ -58,7 +59,7 @@ export default async function LivingSlabSettingsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {t('slabTitle')}
+        {navTitle(lang, 'waterRates')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('slabIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>.

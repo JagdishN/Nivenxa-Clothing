@@ -15,6 +15,8 @@ import s from '@/app/living/_ui/ui.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
 import c from './reports.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 // Financial reports (Group C). Every figure is the database's: the statement and the period series come from biz_financial_report, the entries behind a figure
 // from biz_financial_report_lines, spending by heading from biz_v_report_spending (package 7i; the page works without it) and water from
@@ -38,7 +40,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams
   const { isManager, get, lang, supabase, apartment, t: tm, today } = await moneyCtx()
   const t = translator(REPORT, lang), tf = translator(FUND, lang), te = translator(EXPENSE_CATEGORY, lang), ti = translator(INCOME_CATEGORY, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={t('title')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'financialReports')} /><PermissionState title={t('managersOnly')} hint="" /></div>
 
   // ── the range, from the address ──
   // the financial year of the apartment's own settings, as the report itself uses it (RV-13). Without settings there is no financial year, and the report says so; the form then starts at this year.
@@ -70,7 +72,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('title')} sub={t('lead')} />
+      <PageHeader title={navTitle(lang, 'financialReports')} sub={t('lead')} />
       <form className={s.panel} method="get" action={BASE} aria-label={t('rangeLabel')}>
         <input type="hidden" name="view" value={view} />
         {metric ? <input type="hidden" name="metric" value={metric} /> : null}
@@ -83,9 +85,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           <div className={s.actions}><button type="submit" className={s.btn}>{t('show')}</button></div>
         </div>
       </form>
-      <nav className={s.toolbar} aria-label={t('viewsLabel')} style={{ borderBottom: '1px solid var(--nx-border)' }}>
-        {VIEWS.map((v) => <Link key={v} href={`${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}`} aria-current={v === view || (v === 'details' && view === 'source') ? 'page' : undefined} className={v === view || (v === 'details' && view === 'source') ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`v_${v}`)}</Link>)}
-      </nav>
+      <Choices label={t('viewsLabel')} active={view === 'source' ? 'details' : view} options={VIEWS.map((v) => ({ id: v, label: t(`v_${v}`), href: `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}` }))} />
       {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : view === 'dues' ? await Dues() : view === 'budget' ? await Budget() : view === 'source' ? await Source() : await Details()}
       {rep.ok ? <Section title={t('downloadNote')}>
         <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/financial-report?${new URLSearchParams({ format: f, granularity: g, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
@@ -243,7 +243,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   // biz_report_entries returns the filtered lines and their totals by month, heading and flat, so the chart, the totals, the table and the download agree.
   // On a database without package 7j the page falls back to biz_financial_report_lines, unfiltered, and says so.
   async function Details() {
-    const picker = <nav className={s.toolbar} aria-label={t('metric')}>{METRICS.map((m) => <Link key={m} href={keep({ view: 'details', metric: m, ...fq })} aria-current={m === metric ? 'page' : undefined} className={m === metric ? s.btn : s.btnQuiet} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>{t(`m_${m}`)}</Link>)}</nav>
+    const picker = <Choices label={t('metric')} caption={t('metric')} active={metric} options={METRICS.map((m) => ({ id: m, label: t(`m_${m}`), href: keep({ view: 'details', metric: m, ...fq }) }))} />
     if (!metric) return <Section title={t('v_details')}>{picker}<p className={s.sub}>{t('pickFigure')}</p></Section>
     const r = await runOperation(supabase, 'apartment', apartment.id, 'report/entries', { metric, from, to, flatId: flat || undefined, blockId: block || undefined, category: cat || undefined, status: st, limit: SIZE, offset: page * SIZE }, null)
     // a refusal (a flat or block of another apartment, a bad filter, not a manager) is shown as such; only a database without package 7j falls back to the unfiltered lines

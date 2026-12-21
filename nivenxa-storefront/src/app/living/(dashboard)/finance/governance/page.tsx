@@ -8,6 +8,7 @@ import { moneyCtx, statusTone, str, type Row } from '../_money/kit'
 import { roleInstantText } from '@/lib/living/roleExpiry'
 import s from '@/app/living/_ui/ui.module.scss'
 import theme from '../../../LivingTheme.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 // People and approvals (package 6y and its recovery revision): who can approve money, role requests, the approval rule, and controlled recovery.
 // Every change here is a REQUEST that the database carries out only with a second person (or, for recovery, independent confirmation, a waiting period and no open objection).
@@ -28,7 +29,7 @@ export default async function GovernancePage({ searchParams }: { searchParams: P
   const roleText = (r: unknown) => k(t, 'r_', r)
   return (
     <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={t('gTitle')} sub={isManager ? t('gLead') : t('gResidentLead')} />
+      <PageHeader title={navTitle(lang, 'people')} sub={isManager ? t('gLead') : t('gResidentLead')} />
       {tabs.length > 1 ? <Tabs base={BASE} month={month} active={tab} tabs={tabs} lang={lang} label={t('tabsLabel')} /> : null}
       {tab === 'people' ? await People() : tab === 'requests' ? await Requests() : tab === 'policy' ? await Policy() : await Recovery()}
     </div>

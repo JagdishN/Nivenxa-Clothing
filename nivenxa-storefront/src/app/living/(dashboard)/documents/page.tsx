@@ -14,6 +14,7 @@ import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 const BUCKET = 'living-documents'
 
@@ -87,7 +88,7 @@ export default async function LivingDocumentsPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {t('documentsTitle')}
+        {navTitle(lang, 'documents')}
       </h1>
 
       {canManage ? (

@@ -23,7 +23,6 @@ export const COMM = {
   posted: { en: 'Posted.', te: 'ప్రచురించబడింది.', hi: 'प्रकाशित हो गया।' },
   removed: { en: 'Removed.', te: 'తొలగించబడింది.', hi: 'हटा दिया गया।' },
   // documents
-  documentsTitle: { en: 'Bill and payment documents', te: 'బిల్లు మరియు చెల్లింపు పత్రాలు', hi: 'बिल और भुगतान के दस्तावेज़' },
   documents: { en: 'Documents', te: 'పత్రాలు', hi: 'दस्तावेज़' },
   upload: { en: 'Upload', te: 'అప్‌లోడ్ చేయండి', hi: 'अपलोड करें' },
   label: { en: 'Label', te: 'పేరు', hi: 'नाम' },
@@ -38,7 +37,6 @@ export const COMM = {
   needFileLabel: { en: 'Choose a file and give it a label.', te: 'ఒక ఫైల్ ఎంచుకుని దానికి పేరు ఇవ్వండి.', hi: 'एक फ़ाइल चुनें और उसे नाम दें।' },
   uploaded: { en: 'Uploaded.', te: 'అప్‌లోడ్ అయింది.', hi: 'अपलोड हो गया।' },
   // disputes (meter-reading disputes raised by residents)
-  disputesTitle: { en: 'Disputes', te: 'వివాదాలు', hi: 'विवाद' },
   nothingOpen: { en: 'Nothing open.', te: 'తెరిచి ఉన్నవి ఏవీ లేవు.', hi: 'कुछ भी खुला नहीं है।' },
   flatMonth: { en: 'Flat {flat}: {month}', te: 'ఫ్లాట్ {flat}: {month}', hi: 'फ़्लैट {flat}: {month}' },
   readingFromTo: { en: 'Reading: {from} → {to}', te: 'రీడింగ్: {from} → {to}', hi: 'रीडिंग: {from} → {to}' },
@@ -196,7 +194,6 @@ export const COMM = {
   markedResolved: { en: 'Marked resolved.', te: 'పరిష్కరించినట్లు గుర్తించబడింది.', hi: 'सुलझा हुआ चिह्नित किया गया।' },
   reopened: { en: 'Reopened.', te: 'మళ్లీ తెరవబడింది.', hi: 'फिर से खोला गया।' },
   // service providers
-  providersTitle: { en: 'Service providers', te: 'సేవా ప్రదాతలు', hi: 'सेवा प्रदाता' },
   providersIntro: { en: 'Plumbers, electricians, lift maintenance, pest control: whoever gets called, and their number, in one place.', te: 'ప్లంబర్లు, ఎలక్ట్రీషియన్లు, లిఫ్ట్ నిర్వహణ, పెస్ట్ కంట్రోల్: ఎవరిని పిలుస్తారో, వారి నంబర్, అన్నీ ఒకే చోట.', hi: 'प्लंबर, इलेक्ट्रीशियन, लिफ़्ट रखरखाव, कीट नियंत्रण: जिन्हें बुलाया जाता है, उनके नंबर सहित, सब एक जगह।' },
   providers: { en: 'Providers', te: 'ప్రదాతలు', hi: 'प्रदाता' },
   name: { en: 'Name', te: 'పేరు', hi: 'नाम' },
