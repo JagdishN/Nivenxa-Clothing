@@ -61,7 +61,23 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - Delete, reverse and reject are never the main part of a split button.
 - Dangerous actions have a Deep Jamun outline on the page and are solid Deep Jamun in the confirmation.
 - Tabs, filters and links never look like buttons.
-- The Peacock focus ring has a small gap around Deep Jamun and Peacock items (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
+- The Peacock focus ring has a small gap around every item, also around Deep Jamun and Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
+
+## Spacing
+
+| Where | Space |
+|---|---|
+| Around the content | 24px on all four sides; 16px on phone |
+| Between cards and sections | 16px |
+| Inside every card | 16px on all four sides |
+| Heading to content | 12px |
+| Between form fields | 16px |
+| Label to field | 8px |
+| Between buttons | 8px |
+| Table cells | 12px above and below, 16px at the sides |
+
+- The page title, tabs, cards and footer text share the same left and right lines, including on wide screens.
+- Spacing comes from tokens and is applied by the shared page, section and card components. No one-off margins or padding in individual pages.
 
 ## Frame
 
@@ -83,7 +99,7 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 
 ### Laptop
 
-- The frame is exactly the window height. The content is centred with 24px padding, at most 1200px wide, or 1440px for wide tables, on the page background from edge to edge.
+- The frame is exactly the window height. The content is centred with the space given under Spacing, at most 1200px wide, or 1440px for wide tables, on the page background from edge to edge.
 - The apartment name is shown once, in the menu.
 
 ### Tablet
@@ -94,7 +110,7 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 
 - Also used on any screen under 500px tall.
 - Header: page title and avatar circle, plus a back arrow below a main section.
-- Bottom bar: the first four sections the role can open, then More. If a role has five or fewer, show them all, and put the apartment name and language in the avatar menu.
+- Bottom bar: the first four sections the role can open, in menu order, then More. The order is kept in one small setting, so that it can change per role. If a role has five or fewer, show them all, and put the apartment name and language in the avatar menu.
 - More is a drawer with the apartment name, all sections the role can open, and language. It closes on selection, Escape and tapping outside, and returns focus to the button.
 - Respect the notch and home bar areas. The on-screen keyboard must not cover the active field or its button.
 
@@ -103,11 +119,11 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - Beside the menu, in the same white as the header.
 - One slim line: "© 2026 NIVENXA · India" on the left; Contact, Privacy Policy and Terms of Use on the right.
 - On phone, the footer sits at the end of the content, and the links to NIVENXA Technologies and NIVENXA Chess are also in More.
-- On pages without an avatar (such as the landing, sign-up, Terms and Privacy pages), the links to NIVENXA Technologies and NIVENXA Chess stay in the slim footer.
+- On pages without an avatar (such as the landing, sign-up, Terms and Privacy pages), the links to NIVENXA Technologies and NIVENXA Chess stay in the slim footer. There the footer comes after the content instead of staying on screen.
 
 ## Layout
 
-- The header and the menu stay fixed, and so does the footer except on phone. Only the content area scrolls.
+- In the frame, the header and the menu stay fixed, and so does the footer except on phone. Only the content area scrolls.
 - No page may have two vertical scrollbars, and no page may scroll sideways.
 - Every screen must work on phone (under 768px), tablet (768 to 1199px) and laptop or larger (1200px and up).
 - Touch targets are at least 44px on phone and tablet.
