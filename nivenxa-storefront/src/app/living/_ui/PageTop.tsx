@@ -9,11 +9,13 @@ import s from './Kit.module.scss'
 /**
  * The title of a page (the frame shows it in its header) and the line above its content: `left` is the month, on the right its actions.
  * `line`: at most one line of help; longer help is `help`, behind the info icon after it.
+ * `month`: the page's month (HeaderMonth), beside the title in the header with the info icon after it. On a phone there is no room for that icon there: the page puts the same help in its first card.
  */
-export function PageTop({ title, line, help, left, children }: { title: string; line?: string; help?: ReactNode; left?: ReactNode; children?: ReactNode }) {
+export function PageTop({ title, month, line, help: explained, left, children }: { title: string; month?: ReactNode; line?: string; help?: ReactNode; left?: ReactNode; children?: ReactNode }) {
+  const help = month ? null : explained
   return (
     <div className={s.top}>
-      <h1 className={ui.title}>{title}</h1>
+      {month ? <div data-page-head><h1 className={ui.title}>{title}</h1>{month}{explained ? <span className={s.headHelp}><Explain title={title}>{explained}</Explain></span> : null}</div> : <h1 className={ui.title}>{title}</h1>}
       {left || line || help ? <div className={s.left}>{left}{line ? <p className={s.line}>{line}</p> : null}{help ? <Explain title={title}>{help}</Explain> : null}</div> : null}
       {children ? <div className={s.right}>{children}</div> : null}
     </div>

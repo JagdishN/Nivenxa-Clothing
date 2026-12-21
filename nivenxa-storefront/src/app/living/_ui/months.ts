@@ -9,3 +9,9 @@ export function shiftMonth(m: string, by: number): string {
 export function monthChoices(known: unknown[], shown: string, current: string): string[] {
   return [...new Set([...known.map((x) => String(x ?? '').slice(0, 7)), shown, current].filter(isMonth))].sort().reverse()
 }
+/** The months of the header's list: newest first, without gaps, from a year before to a year after the month on screen and the current month, and as far as there are records (`known`). */
+export function monthRange(known: unknown[], shown: string, current: string): string[] {
+  const all = monthChoices([...known, ...[shown, current].flatMap((m) => [shiftMonth(m, -12), shiftMonth(m, 12)])], shown, current), out = [all[0]], last = all[all.length - 1]
+  while (out[out.length - 1] > last) out.push(shiftMonth(out[out.length - 1], -1))
+  return out
+}

@@ -1,21 +1,49 @@
+@use './card' as *;
 @use './screens' as *;
 
-.steps { margin-block-end: var(--nx-space-section); background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); overflow: hidden;
-  ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; margin: 0; padding: 0; }
-  li + li { border-inline-start: 1px solid var(--nx-border); }
-  a { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; justify-items: start; gap: 6px 8px; box-sizing: border-box; height: 100%; padding: var(--nx-space-heading) var(--nx-space-heading) 9px; border-block-end: 3px solid transparent; color: var(--nx-text); text-decoration: none; font-size: 0.9375rem; line-height: 1.3;
-    > :nth-child(3) { grid-column: 2; }
-    &:hover { background: var(--nx-hover); }
-    &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: -3px; }
-    &[aria-current] { border-block-end-color: var(--nx-active); .name { font-weight: 600; } .number { background: var(--nx-active); color: var(--nx-on-active); } }
-  }
-  @media #{$phone} {
-    ol { grid-auto-flow: row; }
-    li + li { border-inline-start: 0; border-block-start: 1px solid var(--nx-border); }
-    a { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 44px; padding-block: 6px; border-block-end: 0; border-inline-start: 3px solid transparent;
-      > :nth-child(3) { grid-column: 3; }
-      &[aria-current] { border-inline-start-color: var(--nx-active); }
-    }
+// One white card of steps (docs/living-ui-rules.md, Steps). Colours only from tokens.ts; the status always stands in words too.
+.card { @include card; }
+.card :is(ol, ul) { list-style: none; margin: 0; padding: 0; }
+.card a:focus-visible, .all > summary:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: -3px; border-radius: 8px; }
+.circle { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 32px; height: 32px; border: 1.5px solid var(--nx-input-border); border-radius: 50%; background: var(--nx-surface); color: var(--nx-text); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.name { display: block; font-size: 0.9375rem; font-weight: 500; line-height: 1.25; }
+.status { display: block; font-size: 0.8125rem; line-height: 1.25; color: var(--nx-text-secondary); }
+[data-state='fix'] { .circle { background: var(--nx-warning-soft); border-color: var(--nx-warning); color: var(--nx-warning); } }
+[data-state='wait'] { .circle { background: var(--nx-information-soft); border-color: var(--nx-information-soft); color: var(--nx-information); } }
+[data-state='done'] { .circle { background: var(--nx-success-soft); border-color: var(--nx-success); color: var(--nx-success); } }
+[data-state='fix'] .status, .status[data-state='fix'] { color: var(--nx-warning); font-weight: 600; }
+[data-state='done'] .status, .status[data-state='done'] { color: var(--nx-success); font-weight: 600; }
+.card a[aria-current] { .circle { background: var(--nx-current); border-color: var(--nx-current); color: var(--nx-on-current); box-shadow: 0 0 0 4px var(--nx-current-soft); } .name { font-weight: 600; } }
+
+// laptop and tablet: the circles in a row, joined by a line
+.line {
+  padding: var(--nx-space-heading) var(--nx-space-label);
+  ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  li { position: relative; }
+  li + li::before { content: ''; position: absolute; inset-block-start: 19px; inset-inline: calc(-50% + 24px) calc(50% + 24px); height: 2px; background: var(--nx-border); }
+  a { display: grid; justify-items: center; align-content: start; gap: 6px; box-sizing: border-box; height: 100%; padding: 4px; border-radius: 8px; color: var(--nx-text); text-align: center; text-decoration: none;
+    &:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   }
 }
-.number { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--nx-track); color: var(--nx-text); font-size: 0.8125rem; font-weight: 600; }
+.phone { display: none; }
+
+@media #{$phone} {
+  .line { display: none; }
+  .phone { display: block; padding: var(--nx-space-card) var(--nx-space-card) 4px; }
+  .now { position: relative; display: flex; align-items: center; gap: var(--nx-space-heading); > :first-child { flex: 1; min-width: 0; } > .status { flex: none; max-width: 45%; text-align: end; } }
+  .where, .nowName { margin: 0; }
+  .where { font-size: 0.8125rem; color: var(--nx-text-secondary); }
+  .nowName { font-weight: 600; line-height: 1.3; }
+  .bar { display: flex; gap: 4px; margin-block: var(--nx-space-heading) 0;
+    span { flex: 1; height: 6px; border-radius: 3px; background: var(--nx-border); }
+    [data-state='fix'] { background: var(--nx-warning); } [data-state='done'] { background: var(--nx-success); } [data-now] { background: var(--nx-current); }
+  }
+  .fix { margin-block-start: 4px !important; li { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-heading); } a { flex: 1; display: flex; align-items: center; min-height: 44px; color: var(--nx-text); font-size: 0.9375rem; text-underline-offset: 3px; } }
+  .all {
+    > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; list-style: none; font-size: 0.9375rem; font-weight: 600; cursor: pointer; &::-webkit-details-marker { display: none; } }
+    &[open] > summary svg { transform: rotate(180deg); }
+    a { display: flex; align-items: center; gap: var(--nx-space-heading); min-height: 52px; color: var(--nx-text); text-decoration: none; }
+    li + li { border-block-start: 1px solid var(--nx-line); }
+  }
+}
+@media (forced-colors: active) { .bar span { border: 1px solid CanvasText; } .bar [data-now] { background: Highlight; } }

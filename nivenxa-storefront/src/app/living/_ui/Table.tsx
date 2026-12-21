@@ -9,13 +9,13 @@ export interface Column<R> { key: string; label: string; numeric?: boolean; part
  * The table of Living (docs/living-ui-rules.md, Tables). Laptop: the full table. Tablet: it scrolls sideways inside its own box and the first column stays. Phone: each row is a card with the
  * name, amount and status; a press on it shows every other column. `fields`: a table that is filled in, whose cards are always open. Every column and action is there on every device.
  */
-export default function Table<R>({ caption, columns, rows, rowKey, empty, fields, totalLabel }: { caption: string; columns: Column<R>[]; rows: R[]; rowKey: (row: R, n: number) => string; empty?: ReactNode; fields?: boolean; totalLabel?: string }) {
+export default function Table<R>({ caption, columns, rows, rowKey, empty, fields, totalLabel, plain }: { caption: string; columns: Column<R>[]; rows: R[]; rowKey: (row: R, n: number) => string; empty?: ReactNode; fields?: boolean; totalLabel?: string; /** inside a card: no frame of its own */ plain?: boolean }) {
   if (rows.length === 0 && empty && !totalLabel) return <>{empty}</>
   const parts = columns.map((c, n) => c.part ?? (n === 0 && !columns.some((x) => x.part === 'name') ? 'name' : null))
   const cls = (n: number) => [parts[n] ? s[parts[n]] : s.other, columns[n].numeric ? s.num : ''].join(' ').trim()
   const more = !fields && parts.some((p) => p === null)
   const table = (
-    <div className={s.box} tabIndex={0} role="region" aria-label={caption}>
+    <div className={plain ? `${s.box} ${s.plain}` : s.box} tabIndex={0} role="region" aria-label={caption}>
       <table className={s.table} role="table" data-fields={fields || undefined}>
         <caption className={ui.sr}>{caption}</caption>
         <thead role="rowgroup"><tr role="row">{columns.map((c, n) => <th key={c.key} role="columnheader" scope="col" className={cls(n)}>{c.label}</th>)}{more ? <th className={s.toggle} aria-hidden="true" /> : null}</tr></thead>

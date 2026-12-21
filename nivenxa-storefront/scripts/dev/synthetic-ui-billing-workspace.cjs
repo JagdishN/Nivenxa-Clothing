@@ -25,12 +25,39 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
   await go(BILL('common_maintenance'), page)
   let body = await text(page)
-  check('THE WORKSPACE HAS FIVE STEPS in one place (maintenance, readings, supply, calculate, review) with a visible status on each', ['Common maintenance', 'Water meter readings', 'Water supply costs', 'Calculate the bills', 'Review and publish'].every((x) => body.includes(x)) && (await page.getByRole('navigation', { name: 'Billing steps' }).locator('a').count()) === 5, body.slice(0, 400))
+  check('THE WORKSPACE HAS FIVE STEPS in one place (maintenance, readings, supply, calculate, review) with a visible status on each', ['Common maintenance', 'Water readings', 'Water costs and rules', 'Calculate bills', 'Review and publish'].every((x) => body.includes(x)) && (await page.getByRole('navigation', { name: 'Billing steps' }).getByRole('link').count()) === 5, body.slice(0, 400))
   await page.screenshot({ path: path.join(out, 'billing-1-step1.png'), fullPage: true })
 
   // step 1: maintenance
   if (/Open the billing period/.test(body)) { await page.getByRole('button', { name: 'Open the billing period for this month' }).click(); await page.waitForTimeout(1800); await go(BILL('common_maintenance'), page) }
-  check('STEP 1: the charges of the month are listed inside the workspace (the seed has a monthly maintenance charge) with a form to add more', /General maintenance/.test(await text(page)) && (await page.getByRole('form', { name: 'Add a charge' }).count()) === 1)
+  check('STEP 1: the charges of the month are listed inside the workspace (the seed has a monthly maintenance charge) with a button that opens the form to add more', /General maintenance/.test(await text(page)) && (await page.getByRole('button', { name: 'Add a charge' }).count()) === 1)
+  // every way of sharing: the panel shows only the fields it needs, and what is saved is what the form with every field saved (the same request, sent as it was sent before)
+  const panel = page.getByRole('dialog', { name: 'Add a charge' }), LABEL = { total: 'Total amount', amountPerFlat: 'Amount per flat', equalShare: 'Equal part, from 0 to 1' }
+  const shown = async () => { const out = []; for (const k of Object.keys(LABEL)) if (await panel.getByLabel(LABEL[k]).count()) out.push(k); return out.join() }
+  const sharedOut = (id) => q(`select c.method, c.total_amount, c.params, case when c.method in ('flat_type', 'consumption') then null else (select public.biz_i_charge_amounts(c.method, c.total_amount, c.params, c.description, array_agg(f.id order by f.flat_no), array_agg(coalesce(f.sq_ft, 1000) order by f.flat_no), array_agg(null::text), 2) from living_flats f where f.apartment_id = c.apartment_id) end amounts from biz_maint_charges c where c.id = $1`, [id])
+  const pid = (await q(`select id from biz_maint_periods where apartment_id = $1 and month = $2 and period_kind = 'maintenance' and seq = 1`, [A, MONTH + '-01']))[0].id, kept = (await q('select id from biz_maint_charges where period_id = $1 order by id', [pid])).map((x) => x.id).join()
+  await page.getByRole('button', { name: 'Add a charge' }).click()
+  check('ADD A CHARGE opens in a side panel; before a choice is made it asks only for the description and how it is shared', await panel.isVisible() && (await shown()) === '')
+  await panel.getByRole('button', { name: 'Add charge' }).click()
+  check('...an empty form says beside each field what is missing, and nothing is sent', /Enter a description/.test(await panel.innerText()) && /Choose how it is shared/.test(await panel.innerText()) && (await q('select id from biz_maint_charges where period_id = $1 order by id', [pid])).map((x) => x.id).join() === kept)
+  await panel.getByLabel('How it is shared').selectOption('hybrid'); await panel.getByLabel(LABEL.total).fill('999'); await panel.getByLabel(LABEL.equalShare).fill('0.9'); await panel.getByLabel('How it is shared').selectOption('fixed'); await panel.getByLabel('How it is shared').selectOption('hybrid')
+  check('...changing the choice empties the fields it hides', (await panel.getByLabel(LABEL.total).inputValue()) === '' && (await panel.getByLabel(LABEL.equalShare).inputValue()) === '')
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  for (const [method, values] of [['equal', { total: 12000 }], ['fixed', { amountPerFlat: 500 }], ['area', { total: 9000.5 }], ['flat_type', {}], ['consumption', { total: 4000 }], ['hybrid', { total: 6000, equalShare: 0.4 }]]) {
+    const name = 'Test charge ' + method; await page.getByRole('button', { name: 'Add a charge' }).click(); await panel.getByLabel('Description').fill(name)
+    await panel.getByLabel('How it is shared').selectOption('hybrid'); await panel.getByLabel(LABEL.equalShare).fill('0.7')   // an old value that must not be sent
+    if (method === 'hybrid') await panel.getByLabel(LABEL.equalShare).fill(''); await panel.getByLabel('How it is shared').selectOption(method)
+    const fields = await shown(); for (const k in values) await panel.getByLabel(LABEL[k]).fill(String(values[k]))
+    const sent = page.waitForRequest((x) => x.url().endsWith('/period/set-charge')); await panel.getByRole('button', { name: 'Add charge' }).click(); const body2 = JSON.parse((await sent).postData())
+    await panel.waitFor({ state: 'hidden', timeout: 30000 }); await page.locator('tbody tr', { hasText: name }).waitFor({ timeout: 30000 })
+    const old = await page.evaluate(async ([id, b]) => (await fetch(`/api/v1/living/finance/periods/${id}/ops/period/set-charge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).ok, [pid, { description: name + ' (as before)', method, ...values }])
+    const ids = await q('select id, description from biz_maint_charges where period_id = $1 and description like $2 order by length(description)', [pid, name + '%'])
+    const [now, before] = [await sharedOut(ids[0]?.id), await sharedOut(ids[1]?.id)]
+    check(`A CHARGE SHARED "${method}": only its own fields are shown, and the request, the saved record and the amount of each flat are the same as before`, fields === Object.keys(values).join() && old && JSON.stringify(body2) === JSON.stringify({ description: name, method, ...values }) && now.length === 1 && JSON.stringify(now) === JSON.stringify(before), [fields, body2, now, before])
+    await page.reload({ waitUntil: 'networkidle' })
+    for (let n = 0; n < 2; n++) { const row = page.locator('tbody tr', { hasText: name }); await row.first().getByRole('button', { name: 'Remove' }).click(); await row.first().getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click(); await page.waitForFunction(([x, k]) => [...document.querySelectorAll('tbody tr')].filter((e) => e.innerText.includes(x)).length === k, [name, 1 - n], { timeout: 30000 }) }
+  }
+  check('...and after removing them, each with its confirmation, the charges are the ones from before', (await q('select id from biz_maint_charges where period_id = $1 order by id', [pid])).map((x) => x.id).join() === kept)
   await page.getByRole('button', { name: 'Save progress' }).click()
   // wait for the server's answer (the first request after a start of the server takes longer), then check it as before
   { const t0 = Date.now(); while (Date.now() - t0 < 30000 && (await q(`select status from biz_billing_steps where month = $1 and step = 'common_maintenance'`, [MONTH + '-01']))[0]?.status !== 'in_progress') await page.waitForTimeout(250); console.log('NOTE progress saved after', Date.now() - t0, 'ms') }

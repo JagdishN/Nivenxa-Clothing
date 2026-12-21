@@ -1,0 +1,9 @@
+// Step 1: the charges and what to check, side by side on a laptop, below each other on smaller screens. The spacing and the cards are the shared ones.
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); }
+@media (min-width: 1200px) and (min-height: 500px) { .pair { grid-template-columns: minmax(0, 1fr) 360px; } }
+.items { list-style: none; margin: 0; padding: 0;
+  li { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-heading); padding-block: 8px; font-size: 0.9375rem; line-height: 1.35; }
+  li + li { border-block-start: 1px solid var(--nx-line); }
+  li > :last-child { flex: none; }
+}
+.count { margin: 0; font-size: 0.875rem; color: var(--nx-text-secondary); }

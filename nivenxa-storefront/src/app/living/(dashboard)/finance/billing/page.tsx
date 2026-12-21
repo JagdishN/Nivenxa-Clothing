@@ -7,14 +7,20 @@ import { ErrorState, Money, Notice, Section, StatCard, StatusBadge, type Tone } 
 import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import Steps from '@/app/living/_ui/Steps'
+import HeaderMonth from '@/app/living/_ui/HeaderMonth'
+import { Card } from '@/app/living/_ui/Page'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import Steps, { type StepState } from '@/app/living/_ui/Steps'
+import Explain from '@/app/living/_ui/Explain'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
 import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
-import { MonthPicker, explainInputs, monthKey, monthParam } from '../shared'
+import { explainInputs, monthKey, monthParam } from '../shared'
 import BulkReadings from '../water/BulkReadings'
 import { CalculateControl, PublishMonth, StepMark, type AdjustmentPreview } from './BillingClient'
+import { CHARGE_WAYS, waysWith } from './charge'
+import b from './Billing.module.scss'
 import { getLang } from '@/lib/living/i18n'
 import { readinessDetail, readinessText } from '@/lib/living/messages'
 import { formatCurrency } from '@/lib/living/format'
@@ -41,12 +47,13 @@ type TB = ReturnType<typeof translator<typeof BILLING>>
 const stepLabel = (t: TB, k: string) => t(`s_${k}` as keyof typeof BILLING)
 const num = (x: unknown) => Number(x ?? 0)
 
-function stepState(st: Step, t: TB): { tone: Tone; text: string } {
-  if (st.blockers > 0) return { tone: 'warn', text: t('stToFix', { n: st.blockers }) }
-  if (st.stale) return { tone: 'warn', text: t('stChanged') }
-  if (st.marked === 'complete') return { tone: 'ok', text: t('stComplete') }
-  if (st.marked === 'in_progress') return { tone: 'info', text: t('stInProgress') }
-  return { tone: 'neutral', text: t('stNotStarted') }
+interface Status { state: StepState; text: string }
+function stepState(st: Step, t: TB): Status {
+  if (st.blockers > 0) return { state: 'fix', text: t('stToFix', { n: st.blockers }) }
+  if (st.stale) return { state: 'fix', text: t('stChanged') }
+  if (st.marked === 'complete') return { state: 'done', text: t('stComplete') }
+  if (st.marked === 'in_progress') return { state: 'open', text: t('stInProgress') }
+  return { state: 'open', text: t('stNotStarted') }
 }
 
 export default async function MonthlyBillingPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -71,11 +78,16 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const invalidated = (c: Calc) => ['stale', 'unknown'].includes(c.calculation) || (c.calculation === 'none' && !!c.calculated_at)
   const everythingFresh = ['fresh', 'published'].includes(w.maintenance.calculation) && (!w.water_applicable || ['fresh', 'published'].includes(w.water.calculation))
   const calcDone = everythingFresh
-  const status = (k: string): { tone: Tone; text: string } => {
-    if (k === 'calculate') { if (anyBlockers > 0) return { tone: 'neutral', text: t('stWaiting') }; return calcDone ? { tone: 'ok', text: t('stCalculated') } : (w.maintenance.calculation === 'stale' || w.water.calculation === 'stale' ? { tone: 'warn', text: t('stOutOfDate') } : { tone: 'neutral', text: t('stNotCalculated') }) }
-    if (k === 'review') { if (w.maintenance.calculation === 'published') return { tone: 'ok', text: t('stPublished') }; return w.can_publish ? { tone: 'info', text: t('stReady') } : { tone: 'neutral', text: t('stWaiting') } }
-    const st = stepOf(k); return st ? stepState(st, t) : { tone: 'neutral', text: '' }
+  const status = (k: string): Status => {
+    if (k === 'calculate') { if (anyBlockers > 0) return { state: 'wait', text: t('stWaiting') }; return calcDone ? { state: 'done', text: t('stCalculated') } : (w.maintenance.calculation === 'stale' || w.water.calculation === 'stale' ? { state: 'fix', text: t('stOutOfDate') } : { state: 'open', text: t('stNotCalculated') }) }
+    if (k === 'review') { if (w.maintenance.calculation === 'published') return { state: 'done', text: t('stPublished') }; return w.can_publish ? { state: 'open', text: t('stReady') } : { state: 'wait', text: t('stWaiting') } }
+    const st = stepOf(k); return st ? stepState(st, t) : { state: 'open', text: '' }
   }
+  // step 1 shows it in the bar at the end of the page, the other steps above their content
+  const monthPublished = w.maintenance.calculation === 'published' && (!w.water_applicable || w.water.calculation === 'published') ? <StatusBadge tone="ok">{t('monthPublished')}</StatusBadge> : null
+  const where = t('stepOf', { n: visible.indexOf(wanted) + 1, total: visible.length })
+  // the months that have records, for the list in the header; step 5 uses the same rows
+  const periods = await get('periods')
 
   let content: React.ReactNode = null
   const issues = (items: Item[]) => items.length === 0 ? <p className={s.sub}>{t('nothingToFix')}</p> : (
@@ -90,21 +102,32 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const pid = w.maintenance.period_id
     const editable = !w.maintenance.period_status || ['draft', 'calculated'].includes(w.maintenance.period_status)
     const charges = pid ? await get('charges', { period_id: pid }) : []
-    content = <Stack sides><Section title={t('cmTitle', { month: monthLabel(month) })} help={t('noChargesHint')}><Stack>
-      {st.needs_period ? <Buttons><ActionButton path={`${A}/maintenance/open-period`} body={{ month }} label={t('openPeriod')} /></Buttons> : null}
-      {pid ? <Table caption={t('charges')} rows={charges} rowKey={(x) => String(x.id)} empty={<Empty icon="receipt" text={t('noCharges')} />} columns={[
-        { key: 'd', label: t('colDescription'), render: (x) => systemLabel(String(x.description), lang) },
-        { key: 'm', label: t('colShared'), render: (x) => t(`m_${x.method}` as keyof typeof BILLING) ?? String(x.method) },
-        { key: 'a', label: t('colAmount'), numeric: true, part: 'amount', render: (x) => (x.total_amount !== null ? <Money value={x.total_amount} /> : '—') },
-        ...(editable ? [{ key: 'x', label: t('actions'), render: (x: Row) => <ActionButton danger path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: x.id }} label={t('removeCharge')} confirm={t('removeConfirm', { what: String(x.description) })} /> }] : []),
-      ]} /> : null}
-      <div><h3>{t('itemsTitle')}</h3>{issues(st.items)}</div>
-      <StepMark apartmentId={apartment.id} month={month} step="common_maintenance" marked={st.marked} stale={st.stale} blockers={st.blockers} />
-    </Stack></Section>
-    {pid && editable ? <OpForm title={t('addCharge')} path={`periods/${pid}/ops/period/set-charge`} submit={t('addChargeBtn')} fields={[
-      { name: 'description', label: t('fDescription'), required: true }, { name: 'method', label: t('fMethod'), type: 'select', required: true, options: (['equal', 'fixed', 'area', 'flat_type', 'consumption', 'hybrid'] as const).map((m) => ({ value: m, label: t(`m_${m}`) })) },
-      { name: 'total', label: t('fTotal'), type: 'number' }, { name: 'amountPerFlat', label: t('fPerFlat'), type: 'number' }, { name: 'equalShare', label: t('fEqualShare'), type: 'number' }]} /> : null}
-    </Stack>
+    const sentence = (i: Item) => { const n = i.count ?? 0, amount = formatCurrency(Number(i.amount ?? 0))
+      return i.code === 'recovery_due' ? (n === 1 ? t('recoveryDueOne', { amount }) : t('recoveryDueMany', { n, amount })) : i.code === 'recovery_schedule_missing' ? (n === 1 ? t('noPlanOne') : t('noPlanMany', { n })) : readinessText(i, lang, formatCurrency) }
+    content = <><div className={b.pair}>
+      <Card icon={['billing', 'receipt']} title={stepLabel(t, 'common_maintenance')} help={t('noChargesHint')} actions={pid && editable ? <SidePanel kind="secondary" label={t('addCharge')}>
+        <OpForm path={`periods/${pid}/ops/period/set-charge`} submit={t('addChargeBtn')} closeAfter fields={[
+          { name: 'description', label: t('fDescription'), missing: t('needDescription') },
+          { name: 'method', label: t('fMethod'), type: 'select', missing: t('needMethod'), options: CHARGE_WAYS.map((m) => ({ value: m, label: t(`m_${m}`) })) },
+          { name: 'total', label: t('fTotal'), type: 'number', missing: t('needTotal'), when: { field: 'method', is: waysWith('total') } },
+          { name: 'amountPerFlat', label: t('fPerFlat'), type: 'number', missing: t('needPerFlat'), when: { field: 'method', is: waysWith('amountPerFlat') } },
+          { name: 'equalShare', label: t('fEqualShare'), type: 'number', hint: t('hEqualShare'), missing: t('needEqualShare'), when: { field: 'method', is: waysWith('equalShare') } },
+          { name: 'typeRates', label: t('typeRatesNote'), type: 'note', when: { field: 'method', is: ['flat_type'] } }]} />
+      </SidePanel> : undefined}>
+        {st.needs_period ? <Buttons><ActionButton path={`${A}/maintenance/open-period`} body={{ month }} label={t('openPeriod')} /></Buttons> : null}
+        {pid ? <Table plain caption={t('charges')} rows={charges} rowKey={(x) => String(x.id)} empty={<Empty icon="receipt" text={t('noCharges')} />} columns={[
+          { key: 'd', label: t('colDescription'), render: (x) => systemLabel(String(x.description), lang) },
+          { key: 'm', label: t('colShared'), render: (x) => t(`m_${x.method}` as keyof typeof BILLING) ?? String(x.method) },
+          { key: 'a', label: t('colAmount'), numeric: true, part: 'amount', render: (x) => (x.total_amount !== null ? <Money value={x.total_amount} /> : '—') },
+          ...(editable ? [{ key: 'x', label: t('actions'), render: (x: Row) => <ActionButton danger link path={`periods/${pid}/ops/period/remove-charge`} body={{ chargeId: x.id }} label={t('removeCharge')} confirm={t('removeConfirm', { what: String(x.description) })} /> }] : []),
+        ]} /> : null}
+      </Card>
+      <Card icon={['attention', 'clipboard']} title={t('toCheck')} actions={st.items.length ? <p className={b.count}>{st.items.length === 1 ? t('itemOne') : t('itemMany', { n: st.items.length })}</p> : undefined}>
+        {st.items.length === 0 ? <p className={s.sub}>{t('nothingToCheck')}</p> : <ul className={b.items}>{st.items.map((i, n) => (
+          <li key={n}><span>{sentence(i)}{readinessDetail(i, lang) ? <span className={s.sub}> ({readinessDetail(i, lang)})</span> : null}</span><StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge></li>))}</ul>}
+      </Card>
+    </div>
+    <StepMark apartmentId={apartment.id} month={month} step="common_maintenance" marked={st.marked} stale={st.stale} blockers={st.blockers} where={where} note={monthPublished} /></>
   } else if (wanted === 'meter_readings') {
     const st = stepOf('meter_readings') as Step
     const known = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const x = await readView(supabase, v, apartment.id, f, o); return x.ok ? (x.value as Row[]) : null }      // null = could not be read, which is not "none"
@@ -151,7 +174,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
         {num(snap.gap) !== 0 ? <p className={s.sub}>{t('gapNote')} <Link href={`/living/finance/water?tab=approvals&month=${monthKey(month)}`}>{t('waterApprovals')}</Link></p> : null}</> : null}
     </Stack></Section>
   } else {
-    const [cons, periods, pr] = await Promise.all([get('billingConsolidated', { month }, { all: true, order: 'flat_no' }), get('periods'), runOperation(supabase, 'apartment', apartment.id, 'adjustment/preview', { month }, null)])
+    const [cons, pr] = await Promise.all([get('billingConsolidated', { month }, { all: true, order: 'flat_no' }), runOperation(supabase, 'apartment', apartment.id, 'adjustment/preview', { month }, null)])
     const sum = (rows: Row[], k: string) => rows.reduce((a, x) => a + num(x[k]), 0)
     const mperiod = periods.find((p) => String(p.period_id) === w.maintenance.period_id)
     const mOk = mperiod ? Math.abs(num(mperiod.regular_billed) + num(mperiod.recovery_billed) - (sum(cons, 'maintenance') + sum(cons, 'recovery'))) < 0.005 : true
@@ -235,10 +258,11 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
   return (
     <Kit>
-      <PageTop title={navTitle(lang, 'monthlyBilling')} help={t('lead')} left={<MonthPicker base={BASE} tab={wanted} month={month} param="step" today={today} />}><ButtonLink href="/living/finance/adjustments">{t('adjLink')}</ButtonLink></PageTop>
-      <Steps label={t('steps')} active={wanted} steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), href: `${BASE}?step=${k}&month=${monthKey(month)}`, tone: st.tone, status: st.text } })} />
-      {w.maintenance.calculation === 'published' && (!w.water_applicable || w.water.calculation === 'published') ? <p><StatusBadge tone="ok">{t('monthPublished')}</StatusBadge></p> : null}
-      {missingNotices > 0 ? <p role="status"><StatusBadge tone="warn">{t('missingNotices', { n: missingNotices })}</StatusBadge> <ActionButton quiet path={`${A}/notification/retry`} label={t('createNotices')} /></p> : null}
+      <PageTop title={navTitle(lang, 'monthlyBilling')} help={t('lead')} month={<HeaderMonth href={`${BASE}?step=${wanted}&month=`} month={monthKey(month)} current={monthKey(today)} known={periods.map((p) => monthKey(String(p.month ?? '')))} />} />
+      <Steps label={t('steps')} active={wanted} where={where} allSteps={t('allSteps')} help={<Explain title={navTitle(lang, 'monthlyBilling')}>{t('lead')}</Explain>}
+        steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), href: `${BASE}?step=${k}&month=${monthKey(month)}`, state: st.state, status: st.text } })} />
+      {wanted !== 'common_maintenance' && monthPublished ? <p>{monthPublished}</p> : null}
+      {missingNotices > 0 ? <p role="status"><StatusBadge tone="warn">{missingNotices === 1 ? t('missingNoticesOne') : t('missingNotices', { n: missingNotices })}</StatusBadge> <ActionButton quiet path={`${A}/notification/retry`} label={t('createNotices')} /></p> : null}
       {content}
     </Kit>
   )
