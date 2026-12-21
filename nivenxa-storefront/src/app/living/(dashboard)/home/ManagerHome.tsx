@@ -11,6 +11,7 @@ import { ButtonLink } from '../../_ui/Button'
 import type { IconName } from '../../_ui/Icon'
 import Kit from '../../_ui/Kit'
 import { PageTop, Stack } from '../../_ui/PageTop'
+import MoneyTile, { MoneyTiles } from '../../_ui/MoneyTile'
 import SubjectIcon, { type Subject } from '../../_ui/SubjectIcon'
 import { dayText, monthName, monthText } from '../../_ui/dates'
 import { HOME } from '../../_ui/text/home'
@@ -73,16 +74,16 @@ export default async function ManagerHome({ supabase, apartment, lang }: { supab
     const detail = a.text === 'collect' && !due ? 'dCollectOverdue' : x.one && a.vars.n === 1 ? x.one : x.detail
     return (
       <li key={a.text}><Link href={a.href} className={s.item}>
-        <SubjectIcon subject={x.subject} name={x.icon} />
+        <SubjectIcon white subject={x.subject} name={x.icon} />
         <span><strong>{t(x.title, vars)}</strong> <small>{t(detail, vars)}</small></span>{' '}
         <span className={s.label}><StatusBadge tone="warn" plain>{t(x.label)}</StatusBadge></span>{' '}
-        <span className={s.action}>{t(x.action)}</span>
+        <span className={s.action}>{t(x.action)} <span aria-hidden="true">→</span></span>
       </Link></li>
     )
   }
 
   // the link of a heading: shorter on a phone, with the full wording as its name
-  const more = (href: string, full: Word, short: Word, style = '') => <Link href={href} className={`${s.link} ${style}`} aria-label={t(full)}><span className={s.long}>{t(full)}</span><span className={s.short}>{t(short)}</span> →</Link>
+  const more = (href: string, full: Word, short: Word) => <Link href={href} className={s.link} aria-label={t(full)}><span className={s.long}>{t(full)}</span><span className={s.short}>{t(short)}</span> →</Link>
 
   return (
     <Kit>
@@ -91,25 +92,16 @@ export default async function ManagerHome({ supabase, apartment, lang }: { supab
       <div className={s.cards}>
         <Card title={t('position')} line={t('todayIs', { date: dayText(row.today, lang) })} icon={['money', 'bank']} help={t('positionNote')} helpTitle={t('aboutFigures')}
           actions={more('/living/finance/dashboard', 'fullDashboard', 'dashboardShort')}>
-          <div className={s.body}><dl className={s.figures}>
-            <div><dt>{t('bank')}</dt><dd><Money value={m.money.bank} /></dd></div>
-            <div><dt>{t('cash')}</dt><dd><Money value={m.money.cash} /></dd></div>
-          </dl>
-          <div className={s.below}>
+          <div className={s.body}>
+            <MoneyTiles><MoneyTile kind="have" label={t('bank')} value={m.money.bank} /><MoneyTile kind="have" label={t('cash')} value={m.money.cash} /></MoneyTiles>
             <h3>{t('aptOwes')}</h3>
-            <dl className={s.small}>
-              <div><dt>{t('vendors')}</dt><dd><Money value={m.owes.vendors} /></dd></div>
-              <div><dt>{t('toRepay')}</dt><dd><Money value={m.owes.reimbursements} /></dd></div>
-              <div><dt>{t('resAdvances')}</dt><dd><Money value={m.owes.advances} /></dd></div>
-            </dl>
-          </div></div>
+            <MoneyTiles><MoneyTile small kind="due" label={t('vendors')} value={m.owes.vendors} /><MoneyTile small kind="due" label={t('toRepay')} value={m.owes.reimbursements} /><MoneyTile small kind="advance" label={t('resAdvances')} value={m.owes.advances} /></MoneyTiles>
+          </div>
         </Card>
 
         <Card title={t('collection', { month: monthText(month, lang, true) })} icon={['billing', 'wallet']}>
-          <div className={s.body}><dl className={s.figures}>
-            <div><dt>{t('stillToCollect')}</dt><dd><Money value={m.collection.toCollect} /></dd></div>
-            <div><dt>{t('earlierDues')}</dt><dd><Money value={m.collection.earlier} /></dd></div>
-          </dl>
+          <div className={s.body}>
+            <MoneyTiles><MoneyTile kind="collect" label={t('stillToCollect')} value={m.collection.toCollect} /><MoneyTile kind="due" label={t('earlierDues')} value={m.collection.earlier} /></MoneyTiles>
           <div className={s.below}>
             {m.collection.pct !== null ? <Meter pct={m.collection.pct} label={<>{t('collectedPct', { pct: m.collection.pct })} · {t('collectedOf', { collected: formatCurrency(m.collection.collected), billed: formatCurrency(m.collection.billed) })}</>} />
               : m.billingState === 'published' ? <p>{t('noBilledYet')}</p>
@@ -119,12 +111,12 @@ export default async function ManagerHome({ supabase, apartment, lang }: { supab
 
         {open.length === 0 ? <Card title={t('attention')} icon={['attention', 'bell']}><p className={s.quiet}>{t('allClear')}</p></Card> : (
           <Card title={t('attention')} icon={['attention', 'bell']} actions={<span className={s.count}>{t('openN', { n: open.length })}</span>}>
-            <ul className={s.rows}>{open.slice(0, 4).map(item)}</ul>
-            {open.length > 4 ? <details className={s.more}><summary><span className={s.closed}>{t('showAll')}</span><span className={s.opened}>{t('showFewer')}</span></summary><ul className={s.rows}>{open.slice(4).map(item)}</ul></details> : null}
+            <ul className={`${s.rows} ${s.open}`}>{open.slice(0, 4).map(item)}</ul>
+            {open.length > 4 ? <details className={s.more}><summary><span className={s.closed}>{t('showAll')}</span><span className={s.opened}>{t('showFewer')}</span></summary><ul className={`${s.rows} ${s.open}`}>{open.slice(4).map(item)}</ul></details> : null}
           </Card>
         )}
 
-        <Card title={t('recent')} icon={['payment', 'card']} actions={more('/living/finance/payments', 'allPayments', 'viewAll', s.key)}>
+        <Card title={t('recent')} icon={['payment', 'card']} actions={more('/living/finance/payments', 'allPayments', 'viewAll')}>
           {payments.length === 0 ? <p className={s.quiet}>{t('noRecent')}</p> : (
             <ul className={`${s.rows} ${s.payments}`}>
               {payments.map((p) => (
