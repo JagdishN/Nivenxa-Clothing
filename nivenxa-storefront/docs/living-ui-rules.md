@@ -43,6 +43,23 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - No black, gold, dark teal or blue. The two darker Peacock values above are only for the hover and pressed primary button.
 - Status always shows a word, not colour alone.
 
+### Subject icons
+
+- Subject icons may use colour: a line icon in a rounded square. Each subject keeps its colour on every page.
+- In the heading of a main card: a 40px solid square in the subject's colour with a 24px white icon.
+- In a row inside a card: a 32px square with the light background.
+- These colours are for icons only, never for amounts, card backgrounds or status.
+
+| Subject | Icon, and solid square | Light background |
+|---|---|---|
+| Billing and collection | `#316977` | `#E3EDEF` |
+| Setup and financial position | `#804868` | `#F3E8EE` |
+| Approvals | `#6B4A32` | `#F2EAE2` |
+| Water | `#3E4C7A` | `#E8EBF4` |
+| Needs attention | `#85560F` | `#FAF0DC` |
+| Payments | `#3F6B3A` | `#EAF1E6` |
+| Any other subject | `#5F5A55` | `#ECE9E5` |
+
 ### Charts
 
 - Use Deep Jamun, Peacock and `#8C857E`, with different line styles and labels.
@@ -57,12 +74,26 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 ## Buttons
 
 - At most one primary and one secondary button per view.
+- Overview has no primary button. Its next step is the first row of Needs attention, with a link like the other rows.
 - Related extra actions go in a split button. The main part is the most common action.
 - Delete and reverse are never the main part of a split button.
 - Split buttons are for related actions, not for the two sides of a decision. Wherever a person decides on a request, both choices stand side by side: Approve as the primary button and Reject as the secondary. Reject, or any other side of a decision, is never behind an arrow.
 - Dangerous actions have a Deep Jamun outline on the page and are solid Deep Jamun in the confirmation.
 - Tabs, filters and links never look like buttons.
 - The Peacock focus ring has a small gap around every item, also around Deep Jamun and Peacock ones (such as the active menu item and the primary button), so that the ring sits on the light background and can be seen.
+
+## Heading of a main card
+
+- Every main card starts with the same heading: the solid subject icon, then the title. An info icon may stand beside the title and one short line under it; a link or a count is on the right.
+- Overview: Financial position has the bank icon, Collection the wallet, Needs attention the bell and Recent payments the payment card.
+- On phone the link on the right is shortened to one or two words, with the full wording as its accessible label. The title takes a second line before the link does.
+- Use this heading for the main cards of every page (the `icon` of the shared Card).
+
+## Help
+
+- The help of a page or a part of it is behind an info icon beside the title it explains, on every page. It is never a "How this works" link.
+- It opens a small panel with the full text, by click, tap and keyboard, never by hover alone. Escape, a press outside or the icon itself closes it. The icon has an accessible label that names what it explains.
+- Warnings about money, approvals or what cannot be undone stay beside their form or button.
 
 ## Tabs and choices
 
@@ -105,7 +136,7 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - The app name, the apartment name and the collapse button are at the top.
 - Only the sections, without nested links. A section stays active on all of its pages.
 - The active item is solid Deep Jamun with white text.
-- All sections fit in a window 768px high without a scrollbar.
+- All sections fit in a window 654px high without a scrollbar.
 
 ### Header
 
@@ -142,9 +173,11 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 ## Layout
 
 - In the frame, the header and the menu stay fixed, and so does the footer except on phone. Only the content area scrolls.
+- Measure what fits against the visible area of the browser, not the screen: a laptop of 1366x768 shows 1366x654. Overview with four open items and five payments does not scroll there.
 - No page may have two vertical scrollbars, and no page may scroll sideways.
 - Every screen must work on phone (under 768px), tablet (768 to 1199px) and laptop or larger (1200px and up).
-- Touch targets are at least 44px on phone and tablet.
+- Rows of open items are about 48px high and rows of payments about 38px.
+- Touch targets are at least 44px on phone and tablet, also rows and buttons that are lower with a mouse.
 - Nothing may depend on hover alone.
 - Side panels, dialogs, toasts and dropdowns appear above the header and footer.
 - Pages open at the top. Browser Back and links to a section of a page work.

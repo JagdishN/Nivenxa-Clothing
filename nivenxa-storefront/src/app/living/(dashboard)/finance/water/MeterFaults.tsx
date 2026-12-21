@@ -3,7 +3,7 @@ import ActionButton from '../ActionButton'
 import { Card, Section, StatusBadge } from '@/app/living/_ui/ui'
 import { Buttons } from '@/app/living/_ui/Button'
 import { Empty, Stack } from '@/app/living/_ui/PageTop'
-import SidePanel, { HowItWorks } from '@/app/living/_ui/SidePanel'
+import SidePanel from '@/app/living/_ui/SidePanel'
 import SplitButton from '@/app/living/_ui/SplitButton'
 import { dayText, monthText } from '@/app/living/_ui/dates'
 import { translator } from '@/app/living/_ui/i18n'
@@ -44,7 +44,7 @@ export default function MeterFaults({ apartmentId, today, month, meters, faults,
         {cur ? <p>{t('policyLine', { from: d(cur.effective_from), g: Number(cur.grace_days), d: Number(cur.deadline_days), r: Number(cur.reminder_days), esc: cur.escalation_enabled ? t('escOn', { m: Number(cur.max_multiplier) }) : t('off'), assoc: cur.association_may_replace ? t('assocAfter', { n: Number(cur.association_notice_days) }) : t('notAllowed') })}</p> : <p className={s.sub}>{t('noPolicy')}</p>}
       </Card>
       {periodId ? <FaultCharges periodId={periodId} status={String(periodStatus)} month={month} /> : <Card><p className={s.sub}>{t('openPeriodFirst', { month: monthText(month, lang) })}</p></Card>}
-      <Section title={t('faults')} actions={<HowItWorks title={t('faults')}><p>{t('noFaultsHint')}</p></HowItWorks>}><Stack>
+      <Section title={t('faults')} help={t('noFaultsHint')}><Stack>
       {faults.length === 0 ? <Empty icon="drop" text={t('noFaults')} /> : faults.map((f) => {
         const id = String(f.fault_id), st = String(f.status), rep = repOf(id)
         const files = evidence.filter((e) => String(e.subject_id) === id || (rep && String(e.subject_id) === String(rep.replacement_id)))

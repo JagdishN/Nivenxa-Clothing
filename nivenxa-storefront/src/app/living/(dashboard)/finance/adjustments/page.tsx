@@ -8,7 +8,6 @@ import { Card, CardGrid, ErrorState, Money, Notice, Section, StatusBadge } from 
 import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
 import { BILLING } from '@/app/living/_ui/text/billing'
@@ -97,7 +96,7 @@ export default async function AdjustmentsPage() {
         </Stack>
       </CardGrid>
 
-      <Section title={t('historyTitle')} actions={<HowItWorks title={t('historyTitle')}><p>{t('historyLead')}</p></HowItWorks>}>
+      <Section title={t('historyTitle')} help={t('historyLead')}>
         <Table<AdjustmentLine> caption={t('historyTitle')} rows={history} rowKey={(a) => a.id} empty={<Empty icon="history" text={t('noHistory')} />} columns={[
           { key: 'flat', label: t('flat'), render: (a) => byAdj.get(a.id)?.flat ?? '' },
           { key: 'm', label: t('colMonth'), render: (a) => monthName(a.month) },

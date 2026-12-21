@@ -1,0 +1,65 @@
+@use '../../_ui/screens' as *;
+
+// The managers' overview: four cards in two rows, which fit a visible area of 1366x654. All spacing comes from the --nx-space-* variables.
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--nx-space-section);
+  > section { display: flex; flex-direction: column; }
+}
+.body { display: grid; gap: var(--nx-space-label); }
+// figures share the width evenly; an amount is never cut: what does not fit goes to the next line
+.figures, .small { display: flex; flex-wrap: wrap; gap: var(--nx-space-heading); margin: 0;
+  > div { flex: 1 1 40%; min-width: max-content; }
+  dt { width: 0; min-width: 100%; font-size: 0.8125rem; line-height: 1.25; color: var(--nx-text-secondary); }
+  dd { margin: 0; font-weight: 600; line-height: 1.25; }
+}
+.figures dd { font-size: 1.5rem; line-height: 1.15; }
+.small { > div { flex-basis: 26%; } dd { font-size: 0.9375rem; } }
+.below { display: grid; gap: var(--nx-space-label); padding-block-start: var(--nx-space-heading); border-block-start: 1px solid var(--nx-border);
+  h3, p { margin: 0; font-size: 0.875rem; }
+  h3 { line-height: 1.25; }
+  p { color: var(--nx-text-secondary); }
+}
+.count { font-size: 0.875rem; color: var(--nx-text-secondary); }
+.more { border-block-start: 1px solid var(--nx-border);
+  > summary { display: flex; align-items: center; justify-content: center; min-height: 40px; font-size: 0.9375rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; }
+    &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 8px; }
+    @media #{$touch} { min-height: 44px; }
+  }
+  &[open] .closed, &:not([open]) .opened { display: none; }
+}
+
+// rows of a card, divided by thin lines; the columns of the open items line up
+.rows { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--nx-space-heading); margin: 0; padding: 0; list-style: none;
+  > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: stretch; box-sizing: border-box; min-height: 48px; }
+  > li + li { border-block-start: 1px solid var(--nx-border); }
+}
+.item { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-columns: subgrid; align-items: center; column-gap: var(--nx-space-heading); padding-block: 4px; color: var(--nx-text); text-decoration: none;
+  &:hover { background: var(--nx-hover); }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 8px; }
+  strong { display: block; font-size: 0.9375rem; line-height: 1.25; font-weight: 600; }
+  small { display: block; font-size: 0.8125rem; line-height: 1.25; color: var(--nx-text-secondary); }
+  @media #{$touch} { min-height: 44px; }
+}
+.label { justify-self: end; }
+.action { font-size: 0.9375rem; font-weight: 600; text-align: end; text-decoration: underline; text-underline-offset: 3px; }
+.payments > li { min-height: 38px; }
+.payment { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--nx-space-heading); font-size: 0.9375rem;
+  > strong { margin-inline-start: auto; font-weight: 600; text-align: end; }
+}
+.day { color: var(--nx-text-secondary); }
+.flat { padding: 2px 8px; border-radius: 6px; background: var(--nx-selected); color: var(--nx-on-selected); font-weight: 600; font-size: 0.875rem; }
+.link { display: inline-flex; align-items: center; min-height: 32px; margin-block: -5px; color: var(--nx-text); font-weight: 600; font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 3px;
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; }
+  @media #{$touch} { min-height: 44px; margin-block: -11px; }
+}
+.key { color: var(--nx-primary); }
+.short { display: none; }
+.quiet { margin: 0; color: var(--nx-text-secondary); }
+
+// On a phone the detail of an item says what is wrong, so its label is not repeated there.
+@media #{$phone} {
+  .rows { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content); }
+  .item { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content); grid-template-columns: subgrid; > .label { display: none; } }
+  .action { max-width: 8.5rem; }
+  .long { display: none; }
+  .short { display: inline; }
+}

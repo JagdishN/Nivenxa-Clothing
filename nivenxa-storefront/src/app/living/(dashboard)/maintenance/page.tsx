@@ -22,7 +22,6 @@ import { Card, Section, StatusBadge } from '@/app/living/_ui/ui'
 import Button, { Buttons, buttonClass } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import Table from '@/app/living/_ui/Table'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
@@ -597,7 +596,7 @@ export default async function LivingMaintenancePage() {
               label: t('advanceDues'),
               content: (
                 <Stack>
-                  <Section title={t('advanceDues')} actions={<HowItWorks title={t('advanceDues')}><p>{t('advanceDuesIntro')}</p></HowItWorks>}>
+                  <Section title={t('advanceDues')} help={t('advanceDuesIntro')}>
                     <Table fields caption={t('advanceDues')} rows={ledgerRows} rowKey={({ flat, ledger }) => `${flat.id}|${ledger?.advance_payment ?? 0}|${ledger?.late_fee ?? 0}|${ledger?.previous_due ?? 0}`} empty={<Empty icon="receipt" text={t('noBillableFlats')} />} columns={[
                       { key: 'f', label: t('flat'), render: ({ flat }) => flat.flat_no },
                       { key: 'advance', label: t('advancePayment'), numeric: true, render: ({ flat, ledger }) => <input form={`ledger-row-${flat.id}`} name="advance" aria-label={t('fieldForFlat', { field: t('advancePayment'), flat: flat.flat_no })} className={theme.input} type="number" inputMode="decimal" step="0.01" defaultValue={ledger?.advance_payment ?? 0} disabled={isFinalized} /> },
@@ -687,7 +686,7 @@ export default async function LivingMaintenancePage() {
                     </Card>
                   )}
                   {maintenanceMonth.status !== 'published' && wholeMonth && (
-                    <Card title={t('editPeriod')} actions={<HowItWorks title={t('editPeriod')}><p>{t('editPeriodIntro')}</p></HowItWorks>}>
+                    <Card title={t('editPeriod')} help={t('editPeriodIntro')}>
                       <PeriodMonthForm mode="move" action={movePeriodAction} months={moveMonths} selected={maintenanceMonth.month} warning={t('editWarning')} />
                     </Card>
                   )}
@@ -709,7 +708,7 @@ export default async function LivingMaintenancePage() {
       {!maintenanceMonth && (
         <Stack>
           <Empty icon="receipt" text={t('nothingEntered')} />
-          <Card title={t('startNewPeriod')} actions={<HowItWorks title={t('startNewPeriod')}><p>{t('startIntroShort')}</p></HowItWorks>}>
+          <Card title={t('startNewPeriod')} help={t('startIntroShort')}>
             <PeriodMonthForm mode="start" action={startPeriodAction} months={startMonths} selected={thisMonth} warning={null} />
           </Card>
         </Stack>

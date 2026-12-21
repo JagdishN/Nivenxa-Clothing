@@ -8,8 +8,8 @@ import s from './ui.module.scss'
 export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
 const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i' }
 
-export function StatusBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
-  return <span className={`${s.badge} ${s[tone]}`}><span aria-hidden="true">{GLYPH[tone]}</span>{children}</span>
+export function StatusBadge({ tone, plain, children }: { tone: Tone; /** only the word, without the sign before it */ plain?: boolean; children: ReactNode }) {
+  return <span className={`${s.badge} ${s[tone]}`}>{plain ? null : <span aria-hidden="true">{GLYPH[tone]}</span>}{children}</span>
 }
 /** Financial amount: tabular figures, apartment currency formatting, negative shown with an explicit minus. */
 export function Money({ value }: { value: unknown }) {

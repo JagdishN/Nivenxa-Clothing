@@ -2,7 +2,6 @@ import OpForm from '../OpForm'
 import ActionButton from '../ActionButton'
 import { Section, StatusBadge } from '@/app/living/_ui/ui'
 import { Empty } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import SplitButton from '@/app/living/_ui/SplitButton'
 import Table from '@/app/living/_ui/Table'
 import { dayText, monthText } from '@/app/living/_ui/dates'
@@ -27,7 +26,7 @@ export default function UtilityFaults({ apartmentId, today, month, meters, fault
   const stText = (st: string) => (st === 'reported' ? t('st_reported') : st === 'confirmed' ? t('ust_confirmed') : st === 'replaced' ? t('ust_replaced') : st === 'closed' ? t('st_closed') : st)
   const open = faults.filter((f) => f.status === 'reported' || f.status === 'confirmed').map((f) => ({ value: String(f.fault_id), label: `${f.serial} · ${stText(String(f.status))}` }))
   return (
-    <Section title={t('uTitle')} actions={<><HowItWorks title={t('uTitle')}><p>{t('uLead')}</p></HowItWorks><SplitButton kind="secondary" actions={[
+    <Section title={t('uTitle')} help={t('uLead')} actions={<><SplitButton kind="secondary" actions={[
         { id: 'report', label: t('uReport'), content: <OpForm path={`${A}/report`} submit={t('uReportBtn')} effect={t('reportEffect')} fields={[{ name: 'meterId', label: t('meter'), type: 'select', required: true, options: meterOpts }, { name: 'reportedOn', label: t('noticed'), type: 'date', required: true, initial: today }, { name: 'reason', label: t('whatWrong'), required: true }, { name: 'deadline', label: t('replaceByOpt'), type: 'date' }]} /> },
         ...(reported.length ? [{ id: 'confirm', label: t('uConfirm'), content: <OpForm path={`${A}/confirm`} submit={t('uConfirmBtn')} fields={[{ name: 'faultId', label: t('reportedFault'), type: 'select', required: true, options: reported }, { name: 'units', label: t('uUnits'), type: 'number' }, { name: 'note', label: t('uNote') }]} /> }] : []),
         ...(open.length ? [{ id: 'replace', label: t('recordRepl'), content: <OpForm path={`${A}/replace`} submit={t('recordRepl')} effect={t('replEffect')} fields={[{ name: 'faultId', label: t('fault'), type: 'select', required: true, options: open }, { name: 'newSerial', label: t('newSerial'), required: true }, { name: 'on', label: t('replacedOn'), type: 'date', required: true, initial: today }, { name: 'oldFinal', label: t('oldFinalReq'), type: 'number', required: true }, { name: 'newOpening', label: t('newOpening'), type: 'number', required: true }, { name: 'reason', label: t('reason'), required: true }]} /> }] : []),

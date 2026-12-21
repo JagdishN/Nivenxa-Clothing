@@ -1,21 +1,21 @@
 import type { ReactNode } from 'react'
 import Icon, { type IconName } from './Icon'
-import { HowItWorks } from './SidePanel'
+import Explain from './Explain'
 import ui from './ui.module.scss'
 import s from './Kit.module.scss'
 
 // The parts a page with the shared components starts with. Server- and client-safe.
 
 /**
- * The title of a page (the frame shows it in its header) and the line above its content: `left` is the month, on the right the explanation of the page and its actions.
- * `line`: at most one line of help; longer help is `help`, behind "How this works".
+ * The title of a page (the frame shows it in its header) and the line above its content: `left` is the month, on the right its actions.
+ * `line`: at most one line of help; longer help is `help`, behind the info icon after it.
  */
 export function PageTop({ title, line, help, left, children }: { title: string; line?: string; help?: ReactNode; left?: ReactNode; children?: ReactNode }) {
   return (
     <div className={s.top}>
       <h1 className={ui.title}>{title}</h1>
-      {left || line ? <div className={s.left}>{left}{line ? <p className={s.line}>{line}</p> : null}</div> : null}
-      {help || children ? <div className={s.right}>{help ? <HowItWorks title={title}>{typeof help === 'string' ? <p>{help}</p> : help}</HowItWorks> : null}{children}</div> : null}
+      {left || line || help ? <div className={s.left}>{left}{line ? <p className={s.line}>{line}</p> : null}{help ? <Explain title={title}>{help}</Explain> : null}</div> : null}
+      {children ? <div className={s.right}>{children}</div> : null}
     </div>
   )
 }

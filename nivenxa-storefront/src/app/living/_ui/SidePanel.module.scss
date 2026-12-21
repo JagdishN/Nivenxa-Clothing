@@ -5,9 +5,6 @@
   &::backdrop { background: var(--nx-scrim); }
   @media #{$phone} { width: 100vw; border: 0; }
 }
-.small { composes: panel; margin: auto; height: auto; max-height: calc(var(--nx-visible-height, 100dvh) - 2 * var(--nx-space-page-phone)); width: min(30rem, calc(100vw - 2 * var(--nx-space-page-phone))); border: 1px solid var(--nx-border); border-radius: var(--living-radius);
-  @media #{$phone} { width: calc(100vw - 2 * var(--nx-space-page-phone)); border: 1px solid var(--nx-border); }
-}
 .head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-heading); padding: max(8px, env(safe-area-inset-top, 0px)) 8px 8px max(var(--nx-space-card), env(safe-area-inset-left, 0px)); border-block-end: 1px solid var(--nx-border);
   h2 { margin: 0; min-width: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3; color: var(--nx-heading); overflow-wrap: anywhere; }
 }

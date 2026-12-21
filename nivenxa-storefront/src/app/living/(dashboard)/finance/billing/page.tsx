@@ -7,7 +7,6 @@ import { ErrorState, Money, Notice, Section, StatCard, StatusBadge, type Tone } 
 import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import Steps from '@/app/living/_ui/Steps'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
@@ -91,7 +90,7 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const pid = w.maintenance.period_id
     const editable = !w.maintenance.period_status || ['draft', 'calculated'].includes(w.maintenance.period_status)
     const charges = pid ? await get('charges', { period_id: pid }) : []
-    content = <Stack sides><Section title={t('cmTitle', { month: monthLabel(month) })} actions={<HowItWorks title={t('charges')}><p>{t('noChargesHint')}</p></HowItWorks>}><Stack>
+    content = <Stack sides><Section title={t('cmTitle', { month: monthLabel(month) })} help={t('noChargesHint')}><Stack>
       {st.needs_period ? <Buttons><ActionButton path={`${A}/maintenance/open-period`} body={{ month }} label={t('openPeriod')} /></Buttons> : null}
       {pid ? <Table caption={t('charges')} rows={charges} rowKey={(x) => String(x.id)} empty={<Empty icon="receipt" text={t('noCharges')} />} columns={[
         { key: 'd', label: t('colDescription'), render: (x) => systemLabel(String(x.description), lang) },

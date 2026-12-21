@@ -1,5 +1,6 @@
 // The shared page, section and card (docs/living-ui-rules.md, Spacing). All spacing comes from the --nx-space-* variables in tokens.ts.
 @use './line';
+@use './screens';
 
 .page { @include line.line; padding-block: var(--line-pad); }
 
@@ -11,10 +12,20 @@
 .section:first-child { margin-block-start: 0; }
 .section:last-child { margin-block-end: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-button) var(--nx-space-section); margin-block-end: var(--nx-space-heading); }
-.title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--nx-heading); }
+.named { position: relative; display: flex; align-items: center; gap: var(--nx-space-heading); min-width: 0; }
+.main { flex-wrap: nowrap; > :last-child:not(:first-child) { flex: none; } } // the title takes a second line before its link does
+.names { min-width: 0; }
+.named:has(> .names:not(:first-child)) { --help-start: 44px; @media #{screens.$phone} { --help-start: 0px; } } // the help opens under the title, not under its icon
+.helped { display: flex; align-items: center; gap: var(--nx-space-label); summary { margin-block: -6px; } }
+.line { margin: 0; font-size: 0.8125rem; line-height: 1.25; color: var(--nx-text-secondary); }
+// a text button beside a heading does not make the heading higher
+.card > .head button { margin-block: -6px; }
+.title { margin: 0; font-size: 1.125rem; line-height: 1.25; font-weight: 600; color: var(--nx-heading); }
 
 .card { box-sizing: border-box; min-width: 0; padding: var(--nx-space-card); background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--living-radius); }
 .card > :last-child { margin-block-end: 0; }
+:global([data-kit]) .head .title { margin: 0; }
+:global([data-kit]) .card > .head { margin-block-end: 0; } // what follows brings the space, once
 :global([data-kit]) .head > .title { flex: 1 1 8rem; } // a long title takes a second line before its link does
 :global([data-kit]) :is(.card, .section) > * + *:not(dialog) { margin-block-start: var(--nx-space-heading); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--nx-space-section); }

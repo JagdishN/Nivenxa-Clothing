@@ -1,6 +1,5 @@
 import { Section, StatusBadge } from '@/app/living/_ui/ui'
 import { Empty, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import SplitButton from '@/app/living/_ui/SplitButton'
 import Table from '@/app/living/_ui/Table'
 import { dayText, monthText } from '@/app/living/_ui/dates'
@@ -26,7 +25,7 @@ export function TariffTab({ apartmentId, month, tariffs, supplyModes, config, la
   const method = (m: unknown) => (m === 'cost_recovery' || m === 'rate' || m === 'slab' ? t(`m_${m}`) : String(m))
   return (
     <Stack>
-      <Section title={t('tariffs')} actions={<><HowItWorks title={t('tariffs')}><p>{t('noTariffHint')}</p></HowItWorks><SplitButton actions={[
+      <Section title={t('tariffs')} help={t('noTariffHint')} actions={<><SplitButton actions={[
           { id: 'tariff', label: t('proposeTariff'), content: <OpForm path={`${P}/change/propose-water-tariff`} submit={t('proposeTariff')} effect={t('proposeEffect')} fields={[
           { name: 'effectiveFrom', label: t('effFrom'), type: 'month', required: true },
           { name: 'method', label: w('methodQ'), type: 'select', required: true, options: opt('tm', ['cost_recovery', 'rate', 'slab']) },
@@ -82,7 +81,7 @@ export function MetersTab({ apartmentId, flats, meters, modes, exceptions, sourc
   const exKind = (k: unknown) => { const key = `ex_${String(k)}` as keyof typeof WSET; return key in WSET ? w(key) : String(k) }
   return (
     <Stack>
-      <Section title={t('meters')} actions={<><HowItWorks title={t('meters')}><p>{t('noMetersHint')}</p></HowItWorks><SplitButton actions={[
+      <Section title={t('meters')} help={t('noMetersHint')} actions={<><SplitButton actions={[
           { id: 'meter', label: t('registerMeter'), content: <OpForm path={`${P}/add-meter`} submit={t('addMeter')} effect={t('meterEffect')} fields={[
           { name: 'scope', label: w('meterForQ'), type: 'select', required: true, options: [{ value: 'flat', label: t('sc_flat') }, { value: 'common', label: t('sc_common') }, { value: 'source', label: t('sc_source') }] },
           { name: 'flatId', label: t('flatMetersOnly'), type: 'select', options: flats }, { name: 'sourceId', label: w('sourceMeters'), type: 'select', options: sources }, { name: 'serial', label: t('serial'), required: true }, { name: 'installedOn', label: t('installedOn'), type: 'date', required: true }]} /> },
@@ -105,7 +104,7 @@ export function MetersTab({ apartmentId, flats, meters, modes, exceptions, sourc
           { key: 'i', label: t('installedOn'), render: (m) => dayText(m.installed_on, lang) },
         ]} />
       </Section>
-      <Section title={t('exceptions')} actions={<HowItWorks title={t('exceptions')}><p>{t('exceptionsLead')}</p></HowItWorks>}>
+      <Section title={t('exceptions')} help={t('exceptionsLead')}>
         <Table caption={t('exceptions')} rows={exceptions ?? []} rowKey={(x, i) => String(i)} empty={<Empty icon="drop" text={t('noExceptions')} />} columns={[
           { key: 'm', label: t('meter'), render: (x) => String(x.serial) },
           { key: 'k', label: t('kind'), part: 'status', render: (x) => exKind(x.exception_kind) },

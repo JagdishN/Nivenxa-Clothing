@@ -7,7 +7,6 @@ import { Card, CardGrid, ErrorState, Meter, Money, Section, StatusBadge } from '
 import { ButtonLink, Buttons } from '../../_ui/Button'
 import Kit from '../../_ui/Kit'
 import { Empty, PageTop, Stack } from '../../_ui/PageTop'
-import { HowItWorks } from '../../_ui/SidePanel'
 import Table from '../../_ui/Table'
 import { dayText, monthText } from '../../_ui/dates'
 import { HOME } from '../../_ui/text/home'
@@ -105,7 +104,7 @@ export default async function ResidentHome({ supabase, apartmentId, flatId, lang
           </Card>
         </CardGrid>
 
-        <Section title={t('adjTitle')} actions={<HowItWorks title={t('adjTitle')}><p>{t('adjHint')}</p></HowItWorks>}>
+        <Section title={t('adjTitle')} help={t('adjHint')}>
           <Table<AdjustmentLine>
             caption={t('adjTitle')}
             rows={m.adjustments}

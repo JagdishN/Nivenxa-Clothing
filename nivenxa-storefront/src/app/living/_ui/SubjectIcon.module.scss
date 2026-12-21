@@ -1,0 +1,18 @@
+.icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; }
+.billing { color: var(--nx-subject-billing); background: var(--nx-subject-billing-soft); }
+.money { color: var(--nx-subject-money); background: var(--nx-subject-money-soft); }
+.approval { color: var(--nx-subject-approval); background: var(--nx-subject-approval-soft); }
+.water { color: var(--nx-subject-water); background: var(--nx-subject-water-soft); }
+.attention { color: var(--nx-warning); background: var(--nx-warning-soft); }
+.payment { color: var(--nx-success); background: var(--nx-success-soft); }
+.other { color: var(--nx-subject-other); background: var(--nx-subject-other-soft); }
+.solid { width: 40px; height: 40px; color: var(--nx-on-primary);
+  &.billing { background: var(--nx-subject-billing); }
+  &.money { background: var(--nx-subject-money); }
+  &.approval { background: var(--nx-subject-approval); }
+  &.water { background: var(--nx-subject-water); }
+  &.attention { background: var(--nx-warning); }
+  &.payment { background: var(--nx-success); }
+  &.other { background: var(--nx-subject-other); }
+}
+@media print { .icon { print-color-adjust: exact; } }

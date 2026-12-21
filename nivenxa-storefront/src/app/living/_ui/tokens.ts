@@ -9,6 +9,9 @@ export const LIVING_TOKENS = {
   active: '#4E2A3F', onActive: '#FFFFFF', selected: '#EDE4E9', onSelected: '#4E2A3F',
   disabledBackground: '#ECE9E5', disabledText: '#6B6560',
   success: '#3F6B3A', successSoft: '#EAF1E6', warning: '#85560F', warningSoft: '#FAF0DC', error: '#A3362B', errorSoft: '#F9E9E6', information: '#5F5A55', informationSoft: '#ECE9E5',
+  // subject icons only, never amounts, card backgrounds or status
+  subjectBilling: '#316977', subjectBillingSoft: '#E3EDEF', subjectMoney: '#804868', subjectMoneySoft: '#F3E8EE', subjectApproval: '#6B4A32', subjectApprovalSoft: '#F2EAE2',
+  subjectWater: '#3E4C7A', subjectWaterSoft: '#E8EBF4', subjectOther: '#5F5A55', subjectOtherSoft: '#ECE9E5',
   chart1: '#4E2A3F', chart2: '#316977', chart3: '#8C857E',
   scrim: '#4E2A3F73', shadow: '#4E2A3F29', tint: '#4E2A3F0D',
 } as const

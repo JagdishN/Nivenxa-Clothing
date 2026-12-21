@@ -10,7 +10,6 @@ import { Card, ErrorState, Money, Section, StatCard, StatusBadge } from '@/app/l
 import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import SplitButton from '@/app/living/_ui/SplitButton'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
@@ -97,7 +96,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
       {tab === 'readings' ? <Stack>
         {meters === null || readings === null ? <ErrorState title={t('notAvailable')} /> : <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={(rPhotos ?? []) as never} items={((rItems ?? []) as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />}
         <Card><Readiness r={{ ...r, items: r.items.filter((i) => ['reading_missing', 'meter_reading_missing', 'no_consumption', 'estimated_readings'].includes(i.code)) }} month={month} lang={lang} /></Card>
-        <Section title={t('readingsFor')} actions={<><HowItWorks title={t('readingsFor')}><p>{t('noReadingsHint')}</p></HowItWorks><Drawer quiet label={t('enterOne')}>
+        <Section title={t('readingsFor')} help={t('noReadingsHint')} actions={<><Drawer quiet label={t('enterOne')}>
           <OpForm path={`${A}/enter-reading`} submit={t('saveReading')} fixed={{ month }} effect={t('oneEffect', { month: monthName })} fields={[
             { name: 'meterId', label: t('meter'), type: 'select', required: true, options: meterOpts }, { name: 'opening', label: t('openingFirst'), type: 'number', hint: t('openingHint') },
             { name: 'closing', label: t('closingReading'), type: 'number', required: true }, { name: 'date', label: t('readingDate'), type: 'date', required: true },
@@ -140,7 +139,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
       </Section> : null}
 
       {tab === 'sources' ? <Stack>
-        <Section title={t('sources')} actions={<><HowItWorks title={t('sources')}><p>{t('noSourcesHint')}</p></HowItWorks><SplitButton actions={[
+        <Section title={t('sources')} help={t('noSourcesHint')} actions={<><SplitButton actions={[
           { id: 'source', label: t('addSource'), content: <OpForm path={`${A}/add-source`} submit={t('addSourceBtn')} effect={t('addSourceEffect')} fields={[
             { name: 'kind', label: t('type'), type: 'select', required: true, options: KINDS.map((k) => ({ value: k, label: t(`k_${k}`) })) },
             { name: 'name', label: t('name'), required: true }, { name: 'capacity', label: t('tankerCap'), type: 'number' }, { name: 'connectionRef', label: t('connRef') }]} /> },

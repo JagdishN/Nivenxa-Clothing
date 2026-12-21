@@ -9,7 +9,6 @@ import { Card, ErrorState, Money, Notice, Section, StatCard, StatusBadge, type T
 import { ButtonLink } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
-import { HowItWorks } from '@/app/living/_ui/SidePanel'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
 import OpForm from '../OpForm'
@@ -64,7 +63,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
 
       {tab === 'calculation' ? <Stack sides>
         <div>
-          {pid === null ? <Empty icon="receipt" text={t('openFirst')} action={<ActionButton path={`${A}/open-period`} body={{ month }} label={t('openPeriod')} />} /> : <Section title={t('charges')} actions={<HowItWorks title={t('charges')}><p>{t('noChargesHint')}</p></HowItWorks>}>
+          {pid === null ? <Empty icon="receipt" text={t('openFirst')} action={<ActionButton path={`${A}/open-period`} body={{ month }} label={t('openPeriod')} />} /> : <Section title={t('charges')} help={t('noChargesHint')}>
             <Table caption={t('charges')} rows={charges} rowKey={(c) => String(c.id)} empty={<Empty icon="receipt" text={t('noCharges')} />} columns={[
               { key: 'd', label: t('colDescription'), render: (c) => systemLabel(String(c.description ?? ''), lang) },
               { key: 'm', label: t('colShared'), render: (c) => method(c.method) },
