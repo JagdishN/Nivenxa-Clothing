@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatPeriodLabel } from '@/lib/living/format'
-import { computeFinancialStatements, getPublishedStatements, isPeriodFinancialStatementLocked } from '@/lib/living/queries'
+import { computeFinancialStatements, getCashPosition, getPublishedStatements, isPeriodFinancialStatementLocked, type ComputedStatement, type StatementInReview } from '@/lib/living/queries'
+import type { PublishedStatement } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { DATE_LOCALE } from '@/lib/living/formatText'
@@ -75,12 +76,8 @@ export default async function LivingStatementsPage() {
               key={s.id}
               periodLabel={formatPeriodLabel(s.period.month, s.period.period_end, lang)}
               t={t}
-              openingBalance={s.opening_balance}
-              collections={s.collections}
-              expenses={s.expenses}
-              closingBalance={s.closing_balance}
-              outstandingDues={s.outstanding_dues}
-              note={s.outstanding_dues < 0 ? t('duesNetted') : undefined}
+              figures={asPublished(s)}
+              notes={[s.details ? null : t('earlierRule'), s.outstanding_dues < 0 ? t('duesNetted') : null]}
               footer={t('publishedOn', { date: new Date(s.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}
             />
           ))}
@@ -94,7 +91,8 @@ export default async function LivingStatementsPage() {
     )
   }
 
-  const [computed, published] = await Promise.all([computeFinancialStatements(supabase, apartment), getPublishedStatements(supabase, apartment.id)])
+  const [computed, published, position] = await Promise.all([computeFinancialStatements(supabase, apartment), getPublishedStatements(supabase, apartment.id), getCashPosition(supabase, apartment.id)])
+  const review = new Map<string, StatementInReview>(position.inReview.map((s) => [s.statementId, s]))
   const publishedByPeriod = new Map(published.map((s) => [s.maintenance_month_id, s]))
 
   return (
@@ -105,23 +103,27 @@ export default async function LivingStatementsPage() {
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
         {t('statementsManagerIntro')}
       </p>
+      {review.size > 0 && (
+        <p role="status" className={theme.alert} style={{ marginBottom: '1.5rem' }}>
+          {t('reviewFirst', { n: review.size })}
+        </p>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         {computed.map((s) => {
-          const existing = publishedByPeriod.get(s.period.id)
+          const existing = publishedByPeriod.get(s.period.id), inReview = existing ? review.get(existing.id) : undefined
           return (
             <StatementCard
               key={s.period.id}
               periodLabel={formatPeriodLabel(s.period.month, s.period.period_end, lang)}
               t={t}
               // a published statement is shown as it was published (its stored figures), never worked out again
-              openingBalance={existing ? existing.opening_balance : s.openingBalance}
-              collections={existing ? existing.collections : s.collections}
-              expenses={existing ? existing.expenses : s.expenses}
-              closingBalance={existing ? existing.closing_balance : s.closingBalance}
-              outstandingDues={existing ? existing.outstanding_dues : s.outstandingDues}
+              figures={existing ? asPublished(existing) : asComputed(s)}
               advancesHeld={s.advancesHeld}
-              note={existing && existing.outstanding_dues < s.outstandingDues - 0.005 ? t('duesNetted') : undefined}
+              notes={[
+                inReview ? t('inReviewLine', { twice: formatCurrency(inReview.twice), cash: formatCurrency(inReview.cashWhenPublished) }) : existing && !existing.details ? t('earlierRule') : null,
+                existing && existing.outstanding_dues < s.outstandingDues - 0.005 ? t('duesNetted') : null,
+              ]}
               footer={
                 existing ? (
                   <span className={theme.pillOk}>{t('publishedLocked', { date: new Date(existing.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}</span>
@@ -130,7 +132,7 @@ export default async function LivingStatementsPage() {
                 )
               }
               action={
-                existing ? undefined : (
+                existing || review.size > 0 ? undefined : (
                   <form action={publishStatementAction.bind(null, s.period.id)}>
                     <button type="submit" className={theme.buttonGhost}>
                       {t('publish')}
@@ -151,32 +153,37 @@ export default async function LivingStatementsPage() {
   )
 }
 
-function StatementCard({
-  periodLabel,
-  t,
-  openingBalance,
-  collections,
-  expenses,
-  closingBalance,
-  outstandingDues,
-  advancesHeld,
-  note,
-  footer,
-  action,
-}: {
+type Figures = Pick<ComputedStatement, 'openingBalance' | 'collections' | 'expenses' | 'closingBalance' | 'outstandingDues'> & { parts: Pick<ComputedStatement, 'paidFromAccount' | 'paidByResidents' | 'repaidInCash' | 'repaidOnBills' | 'owedToResidents' | 'overpaidToResidents'> | null }
+const asComputed = (s: ComputedStatement): Figures => ({ ...s, parts: s })
+/** The stored figures. Without parts: published by the earlier calculation, whose closing balance is not called the money in the account. */
+const asPublished = (s: PublishedStatement): Figures => ({
+  openingBalance: s.opening_balance, collections: s.collections, expenses: s.expenses, closingBalance: s.closing_balance, outstandingDues: s.outstanding_dues,
+  parts: s.details && { paidFromAccount: s.details.paid_from_account, paidByResidents: s.details.paid_by_residents, repaidInCash: s.details.repaid_in_cash, repaidOnBills: s.details.repaid_on_bills, owedToResidents: s.details.owed_to_residents, overpaidToResidents: s.details.overpaid_to_residents },
+})
+
+function StatementCard({ periodLabel, t, figures: f, advancesHeld, notes, footer, action }: {
   periodLabel: string
   t: T<typeof LM>
-  openingBalance: number
-  collections: number
-  expenses: number
-  closingBalance: number
-  outstandingDues: number
+  figures: Figures
   /** Managers only: a resident cannot read other flats' advances. */
   advancesHeld?: number
-  note?: string
+  notes?: (string | null)[]
   footer: ReactNode
   action?: ReactNode
 }) {
+  const line = (label: string, amount: number, tone = '') => (
+    <div className={homeStyles.billLine}>
+      <span>{label}</span>
+      <span className={`${theme.num} ${tone}`}>{formatCurrency(amount)}</span>
+    </div>
+  )
+  const total = (label: string, amount: number) => (
+    <div className={homeStyles.billTotal}>
+      <span>{label}</span>
+      <span className={theme.num}>{formatCurrency(amount)}</span>
+    </div>
+  )
+  const p = f.parts
   return (
     <div className={theme.card}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '0.75rem' }}>
@@ -184,33 +191,32 @@ function StatementCard({
         {footer}
       </div>
       <div className={homeStyles.billSummary}>
-        <div className={homeStyles.billLine}>
-          <span>{t('openingBalance')}</span>
-          <span className={theme.num}>{formatCurrency(openingBalance)}</span>
-        </div>
-        <div className={homeStyles.billLine}>
-          <span>{t('collections')}</span>
-          <span className={`${theme.num} ${theme.creditText}`}>{formatCurrency(collections)}</span>
-        </div>
-        <div className={homeStyles.billLine}>
-          <span>{t('expenses')}</span>
-          <span className={`${theme.num} ${theme.warnText}`}>{formatCurrency(expenses)}</span>
-        </div>
-        <div className={homeStyles.billTotal}>
-          <span>{t('closingBalance')}</span>
-          <span className={theme.num}>{formatCurrency(closingBalance)}</span>
-        </div>
-        <div className={homeStyles.billLine}>
-          <span>{t('outstandingDues')}</span>
-          <span className={theme.num}>{formatCurrency(outstandingDues)}</span>
-        </div>
-        {advancesHeld !== undefined && (
-          <div className={homeStyles.billLine}>
-            <span>{t('advancesHeld')}</span>
-            <span className={theme.num}>{formatCurrency(advancesHeld)}</span>
-          </div>
+        {p ? (
+          <>
+            {/* the money: only what moved */}
+            {line(t('openingCash'), f.openingBalance)}
+            {line(t('collections'), f.collections, theme.creditText)}
+            {line(t('paidFromAccount'), p.paidFromAccount, theme.warnText)}
+            {p.repaidInCash > 0 && line(t('repaidInCash'), p.repaidInCash, theme.warnText)}
+            {total(t('closingCash'), f.closingBalance)}
+            {/* the expenses, each once, and what is owed */}
+            {line(t('expensesOfPeriod'), f.expenses)}
+            {p.paidByResidents > 0 && line(t('ofWhichResidents'), p.paidByResidents)}
+            {p.repaidOnBills > 0 && line(t('repaidOnBills'), p.repaidOnBills)}
+            {(p.owedToResidents > 0 || p.paidByResidents > 0 || p.repaidInCash > 0 || p.repaidOnBills > 0) && line(t('owedToResidents'), p.owedToResidents)}
+            {p.overpaidToResidents > 0 && line(t('overpaidToResidents'), p.overpaidToResidents, theme.warnText)}
+          </>
+        ) : (
+          <>
+            {line(t('openingBalance'), f.openingBalance)}
+            {line(t('collections'), f.collections, theme.creditText)}
+            {line(t('expenses'), f.expenses, theme.warnText)}
+            {total(t('closingBalance'), f.closingBalance)}
+          </>
         )}
-        {note && <p className={theme.muted} style={{ margin: '0.4rem 0 0', fontSize: '0.85rem' }}>{note}</p>}
+        {line(t('outstandingDues'), f.outstandingDues)}
+        {advancesHeld !== undefined && line(t('advancesHeld'), advancesHeld)}
+        {notes?.map((n) => n && <p key={n} className={theme.muted} style={{ margin: '0.4rem 0 0', fontSize: '0.85rem' }}>{n}</p>)}
       </div>
       {action && <div style={{ marginTop: '1rem' }}>{action}</div>}
     </div>

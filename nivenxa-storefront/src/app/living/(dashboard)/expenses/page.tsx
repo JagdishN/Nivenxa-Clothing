@@ -25,10 +25,12 @@ import {
 import type { Expense, ExpensePaidBy, PaymentMethod } from '@/lib/living/types'
 import { getLang, type Lang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
-import { writeProblem, writeError } from '@/lib/living/readOrFail'
+import { writeProblem, writeError, readOne } from '@/lib/living/readOrFail'
 import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import { LX } from '@/app/living/_ui/text/legacyExpenses'
+import KeepForm, { type KeepResult } from '../../_ui/KeepForm'
+import { isApartmentId } from '@/lib/living/apartmentContextRules'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import RecordExpenseForm from './RecordExpenseForm'
@@ -317,7 +319,8 @@ async function deleteExpenseCategoryAction(id: string, name: string) {
   redirect('/living/expenses')
 }
 
-async function settleReimbursementAction(formData: FormData) {
+/** One entry of the form (request_id) is one repayment, however often it is sent. The database refuses more than is still owed, also when two people pay the same expense back at the same moment (package 7u). */
+async function settleReimbursementAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
   const lang = await getLang(), t = translator(LX, lang)
@@ -325,36 +328,32 @@ async function settleReimbursementAction(formData: FormData) {
   const settlementType = String(formData.get('settlement_type') ?? '')
   const amount = Number(formData.get('amount') ?? 0)
   const note = String(formData.get('note') ?? '').trim()
+  const requestId = String(formData.get('request_id') ?? '')
 
-  if (!expenseId) {
-    await setLivingError(t('chooseSettledExpense'))
+  if (!isApartmentId(requestId)) return { error: t('settlementNotSent') }
+  if (!expenseId) return { error: t('chooseSettledExpense') }
+  if (settlementType !== 'cash' && settlementType !== 'bill_adjustment') return { error: t('chooseSettlementMethod') }
+  if (!amount || amount <= 0) return { error: t('amountAboveZero') }
+
+  // sent before and recorded, but the answer did not arrive
+  const recordedBefore = async (): Promise<KeepResult | null> => {
+    const earlier = readOne(await supabase.from('living_reimbursement_settlements').select('id, expense_id, amount, settlement_type').eq('apartment_id', apartment.id).eq('id', requestId).maybeSingle(), 'the reimbursement')
+    if (!earlier) return null
+    if (earlier.expense_id !== expenseId || earlier.settlement_type !== settlementType) return { error: t('settlementNotSent') }
+    await setLivingNotice(t('alreadyRecordedOnce', { amount: formatCurrency(Number(earlier.amount)) }))
     redirect('/living/expenses')
   }
-  if (settlementType !== 'cash' && settlementType !== 'bill_adjustment') {
-    await setLivingError(t('chooseSettlementMethod'))
-    redirect('/living/expenses')
-  }
-  if (!amount || amount <= 0) {
-    await setLivingError(t('amountAboveZero'))
-    redirect('/living/expenses')
-  }
+  const before = await recordedBefore()
+  if (before) return before
 
   const detail = await getReimbursementDetailForExpense(supabase, expenseId)
-  if (!detail || detail.expense.apartment_id !== apartment.id) {
-    await setLivingError(t('expenseNotFound'))
-    redirect('/living/expenses')
-  }
-  if (!detail.expense.resident_flat_id) {
-    await setLivingError(t('noResidentFlat'))
-    redirect('/living/expenses')
-  }
-  if (amount > detail.remaining + 0.005) {
-    await setLivingError(t('moreThanRemaining', { amount: formatCurrency(detail.remaining) }))
-    redirect('/living/expenses')
-  }
+  if (!detail || detail.expense.apartment_id !== apartment.id) return { error: t('expenseNotFound') }
+  if (!detail.expense.resident_flat_id) return { error: t('noResidentFlat') }
+  if (amount > detail.remaining + 0.005) return { error: t('moreThanRemaining', { amount: formatCurrency(detail.remaining) }) }
 
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const { error } = await supabase.from('living_reimbursement_settlements').insert({
+    id: requestId,
     apartment_id: apartment.id,
     expense_id: expenseId,
     flat_id: detail.expense.resident_flat_id,
@@ -365,10 +364,7 @@ async function settleReimbursementAction(formData: FormData) {
     note: (settlementType === 'bill_adjustment' && formData.get('auto_net') === 'on' ? `${AUTO_NET_MARKER} ${note}`.trim() : note) || null,
     settled_by: userId,
   })
-  if (error) {
-    await setLivingError(dbErrorText(error.message, lang))
-    redirect('/living/expenses')
-  }
+  if (error) return (error.code === '23505' ? await recordedBefore() : null) ?? { error: dbErrorText(error.message, lang) }
   await setLivingNotice(settlementType === 'cash' ? t('reimbursementRecorded') : t('adjustedAgainstBill'))
   redirect('/living/expenses')
 }
@@ -748,7 +744,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                   {outstandingReimbursements.length > 0 && (
                     <div className={theme.card}>
                       <h2 className={homeStyles.sectionTitle}>{t('settleTitle')}</h2>
-                      <form action={settleReimbursementAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <KeepForm emptyAfter once="request_id" action={settleReimbursementAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                         <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '16rem' }}>
                           <label className={theme.label} htmlFor="expense_id">
                             {t('expense')}
@@ -792,7 +788,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                         <button type="submit" className={theme.button}>
                           {t('recordSettlement')}
                         </button>
-                      </form>
+                      </KeepForm>
                     </div>
                   )}
                 </>

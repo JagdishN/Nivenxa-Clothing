@@ -5,11 +5,9 @@ import { formatActivityTimestamp, formatCurrency, formatCurrencyCompact, formatM
 import {
   computeBillForFlat,
   duesAndAdvances,
-  getCashReimbursementSettlementsForPeriod,
-  sumAssociationPaid,
+  getCashPosition,
   getAllPaymentsForFlat,
   getBillableFlats,
-  getCurrentAvailableBalance,
   getCurrentMaintenancePeriod,
   getExpensesForPeriod,
   getFlats,
@@ -126,8 +124,7 @@ export default async function LivingAppHomePage() {
     recentActivity.push(entry)
     if (recentActivity.length >= 5) break
   }
-  const cashRepaid = currentPeriod ? await getCashReimbursementSettlementsForPeriod(supabase, currentPeriod.id) : 0
-  const availableBalance = getCurrentAvailableBalance(apartment, publishedStatements, currentPeriod?.id ?? null, collected, sumAssociationPaid(periodExpenses), cashRepaid)
+  const position = await getCashPosition(supabase, apartment.id)   // after the bills: a repayment that follows a bill is brought into line there
 
   const maintenanceReady = currentPeriod?.status === 'published'
   const statementPublished = currentPeriod ? publishedStatements.some((s) => s.maintenance_month_id === currentPeriod.id) : false
@@ -164,8 +161,9 @@ export default async function LivingAppHomePage() {
           </div>
         </div>
         <div className={theme.card}>
-          <div className={styles.statLabel}>{tm('closingBalance')}</div>
-          <div className={styles.statValue}>{formatCurrencyCompact(availableBalance)}</div>
+          <div className={styles.statLabel}>{tm('cashNow')}</div>
+          <div className={styles.statValue}>{formatCurrencyCompact(position.cashNow)}</div>
+          {position.owedNow > 0 && <div className={styles.statSub}>{tm('owedToResidentsLine', { amount: formatCurrency(position.owedNow) })}</div>}
           <div className={styles.statSub}>
             <Link href="/living/statements">{t('viewStatement')}</Link>
           </div>

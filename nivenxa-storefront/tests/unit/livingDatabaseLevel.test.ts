@@ -35,6 +35,6 @@ test('every way in asks: the membership of every page and action, every API rout
   for (const f of routes(join(root, 'src', 'app', 'api', 'v1', 'living'))) assert.match(readFileSync(f, 'utf8'), /authenticateLiving\(/, f)
 })
 test('the level the application needs is the one the database package sets', () => {
-  const m = /function public\.living_database_level\(\) returns integer[^$]*\$\$ select (\d+) \$\$/.exec(read('supabase', 'proposed', '20261231999950_living_whole_months_and_safe_undo.sql'))
+  const m = /function public\.living_database_level\(\) returns integer[^$]*\$\$ select (\d+) \$\$/.exec(read('supabase', 'proposed', '20261231999960_living_statement_cash_basis.sql'))
   assert.equal(Number(m?.[1]), REQUIRED_DATABASE_LEVEL)
 })

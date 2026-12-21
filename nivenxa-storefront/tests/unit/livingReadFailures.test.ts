@@ -36,6 +36,7 @@ function records(): Record<string, Row[]> {
     living_period_bill_basis: [],
     living_tanker_rate_states: [],
     living_water_bill_snapshots: [],
+    living_statement_details: [{ statement_id: 's1', apartment_id: 'apt', paid_from_account: 400, paid_by_residents: 600, repaid_in_cash: 100, repaid_on_bills: 50, owed_to_residents: 450, overpaid_to_residents: 0 }],
     living_flat_ledger: [{ id: 'l1', apartment_id: 'apt', maintenance_month_id: 'sep', flat_id: 'f101', advance_payment: 900, late_fee: 0, previous_due: 0 }, { id: 'l2', apartment_id: 'apt', maintenance_month_id: 'sep', flat_id: 'f102', advance_payment: 0, late_fee: 0, previous_due: 700 }],
     living_payments: [pay('p1', 'sep', 'f101', 5000), pay('p2', 'sep', 'f102', 100), pay('p3', 'sep', 'f101', 1, 'advance')],
     living_expenses: [{ id: 'e1', apartment_id: 'apt', maintenance_month_id: 'sep', amount: 400, voided_at: null, paid_by: 'association', resident_flat_id: null, carry_forward_months: 3, carry_forward_remaining: 2, source_ref: 'water:tanker', category: 'Lift', expense_date: '2026-09-02' },
@@ -43,6 +44,9 @@ function records(): Record<string, Row[]> {
     living_reimbursement_settlements: [{ id: 'z1', apartment_id: 'apt', expense_id: 'e2', flat_id: 'f102', maintenance_month_id: 'sep', settlement_type: 'cash', amount: 100, note: null, created_at: '2026-09-04' }, { id: 'z2', apartment_id: 'apt', expense_id: 'e2', flat_id: 'f102', maintenance_month_id: 'sep', settlement_type: 'bill_adjustment', amount: 50, note: '[auto-net]', created_at: '2026-09-05' }],
   }
 }
+
+// the answer of the database's own calculation for these records (proved on real PostgreSQL: tests/db-real/living-statement-cash-basis.test.ts): 1,000 + 5,100 - 400 the association paid - 100 paid back in cash; the 600 a resident paid are an expense, not a movement
+const POSITION = { periods: [{ period_id: 'sep', month: '2026-09-01', opening_cash: 1000, collections: 5100, expenses: 1000, paid_from_account: 400, paid_by_residents: 600, repaid_in_cash: 100, repaid_on_bills: 50, closing_cash: 5600, owed_to_residents: 450, overpaid_to_residents: 0 }], cash_now: 5600, owed_now: 450, overpaid_now: 0, in_review: [] }
 
 interface Write { op: string; table: string; values?: unknown }
 /** An in-memory stand-in for the supabase client. `fault(table, op)` decides how a request fails ('cut' = the service returns at most 2 rows without saying so, as it does at its row limit). */
@@ -88,7 +92,7 @@ function client(fault: (table: string, op: string, nth: number) => Fault | undef
     })
     return q
   }
-  const supabase = { from, rpc: async (name: string) => { if (name === 'living_apartment_today') return { data: new Date().toLocaleDateString('en-CA'), error: null }; rpcs.push(name); return rpc ? rpc(name) : { data: { result: 'published', consumed: [], skipped_voided: [] }, error: null } } } as unknown as SupabaseClient
+  const supabase = { from, rpc: async (name: string) => { if (name === 'living_apartment_today') return { data: new Date().toLocaleDateString('en-CA'), error: null }; if (name === 'living_cash_position') { const f = fault(name, 'select', nth++); return f && f !== 'no rows' && f !== 'cut' ? { data: null, error: ERR[f] } : { data: f ? null : POSITION, error: null } } rpcs.push(name); return rpc ? rpc(name) : { data: { result: 'published', consumed: [], skipped_voided: [] }, error: null } } } as unknown as SupabaseClient
   return { supabase, db, writes, rpcs }
 }
 const flat = (n: string) => ({ ...records().living_flats.find((f) => f.id === 'f' + n), owner_name: null, owner_contact: null }) as unknown as Flat
@@ -133,9 +137,11 @@ test('RE-03 water: no figure is worked out, stored or frozen from a failed read'
 
 test('RE-04 statements: no totals from a failed read', async () => {
   const [st] = await Q.computeFinancialStatements(client().supabase, A)
-  assert.deepEqual([st.openingBalance, st.collections, st.expenses, st.closingBalance], [1000, 5100, 1000, 5000])
-  await refuses('statement', ['living_maintenance_months', 'living_flats', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_flat_ledger', 'living_water_readings', 'living_period_bill_basis', 'living_tanker_rate_states'], (s) => Q.computeFinancialStatements(s, A))
-  await refuses('published statements', ['living_financial_statements'], (s) => Q.getPublishedStatements(s, 'apt'))
+  assert.deepEqual([st.openingBalance, st.collections, st.expenses, st.closingBalance], [1000, 5100, 1000, 5600])
+  assert.deepEqual([st.paidFromAccount, st.paidByResidents, st.repaidInCash, st.repaidOnBills, st.owedToResidents], [400, 600, 100, 50, 450])
+  await assert.rejects(() => Q.computeFinancialStatements(client((t) => (t === 'living_cash_position' ? 'no rows' : undefined)).supabase, A), /^Error: Could not read|Could not read/)
+  await refuses('statement', ['living_cash_position', 'living_maintenance_months', 'living_flats', 'living_payments', 'living_expenses', 'living_reimbursement_settlements', 'living_flat_ledger', 'living_water_readings', 'living_period_bill_basis', 'living_tanker_rate_states'], (s) => Q.computeFinancialStatements(s, A))
+  await refuses('published statements', ['living_financial_statements', 'living_statement_details'], (s) => Q.getPublishedStatements(s, 'apt'))
 })
 
 test('RE-05 starting a month: dues, advances and instalments come complete or not at all', async () => {

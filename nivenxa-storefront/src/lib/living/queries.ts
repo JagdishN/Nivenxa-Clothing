@@ -3,7 +3,7 @@ import { cache } from 'react'
 import { brokenMeterCharge, combinedWaterRatePer1000L, maintenanceGrandTotal, paymentStatus, riseStreak, round2, slabWaterCharge, splitMaintenance, tankerAndMajeeraLiters, waterSupplyCostTotal } from './billing'
 import { daysInMonth, monthBefore } from './format'
 import { keepForLater, LivingReadError, LivingWriteError, mustWrite, readAll, readCount, readOne, WITH_TOTAL } from './readOrFail'
-import type { AdvanceTransfer, Apartment, Bill, EventCategory, EventCollection, EventExpense, Expense, ExpenseCategory, Flat, FlatClaim, FlatLedgerEntry, InventoryCategory, InventoryUnit, LivingEvent, MaintenanceMonth, Meeting, Notice, Payment, PaymentMethod, PublishedStatement, ReimbursementSettlement, ResidentRequest, ServiceType, SlabCalculationMethod, SlabConfig, TankerRates, WaterBillingMethod, WaterBillSnapshot, WaterReading, WaterSupplyCost, WaterTierBreakdownEntry } from './types'
+import type { AdvanceTransfer, Apartment, Bill, EventCategory, EventCollection, EventExpense, Expense, ExpenseCategory, Flat, FlatClaim, FlatLedgerEntry, InventoryCategory, InventoryUnit, LivingEvent, MaintenanceMonth, Meeting, Notice, Payment, PaymentMethod, PublishedStatement, ReimbursementSettlement, ResidentRequest, ServiceType, StatementDetails, SlabCalculationMethod, SlabConfig, TankerRates, WaterBillingMethod, WaterBillSnapshot, WaterReading, WaterSupplyCost, WaterTierBreakdownEntry } from './types'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
 
 /**
@@ -994,19 +994,6 @@ async function getBillAdjustmentSettlementsForPeriod(supabase: SupabaseClient, m
   return data
 }
 
-/** Sum of every 'cash' reimbursement settlement stamped against one period, apartment-wide — real association cash leaving, subtracted in computeFinancialStatements' closing-balance walk alongside expensesTotal. 'bill_adjustment' settlements never move cash, so they're excluded here (see getBillAdjustmentCreditForPeriod for where those show up instead). */
-export async function getCashReimbursementSettlementsForPeriod(supabase: SupabaseClient, maintenanceMonthId: string): Promise<number> {
-  const data = await readAll<{ amount: number }>('the reimbursements', () =>
-    supabase
-      .from('living_reimbursement_settlements')
-      .select('amount', WITH_TOTAL)
-      .eq('maintenance_month_id', maintenanceMonthId)
-      .eq('settlement_type', 'cash')
-      .order('id')
-  )
-  return round2(data.reduce((sum, row) => sum + row.amount, 0))
-}
-
 /** Every published maintenance period for the apartment, oldest first — walked in order to build a flat's full ledger history below. */
 export async function getPublishedMaintenancePeriods(supabase: SupabaseClient, apartmentId: string): Promise<MaintenanceMonth[]> {
   const data = await readAll<MaintenanceMonth>('the billing periods', () =>
@@ -1281,11 +1268,6 @@ export async function getCategoryUsageCounts(supabase: SupabaseClient, apartment
 /** Excludes voided rows — every consumer (Overview totals, category breakdown, computeFinancialStatements) wants the real, still-standing total. The Log page renders getExpensesForPeriod's raw list unfiltered so voided rows stay visible for audit; this is the only function that drops them. */
 export function sumExpenses(expenses: Expense[]): number {
   return expenses.reduce((sum, e) => (e.voided_at ? sum : sum + e.amount), 0)
-}
-
-/** The expenses the association paid from its own account (not those a resident paid and is paid back for). */
-export function sumAssociationPaid(expenses: Expense[]): number {
-  return sumExpenses(expenses.filter((e) => e.paid_by !== 'resident'))
 }
 
 /**
@@ -1603,7 +1585,9 @@ export async function getPublishedStatements(supabase: SupabaseClient, apartment
       .order('published_at', { ascending: false })
       .order('id')
   )
-  return data
+  const details = await readAll<StatementDetails & { statement_id: string }>('the published statements', () => supabase.from('living_statement_details').select('*', WITH_TOTAL).eq('apartment_id', apartmentId).order('statement_id'))
+  const byStatement = new Map(details.map((d) => [d.statement_id, d]))
+  return data.map((s) => ({ ...s, details: byStatement.get(s.id) ?? null }))
 }
 
 /**
@@ -1656,10 +1640,19 @@ export async function isCalendarMonthFinancialStatementLocked(supabase: Supabase
 
 export interface ComputedStatement {
   period: MaintenanceMonth
+  /** Cash and bank when the period starts and ends: changed only by money that moved (RV-19). */
   openingBalance: number
   collections: number
+  /** Every expense of the period, once, whoever paid it. */
   expenses: number
+  paidFromAccount: number
+  paidByResidents: number
+  repaidInCash: number
+  /** Repaid by lowering a flat's bill: no money moves. */
+  repaidOnBills: number
   closingBalance: number
+  owedToResidents: number
+  overpaidToResidents: number
   /** What flats still owe. A flat's advance is never taken off another flat's dues (RV-11). */
   outstandingDues: number
   /** What flats have paid in advance, on its own. */
@@ -1688,70 +1681,48 @@ export async function computeFinancialStatements(supabase: SupabaseClient, apart
   const currentPeriod = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const today = await getApartmentToday(supabase, apartment.id)
 
-  let runningBalance = apartment.opening_cash_balance ?? 0
-  const statements: ComputedStatement[] = []
-
+  // The bills first: working them out can bring a repayment that follows a bill into line, and the position must include that.
+  const dues = new Map<string, { owed: number; advances: number }>()
   for (const period of periods) {
-    const [payments, expenses, cashSettlements] = await Promise.all([
-      getPaymentsForPeriod(supabase, period.id),
-      getExpensesForPeriod(supabase, period.id),
-      getCashReimbursementSettlementsForPeriod(supabase, period.id),
-    ])
-    const collections = round2(sumPayments(payments))
-    // expensesTotal is untouched by settlements on purpose — a resident-paid expense is a real
-    // expense the moment it's recorded, whether or not cash has moved yet (accrual, not cash-basis,
-    // for the expense side). cashSettlements is the actual cash outflow when the association later
-    // pays that resident back — real association cash leaving, same as any other expense payout.
-    const expensesTotal = round2(sumExpenses(expenses))
-    const openingBalance = round2(runningBalance)
-    const closingBalance = round2(openingBalance + collections - expensesTotal - cashSettlements)
-    runningBalance = closingBalance
-
     const basis = bases.get(period.id)
     const flats = getBillableFlats(basis ? flatsOfBasis(basis, apartment.id, allFlats) : allFlats)      // the flats billed in THAT month
     const bills = await Promise.all(flats.map((flat) => computeBillAgainstPeriod(supabase, apartment, flat, period, waterMonthOfPeriod(period, currentPeriod?.id ?? null, today), allFlats)))
-    const { owed: outstandingDues, advances: advancesHeld } = duesAndAdvances(bills)
-
-    statements.push({ period, openingBalance, collections, expenses: expensesTotal, closingBalance, outstandingDues, advancesHeld })
+    dues.set(period.id, duesAndAdvances(bills))
   }
 
-  return statements.reverse()
+  const position = await getCashPosition(supabase, apartment.id)
+  return periods.map((period) => {
+    const p = position.periods.find((x) => x.periodId === period.id)
+    if (!p) throw new LivingReadError('the cash position', 'period_missing')   // published in the meantime: read again, never a statement without its money
+    const { periodId: _, ...money } = p, d = dues.get(period.id)!
+    return { period, ...money, outstandingDues: d.owed, advancesHeld: d.advances }
+  }).reverse()
 }
 
+/** One published period of the cash position (the same figures the database compares a new statement with). */
+export type PeriodCash = Pick<ComputedStatement, 'openingBalance' | 'collections' | 'expenses' | 'paidFromAccount' | 'paidByResidents' | 'repaidInCash' | 'repaidOnBills' | 'closingBalance' | 'owedToResidents' | 'overpaidToResidents'> & { periodId: string }
+/** A statement published by the earlier rule, which took expenses paid by residents off the balance twice. It stays as it is; the next one waits for a decision. */
+export interface StatementInReview { statementId: string; month: string; storedClosing: number; cashWhenPublished: number; twice: number }
+export interface CashPosition { periods: PeriodCash[]; cashNow: number; owedNow: number; overpaidNow: number; inReview: StatementInReview[] }
+
 /**
- * "How much cash does the association actually have right now" — Overview's
- * Financial Summary "Closing/Available Balance" card. Deliberately reads
- * from `publishedStatements` (a plain getPublishedStatements() call, one
- * cheap query, snapshot values already computed once at publish time) —
- * NOT computeFinancialStatements(), which recomputes every billable flat's
- * bill for every published period on every call and is only meant for the
- * Statements page itself. Calling that here would re-run the same expensive
- * walk on every single Overview page load (confirmed: this exact mistake
- * took /living/home from ~2s to 15-28s in dev before being caught).
- *
- * If the current period is itself already published, its own snapshot IS
- * this figure (most authoritative, don't recompute). Otherwise the baseline
- * is the most recent published period's closing balance (or the
- * apartment's opening_cash_balance if none has ever been published), plus
- * whatever the in-progress period has collected/spent so far — the caller
- * already has those numbers from its own bill computation, so this
- * is a pure function, no I/O.
- *
- * RV-10: money leaves the association's account when IT pays an expense, or when it pays a resident back in cash. An expense a resident paid is therefore not taken off when it is recorded, only its
- * repayment is (taking off both would count the same money twice); a repayment by way of the bill shows as a lower collection. Pass sumAssociationPaid() and getCashReimbursementSettlementsForPeriod().
+ * RV-19: the money of the apartment, from ONE calculation in the database (living_cash_position, package 7u) that also checks every new statement. Worked out from the recorded movements: payments received, expenses the
+ * association paid itself, repayments in cash. An expense a resident paid is an expense, not a movement. Managers only. `cashNow` includes the open period; it is not the closing balance of a stored statement carried on.
  */
-export function getCurrentAvailableBalance(
-  apartment: Apartment,
-  publishedStatements: PublishedStatementWithPeriod[],
-  currentPeriodId: string | null,
-  currentPeriodCollected: number,
-  paidByAssociation: number,
-  cashRepaidToResidents: number
-): number {
-  const currentStatement = currentPeriodId ? publishedStatements.find((s) => s.maintenance_month_id === currentPeriodId) : undefined
-  if (currentStatement) return currentStatement.closing_balance
-  const baseline = publishedStatements[0] ? publishedStatements[0].closing_balance : apartment.opening_cash_balance ?? 0
-  return round2(baseline + currentPeriodCollected - paidByAssociation - cashRepaidToResidents)
+export async function getCashPosition(supabase: SupabaseClient, apartmentId: string): Promise<CashPosition> {
+  type Line = Record<string, number> & { period_id: string }
+  const x = readOne(await supabase.rpc('living_cash_position', { p_apartment: apartmentId }), 'the cash position') as {
+    periods: Line[]; cash_now: number; owed_now: number; overpaid_now: number; in_review: { statement_id: string; month: string; stored_closing: number; cash_when_published: number; twice: number }[]
+  } | null
+  if (!x || !Array.isArray(x.periods) || typeof x.cash_now !== 'number' || !Array.isArray(x.in_review)) throw new LivingReadError('the cash position', 'no_answer')
+  return {
+    periods: x.periods.map((p) => ({
+      periodId: p.period_id, openingBalance: p.opening_cash, collections: p.collections, expenses: p.expenses, paidFromAccount: p.paid_from_account, paidByResidents: p.paid_by_residents,
+      repaidInCash: p.repaid_in_cash, repaidOnBills: p.repaid_on_bills, closingBalance: p.closing_cash, owedToResidents: p.owed_to_residents, overpaidToResidents: p.overpaid_to_residents,
+    })),
+    cashNow: x.cash_now, owedNow: x.owed_now, overpaidNow: x.overpaid_now,
+    inReview: x.in_review.map((s) => ({ statementId: s.statement_id, month: s.month, storedClosing: s.stored_closing, cashWhenPublished: s.cash_when_published, twice: s.twice })),
+  }
 }
 
 export type ActivityEntry =

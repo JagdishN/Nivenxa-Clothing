@@ -122,6 +122,8 @@ export const LX = {
   expenseNotFound: { en: 'Expense not found.', te: 'ఖర్చు కనబడలేదు.', hi: 'ख़र्च नहीं मिला।' },
   noResidentFlat: { en: 'This expense has no resident flat on file.', te: 'ఈ ఖర్చుకు నివాసి ఫ్లాట్ నమోదు లేదు.', hi: 'इस ख़र्च के साथ कोई निवासी फ़्लैट दर्ज नहीं है।' },
   moreThanRemaining: { en: 'That is more than the {amount} still remaining on this expense.', te: 'ఇది ఈ ఖర్చుపై ఇంకా మిగిలిన {amount} కంటే ఎక్కువ.', hi: 'यह इस ख़र्च पर बाक़ी {amount} से अधिक है।' },
+  settlementNotSent: { en: 'This repayment could not be recorded. Open the page again and check the list before you try once more.', te: 'ఈ తిరిగి చెల్లింపు నమోదు కాలేదు. పేజీని మళ్లీ తెరిచి, మళ్లీ ప్రయత్నించే ముందు జాబితా చూడండి.', hi: 'यह प्रतिपूर्ति दर्ज नहीं हो सकी। पेज फिर से खोलें और दोबारा कोशिश से पहले सूची देख लें।' },
+  alreadyRecordedOnce: { en: 'This repayment was already recorded ({amount}). It was not recorded again.', te: 'ఈ తిరిగి చెల్లింపు ({amount}) ఇప్పటికే నమోదైంది. మళ్లీ నమోదు చేయలేదు.', hi: 'यह प्रतिपूर्ति ({amount}) पहले से दर्ज है। इसे दोबारा दर्ज नहीं किया गया।' },
   reimbursementRecorded: { en: 'Reimbursement recorded.', te: 'తిరిగి చెల్లింపు నమోదైంది.', hi: 'प्रतिपूर्ति दर्ज हुई।' },
   adjustedAgainstBill: { en: 'Adjusted against the flat’s bill.', te: 'ఫ్లాట్ బిల్లుకు సర్దుబాటు చేశారు.', hi: 'फ़्लैट के बिल में समायोजित किया गया।' },
   // record expense form

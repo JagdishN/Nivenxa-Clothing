@@ -564,4 +564,16 @@ export interface PublishedStatement {
   outstanding_dues: number
   published_by: string
   published_at: string
+  /** What the database stored with the statement (package 7u). null: published before it, by the earlier rule. */
+  details: StatementDetails | null
+}
+
+/** RV-19: the parts of a statement. Expenses count once, whoever paid; only money that moved changes the cash and bank balance. */
+export interface StatementDetails {
+  paid_from_account: number
+  paid_by_residents: number
+  repaid_in_cash: number
+  repaid_on_bills: number
+  owed_to_residents: number
+  overpaid_to_residents: number
 }
