@@ -533,6 +533,16 @@
       "sha256": "7919128d18508871430c90f562fb02ae6a405b0e877e7ae856ed0c7271483174"
     },
     {
+      "key": "recovery-reenable:statement-cash-basis",
+      "file": "proposed/statement-cash-basis-forward-recovery-reenable.sql",
+      "sha256": "22e0175376c655727542bff5b7bc6af0643567157d797eb479cfc434b1bf6ba1"
+    },
+    {
+      "key": "recovery:statement-cash-basis",
+      "file": "proposed/statement-cash-basis-forward-recovery.sql",
+      "sha256": "428534c3f5c802aab2d3559244d7d778a2b5de0c05bc8dc5e88f64f0585e1d2d"
+    },
+    {
       "key": "recovery-reenable:water-configuration-impact",
       "file": "proposed/water-configuration-impact-forward-recovery-reenable.sql",
       "sha256": "e5601676f1478bd9085784de4a088b23ac80d10290edc0144fa70ce0445e2139"

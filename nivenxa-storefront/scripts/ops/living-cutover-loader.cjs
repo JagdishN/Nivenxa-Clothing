@@ -33,6 +33,8 @@ async function readSource(c, apartment) {
   const src = {}
   if (!(await c.query('select 1 from public.living_apartments where id = $1', [apartment])).rowCount) refuse('the apartment does not exist')
   for (const t of TABLES) src[t] = (await c.query(`select to_jsonb(t) #>> '{}' as j from public.${t} t where t.apartment_id = $1 order by t.id`, [apartment])).rows.map((r) => JSON.parse(r.j))
+  // not a record of its own: only used to compare the last statement with the recorded money (RV-19)
+  src.opening_cash = (await c.query('select opening_cash_balance::text as o from public.living_apartments where id = $1', [apartment])).rows[0].o
   return src
 }
 const sourceHash = (src) => sha(canon(Object.fromEntries(HASHED.map((t) => [t, src[t]]))))
@@ -136,8 +138,17 @@ function buildPlan(apartment, cutover, src, evidence = {}) {
   }
   for (const f of src.living_flats.filter((x) => x.merged_into_flat_id)) if (records.some((r) => r.flat_id === f.id && r.record_type !== 'bill')) note('info', 'merged_flat_history', `flat ${f.flat_no} is merged; its history stays under its own number and its balance belongs to the flat it was merged into`)
   const st = latest(src.living_financial_statements.map((s) => ({ ...s, month: mon(s.maintenance_month_id) })))
-  const fresh = st && st.month === addMonths(cutover, -1) && Number(st.closing_balance) !== 0
-  item('bank:OPERATING', 'bank', 'Money in the bank for running costs', fresh ? { proposed_amount: String(st.closing_balance), basis: 'recorded', source: { living_financial_statements: st.id, month: st.month, warning: 'the statement did not separate bank and cash: check both against the passbook' } } : { source: st ? { last_statement_month: st.month, closing_balance: st.closing_balance, warning: 'hint only: not for the month before the cutover' } : {} })
+  // RV-19: the earlier screens took expenses paid by residents off the closing balance twice. A statement is proposed only when it equals the money the records show: opening cash + payments - expenses the
+  // association paid itself - repayments in cash, up to the end of its month. Otherwise the question stays open, with both figures, for a person with the bank statement.
+  const inTime = (id) => { const m = mon(id); return st && m !== null && m <= st.month && months.get(id).status === 'published' }
+  const undated = src.living_reimbursement_settlements.filter((s) => s.settlement_type === 'cash' && !months.has(s.maintenance_month_id))
+  const recorded = st ? cents(src.opening_cash || 0) + sum(src.living_payments.filter((p) => p.method !== 'advance' && inTime(p.maintenance_month_id)), (p) => p.amount)
+    - sum(src.living_expenses.filter((e) => !e.voided_at && e.paid_by !== 'resident' && inTime(e.maintenance_month_id)), (e) => e.amount) - sum(src.living_reimbursement_settlements.filter((s) => s.settlement_type === 'cash' && inTime(s.maintenance_month_id)), (s) => s.amount) : null
+  const differs = st && cents(st.closing_balance) !== recorded
+  if (differs) note('warning', 'statement_not_the_money', `the last statement (${st.month}) closes with ${money(cents(st.closing_balance))}, the recorded movements give ${money(recorded)}: ${src.living_expenses.some((e) => !e.voided_at && e.paid_by === 'resident' && inTime(e.maintenance_month_id)) ? 'expenses paid by residents were taken off twice, or something was recorded later' : 'something was recorded or changed after it was published'}; the opening bank balance must come from the bank statement`)
+  if (undated.length) note('warning', 'repayment_without_month', `${undated.length} repayment(s) in cash, ${money(sum(undated, (s) => s.amount))} in all, have no billing month and are not in the recorded movements above`)
+  const fresh = st && !differs && st.month === addMonths(cutover, -1) && Number(st.closing_balance) !== 0
+  item('bank:OPERATING', 'bank', 'Money in the bank for running costs', fresh ? { proposed_amount: String(st.closing_balance), basis: 'recorded', source: { living_financial_statements: st.id, month: st.month, warning: 'the statement did not separate bank and cash: check both against the passbook' } } : { source: st ? { last_statement_month: st.month, closing_balance: st.closing_balance, recorded_movements: money(recorded), warning: differs ? 'the statement is not the recorded money: do not use it as the opening bank balance' : 'hint only: not for the month before the cutover' } : {} })
   item('cash:OPERATING', 'cash', 'Cash in hand for running costs'); item('bank:RESERVE', 'bank', 'Reserve fund in the bank', { fund_code: 'RESERVE', fund_kind: 'reserve', fund_name: 'Reserve fund' })
   for (const e of src.living_events) {
     const left = sum(src.living_event_collections.filter((x) => x.event_id === e.id), (x) => x.amount) - sum(src.living_event_expenses.filter((x) => x.event_id === e.id), (x) => x.amount)

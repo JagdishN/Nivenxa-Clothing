@@ -472,6 +472,15 @@
         "7s"
       ],
       "released": false
+    },
+    {
+      "key": "7u",
+      "file": "20261231999960_living_statement_cash_basis.sql",
+      "sha256": "38621d11e2431b57c5bd89cd953a3b6bbd1ab5f539b7dcebd44b288ec4d0c779",
+      "requires": [
+        "7t"
+      ],
+      "released": false
     }
   ]
 }

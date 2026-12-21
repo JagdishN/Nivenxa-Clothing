@@ -28,6 +28,8 @@ function recordsClient(c, user) {
         limit: (n) => { lim = n; return b }, range: (a, z) => { off = a; lim = z - a + 1; return b }, maybeSingle: () => { one = true; return b },
         insert: write('insert'), upsert: write('upsert'), update: write('update'), delete: write('delete'),
         async go() {
+          // the one related record that is asked for with its owner: the billing period of a statement
+          const rel = /, (\w+):living_maintenance_months\(\*\)$/.exec(cols || ''); if (rel) cols = cols.slice(0, rel.index)
           const list = cols && cols !== '*' ? cols.split(',').map((x) => ident(x.trim())).join(', ') : '*', back = cols ? ' returning ' + list : '', where = w.length ? ' where ' + w.join(' and ') : ''
           try {
             return await run(c, user, async () => {
@@ -35,6 +37,7 @@ function recordsClient(c, user) {
                 const total = count ? (await c.query(`select count(*) n from public.${table}${where}`, p)).rows[0].n : null
                 if (head) return { data: null, error: null, count: total }
                 const r = await c.query(`select ${list} from public.${table}${where}${ord.length ? ' order by ' + ord.join(', ') : ''}${lim !== null ? ' limit ' + Number(lim) : ''} offset ${Number(off)}`, p)
+                if (rel) for (const row of r.rows) row[rel[1]] = (await c.query('select * from public.living_maintenance_months where id = $1', [row.maintenance_month_id])).rows[0] ?? null
                 return { data: one ? (r.rows[0] ?? null) : r.rows, error: null, count: total }
               }
               let r

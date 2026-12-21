@@ -157,6 +157,9 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
       await c.query(readMigration(pkf('7t')))
       const rows_7t = (await c.query(cum)).rows
       rec('LEVEL 5 + packages 6a to 7t: cumulative verification passes; check 560 (whole months, safe undo, receipt numbers, water settings) passes', overall(rows_7t) === 'PASS' && rows_7t.find((r) => r.seq === 560).status === 'PASS', failing(rows_7t))
+      await c.query(readMigration(pkf('7u')))
+      const rows_7u = (await c.query(cum)).rows
+      rec('LEVEL 5 + packages 6a to 7u: cumulative verification passes; check 570 (statement cash basis) passes', overall(rows_7u) === 'PASS' && rows_7u.find((r) => r.seq === 570).status === 'PASS', failing(rows_7u))
       last = c
     } else await c.end()
   }
@@ -169,6 +172,10 @@ const failing = (rows) => rows.filter((r) => r.status === 'FAIL').map((r) => r.s
   await t('the emergency switch of the consent history left on', readMigration('consent-history-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
   await t('the protection of recorded consents switched off', 'alter table public.living_consents disable trigger living_consents_immutable')
   await t('the emergency switch of package 7t left on', readMigration('whole-months-safe-undo-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('the emergency switch of package 7u left on', readMigration('statement-cash-basis-forward-recovery.sql').replace(/^begin;/m, '').replace(/commit;\s*$/, ''))
+  await t('a hold on earlier statements that can be avoided', 'alter table public.living_apartments disable trigger living_opening_cash_hold')
+  await t('a repayment without its limit', 'alter table public.living_reimbursement_settlements disable trigger living_repayment_limit')
+  await t('a write right on the details of statements', 'grant update on public.living_statement_details to authenticated')
   await t('a billing period that may start on any day again', 'alter table public.living_maintenance_months disable trigger living_records_period')
   await t('an advance that may become negative again', 'alter table public.living_flat_ledger disable trigger living_records_negative')
   await t('receipt numbers given by the caller again', 'alter table public.living_payments disable trigger living_receipt_number')

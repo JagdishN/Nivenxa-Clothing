@@ -47,6 +47,7 @@ const ORDER = [
   ['7r', '20261231999930_living_consent_history.sql', ['7q']],
   ['7s', '20261231999940_living_bill_basis_and_tanker_rates.sql', ['7r']],
   ['7t', '20261231999950_living_whole_months_and_safe_undo.sql', ['7s']],
+  ['7u', '20261231999960_living_statement_cash_basis.sql', ['7t']],
 ]
 if (process.argv.includes('--write')) {
   const old = fs.existsSync(mm.manifestPath) ? mm.load().packages : []
