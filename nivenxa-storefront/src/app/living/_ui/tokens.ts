@@ -20,6 +20,7 @@ export const LIVING_TOKENS = {
   subjectWater: '#3E4C7A', subjectWaterSoft: '#E8EBF4', subjectOther: '#5F5A55', subjectOtherSoft: '#ECE9E5',
   chart1: '#4E2A3F', chart2: '#316977', chart3: '#8C857E',
   scrim: '#4E2A3F73', shadow: '#4E2A3F29', tint: '#4E2A3F0D', shadowCard: '0 1px 2px #4E2A3F0D, 0 6px 20px #4E2A3F0F',
+  tabHover: '#FFFFFF99', shadowTab: '0 1px 2px #4E2A3F0F, 0 4px 12px #4E2A3F1A',   // the section tabs: hover is white at 60%; the current tab's shadow (6% and 10% Deep Jamun)
 } as const
 
 /** Spacing, in pixels (docs/living-ui-rules.md, Spacing). Applied by the shared Page, Section and Card components and the shared form and table styles, never by a single page. */

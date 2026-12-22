@@ -62,6 +62,8 @@ $fill: '(min-width: 1200px) and (min-height: 600px)';
   li + li { border-block-start: 1px solid var(--nx-line); }
   a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-inline-start: auto; font-weight: 600; white-space: nowrap; }
 }
+// short laptop windows: the rows lose their 2px above and below (still 44px high), so step 4 fits 1366x654 under the tabs row
+@media (min-width: 1200px) and (max-height: 700px) { .prep li { padding-block: 0; } }
 .num { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--nx-money-none-soft); font-size: 0.875rem; font-weight: 600; color: var(--nx-text-secondary); }
 .numFix { background: var(--nx-warning-soft); color: var(--nx-warning); }
 .prepName { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; strong { font-weight: 600; color: var(--nx-heading); } span { font-size: 0.875rem; color: var(--nx-text-secondary); } }

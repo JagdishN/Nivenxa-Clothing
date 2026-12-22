@@ -10,6 +10,15 @@ export type NavKey =
   | 'events' | 'notices' | 'meetings' | 'requests' | 'disputes' | 'documents' | 'settings' | 'apartmentSetup' | 'financeSetup' | 'waterRates' | 'tankers' | 'myBills'
   | 'more' | 'notifications' | 'myFlat' | 'gettingStarted' | 'adjustments' | 'credits' | 'charges' | 'income' | 'deposits' | 'receipts' | 'moneyHistory' | 'approvals'
   | 'people' | 'opening' | 'audit' | 'lateCharges' | 'config' | 'myClaims'
+/** The icon of each page on the tabs of its section (docs/living-ui-rules.md, Tabs of a section). Every key has one, so a new page cannot appear without an icon. */
+export const TAB_ICON: Record<NavKey, IconName> = {
+  overview: 'home', home: 'home', billing: 'receipt', monthlyBilling: 'checklist', water: 'drop', maintenance: 'wrench', bills: 'receipt', billingOverview: 'chart', myBills: 'receipt',
+  adjustments: 'calculator', lateCharges: 'percent', expenses: 'wallet', myClaims: 'wallet', payments: 'card', myPayments: 'card', receipts: 'receipt', approvals: 'check', ledgers: 'book',
+  moneyHistory: 'history', accountHistory: 'history', credits: 'wallet', charges: 'plus', income: 'bank', deposits: 'bank', bank: 'bank', reports: 'chart', dashboard: 'grid',
+  statements: 'file', financialReports: 'chart', operations: 'wrench', pendingWorks: 'clipboard', providers: 'briefcase', inventory: 'box', community: 'users', events: 'calendar',
+  notices: 'megaphone', meetings: 'chat', requests: 'inbox', disputes: 'flag', documents: 'folder', settings: 'settings', apartmentSetup: 'building', people: 'users', config: 'sliders',
+  waterRates: 'drop', tankers: 'truck', gettingStarted: 'checklist', financeSetup: 'settings', opening: 'calendar', audit: 'search', notifications: 'bell', myFlat: 'building', more: 'more',
+}
 /** A page of a section. `more`: it is under "More" at the end of the section's row of tabs. */
 export interface NavItem { key: NavKey; href: string; more?: true }
 export interface NavArea { key: NavKey; icon: IconName; href: string; items: NavItem[] }

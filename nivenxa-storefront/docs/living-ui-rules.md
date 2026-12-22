@@ -164,11 +164,39 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - Five or more choices on one page: a "View" dropdown.
 - If two to four choices do not fit on one line, use the dropdown.
 
+### Views of a page
+
+- A page with views has one row above its content: the choices on the left, the view's main action on the right, with at most one primary and one secondary button. The views keep their addresses (`tab=…`, `show=…`).
+- A page with two parts and views in each (Water: This month and Setup) shows the parts as the small switch and the views of the chosen part as a row of small separate buttons beside it: white with a thin line, the chosen one light Peacock with a Peacock edge, a count where something waits (Approvals 1). On a narrow screen they become the dropdown.
+- Up to five short views may stand as one switch when they fit (Late charges and disputes); otherwise the dropdown.
+- An old address of a view that was merged into another opens that view (Water: tab=billing, readings and supply open Overview; Maintenance: tab=readiness, calculation and preview open This month).
+- A month that is entered in Prepare bills is shown on its tab as cards that lead there: a heading, a short label over the main figure, a status on the right and "Open step N" at the bottom. They hold no forms of the steps.
+- Actions that are not everyday stand in "More actions", a button that only opens a list: everyday ones first, then a thin line, then those that publish or close. None of them is the main part of a button, and each keeps its confirmation and its key. While a month has no period yet, opening it is the main button of the row instead.
+- Figures that are only sometimes needed stand in a card that is closed until it is opened ("Details for December"), with a one-line summary in its heading; an action that belongs to it (Enter one reading) stays in its heading, beside the button that opens it.
+- Pages that are not about one month (Automatic adjustments, Late charges and disputes) have no month in the header.
+- A button that only opens another tab or page of the same section, for the same month, is left out: the tab is there.
+
+### Accordion card
+
+For details that most readers do not need every time (first used for "Details for December" on Water and Maintenance). Use the shared DetailsCard; do not build another.
+
+- A main card like every other: 16px from the card above, white, 20px corners.
+- Closed by default. The heading row: a chevron on the left (pointing right when closed, down when open), the 40px icon square, the title, and a one-line summary under the title.
+- The whole heading row opens and closes it by mouse; the keyboard uses its button (Enter and Space), which carries aria-expanded. Buttons in the heading, such as "Enter one reading", stay on the right and never toggle it.
+- Inside, table rows are on one line, about 44px each (DetailsRows), such as "Flat 404 · M-404". A column that is empty in every row is left out.
+- A row that opens to show more (DetailsItem) has its own small chevron, its name and its amount on one line.
+
 ### Tabs of a section
 
 - The tabs row is white and full width at every size, like the header, also over the room kept for the scrollbar. Like the header it stays in place while the content scrolls.
-- One row at the top of the content, with a Peacock underline on the current page. The tabs are links to the pages' own addresses.
-- At most five tabs; the other pages are under More at the end of the row. On narrow screens, tabs that do not fit move into More. Never a second row.
+- One row at the top of the content, 8px above and below. The tabs are links to the pages' own addresses.
+- Soft card tabs: the tabs sit in one rounded track (Peacock soft #E3EDEF, 14px corners, 4px padding), as wide as the tabs need, starting on the content's left line.
+- Each tab is 40px high (44px on touch screens), 12px corners, 14px at the sides: an icon in a 26px square, then the name. Unselected: no background, #6B6560 text, #8C857E icon. Hover: white at 60%. Focus: the usual Peacock ring.
+- The current tab: a white card with a soft shadow, Deep Jamun text in 600 weight, and its icon in Peacock on a #E3EDEF square with 8px corners. It keeps aria-current.
+- Icons are 16px line icons from the app's own set (Icon.tsx), the line weight of the left menu, and hidden from screen readers; the name is the label. Each page's icon is in nav.ts (TAB_ICON); a new page needs one.
+- More has a three-dot icon and a down arrow.
+- Choices inside a card (such as All, Still owed, Overdue, Settled) are underlined line tabs with counts, not card tabs. Small switches stay switches.
+- At most five tabs; the other pages are under More at the end of the row. On a tablet or phone, tabs that do not fit move into More; the track never scrolls sideways and there is never a second row.
 - When a page under More is open, its name stands in place of "More".
 - A page the role cannot open is not shown.
 - The title of a page is the name of its tab, in every language.
