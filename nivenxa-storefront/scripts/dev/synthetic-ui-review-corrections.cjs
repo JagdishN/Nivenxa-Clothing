@@ -176,8 +176,8 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
     await x.waitForTimeout(500); const early = await x.locator('#nx-loading').innerText().catch(() => ''), at = x.url(), focus = await b.evaluate((e) => document.activeElement === e)
     check(`RV-18 ${name} BEFORE THE PAGE IS READY sends nothing, and the page says that it is still loading`, posts === 0 && /still loading/.test(early) && /\/living\/water$/.test(at) && (name === 'A CLICK' || focus), [posts, early, at, focus])
     if (name === 'A CLICK') await x.screenshot({ path: path.join(out, 'rv18-early-press.png') })
-    letGo(); await x.waitForFunction(() => /ready/.test(document.getElementById('nx-loading')?.textContent || ''), null, { timeout: 60000 }).catch(() => undefined)
-    const told = await x.locator('#nx-loading').evaluate((e) => e.textContent); check(`RV-18 ${name}: when the page is ready, it says so, and nothing was sent by itself`, /is ready/.test(told) && posts === 0, [told, posts]); await s.c.close()
+    letGo(); await x.waitForFunction(() => { const e = document.getElementById('nx-loading'); return !!e && !e.hidden && /is ready/.test(e.innerText) }, null, { timeout: 60000 }).catch(() => undefined)
+    const told = await x.locator('#nx-loading').evaluate((e) => (e.hidden ? '(not visible)' : e.innerText)); check(`RV-18 ${name}: when the page is ready, it says so, and nothing was sent by itself`, /is ready/.test(told) && posts === 0, [told, posts]); await s.c.close()
   }
 
   if (PROD) {
