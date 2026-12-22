@@ -20,7 +20,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const until = async (sql, p, tries = 30) => { for (let i = 0; i < tries; i++) { const r = await q(sql, p); if (r.length) return r; await new Promise((x) => setTimeout(x, 700)) } return [] }
-  const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
+  // After every page load, wait until each button of the page works (React has connected it) before the test goes on. A press made earlier is dropped, and is never repeated
+  // automatically (RV-20), so under load the test would otherwise wait for a panel that was never opened.
+  const buttonsWork = (p) => p.waitForFunction(() => { const on = (e) => { for (const k in e) if (k.startsWith('__reactProps$')) return true; return false }; return !document.querySelector('[class*="skeleton"]') && [...document.querySelectorAll('main button')].every(on) }, null, { timeout: 30000, polling: 50 }).catch(() => console.log('NOTE buttons never connected on ' + p.url()))
+  const waiting = (c) => { const np = c.newPage.bind(c); c.newPage = async () => { const p = await np(); for (const m of ['goto', 'reload']) { const f = p[m].bind(p); p[m] = async (...a) => { const r = await f(...a); await buttonsWork(p); return r } } return p }; return c }
+  const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return waiting(c) }
   const go = async (p, pgx) => { await pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 }); await settled(pgx) }
   // Forms open in side panels and every form first says what it will do (approved UI steps 1 and 5, CR-06); the checks below are unchanged.
   const panelForm = async (scope, pgx, button, submit = button) => { await pressAction(scope, button); await pgx.getByRole('dialog').getByRole('button', { name: submit, exact: true }).waitFor(); return pgx.locator('dialog[open]') }
