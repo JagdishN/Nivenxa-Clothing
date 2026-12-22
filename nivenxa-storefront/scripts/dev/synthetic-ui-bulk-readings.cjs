@@ -26,7 +26,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
   const readings = async (m = M1) => (await q('select count(*)::int n from biz_water_readings where month = $1', [m]))[0].n
   const row = (pgx, flat) => pgx.locator('tbody tr', { has: pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`)) })
   const closing = (pgx, flat) => pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`))
-  const READ = `/living/finance/water?tab=readings&month=${MONTH}`
+  const READ = `/living/finance/billing?step=meter_readings&month=${MONTH}`
   const checkReadings = () => pressAndAnswer(page, page.getByRole('button', { name: 'Check readings' }), /\/ops\/water\/bulk-readings/)   // waits for the database's answer, however slow the workstation is
 
   // ── the grid ──
@@ -93,8 +93,9 @@ const TODAY = new Date().toISOString().slice(0, 10)
   check('THE UNSAVED DRAFT IS CLEARED after the batch is entered', await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('nx-bulk-readings')).every((k) => !localStorage.getItem(k))))
   await page.screenshot({ path: path.join(out, 'bulk-1-grid-desktop.png'), fullPage: true })
   // publication readiness is independent: preparing December still reports the missing common-meter reading
-  await go(`/living/finance/water?tab=billing&month=${MONTH}`); body = await page.locator('body').innerText()
-  check('PUBLICATION READINESS IS INDEPENDENT: the billing tab still lists the missing reading(s) as blockers and the calculation is not offered as ready', /[1-9]\d* thing\(s\) to fix first/.test(body) && /Meter M-COMMON has no reading for this month/.test(body) && !/Publish water bills/.test(body), body.slice(0, 300))
+  await go(`/living/finance/water?tab=billing&month=${MONTH}`); body = await page.locator('main').innerText()
+  const step2 = await page.locator('main').innerText().then(async () => { await go(READ); return page.locator('main').innerText() })
+  check('PUBLICATION READINESS IS INDEPENDENT: Water Overview still counts the missing reading(s) to fix, step 2 names the common meter, and the bills are not calculated', /[1-9]\d* to fix/.test(body) && /Not calculated/.test(body) && /M-COMMON/.test(step2), body.slice(0, 300))
 
   // ── spreadsheet upload through the route (formats, size, headers, duplicates, unknown meters, period, numbers, permissions, malformed) ──
   const post = async (c, name, buf, month = M1, mime = 'application/octet-stream') => { const r = await c.request.post(`${BASE}/api/v1/living/finance/apartments/${A}/readings/parse`, { headers: { Origin: BASE }, multipart: { file: { name, mimeType: mime, buffer: buf }, ...(month === null ? {} : { month }) } }); let j = null; try { j = await r.json() } catch { /* not json */ } return { status: r.status(), j } }
@@ -140,7 +141,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
   for (const size of [100, 500]) {
     await orch(size)
     const octx = await ctxFor('orchardAdmin', { width: 1280, height: 900 }); const op2 = await octx.newPage(); const t0 = Date.now()
-    await go(`/living/finance/water?tab=readings&month=${MONTH}`, op2); const loadMs = Date.now() - t0
+    await go(`/living/finance/billing?step=meter_readings&month=${MONTH}`, op2); const loadMs = Date.now() - t0
     const info = await op2.locator('text=/Page 1 of \\d+/').first().innerText()
     const pages = Number(/of (\d+)/.exec(info)[1]); const rowsTxt = /(\d+) rows/.exec(await op2.locator('body').innerText())
     check(`${size} FLATS: the grid lists all ${size} meters in ${Math.ceil(size / 25)} pages of 25 (page load ${loadMs} ms)`, pages === Math.ceil(size / 25) && rowsTxt && Number(rowsTxt[1]) === size, info + ' ' + (rowsTxt && rowsTxt[0]))

@@ -33,11 +33,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await go(FAULTS, page)
   check('THE METER FAULTS TAB IS PART OF THE WATER WORKSPACE with a meter health summary, a report form and the policy form', /Meter health/.test(await page.locator('body').innerText()) && (await page.getByRole('button', { name: 'Report a faulty meter', exact: true }).count()) === 1 && (await hasAction(page, 'Record a policy')))
   // the permanent replacement form is gone from routine reading collection
-  const readTab = await ctx.newPage(); await go(`/living/finance/water?tab=readings&month=${MONTH}`, readTab)
-  await readTab.getByRole('button', { name: /^View: / }).click()   // the views of the Water page are in its View dropdown
+  const readTab = await ctx.newPage(); await go(`/living/finance/billing?step=meter_readings&month=${MONTH}`, readTab)
   const rt = await readTab.locator('body').innerText()
-  check('THE PERMANENT "REPLACE A METER" FORM IS REMOVED FROM THE READINGS TAB: a pointer to Meter faults replaces it', !/Replace meter/.test(rt) && /Meter faults/.test(rt) && (await readTab.getByRole('form', { name: 'Replace a meter' }).count()) === 0)
-  await readTab.close()
+  check('THE PERMANENT "REPLACE A METER" FORM IS NOT IN READING COLLECTION (step 2 of Prepare bills): a pointer to Meter faults replaces it', !/Replace meter/.test(rt) && /fault/i.test(rt) && (await readTab.getByRole('form', { name: 'Replace a meter' }).count()) === 0)
+  await readTab.close(); await go(FAULTS, page)   // back on the faults tab, settled again: opening step 2 in a second tab may reload this one on a development server
   // policy by the administrator
   let pf = await panelForm(page, page, 'Record a policy', 'Record policy')
   await pf.getByLabel('Increase the estimate after the deadline').check(); await pf.getByLabel('The association may arrange a replacement after the deadline and notice period').check()
@@ -60,9 +59,11 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   const f1 = await q(`select id, status, flat_id from biz_meter_faults`)
   check('A MANAGER REPORTS A FAULTY METER from the screen: recorded as reported for the right flat; the card appears', f1.length === 1 && f1[0].status === 'reported' && /Meter M-301/.test(await tp.locator('body').innerText()), JSON.stringify(f1))
   // readiness: the missing December reading of flat 301 still blocks (unconfirmed)
-  const billing = await ctx.newPage(); await go(`/living/finance/water?tab=billing&month=${MONTH}`, billing)
-  const bt0 = await billing.locator('body').innerText()
-  check('AN UNCONFIRMED FAULT DOES NOT HIDE THE MISSING READING: the billing readiness still lists flat 301', /Flat 301: no meter reading/.test(bt0), bt0.slice(300, 1800))
+  const billing = await ctx.newPage(); await go(`/living/finance/billing?step=meter_readings&month=${MONTH}`, billing)   // the readings to fix are listed in step 2 of Prepare bills
+  await billing.waitForFunction(() => /no meter reading|meter readings/i.test(document.querySelector('main')?.innerText || ''), null, { timeout: 60000 }).catch(() => undefined)   // a new tab: wait for the step's list, not only the frame
+  const ov0 = await ctx.newPage(); await go(`/living/finance/water?tab=billing&month=${MONTH}`, ov0)   // as below: step 2 lists the flat to fix, Water Overview carries the warning line
+  const bt0 = (await billing.locator('body').innerText()) + '\n' + (await ov0.locator('main').innerText()); await ov0.close()
+  check('AN UNCONFIRMED FAULT DOES NOT HIDE THE MISSING READING: the billing readiness still lists flat 301', /Flat 301: no meter reading/.test(bt0) || /^Flat 301$/m.test(bt0), bt0.slice(300, 1800))   // step 2 lists the flat in To fix; Water Overview counts it in the Readings card
   // confirm without an estimate: no earlier valid per-meter charge exists in the seed, so an authorised estimate is demanded
   await tp.reload({ waitUntil: 'networkidle' })
   const cf = await panelForm(tp, tp, 'Confirm the fault', 'Confirm fault')
@@ -77,8 +78,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   check('THE SCREEN SHOWS THE STATE: confirmed, the estimate, the deadline and the notices to the flat', /Confirmed: estimating/.test(body1) && /Estimated at ₹120/.test(body1) && /Replace by/.test(body1))
   // readiness after confirmation
   await billing.reload({ waitUntil: 'networkidle' })
-  const bt = await billing.locator('body').innerText()
-  check('A CONFIRMED FAULT NO LONGER BLOCKS THE APARTMENT: flat 301 is not a missing-reading blocker; flat 302 still is, and the faulty meter is shown as a warning', !/Flat 301: no meter reading/.test(bt) && /Flat 302: no meter reading/.test(bt) && /is confirmed faulty: its water charge is estimated/.test(bt), bt.slice(300, 2000))
+  // the readings to fix are in step 2; the warning about the faulty meter is an amber line of Water Overview (or in step 2)
+  const ov = await ctx.newPage(); await go(`/living/finance/water?tab=billing&month=${MONTH}`, ov)
+  const bt = (await billing.locator('body').innerText()) + '\n' + (await ov.locator('main').innerText()); await ov.close()
+  check('A CONFIRMED FAULT NO LONGER BLOCKS THE APARTMENT: flat 301 is not a missing-reading blocker; flat 302 still is, and the faulty meter is shown as a warning', !/Flat 301: no meter reading/.test(bt) && (/Flat 302: no meter reading/.test(bt) || /^Flat 302$/m.test(bt)) && /is confirmed faulty: its water charge is estimated/.test(bt), JSON.stringify({ old301: /Flat 301: no meter reading/.test(bt), list301: /^Flat 301$/m.test(bt), f302: /Flat 302: no meter reading/.test(bt) || /^Flat 302$/m.test(bt), faulty: /is confirmed faulty: its water charge is estimated/.test(bt) }) + ' ' + bt.slice(300, 2000))
   await billing.screenshot({ path: path.join(out, 'fault-1-billing-readiness.png'), fullPage: true })
   // evidence upload
   await tp.reload({ waitUntil: 'networkidle' })

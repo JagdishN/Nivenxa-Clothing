@@ -21,7 +21,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
-  const READ = `/living/finance/water?tab=readings&month=${MONTH}`
+  const READ = `/living/finance/billing?step=meter_readings&month=${MONTH}`
   const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
   const last = async (serial) => Number((await q(`select r.closing::numeric c from biz_water_readings r join biz_water_meters m on m.id = r.meter_id where m.serial = $1 and r.month < $2 order by r.month desc limit 1`, [serial, M1]))[0].c)
   const l301 = await last('M-301'), l302 = await last('M-302'), lc = await last('M-COMMON')

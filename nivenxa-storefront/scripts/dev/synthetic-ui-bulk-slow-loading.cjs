@@ -16,7 +16,7 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
   const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const count = async () => (await pg.query('select count(*)::int n from public.biz_water_readings')).rows[0].n, n0 = await count()
   const browser = await launchBrowser(), c = await browser.newContext({ viewport: { width: 1280, height: 900 } }); await c.addCookies([{ name: 'nx_synthetic_user', value: ADMIN, url: BASE }]); const p = await c.newPage()
-  const month = new Date().toISOString().slice(0, 7), READ = `${BASE}/living/finance/water?tab=readings&month=${month}`
+  const month = new Date().toISOString().slice(0, 7), READ = `${BASE}/living/finance/billing?step=meter_readings&month=${month}`
   let late = 0, writes = 0; p.on('request', (r) => { if (r.method() !== 'GET' && r.url().startsWith(BASE) && /readings/.test(r.url())) writes++ })
   await p.route('**/_next/static/**/*.js*', async (r) => { if (late) await new Promise((ok) => setTimeout(ok, late)); await r.continue().catch(() => undefined) })
   const cell = () => p.getByLabel(/Closing reading, flat 301$/), value = () => cell().inputValue(), ready = () => p.waitForLoadState('networkidle')
