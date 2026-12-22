@@ -29,10 +29,12 @@ test('cards share one style: white, 20px corners and a shadow', () => {
   assert.deepEqual(LIVING_RADIUS, { card: 20, tile: 14, row: 12, list: 16 })
   for (const f of ['Page', 'Steps', 'Table', 'Kit', 'ui']) assert.ok(ui(`${f}.module.scss`).includes('@include card;'), f)
 })
-test('the row of a step is a white row under the tabs, fixed with them, and its buttons sit above the bottom menu on a phone', () => {
+test('the row of a step is a white card under the tabs, fixed with them, and its buttons sit above the bottom menu on a phone', () => {
   const bar = ui('StepBar.module.scss')
-  assert.ok(!bar.includes('@include card;'), 'a row, not a card')
-  assert.ok(/position: sticky/.test(bar) && bar.includes('[data-section-tabs]') && /inset-block-start: \$tabs/.test(bar), 'sticky, under the sticky tabs')
+  assert.ok(/\.card \{ @include card;/.test(bar) && /\$gap: 16px/.test(bar) && /padding-block-start: \$gap/.test(bar), 'a card like the steps card, 16px below the tabs')
+  assert.ok(/\.card \{ display: block; min-height: 0; padding: 0; background: none; border-radius: 0; box-shadow: none; \}/.test(bar), 'on phone no card: the fixed bar stays as it was')
+  assert.ok(/<div className=\{s\.tabsRow\}><div className=\{s\.gutter\}><SectionTabs /.test(ui('AppShell.tsx')) && /\.tabsRow \{ flex: none;[^\n]*background: var\(--nx-surface\)/.test(ui('AppShell.module.scss')), 'the tabs row reaches the right edge, like the header')
+  assert.ok(/position: sticky; inset-block-start: 0;/.test(bar), 'sticky, under the tabs, which stay in place above the scrolling area')
   assert.ok(/min-height: \$row/.test(bar) && /\$row: 60px/.test(bar), 'about 60px high')
   assert.ok(/inset-block-end: calc\(56px/.test(bar) && bar.includes('html[data-nx-keyboard]'), 'phone: fixed above the bottom menu, out of the way of the keyboard')
   assert.ok(!/inset-block-end: 0/.test(bar), 'never a bar at the end of the page')

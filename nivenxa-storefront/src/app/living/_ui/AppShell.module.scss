@@ -115,6 +115,11 @@ $strip: 72px;
 
 // ── content: the only part that scrolls ──
 .scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; scroll-padding-block: 16px; }
+// the tabs of a section: a white row from edge to edge under the header, which stays in place like the header (docs/living-ui-rules.md, Tabs of a section)
+.tabsRow { flex: none; position: relative; z-index: 19; background: var(--nx-surface); border-block-end: 1px solid var(--nx-border);
+  > .gutter > :global([data-section-tabs]) { border-block-end: 0; }
+  @media print { display: none; }
+}
 .main {
   flex: 1 0 auto; width: 100%;
   &:focus { outline: none; }

@@ -106,8 +106,9 @@ export default function AppShell({ role, financeModule, apartmentName, lang, ini
             <AccountMenu lang={lang} t={t} roleName={t(ROLE_KEY[role])} email={email} apartmentName={apartmentName} otherApps={OTHER_APPS} onFeedback={() => setFeedbackOpen(true)} onSignOut={onSignOut} />
           </div>
         </div></div></header>
+        {/* the tabs of the section: like the header outside the scrolling area, white from edge to edge, with the same room kept for the scrollbar so that they keep the page's left and right lines */}
+        {pages.length ? <div className={s.tabsRow}><div className={s.gutter}><SectionTabs key={current!.key} label={t('pagesIn', { area: label(current!) })} tabs={tabs} more={under} active={item} moreLabel={t('more')} /></div></div> : null}
         <div className={s.scroll} ref={content} data-living-content>
-          {pages.length ? <SectionTabs key={current!.key} label={t('pagesIn', { area: label(current!) })} tabs={tabs} more={under} active={item} moreLabel={t('more')} /> : null}
           <main id="main" tabIndex={-1} className={s.main}><Page>{children}</Page></main>
           {footer ? <div className={s.footEnd}>{footer}</div> : null}
         </div>
