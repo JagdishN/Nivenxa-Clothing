@@ -1,0 +1,33 @@
+@use './card';
+@use './screens' as *;
+// The accordion card (DetailsCard.tsx; docs/living-ui-rules.md, Accordion card). Colours and spacing only from _ui/tokens.ts.
+// 16px from the card above, like every other card (it brings its own space: the card above may be in a flex column, where margins do not merge)
+.card { box-sizing: border-box; min-width: 0; margin-block: var(--nx-space-section) 0; padding: 12px var(--nx-space-card); @include card.card; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button) var(--nx-space-section); cursor: pointer; }
+.toggle { display: flex; flex: 1 1 18rem; align-items: center; gap: 12px; min-width: 0; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--nx-text); font: inherit; text-align: start; cursor: pointer; }
+.names { display: flex; flex-direction: column; min-width: 0; }
+.title { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
+.summary { color: var(--nx-text-secondary); font-size: 0.8125rem; line-height: 1.35; }
+// on the left, before the icon: right when closed, down when open
+.chevron { display: grid; flex: none; color: var(--nx-text-secondary); transition: transform 0.15s; }
+.down { transform: rotate(90deg); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); margin-inline-start: auto; cursor: auto; }
+.body { margin-block-start: var(--nx-space-section); > * + * { margin-block-start: var(--nx-space-section); } > .item + .item { margin-block-start: 0; } }
+
+// the rows of an accordion card: one line each, about 44px
+@media not all and (max-width: 767.98px) { .rows :global(td), .rows :global(th) { white-space: nowrap; } }
+// on phone, where a table shows each row as a card: plain rows between thin lines instead, each about 44px
+@media #{$phone} { .rows :global(tbody tr) { margin-block-end: 0; padding-block: 0; padding-inline: 0; border-radius: 0; background: none; box-shadow: none; border-block-end: 1px solid var(--nx-line); } }
+// a row that opens (Maintenance: why each line was charged)
+.item { border-block-start: 1px solid var(--nx-line);
+  &:last-child { border-block-end: 1px solid var(--nx-line); }
+  > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; cursor: pointer;
+    &::-webkit-details-marker { display: none; }
+    > svg { flex: none; color: var(--nx-text-secondary); transition: transform 0.15s; }
+  }
+  &[open] > summary > svg { transform: rotate(90deg); }
+  > :not(summary) { margin-block-end: 12px; }
+}
+.itemName { font-weight: 600; color: var(--nx-heading); }
+.itemAmount { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .chevron, .item > summary > svg { transition: none; } }

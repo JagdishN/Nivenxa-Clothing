@@ -45,7 +45,7 @@ function SlabEditor({ id, label, value, onChange }: { id: string; label: string;
 export default function OpForm({ title, path, fields, submit, needsKey = false, fixed = {}, compact = false, effect, closeAfter = false }: { title?: string; path: string; fields: OpField[]; submit: string; needsKey?: boolean; fixed?: Record<string, unknown>; compact?: boolean; effect?: string; /** in a side panel: it closes when the entry is saved */ closeAfter?: boolean }) {
   const router = useRouter(); const { notify } = useToast(); const uid = useId(); const t = useT(COMMON); const errText = useErrorText()
   const lang = useLang(), kit = useKit(), panel = usePanel(), btn = useButtonClass()   // the new look on a page with the shared components; in a side panel the buttons stand at its bottom
-  const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? false : (f.initial ?? '')])))
+  const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? f.initial === 'true' : (f.initial ?? '')])))
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [confirming, setConfirming] = useState(false), [missing, setMissing] = useState<string[]>([])
   const named = (f: OpField): OpField => (f.labelWhen && f.labelWhen.is.includes(String(v[f.labelWhen.field])) ? { ...f, label: f.labelWhen.label, hint: f.labelWhen.hint ?? f.hint, missing: f.labelWhen.missing ?? f.missing } : f)
@@ -74,7 +74,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
       body[f.name] = f.type === 'number' ? Number(x) : f.type === 'month' ? (String(x).length === 7 ? x + '-01' : x) : x }
     const r = await callFinance(path, body, needsKey ? key : undefined)
     setBusy(false)
-    if (r.ok) { notify('ok', t('savedToast', { what: submit })); setRes(closeAfter ? null : { ok: true, message: t('saved') }); if (closeAfter) panel?.close(); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? false : (x.initial ?? '')]))); router.refresh() } else { const m = errText(r); setRes({ ok: false, message: m, field: r.field }); if (!r.field) notify('bad', m) }
+    if (r.ok) { notify('ok', t('savedToast', { what: submit })); setRes(closeAfter ? null : { ok: true, message: t('saved') }); if (closeAfter) panel?.close(); setV(Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? x.initial === 'true' : (x.initial ?? '')]))); router.refresh() } else { const m = errText(r); setRes({ ok: false, message: m, field: r.field }); if (!r.field) notify('bad', m) }
   }
   const back = <button type="button" className={btn('secondary')} onClick={() => setConfirming(false)}>{t('goBack')}</button>
   const status = res && (res.ok || !res.field) ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.message}</StatusBadge></span> : null

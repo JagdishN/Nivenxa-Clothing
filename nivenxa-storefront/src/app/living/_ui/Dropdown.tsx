@@ -1,12 +1,12 @@
 'use client'
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import Icon from './Icon'
+import Icon, { type IconName } from './Icon'
 import { useFloating } from './useFloating'
 import s from './Choices.module.scss'
 
 /** One choice: a link (href) or, without an address, a button that calls onPick. Neighbours with the same `group` stand under that heading. */
-export interface Option { id: string; label: string; href?: string; badge?: number | string; group?: string; /** a letter in a small tile before the label */ tile?: string; /** small English text under the label */ note?: string; /** the language the label is written in */ lang?: string; /** one short line under the label, in the reader's language (what the action does) */ hint?: string; /** shown, but cannot be chosen now */ disabled?: boolean; /** `href` answers with a file: a plain download link, never fetched ahead */ file?: boolean }
+export interface Option { id: string; label: string; href?: string; /** the icon of a section tab */ icon?: IconName; badge?: number | string; group?: string; /** a letter in a small tile before the label */ tile?: string; /** small English text under the label */ note?: string; /** the language the label is written in */ lang?: string; /** one short line under the label, in the reader's language (what the action does) */ hint?: string; /** shown, but cannot be chosen now */ disabled?: boolean; /** `href` answers with a file: a plain download link, never fetched ahead */ file?: boolean; /** a thin line above it: it starts a second group of actions, with no heading */ divider?: boolean }
 export const optionClass = s.item
 /** What stands in a row of a list; the chosen row ends with a tick. */
 export function OptionText({ option: o, current }: { option: Option; current: boolean }) {
@@ -47,7 +47,7 @@ export default function Dropdown({ options, active, onPick, prefetch, className,
   const item = (o: Option) => {
     const current = o.id === active, inner = <OptionText option={o} current={current} />
     return (
-      <li key={o.id}>
+      <li key={o.id} className={o.divider ? s.divider : undefined}>
         {o.href !== undefined && o.file
           ? <a href={o.href} download className={s.item} data-text={o.label} onClick={() => close(true)}>{inner}</a>
           : o.href !== undefined

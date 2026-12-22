@@ -12,6 +12,8 @@ import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
 import ActionButton from '../ActionButton'
 import s from '@/app/living/_ui/ui.module.scss'
+import Icon from '@/app/living/_ui/Icon'
+import v from './WaterViews.module.scss'
 import { useLang, useT } from '@/app/living/_ui/LangContext'
 import { FAULT } from '@/app/living/_ui/text/waterFaults'
 import { COMMON } from '@/app/living/_ui/text/common'
@@ -60,7 +62,7 @@ export function PolicyForm({ apartmentId, today }: { apartmentId: string; today:
 export function EvidenceUpload({ apartmentId, kind, subjectId }: { apartmentId: string; kind: 'fault' | 'replacement'; subjectId: string }) {
   const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const t = useT(FAULT), errText = useErrorText()
   return (
-    <label>{t('addEvidence')} <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} aria-label={kind === 'fault' ? t('evidenceFault') : t('evidenceRepl')} onChange={async (e) => {
+    <label className={`${buttonClass('text')} ${v.fileButton}`} aria-busy={busy || undefined}><Icon name="camera" size={18} />{t('addEvidence')}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy} aria-label={kind === 'fault' ? t('evidenceFault') : t('evidenceRepl')} onChange={async (e) => {
       const f = e.target.files?.[0]; e.target.value = ''; if (!f) return
       setBusy(true); const r = await uploadFinanceFile(`apartments/${apartmentId}/meter-faults/${kind}/${subjectId}/evidence`, f); setBusy(false)
       if (r.ok) { notify('ok', t('evidenceAdded')); router.refresh() } else notify('bad', errText(r))
@@ -70,14 +72,14 @@ export function EvidenceUpload({ apartmentId, kind, subjectId }: { apartmentId: 
 
 interface Preview { fault_id: string; flat_no: string; cycle: number; baseline: number; multiplier: number; estimate: number; escalation: number; already_charged: boolean }
 /** The estimated and escalation charges of a water period: shown first, applied (as separate ledger adjustments) only after the period is published. */
-export function FaultCharges({ periodId, status, month }: { periodId: string; status: string; month: string }) {
+export function FaultCharges({ periodId, status, month, plain = false }: { periodId: string; status: string; month: string; /** inside another card (the Policy card of Meter faults): no card of its own, Show the charges as a link */ plain?: boolean }) {
   const [rows, setRows] = useState<Preview[] | null>(null), [err, setErr] = useState<string | null>(null); const t = useT(FAULT), lang = useLang(), errText = useErrorText()
   async function show() { setErr(null); const r = await callFinance<Preview[]>(`periods/${periodId}/ops/period/meter-fault-charges`, {}); if (r.ok) setRows(r.data); else setErr(errText(r)) }
   return (
-    <div className={s.panel}>
+    <div className={plain ? undefined : s.panel}>
       <h3>{t('chargesFor', { month: monthText(month, lang) })}</h3>
       <p className={s.sub}>{t('chargesLead')}</p>
-      <div className={s.actions}><button type="button" className={buttonClass()} onClick={() => void show()}>{t('showCharges')}</button>
+      <div className={s.actions}><button type="button" className={buttonClass(plain ? 'text' : 'secondary')} onClick={() => void show()}>{t('showCharges')}</button>
         {['published', 'collection'].includes(status) ? <ActionButton path={`periods/${periodId}/ops/period/apply-meter-fault-charges`} label={t('applyCharges')} confirm={t('applyConfirm')} /> : <span className={s.sub}>{t('afterPublish')}</span>}</div>
       {err ? <p role="alert" className={s.fieldError}>{err}</p> : null}
       {rows ? (rows.length === 0 ? <p className={s.sub}>{t('noEstimating')}</p> : <Table caption={t('chargesFor', { month: monthText(month, lang) })} rows={rows} rowKey={(r) => r.fault_id} columns={[

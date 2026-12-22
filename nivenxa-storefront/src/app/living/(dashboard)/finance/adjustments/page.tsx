@@ -4,12 +4,16 @@ import { getFlatNumbers } from '@/lib/living/queries'
 import { readView } from '@/lib/living/api/finance'
 import { getLang } from '@/lib/living/i18n'
 import { adjustmentLines, type AdjustmentLine, type Row } from '@/lib/living/dashboard'
-import { Card, CardGrid, ErrorState, Money, Notice, Section, StatusBadge } from '@/app/living/_ui/ui'
-import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
+import { Card, ErrorState, Money, Notice, StatusBadge } from '@/app/living/_ui/ui'
+import { Buttons } from '@/app/living/_ui/Button'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import { TABS } from '@/app/living/_ui/text/billingTabs'
+import AdjustSwitch from './AdjustSwitch'
+import v from './Adjustments.module.scss'
 import Kit from '@/app/living/_ui/Kit'
 import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
 import Table from '@/app/living/_ui/Table'
-import { monthText } from '@/app/living/_ui/dates'
+import { dayText, monthText } from '@/app/living/_ui/dates'
 import { BILLING } from '@/app/living/_ui/text/billing'
 import { translator } from '@/app/living/_ui/i18n'
 import OpForm from '../OpForm'
@@ -27,7 +31,7 @@ export const dynamic = 'force-dynamic'
 export default async function AdjustmentsPage() {
   const { supabase, apartment, switched } = await requireMembership(['admin', 'treasurer'])
   const today = await getApartmentToday(supabase, apartment.id)
-  const lang = await getLang(), t = translator(BILLING, lang)
+  const lang = await getLang(), t = translator(BILLING, lang), x = translator(TABS, lang)
   const monthName = (m: unknown) => monthText(m, lang, true)
   const [sv, hv, flatRows] = await Promise.all([
     readView(supabase, 'adjustmentSettings', apartment.id, {}, { all: true, order: 'proposed_at' }),
@@ -49,55 +53,57 @@ export default async function AdjustmentsPage() {
   const history = adjustmentLines(hv.value as Row[])
   const A = `apartments/${apartment.id}/ops`
 
+  // The switch (owner decision, 22 Dec): flipping it opens the existing Propose a change form in a side panel, with the new state already chosen; nothing changes until another
+  // manager approves. Leave a flat out is a link under the card that opens its own panel. The forms, their fields and their addresses are unchanged.
+  const isOn = !!current?.enabled, pending = waiting.length > 0
+  const propose = <>
+    <OpForm path={`${A}/adjustment/propose-policy`} submit={x('sendForApproval')} closeAfter fields={[
+      { name: 'from', label: t('fFrom'), type: 'month', required: true },
+      { name: 'enabled', label: t('fEnabled'), type: 'checkbox', initial: isOn ? '' : 'true' },
+      { name: 'priority', label: t('fPriority'), type: 'select', required: true, initial: 'reimbursement_first', options: [{ value: 'reimbursement_first', label: t('pr_reimbursement_first') }, { value: 'advance_first', label: t('pr_advance_first') }] },
+      { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
+    ]} />
+    <p className={s.sub}>{t('proposeNote')}</p></>
+  const exclude = <SidePanel kind="text" label={t('excludeTitle')}>
+    <p className={s.sub}>{t('excludeLead')}</p>
+    <OpForm path={`${A}/adjustment/exclude-flat`} submit={t('saveExclusion')} fields={[
+      { name: 'flatId', label: t('fFlat'), type: 'select', required: true, options: flats.map((f) => ({ value: f.id, label: f.flat_no })) },
+      { name: 'excluded', label: t('fExclude'), type: 'checkbox' },
+      { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
+    ]} />
+  </SidePanel>
+
   return (
     <Kit>
-      <PageTop title={navTitle(lang, 'adjustments')} help={t('adjLead')}><ButtonLink href="/living/finance/billing?step=review">{t('s_review')}</ButtonLink></PageTop>
-
-      <Section title={t('policyTitle')}>
+      <PageTop title={navTitle(lang, 'adjustments')} help={t('adjLead')} helpInHead />
+      <Stack>
+      <Card icon={['money', 'settings']} title={t('policyTitle')}>
+        <Stack>
+        <div>
+          <AdjustSwitch label={x('autoAdj')} on={isOn} pending={pending} state={pending ? x('stWaiting') : isOn ? t('stateOn') : t('stateOff')} title={isOn ? x('turnOffTitle') : x('turnOnTitle')}>{propose}</AdjustSwitch>
+          <p className={v.note}>{x('switchNote')}</p>
+        </div>
         {current ? <Notice tone={current.enabled ? 'ok' : 'neutral'}>{policyText(current)}</Notice> : <Notice tone="neutral">{t('policyNone')}</Notice>}
-        {coming.map((x) => <Notice key={String(x.policy_id)} tone="info">{policyText(x)}</Notice>)}
-      </Section>
-
-      {waiting.length > 0 ? (
-        <Section title={t('proposals')}>
-          <Stack>
-            {waiting.map((x) => (
-              <Card key={String(x.policy_id)}>
-                <p>{t('proposalLine', { state: x.enabled ? t('stateOn') : t('stateOff'), month: monthName(x.effective_from), order: order(x.priority), who: String(x.proposed_by_name ?? ''), reason: String(x.reason ?? '') })}</p>
-                {x.i_can_decide ? (
-                  <Buttons>
-                    <ActionButton path={`${A}/adjustment/decide-policy`} body={{ policyId: x.policy_id, approve: true }} label={t('approve')} confirm={t('approveConfirm')} />
-                    <ActionButton quiet danger path={`${A}/adjustment/decide-policy`} body={{ policyId: x.policy_id, approve: false }} label={t('reject')} confirm={t('rejectConfirm')} />
-                  </Buttons>
-                ) : <p className={s.sub}>{t('otherApprover')}</p>}
-              </Card>
-            ))}
-          </Stack>
-        </Section>
-      ) : null}
-
-      <CardGrid>
-        <Stack>
-          <OpForm title={t('propose')} path={`${A}/adjustment/propose-policy`} submit={t('proposeBtn')} fields={[
-            { name: 'from', label: t('fFrom'), type: 'month', required: true },
-            { name: 'enabled', label: t('fEnabled'), type: 'checkbox' },
-            { name: 'priority', label: t('fPriority'), type: 'select', required: true, initial: 'reimbursement_first', options: [{ value: 'reimbursement_first', label: t('pr_reimbursement_first') }, { value: 'advance_first', label: t('pr_advance_first') }] },
-            { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
-          ]} />
-          <p className={s.sub}>{t('proposeNote')}</p>
+        {coming.map((c) => <Notice key={String(c.policy_id)} tone="info">{policyText(c)}</Notice>)}
+        {waiting.map((w) => (
+          <section key={String(w.policy_id)} className={v.waiting} aria-label={t('proposals')}>
+            <p className={v.who}>{w.proposed_by_name ? x('proposedByOn', { who: String(w.proposed_by_name), date: dayText(w.proposed_at, lang) }) : x('proposedOn', { date: dayText(w.proposed_at, lang) })}</p>
+            <p>{policyText(w)}</p>
+            <p className={s.sub}>{t('fReason')}: {String(w.reason ?? '')}</p>
+            {w.i_can_decide ? (
+              <div className={v.decide}><Buttons>
+                <ActionButton path={`${A}/adjustment/decide-policy`} body={{ policyId: w.policy_id, approve: true }} label={t('approve')} confirm={t('approveConfirm')} />
+                <ActionButton quiet danger path={`${A}/adjustment/decide-policy`} body={{ policyId: w.policy_id, approve: false }} label={t('reject')} confirm={t('rejectConfirm')} />
+              </Buttons></div>
+            ) : <p className={s.sub}>{t('otherApprover')}</p>}
+          </section>
+        ))}
         </Stack>
-        <Stack>
-          <OpForm title={t('excludeTitle')} path={`${A}/adjustment/exclude-flat`} submit={t('saveExclusion')} fields={[
-            { name: 'flatId', label: t('fFlat'), type: 'select', required: true, options: flats.map((f) => ({ value: f.id, label: f.flat_no })) },
-            { name: 'excluded', label: t('fExclude'), type: 'checkbox' },
-            { name: 'reason', label: t('fReason'), required: true, hint: t('fReasonHint') },
-          ]} />
-          <p className={s.sub}>{t('excludeLead')}</p>
-        </Stack>
-      </CardGrid>
+      </Card>
+      <div className={v.under}>{exclude}</div>
 
-      <Section title={t('historyTitle')} help={t('historyLead')}>
-        <Table<AdjustmentLine> caption={t('historyTitle')} rows={history} rowKey={(a) => a.id} empty={<Empty icon="history" text={t('noHistory')} />} columns={[
+      <Card icon={['other', 'history']} title={t('historyTitle')} help={t('historyLead')}>
+        <Table<AdjustmentLine> plain caption={t('historyTitle')} rows={history} rowKey={(a) => a.id} empty={<Empty icon="history" text={t('noHistory')} />} columns={[
           { key: 'flat', label: t('flat'), render: (a) => byAdj.get(a.id)?.flat ?? '' },
           { key: 'm', label: t('colMonth'), render: (a) => monthName(a.month) },
           { key: 'src', label: t('colFrom'), render: (a) => <>{a.source === 'advance' ? t('srcAdvance') : t('srcReimb')}{a.detail ? <div className={s.sub}>{a.detail}</div> : null}</> },
@@ -106,7 +112,8 @@ export default async function AdjustmentsPage() {
           { key: 'c', label: t('colAfter'), numeric: true, render: (a) => <Money value={a.closing} /> },
           { key: 'r', label: t('colRecord'), part: 'status', render: (a) => { const x = byAdj.get(a.id); return <>{a.reversed ? <StatusBadge tone="neutral">{t('reversed')}</StatusBadge> : <StatusBadge tone="ok">{t('applied')}</StatusBadge>}{x?.by ? <div className={s.sub}>{t('byWhom', { who: x.by })}</div> : null}{x?.flatId ? <div><Link href={`/living/finance/ledger?flat=${x.flatId}`}>{t('flatLedger')}</Link></div> : null}</> } },
         ]} />
-      </Section>
+      </Card>
+      </Stack>
     </Kit>
   )
 }

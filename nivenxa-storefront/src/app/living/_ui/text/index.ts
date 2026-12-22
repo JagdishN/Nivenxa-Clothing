@@ -16,6 +16,7 @@ import { GOV } from './govern'
 import { SETUP } from './setup'
 import { AUDIT } from './audit'
 import { LATE } from './late'
+import { TABS } from './billingTabs'
 import { CONFIG } from './config'
 import { REPORT } from './report'
 import { APTS } from './apartments'
@@ -31,4 +32,4 @@ import { LW } from './legacyWater'
 import { LSET } from './legacySettings'
 import { LSU } from './legacySetup'
 import { LH } from './legacyHome'
-export const ALL_TEXT = { APP_EXPLAIN, STATUS_PAGE, START, HOME, COMMON, BILLING, READINESS, REASON, FUND, EXPENSE_CATEGORY, INCOME_CATEGORY, MAINT, MONEY, EXPENSE, WATER, WSET, FAULT, BANK, CHANGE, GOV, SETUP, AUDIT, LATE, CONFIG, REPORT, APTS, CLAIMS, RES, FMT, COMM, LEDGER, LM, LX, LMT, LW, LSET, LSU, LH }
+export const ALL_TEXT = { APP_EXPLAIN, STATUS_PAGE, START, HOME, COMMON, BILLING, READINESS, REASON, FUND, EXPENSE_CATEGORY, INCOME_CATEGORY, MAINT, MONEY, EXPENSE, WATER, WSET, FAULT, BANK, CHANGE, GOV, SETUP, AUDIT, LATE, TABS, CONFIG, REPORT, APTS, CLAIMS, RES, FMT, COMM, LEDGER, LM, LX, LMT, LW, LSET, LSU, LH }

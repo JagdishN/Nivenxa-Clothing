@@ -15,6 +15,7 @@ export function useFloating(open: boolean, setOpen: (open: boolean) => void, but
     css('max-height', Math.max(up ? above : below, 96))
     if (up) css('bottom', window.innerHeight - r.top + GAP); else css('top', r.bottom + GAP)
     if (align === 'start') css('min-width', Math.min(r.width, W - 2 * EDGE))
+    css('left', 0) // measured where it has the whole width: at its first place, beside the button, it would squeeze into the room left before the edge
     css('left', Math.max(EDGE, Math.min(align === 'end' ? r.right - el.offsetWidth : r.left, W - EDGE - el.offsetWidth)))
     ready(el)
     // only when it opens: `ready` and the rest are the same for as long as it stays open
