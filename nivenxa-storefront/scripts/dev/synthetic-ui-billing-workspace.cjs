@@ -68,11 +68,11 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
 
   // step 4/5 are not available while earlier steps have blockers
   await go(BILL('calculate'), page); body = await text(page)
-  check('STEPS 4 AND 5 ENFORCE THEIR DEPENDENCIES: with readings missing, calculation is disabled and says which steps to resolve first', await page.getByRole('button', { name: /Calculate the bills/ }).isDisabled() && /Resolve the items in/.test(body), body.slice(0, 500))
+  check('STEPS 4 AND 5 ENFORCE THEIR DEPENDENCIES: with readings missing, calculation is disabled and says which steps to resolve first', await page.getByRole('button', { name: /Calculate bills/ }).isDisabled() && /Fix .* first/.test(body) && /Before you can calculate/.test(body), body.slice(0, 500))
 
   // step 2: readings pasted into the grid in the workspace
   await go(BILL('meter_readings'), page); body = await text(page)
-  check('STEP 2 SHOWS THE MISSING READINGS AS ITEMS TO FIX and carries the bulk-readings grid inside the workspace', /No water reading for flat|has no reading|have no reading/.test(body) && /No reading/.test(body) && (await page.getByLabel(/^Closing reading, flat/).count()) >= 6, body.slice(0, 400))
+  check('STEP 2 SHOWS THE MISSING READINGS AS ITEMS TO FIX and carries the bulk-readings grid inside the workspace', /No water reading for flat|has no reading|have no reading|\d+ to fix/.test(body) && /No reading/.test(body) && (await page.getByLabel(/^Closing reading, flat/).count()) >= 6, body.slice(0, 400))
   const rows = await q(`select f.flat_no, coalesce((select max(r.closing) from biz_water_readings r join biz_water_meters m on m.id = r.meter_id where m.flat_id = f.id), 0)::numeric c from living_flats f where f.apartment_id = $1 order by f.flat_no`, [A])
   const common = await q(`select m.serial, coalesce((select max(r.closing) from biz_water_readings r where r.meter_id = m.id), 0)::numeric c from biz_water_meters m where m.apartment_id = $1 and m.scope = 'common'`, [A])
   const tsv = ['Flat No\tCurrent Reading\tReading Date'].concat(rows.map((r) => `${r.flat_no}\t${Number(r.c) + 10}\t${TODAY}`)).join('\n')
@@ -94,8 +94,21 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
 
   // step 3: supply
   await go(BILL('water_supply'), page)
-  const sf = page.getByRole('form', { name: 'Record supply for this month' })
-  await sf.getByLabel('Source').selectOption({ index: 1 }); await sf.getByLabel('Quantity delivered').fill('900'); await sf.getByLabel('Cost').fill('4500'); await sf.getByRole('button', { name: 'Add supply' }).click(); await page.waitForTimeout(1800)
+  // Add supply opens the form in a side panel; it closes when the entry is saved
+  const addSupply = async (qty, cost) => { await page.getByRole('button', { name: 'Add supply' }).click(); const sf = page.getByRole('dialog', { name: 'Add supply' }).getByRole('form', { name: 'Add supply' }); await sf.waitFor()
+    await sf.getByLabel('Source').selectOption({ index: 1 }); await sf.getByLabel(/^(Quantity|Number of tankers)$/).fill(qty); await sf.getByLabel('Cost').fill(cost); await sf.getByRole('button', { name: 'Add supply' }).click(); await page.getByRole('dialog', { name: 'Add supply' }).waitFor({ state: 'hidden', timeout: 30000 }); await page.waitForTimeout(800) }
+  // a tanker source counts loads: the field says so, and the list shows "2 tankers". The test entry is then removed again (there is no Remove for supply on screen, so in the test database)
+  { await page.getByRole('button', { name: 'Add supply' }).click(); const sf = page.getByRole('dialog', { name: 'Add supply' }).getByRole('form', { name: 'Add supply' }); await sf.waitFor()
+    const tank = (await sf.getByLabel('Source').locator('option').allInnerTexts()).find((o) => /tanker/i.test(o)); await sf.getByLabel('Source').selectOption({ label: tank })
+    const loads = sf.getByLabel('Number of tankers', { exact: true })
+    check('STEP 3: a tanker source asks for the Number of tankers, with the hint "Number of loads, not litres"', (await loads.count()) === 1 && /Number of loads, not litres/.test(await sf.innerText()), await sf.innerText())
+    await loads.fill('2'); await sf.getByLabel('Cost').fill('1234'); await sf.getByRole('button', { name: 'Add supply' }).click(); await page.getByRole('dialog', { name: 'Add supply' }).waitFor({ state: 'hidden', timeout: 30000 })
+    await go(BILL('water_supply'), page)
+    const saved = await q(`select id, quantity::text q from biz_water_supply_entries where month = $1 and apartment_id = $2 and cost = 1234`, [MONTH + '-01', A])
+    check('...saved as the number 2, and listed as "2 tankers"', saved.length === 1 && Number(saved[0].q) === 2 && (await page.locator('main tbody tr', { hasText: '2 tankers' }).count()) === 1, JSON.stringify(saved))
+    await q(`delete from biz_water_supply_entries where id = $1`, [saved[0].id]); await go(BILL('water_supply'), page)
+    check('...and the removed test entry is gone from the list', (await page.locator('main tbody tr', { hasText: '2 tankers' }).count()) === 0) }
+  await addSupply('900', '4500')
   check('STEP 3: the supply cost is recorded in the workspace', (await q(`select count(*)::int n from biz_water_supply_entries where month = $1`, [MONTH + '-01']))[0].n >= 1)
   await go(BILL('water_supply'), page)
   if (!(await page.getByRole('button', { name: 'Mark step complete' }).isDisabled())) { await page.getByRole('button', { name: 'Mark step complete' }).click(); await page.waitForTimeout(1500) }
@@ -108,21 +121,21 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   await go(BILL('calculate'), page)
   // The page recalculates once on arrival when its inputs are out of date (a deliberate feature), so the calculation may already be done by the time the page settles. The test waits for the page to
   // reach its settled state (a deterministic condition, not a delay) and then accepts exactly the two legitimate paths: the user presses the button, or the arrival recalculation has already run.
-  const calcBtn = page.getByRole('button', { name: /^(Calculate the bills|Recalculate)$/ }); await calcBtn.waitFor({ timeout: 30000 })
-  await page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Calculate the bills|Recalculate|Working)/.test((x.textContent || '').trim())); return !!b && !/^Working/.test((b.textContent || '').trim()) }, null, { timeout: 30000 })
+  const calcBtn = page.getByRole('button', { name: /^(Calculate bills|Recalculate bills)$/ }); await calcBtn.waitFor({ timeout: 30000 })
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Calculate bills|Recalculate bills|Working)/.test((x.textContent || '').trim())); return !!b && !/^Working/.test((b.textContent || '').trim()) }, null, { timeout: 30000 })
   const label = (await calcBtn.innerText()).trim()
-  check('STEP 4: calculation is available once the three preparation steps are complete (button enabled, or already recalculated on arrival)', label === 'Recalculate' || !(await calcBtn.isDisabled()), label + ' ' + (await text(page)).slice(0, 300))
-  if (label === 'Calculate the bills') { await calcBtn.click() }
+  check('STEP 4: calculation is available once the three preparation steps are complete (button enabled, or already recalculated on arrival)', label === 'Recalculate bills' || !(await calcBtn.isDisabled()), label + ' ' + (await text(page)).slice(0, 300))
+  if (label === 'Calculate bills') { await calcBtn.click() }
   for (let i = 0; i < 40 && (await q(`select count(*)::int n from biz_billing_calculations where month = $1`, [MONTH + '-01']))[0].n < 2; i++) await page.waitForTimeout(500)
   const cal = await q(`select kind from biz_billing_calculations where month = $1 order by kind`, [MONTH + '-01'])
   check('STEP 4: one action calculated maintenance and water (both recorded with the inputs they used)', cal.length === 2, JSON.stringify(cal))
-  await page.getByText('Actual water cost').waitFor({ timeout: 30000 }).catch(() => undefined)
+  await page.getByText('Water cost paid').waitFor({ timeout: 30000 }).catch(() => undefined)
   body = await text(page); await page.screenshot({ path: path.join(out, 'billing-4-calculate.png'), fullPage: true })
-  check('STEP 4 SHOWS THE WATER COST, THE AMOUNT BILLED AND THE UNBILLED RECOVERY GAP (nothing is silently allocated)', /Actual water cost/.test(body) && /Unbilled recovery gap/.test(body))
+  check('STEP 4 SHOWS THE WATER COST, THE AMOUNT BILLED AND THE UNBILLED RECOVERY GAP (nothing is silently allocated)', /Water cost paid/.test(body) && /Billed to flats/.test(body) && /Not yet billed|Billed above cost/.test(body))
 
   // a change after calculation invalidates it and it is regenerated without going back
   await go(BILL('water_supply'), page)
-  const sf2 = page.getByRole('form', { name: 'Record supply for this month' }); await sf2.getByLabel('Source').selectOption({ index: 1 }); await sf2.getByLabel('Quantity delivered').fill('50'); await sf2.getByLabel('Cost').fill('250'); await sf2.getByRole('button', { name: 'Add supply' }).click(); await page.waitForTimeout(1800)
+  await addSupply('50', '250')
   await go(BILL('review'), page); body = await text(page)
   const pubBtnDisabled = (await page.getByRole('button', { name: 'Publish the month' }).count()) === 0 || (await page.getByRole('button', { name: 'Publish the month' }).isDisabled())
   check('A CHANGED SUPPLY COST AFTER CALCULATION INVALIDATES IT: publication is blocked with a reason (no publication from a stale calculation)', pubBtnDisabled, body.slice(0, 500))
@@ -133,11 +146,17 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   // step 5: review and publish
   await go(BILL('review'), page); body = await text(page); await page.screenshot({ path: path.join(out, 'billing-5-review.png'), fullPage: true })
   const flatRows = await page.locator('table tbody tr').count()
-  check('STEP 5: one consolidated bill per actual flat (maintenance, water, new charges, earlier dues, net payable) with reconciliation ticks', flatRows >= 6 && /Net payable/.test(body) && /add up to/.test(body), body.slice(0, 600))
+  check('STEP 5: one consolidated bill per actual flat (maintenance, water, new charges, earlier dues, net payable) with reconciliation ticks', flatRows >= 6 && /Net payable/.test(body) && /bills match the total/.test(body) && /bills match the water total/.test(body), body.slice(0, 600))
   await page.locator('main table summary').first().click()   // the page's own details (the top bar's account menu is also a <summary>)
   check('EXPANDABLE DETAIL: a flat\'s bill lists its maintenance and water lines and how each was calculated', /Regular charge|Water/.test(await page.locator('main details[open]').first().innerText()))
+  // the figures on screen agree: the Net payable tile is the sum of the flats' net payable, and the confirmation gives the same total
+  const rupees = (x) => Number(String(x).replace(/[^\d.-]/g, ''))
+  const tileNet = rupees(await page.locator('main').getByText(/^Net payable$/).first().locator('xpath=..').innerText().then((t) => t.split('\n').find((l) => /₹/.test(l))))
+  const rowsNet = (await page.locator('main').evaluate((root) => { const t = [...root.querySelectorAll('table')].find((x) => !x.closest('dialog') && [...x.querySelectorAll('thead th')].some((h) => /^Net payable$/.test(h.innerText.trim()))); if (!t) return []; const i = [...t.querySelectorAll('thead th')].findIndex((h) => /^Net payable$/.test(h.innerText.trim())); return [...t.querySelectorAll('tbody > tr')].map((r) => r.children[i]?.innerText ?? '') })).filter((x) => /₹/.test(x)).reduce((a, x) => a + rupees(x), 0)
   await page.getByRole('button', { name: 'Publish the month' }).click()
   const dlg = page.getByRole('alertdialog'); const dt = await dlg.innerText()
+  const dlgNet = rupees((dt.split('\n').find((l, i, a) => /Total net payable/.test(l) && (/₹/.test(l) || /₹/.test(a[i + 1] || ''))) || '').replace(/^[^₹]*/, '') || dt.split('\n')[dt.split('\n').findIndex((l) => /Total net payable/.test(l)) + 1])
+  check('STEP 5 TOTALS AGREE: the Net payable tile, the sum of the flats and the confirmation give the same amount', tileNet > 0 && Math.abs(tileNet - rowsNet) < 0.01 && Math.abs(tileNet - dlgNet) < 0.01, JSON.stringify({ tileNet, rowsNet, dlgNet }))
   check('THE CONFIRMATION states the apartment, month, flats, maintenance, water, total new charges, earlier dues and the net payable, and says credits are not applied by publication', /Maintenance/.test(dt) && /Water/.test(dt) && /Total new charges/.test(dt) && /already outstanding/.test(dt) && /Total net payable/.test(dt) && /not applied by publication/.test(dt), dt)
   await page.screenshot({ path: path.join(out, 'billing-5-confirm.png') })
   await dlg.getByRole('button', { name: 'Publish now' }).click(); await page.waitForTimeout(4500)

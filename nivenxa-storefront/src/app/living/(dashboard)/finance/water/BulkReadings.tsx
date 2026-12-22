@@ -299,7 +299,10 @@ export default function BulkReadings({ today: today0, userId, apartmentId, month
   // ── the buttons of the step: one primary, one secondary ──
   const complete = step?.marked === 'complete', whyId = `${uid}why`
   let why: string | null = null, primary: ReactNode = null, secondary: ReactNode
-  if (!step || pendingN > 0) {
+  // readings still missing and nothing typed to check: Check readings stays the main button, as before the redesign (with nothing typed it says to enter a reading and sends nothing);
+  // Mark step complete cannot be used yet and waits in the list beside Save draft
+  const checkFirst = !!step && !complete && pendingN === 0 && step.blockers > 0 && missing.length > 0
+  if (!step || pendingN > 0 || checkFirst) {
     if (!rep || changed || pendingN === 0) primary = <button type="button" className={buttonClass('primary')} disabled={busy} onClick={() => void call(false)}>{busy ? t('working') : t('checkBtn')}</button>
     else {
       if (!canCommit && !busy) why = nErr ? (nErr === 1 ? t('whyErrorOne') : t('whyErrors', { n: nErr })) : rep.locked ? t('whyLocked') : unreviewed ? t('whyReview', { n: unreviewed }) : nWarn && !confirmWarn ? t('whyWarn', { n: nWarn }) : null
@@ -317,7 +320,8 @@ export default function BulkReadings({ today: today0, userId, apartmentId, month
     secondary = !step ? save : (
       <span className={bs.split} data-split>{save}
         <Dropdown options={[{ id: 'draft', label: t('saveDraft'), hint: t('saveDraftHint'), disabled: draftOff },
-          complete ? { id: 'reopen', label: tb('reopen'), hint: t('reopenHint'), disabled: mark.busy } : { id: 'progress', label: tb('saveProgress'), hint: t('saveProgressHint'), disabled: mark.busy || step.marked === 'in_progress' }]}
+          complete ? { id: 'reopen', label: tb('reopen'), hint: t('reopenHint'), disabled: mark.busy } : { id: 'progress', label: tb('saveProgress'), hint: t('saveProgressHint'), disabled: mark.busy || step.marked === 'in_progress' },
+          ...(checkFirst ? [{ id: 'complete', label: tb('markComplete'), hint: missing.length === 1 ? t('whyNoReadingOne') : t('whyNoReading', { n: missing.length }), disabled: true }] : [])]}
           active={null} align="end" onPick={(id) => { if (id === 'draft') void saveDraft(); else void mark.set(id === 'reopen' ? 'reset' : 'in_progress') }}
           className={`${buttonClass()} ${bs.arrow}`} name={t('saveDraft')} aria-label={t('moreSave')} />
       </span>)
