@@ -14,7 +14,7 @@ import { monthText } from '@/app/living/_ui/dates'
 import s from '@/app/living/_ui/ui.module.scss'
 
 type Row = Record<string, string | number | boolean | null>
-const STATUS_TONE: Record<string, Tone> = { proposed: 'warn', approved: 'info', applied: 'ok', rejected: 'bad', withdrawn: 'neutral', stale: 'bad', applying: 'info' }
+const STATUS_TONE: Record<string, Tone> = { proposed: 'wait', approved: 'info', applied: 'ok', rejected: 'bad', withdrawn: 'neutral', stale: 'bad', applying: 'info' }
 const BASIS_TONE: Record<string, Tone> = { exact: 'ok', estimated: 'warn', partial: 'warn', undetermined: 'bad' }
 
 /** Every configuration change waiting for, or past, a decision, with how its financial impact is known (exact, estimated, partial or undetermined). All decisions go through the database's approval rules

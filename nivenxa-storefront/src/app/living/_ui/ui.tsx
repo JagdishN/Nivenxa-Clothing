@@ -5,11 +5,18 @@ import NothingYet from './NothingYet'
 import s from './ui.module.scss'
 
 // Shared Living finance interface primitives (server- and client-safe, no hooks). Status is always conveyed by TEXT and an icon glyph as well as colour.
-export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info'
-const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i' }
+// 'wait': in preparation, waiting, proposed: the colours of warn with a clock, so that a waiting step does not read as something to fix
+export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info' | 'wait'
+const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i', wait: '!' }
+/** The line icon of a status label (owner decision, 22 Dec): a tick for done, a clock for waiting, a warning triangle for something to fix, a cross for an error. */
+export type StatusMark = 'done' | 'wait' | 'fix' | 'error'
+const MARK: Record<Tone, StatusMark | null> = { ok: 'done', wait: 'wait', info: 'wait', warn: 'fix', bad: 'error', neutral: null }
+const MARK_ICON = { done: 'check', wait: 'clock', fix: 'alert', error: 'close' } as const
 
-export function StatusBadge({ tone, plain, children }: { tone: Tone; /** only the word, without the sign before it */ plain?: boolean; children: ReactNode }) {
-  return <span className={`${s.badge} ${s[tone]}`}>{plain ? null : <span aria-hidden="true">{GLYPH[tone]}</span>}{children}</span>
+export function StatusBadge({ tone, plain, mark, children }: { tone: Tone; /** only the word, without the sign before it */ plain?: boolean; /** the icon, where it is not the tone's own (Not calculated: grey, with a clock) */ mark?: StatusMark; children: ReactNode }) {
+  const m = mark ?? MARK[tone]
+  // the icon is hidden from screen readers: the word says it
+  return <span className={`${s.badge} ${s[tone]}`}>{plain ? null : m ? <span className={s.badgeIcon} aria-hidden="true"><Icon name={MARK_ICON[m]} size={14} /></span> : <span aria-hidden="true">{GLYPH[tone]}</span>}{children}</span>
 }
 /** Financial amount: tabular figures, apartment currency formatting, negative shown with an explicit minus. */
 export function Money({ value }: { value: unknown }) {

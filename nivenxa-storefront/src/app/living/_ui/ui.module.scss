@@ -35,7 +35,9 @@
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge { display: inline-flex; gap: 0.3rem; align-items: center; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
 .ok { color: var(--nx-success); background: var(--nx-success-soft); }
-.warn { color: var(--nx-warning); background: var(--nx-warning-soft); }
+.warn, .wait { color: var(--nx-warning); background: var(--nx-warning-soft); }
+.badge { white-space: nowrap; } // a status label stays on one line
+.badgeIcon { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; svg { stroke-width: 2.25; } }
 .bad { color: var(--nx-error); background: var(--nx-error-soft); }
 .neutral, .info { color: var(--nx-information); background: var(--nx-information-soft); }
 .state { padding: 2rem 1rem; text-align: center; color: var(--nx-text-secondary); @include card; }
@@ -94,7 +96,7 @@
 .callout strong { display: block; }
 .calloutGlyph { display: inline-grid; place-items: center; inline-size: 1.4rem; block-size: 1.4rem; border-radius: 50%; color: var(--nx-surface); font-size: 0.8rem; font-weight: 700; flex: none; }
 .callout_ok { border-inline-start-color: var(--nx-success); .calloutGlyph { background: var(--nx-success); } }
-.callout_warn { border-inline-start-color: var(--nx-warning); .calloutGlyph { background: var(--nx-warning); } }
+.callout_warn, .callout_wait { border-inline-start-color: var(--nx-warning); .calloutGlyph { background: var(--nx-warning); } }
 .callout_bad { border-inline-start-color: var(--nx-error); .calloutGlyph { background: var(--nx-error); } }
 .callout_info { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }
 .callout_neutral { border-inline-start-color: var(--nx-information); .calloutGlyph { background: var(--nx-information); } }

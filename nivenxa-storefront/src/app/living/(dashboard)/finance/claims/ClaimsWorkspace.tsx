@@ -26,7 +26,7 @@ export interface ClaimRow {
 export interface SettlementRow { settlement_id: string; expense_id: string; kind: string; amount: number | string; paid_date: string; status: string }
 export interface ClaimEventRow { event_id: number; expense_id: string; round: number; action: string; reason: string | null; at: string }
 type TC = ReturnType<typeof useT<typeof CLAIMS>>
-const TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', returned: 'warn', approved: 'info', recognised: 'ok', rejected: 'bad', voided: 'bad' }
+const TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'wait', returned: 'warn', approved: 'info', recognised: 'ok', rejected: 'bad', voided: 'bad' }
 const STATES = ['draft', 'submitted', 'returned', 'approved', 'recognised', 'rejected', 'voided'] as const
 const stateText = (t: TC, st: string) => ((STATES as readonly string[]).includes(st) ? t(`s_${st}` as 's_draft') : st)
 const EVENTS = ['submitted', 'resubmitted', 'returned', 'claim_updated', 'approved', 'rejected', 'duplicate_flagged', 'duplicate_cleared', 'document_reused'] as const

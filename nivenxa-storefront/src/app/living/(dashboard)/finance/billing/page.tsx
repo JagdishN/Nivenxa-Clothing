@@ -218,8 +218,8 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const gap = snap ? num(snap.gap) : 0
     content = <div className={`${b.fill} ${b.calc}`}>
       <div className={b.two}>
-        <Card icon={['billing', 'receipt']} title={t('maintBills')} line={maintLine} actions={<StatusBadge tone={tone(w.maintenance)}>{calcText[calcState(w.maintenance)] ?? ''}</StatusBadge>}><></></Card>
-        {w.water_applicable ? <Card icon={['water', 'drop']} title={t('waterBills')} line={waterLine} actions={<StatusBadge tone={tone(w.water)}>{calcText[calcState(w.water)] ?? ''}</StatusBadge>}><></></Card> : null}
+        <Card icon={['billing', 'receipt']} title={t('maintBills')} line={maintLine} actions={<StatusBadge tone={tone(w.maintenance)} mark={tone(w.maintenance) === 'neutral' ? 'wait' : undefined}>{calcText[calcState(w.maintenance)] ?? ''}</StatusBadge>}><></></Card>
+        {w.water_applicable ? <Card icon={['water', 'drop']} title={t('waterBills')} line={waterLine} actions={<StatusBadge tone={tone(w.water)} mark={tone(w.water) === 'neutral' ? 'wait' : undefined}>{calcText[calcState(w.water)] ?? ''}</StatusBadge>}><></></Card> : null}
       </div>
       {latest ? <p className={b.last}>{t('lastCalc', { when: formatInstant(latest, region.zone, lang) })}</p> : null}
       <div className={`${b.two} ${b.lower}`}>

@@ -37,7 +37,7 @@ export const num = (v: unknown) => Number(v ?? 0) || 0
 export const pageParam = (raw: string | string[] | undefined) => { const n = Number(Array.isArray(raw) ? raw[0] : raw); return Number.isInteger(n) && n > 0 && n < 10000 ? n - 1 : 0 }
 export const str = (raw: string | string[] | undefined) => (Array.isArray(raw) ? raw[0] : raw) ?? ''
 
-const STATUS_TONE: Record<string, Tone> = { posted: 'ok', executed: 'ok', approved: 'ok', issued: 'ok', held: 'info', closed: 'neutral', waiting: 'warn', pending: 'warn', reversal_waiting: 'warn', reversed: 'bad', rejected: 'bad', withdrawn: 'neutral', cancelled: 'bad' }
+const STATUS_TONE: Record<string, Tone> = { posted: 'ok', executed: 'ok', approved: 'ok', issued: 'ok', held: 'info', closed: 'neutral', waiting: 'wait', pending: 'wait', reversal_waiting: 'wait', reversed: 'bad', rejected: 'bad', withdrawn: 'neutral', cancelled: 'bad' }
 export const statusTone = (st: unknown): Tone => STATUS_TONE[String(st)] ?? 'neutral'
 export const statusText = (t: TM, st: unknown) => { const k = `st_${String(st)}` as keyof typeof MONEY; return k in MONEY ? t(k) : String(st ?? '') }
 export const methodOptions = (t: TM) => (['bank_transfer', 'upi', 'cash', 'cheque', 'other'] as const).map((m) => ({ value: m, label: t(`m_${m}`) }))

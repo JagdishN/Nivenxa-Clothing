@@ -36,7 +36,7 @@ export interface InstalmentRow { id: string; schedule_id: string; seq: number; c
 export interface CorrectionRow { original_expense_id: string; replacement_expense_id: string; reason: string; corrected_at: string }
 export interface Lookups { claimReviews?: ClaimReviewRow[]; plans: PlanRow[]; documents: DocumentRow[]; corrections: CorrectionRow[]; categories: CategoryRow[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[]; payments: PaymentRow[]; schedules: ScheduleRow[]; instalments: InstalmentRow[] }
 type TE = ReturnType<typeof useT<typeof EXPENSE>>
-const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'warn', returned: 'warn', approved: 'warn', recognised: 'ok', rejected: 'bad', voided: 'bad' }
+const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', submitted: 'wait', returned: 'warn', approved: 'wait', recognised: 'ok', rejected: 'bad', voided: 'bad' }
 const PAY_TONE: Record<string, Tone> = { paid: 'ok', partially_paid: 'warn', unpaid: 'bad', not_applicable: 'neutral' }
 const num = (v: unknown) => Number(v ?? 0)
 const key = <K extends string>(p: string, v: string | undefined, known: readonly K[]) => (known.includes(v as K) ? (`${p}${v}` as `${string}`) : null)

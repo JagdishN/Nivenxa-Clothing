@@ -11,7 +11,7 @@ import JoinForm from './JoinForm'
 // join (pending, approved, not approved, withdrawn); joining another apartment by its join code; and, for the administrator of the CURRENT apartment, the
 // requests to join it. Everything is read through the person's own session, so the database decides what exists for them.
 interface JoinRow { id: string; apartment_id: string; user_id: string; flat_id: string | null; relationship: string | null; status: string; created_at: string; decision_note: string | null }
-const STATUS_TONE: Record<string, Tone> = { pending: 'warn', approved: 'ok', rejected: 'bad', withdrawn: 'neutral' }
+const STATUS_TONE: Record<string, Tone> = { pending: 'wait', approved: 'ok', rejected: 'bad', withdrawn: 'neutral' }
 
 export default async function ApartmentsPage() {
   const { supabase, userId, membership, apartment, apartments } = await requireMembership()
