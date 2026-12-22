@@ -29,8 +29,8 @@ const READ = `/living/finance/water?tab=readings&month=${MONTH}`
   const save = (p) => press(p, 'Save draft', 'reading-draft')
   const readings = async () => JSON.stringify(await q('select m.serial, r.closing::float c from public.biz_water_readings r join public.biz_water_meters m on m.id = r.meter_id where r.month = $1 order by 1', [M1]))
   const draft = async () => (await q('select version, rows from public.biz_reading_drafts where apartment_id = $1', [A]))[0] ?? null
-  const enter = async (p) => { await p.getByRole('button', { name: 'Check the readings' }).click(); await p.waitForFunction(() => /fine ·/.test(document.body.innerText), null, { timeout: 60000 }); const w = p.getByLabel(/I have reviewed the/); if (await w.count()) await w.check(); await p.getByRole('button', { name: 'Enter all readings' }).first().click() }
-  const yes = (p) => p.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' })
+  const enter = async (p) => { await p.getByRole('button', { name: 'Check readings' }).click(); await p.waitForFunction(() => /fine ·/.test(document.body.innerText), null, { timeout: 60000 }); const w = p.getByLabel(/I have checked the/); if (await w.count()) await w.check(); await p.getByRole('button', { name: 'Confirm all readings' }).first().click() }
+  const yes = (p) => p.getByRole('alertdialog').getByRole('button', { name: 'Confirm all readings' })
 
   const c1 = await ctxFor('admin'), p1 = await c1.newPage(), c2 = await ctxFor('treasurer'), p2 = await c2.newPage()
   const sent = []; p1.on('request', (r) => { if (r.method() === 'POST' && /\/api\/v1\//.test(r.url())) sent.push(r.url().split('/').pop()) })
@@ -71,7 +71,7 @@ const READ = `/living/finance/water?tab=readings&month=${MONTH}`
 
   // ── session expiry and another person on the same browser ──
   await go(p1); await cell(p1, '301').fill('133'); await p1.route('**/api/v1/living/**', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated', message: 'Please sign in again.' } }) }))      // this mode has no real sessions: the answer a real server gives after the end of one
-  await p1.getByRole('button', { name: 'Check the readings' }).click(); await p1.waitForTimeout(2500); await p1.unroute('**/api/v1/living/**')
+  await p1.getByRole('button', { name: 'Check readings' }).click(); await p1.waitForTimeout(2500); await p1.unroute('**/api/v1/living/**')
   check('THE SESSION ENDED: a check is refused, the typed value stays on the page and in the browser', (p1.url().includes('/login') || (await val(p1, '301')) === '133') && JSON.stringify(await kept(p1)).includes('\\"133\\"') && (await readings()) === r0, await kept(p1))
   await as(c1, 'treasurer'); await go(p1); check('ANOTHER MANAGER SIGNS IN ON THE SAME BROWSER: they do not see the first person\'s unsaved value', (await val(p1, '301')) === '129' && !/unsaved reading|you typed/.test(await text(p1)), await text(p1))
   await as(c1, 'orchardAdmin'); await go(p1); check('A MANAGER OF ANOTHER APARTMENT on the same browser does not either', !(await text(p1)).includes('133') && !/unsaved reading/.test(await text(p1)))
@@ -89,7 +89,7 @@ const READ = `/living/finance/water?tab=readings&month=${MONTH}`
   await enter(p1); await p1.route('**/bulk-confirm', async (route) => { await route.fetch(); await route.abort('connectionreset') }); await yes(p1).click(); await p1.getByText(/not known whether the readings were entered/).first().waitFor({ timeout: 30000 }).catch(() => undefined); t = await text(p1); await p1.unroute('**/bulk-confirm')
   const once = await readings(), audit = async () => Number((await q(`select count(*) n from public.biz_water_readings where month = $1`, [M1]))[0].n), n1 = await audit()
   check('THE ANSWER IS LOST AFTER THE DATABASE ENTERED THE BATCH: the page does not say "entered" or "failed", it says that it is not known', /not known whether the readings were entered/.test(t) && once !== r0 && once.includes('134'), t)
-  await p1.getByRole('button', { name: 'Enter all readings' }).first().click().catch(() => undefined); if (await yes(p1).count() && await yes(p1).isVisible()) { await yes(p1).click(); await p1.waitForTimeout(2000) }
+  await p1.getByRole('button', { name: 'Confirm all readings' }).first().click().catch(() => undefined); if (await yes(p1).count() && await yes(p1).isVisible()) { await yes(p1).click(); await p1.waitForTimeout(2000) }
   check('TRYING AGAIN does not enter anything twice', (await readings()) === once && (await audit()) === n1, await readings())
   await reload(p1); t = await text(p1); check('AFTER A RELOAD the entered readings are shown and nothing is left to recover', (await val(p1, '301')) === '134' && !/unsaved reading|you typed/.test(t) && (await kept(p1)).length === 0, [t, await kept(p1)])
 

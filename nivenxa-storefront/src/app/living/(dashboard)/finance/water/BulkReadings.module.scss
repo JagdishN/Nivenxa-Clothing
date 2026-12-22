@@ -1,0 +1,169 @@
+@use '../../../_ui/card' as *;
+@use '../../../_ui/screens' as *;
+
+// Water readings (step 2 of Prepare bills, and the Readings tab of Water): the readings card and "To fix" beside it (docs/living-ui-rules.md). Colours only from tokens.ts.
+$laptop: '(min-width: 1200px)';
+$fill: '(min-width: 1200px) and (min-height: 600px)';
+
+.work { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); align-items: start; }
+@media #{$laptop} { .work { grid-template-columns: minmax(0, 1fr) 272px; grid-template-areas: 'read fix'; align-items: stretch; } .card { grid-area: read; } .fix { grid-area: fix; } }
+
+.card, .fix { box-sizing: border-box; min-width: 0; padding: var(--nx-space-card); @include card; }
+.title { margin: 0 !important; font-size: 1.125rem; line-height: 1.25; font-weight: 600; color: var(--nx-heading); }
+
+// ── the readings card ──
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-heading); margin-block-end: var(--nx-space-heading); }
+.names { flex: 1 1 12rem; min-width: 0; }
+.titled { display: flex; align-items: center; gap: var(--nx-space-label); summary { margin-block: -6px; } }
+.line { margin: 2px 0 0; font-size: 0.8125rem; line-height: 1.3; color: var(--nx-text-secondary); }
+.date { display: flex; align-items: center; gap: var(--nx-space-label); margin-inline-start: auto; font-size: 0.875rem; font-weight: 600; color: var(--nx-text); input { width: 11rem; } }
+.ownActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nx-space-button); margin-block-end: var(--nx-space-heading); }
+.note, .warn, .result { margin: 0 0 var(--nx-space-label); font-size: 0.875rem; line-height: 1.4; }
+.note { color: var(--nx-text-secondary); &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; } }
+.warn { padding: 8px 12px; border-radius: 12px; background: var(--nx-warning-soft); color: var(--nx-warning); font-weight: 600;
+  p { margin: 0; } ul { margin: 6px 0 0; padding-inline-start: 1.1rem; color: var(--nx-text); font-weight: 400; }
+}
+.reason { font-size: 0.8125rem; line-height: 1.3; color: var(--nx-text-secondary); }
+
+// the small switch, and Find and Show beside it
+.resultRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-button); > p { margin: 0; } }
+.tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nx-space-button) 12px; margin-block-end: var(--nx-space-heading); }
+.switch { display: inline-flex; max-width: 100%; box-sizing: border-box; padding: 3px; border-radius: 10px; background: var(--nx-track); }
+.part {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 36px; min-width: 44px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: none;
+  color: var(--nx-text); font: inherit; font-size: 0.875rem; font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  &[aria-selected='true'] { background: var(--nx-surface); font-weight: 600; box-shadow: 0 1px 2px var(--nx-tint); }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 0; }
+}
+.short { display: none; }
+.find { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); input { width: 7.5rem; } select { width: auto; max-width: 10rem; } }
+@media #{$touch} { .part { min-height: 44px; } }
+
+// Type: the list of meters
+.scroller { overflow-x: auto; }
+.grid { width: 100%; border-collapse: collapse; font-size: 0.9375rem;
+  th, td { padding: 6px 12px; text-align: start; vertical-align: middle; border-block-end: 1px solid var(--nx-line); }
+  thead th { position: sticky; inset-block-start: 0; z-index: 1; background: var(--nx-surface); font-size: 0.8125rem; font-weight: 600; color: var(--nx-text-secondary); white-space: nowrap; }
+  tbody th { font-weight: 600; }
+  :is(th, td):first-child { padding-inline-start: 0; }
+  .value input { width: 8.5rem; text-align: end; font-variant-numeric: tabular-nums; }
+}
+.meter { color: var(--nx-text-secondary); }
+.phoneMeter, .phoneOnly { display: none; }
+.estLabel { display: inline-flex; align-items: center; gap: var(--nx-space-label); min-height: 40px; cursor: pointer; }
+.grid tr[data-missing] > * { background: color-mix(in srgb, var(--nx-warning-soft) 40%, var(--nx-surface)); }
+.grid tr[data-missing] .value input { border: 2px solid var(--nx-warning); }
+.noReading { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--nx-warning-soft); color: var(--nx-warning); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+.source { color: var(--nx-text-secondary); }
+.chk { min-width: 8rem; }
+.sub td { padding-block-start: 0; label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-label); font-size: 0.875rem; } input { flex: 1 1 14rem; max-width: 28rem; } }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nx-space-button); padding-block-start: var(--nx-space-label); font-size: 0.875rem; }
+
+.body > [hidden] { display: none !important; }
+
+// Paste, Upload and Photos: three short steps and an example on the left, the box on the right
+.two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); }
+@media (min-width: 900px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); } }
+.steps { counter-reset: step; list-style: none; margin: 0 0 var(--nx-space-heading); padding: 0;
+  li { counter-increment: step; display: flex; align-items: flex-start; gap: 10px; padding-block: 4px; font-size: 0.9375rem; line-height: 1.4; }
+  li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--nx-current-soft); color: var(--nx-text); font-size: 0.8125rem; font-weight: 600; }
+}
+.colsTitle { margin: 0 0 6px; font-size: 0.875rem; font-weight: 600; }
+.example table { border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; th, td { padding: 4px 10px; border: 1px solid var(--nx-border); text-align: start; } th { background: var(--nx-tile); font-weight: 600; } }
+.keep { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--nx-tile); font-size: 0.875rem; line-height: 1.4; color: var(--nx-text-secondary); }
+.pasteSide { display: grid; gap: var(--nx-space-label); align-content: start; }
+.label { font-size: 0.875rem; font-weight: 600; }
+.pasteBox { min-height: 7.5rem; padding-block: 8px; resize: vertical; font-variant-numeric: tabular-nums; }
+.drop { display: grid; justify-items: center; align-content: center; gap: 6px; box-sizing: border-box; min-height: 12rem; padding: var(--nx-space-card); border: 2px dashed var(--nx-input-border); border-radius: 16px; background: var(--nx-tile); text-align: center; }
+.dropIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--nx-current-soft); color: var(--nx-text); }
+.dropTitle { margin: 0; font-weight: 600; }
+.dropText { margin: 0; font-size: 0.875rem; color: var(--nx-text-secondary); overflow-wrap: anywhere; }
+.dropError { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--nx-error); &::before { @include error-sign; } }
+// "Choose" and "Use": light Peacock with a Peacock border and Deep Jamun text. The file inputs are real, hidden only from sight, so they take the focus and open by keyboard.
+.choose {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--nx-space-label); justify-self: start; box-sizing: border-box; min-height: 44px; margin-block-start: 4px; padding: 0 18px;
+  border: 1px solid var(--nx-current); border-radius: 8px; background: var(--nx-current-soft); color: var(--nx-text); font: inherit; font-size: 0.9375rem; font-weight: 600; cursor: pointer;
+  &:hover { background: var(--nx-surface); }
+  &:focus-visible, &:has(input:focus-visible) { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+  &:disabled { border-color: var(--nx-disabled-background); background: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
+}
+.drop .choose { justify-self: center; }
+.fileInput { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.jobs { justify-self: stretch; text-align: start; font-size: 0.8125rem; p { margin: 6px 0 2px; font-weight: 600; } ul { margin: 0; padding-inline-start: 1rem; } li { padding-block: 2px; } }
+.jobName { overflow-wrap: anywhere; }
+.values { margin-block: var(--nx-space-section);
+  h3 { margin: 0 0 4px; font-size: 1rem; }
+  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button) var(--nx-space-heading); padding-block: 8px; border-block-end: 1px solid var(--nx-line); }
+}
+.readAs { flex: 1 1 14rem; min-width: 0; display: grid; gap: 2px; }
+.valueBox { width: 7rem; }
+.textActions { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+
+// ── To fix ──
+.fix { display: flex; flex-direction: column; gap: var(--nx-space-heading); }
+.fixHead { display: flex; align-items: center; gap: var(--nx-space-heading); }
+.okIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--nx-success-soft); color: var(--nx-success); }
+.count { margin-inline-start: auto; padding: 3px 10px; border-radius: 999px; background: var(--nx-warning-soft); color: var(--nx-warning); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+.fixBody { display: grid; gap: var(--nx-space-heading); align-content: start; }
+.fixLead { margin: 0; font-size: 0.9375rem; line-height: 1.45; color: var(--nx-text-secondary); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0;
+  li[data-wide] { grid-column: 1 / -1; }
+}
+.tile {
+  display: grid; gap: 2px; align-content: start; box-sizing: border-box; width: 100%; height: 100%; min-height: 44px; margin: 0; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--nx-warning-soft);
+  color: var(--nx-text); font: inherit; text-align: start; overflow-wrap: anywhere;
+  strong { font-size: 0.9375rem; font-weight: 600; }
+  span { font-size: 0.8125rem; line-height: 1.3; color: var(--nx-warning); }
+  li[data-tone='info'] & { background: var(--nx-tile); span { color: var(--nx-text-secondary); } }
+}
+button.tile { cursor: pointer; &:hover { outline: 1px solid var(--nx-warning); } &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; } }
+.warnTick { align-items: flex-start; font-size: 0.875rem; line-height: 1.4; input { margin-block-start: 2px; } }
+.fault { margin-block-start: auto; padding-block-start: var(--nx-space-label); font-size: 0.875rem;
+  p { margin: 0 0 2px; color: var(--nx-text-secondary); }
+  a { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: var(--nx-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+}
+
+// ── laptop: the page fits the window and only the list scrolls, inside its card, under its fixed column headings ──
+@media #{$fill} {
+  :global([data-living-content]):has(.work[data-fill]) {
+    > :global(main) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    :global([data-living-page]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; }
+    :global([data-living-page]) > :global(*):has(.work[data-fill]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    :global([data-kit]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  }
+  .work[data-fill] { flex: 1 1 0; min-height: 240px; grid-template-rows: minmax(0, 1fr);
+    .card { display: flex; flex-direction: column; min-height: 0; > * { flex: none; } }
+    .body { flex: 1 1 0 !important; min-height: 0; overflow: auto; }
+    .typePanel:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+    .typePanel .scroller { flex: 1 1 0; min-height: 0; overflow: auto; }
+    .fix { min-height: 0; }
+    .fixBody { flex: 1 1 0; min-height: 0; overflow: auto; }
+  }
+}
+
+// ── phone: To fix first, then each meter as one row: flat and meter, Estimate, and a box with the number keypad; Source and Check under the flat ──
+@media #{$phone} {
+  .head { align-items: flex-start; }
+  .date { flex: 1 1 100%; justify-content: space-between; input { width: auto; flex: 1; max-width: 12rem; } }
+  .tools { flex-direction: column; align-items: stretch; }
+  .switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .part { flex-direction: column; gap: 2px; min-height: 56px; padding: 4px; font-size: 0.8125rem; }
+  .part { position: relative; }
+  .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .short { display: inline; }
+  .find { display: grid; grid-template-columns: minmax(0, 1fr) auto; input, select { width: 100%; } }
+  .grid {
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr:not(.sub) { display: grid; grid-template-columns: minmax(0, 1fr) auto 7.5rem; grid-template-areas: 'flat est val' 'src src src' 'chk chk chk'; align-items: center; column-gap: var(--nx-space-heading); padding-block: 10px; border-block-end: 1px solid var(--nx-line); }
+    tbody tr > * { padding: 0; border: 0; }
+    .flat { grid-area: flat; display: grid; } .est { grid-area: est; } .value { grid-area: val; input { width: 100%; } } .src { grid-area: src; } .chk { grid-area: chk; min-width: 0; }
+    .src:empty, .chk:empty { display: none; }
+    .meter { display: none; }
+    tbody tr.sub { display: block; padding-block-end: 10px; border-block-end: 1px solid var(--nx-line); td { display: block; padding: 0; border: 0; } }
+  }
+  .phoneMeter { display: block; font-size: 0.875rem; font-weight: 400; color: var(--nx-text-secondary); }
+  .phoneOnly { display: inline; font-size: 0.9375rem; }
+  .grid tr[data-missing] > * { background: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

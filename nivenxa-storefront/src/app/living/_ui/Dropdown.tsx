@@ -6,11 +6,11 @@ import { useFloating } from './useFloating'
 import s from './Choices.module.scss'
 
 /** One choice: a link (href) or, without an address, a button that calls onPick. Neighbours with the same `group` stand under that heading. */
-export interface Option { id: string; label: string; href?: string; badge?: number | string; group?: string; /** a letter in a small tile before the label */ tile?: string; /** small English text under the label */ note?: string; /** the language the label is written in */ lang?: string }
+export interface Option { id: string; label: string; href?: string; badge?: number | string; group?: string; /** a letter in a small tile before the label */ tile?: string; /** small English text under the label */ note?: string; /** the language the label is written in */ lang?: string; /** one short line under the label, in the reader's language (what the action does) */ hint?: string; /** shown, but cannot be chosen now */ disabled?: boolean }
 export const optionClass = s.item
 /** What stands in a row of a list; the chosen row ends with a tick. */
 export function OptionText({ option: o, current }: { option: Option; current: boolean }) {
-  return <>{o.tile ? <span className={s.letter} lang={o.lang} aria-hidden="true">{o.tile}</span> : null}<span className={s.text}><span lang={o.lang}>{o.label}</span>{o.note ? <small lang="en"> {o.note}</small> : null}</span>{o.badge !== undefined ? <span className={s.badge}>{o.badge}</span> : null}{current ? <span className={s.tick}><Icon name="check" size={18} /></span> : null}</>
+  return <>{o.tile ? <span className={s.letter} lang={o.lang} aria-hidden="true">{o.tile}</span> : null}<span className={s.text}><span lang={o.lang}>{o.label}</span>{o.note ? <small lang="en"> {o.note}</small> : null}{o.hint ? <small className={s.hint}>{o.hint}</small> : null}</span>{o.badge !== undefined ? <span className={s.badge}>{o.badge}</span> : null}{current ? <span className={s.tick}><Icon name="check" size={18} /></span> : null}</>
 }
 
 /**
@@ -24,7 +24,7 @@ export default function Dropdown({ options, active, onPick, prefetch, className,
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null), typed = useRef({ text: '', at: 0 })
   const id = useId()
-  const choices = () => [...(list.current?.querySelectorAll<HTMLElement>('a, button') ?? [])]
+  const choices = () => [...(list.current?.querySelectorAll<HTMLElement>('a, button:not(:disabled)') ?? [])]
   const close = (back: boolean) => { setOpen(false); if (back) button.current?.focus() }
 
   useFloating(open, setOpen, button, list, (box) => {
@@ -50,7 +50,7 @@ export default function Dropdown({ options, active, onPick, prefetch, className,
       <li key={o.id}>
         {o.href !== undefined
           ? <Link href={o.href} prefetch={prefetch} className={s.item} data-text={o.label} aria-current={current ? 'page' : undefined} onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) close(true) }}>{inner}</Link>
-          : <button type="button" className={s.item} data-text={o.label} aria-current={current ? 'true' : undefined} onClick={() => { close(true); onPick?.(o.id) }}>{inner}</button>}
+          : <button type="button" className={s.item} data-text={o.label} disabled={o.disabled} aria-current={current ? 'true' : undefined} onClick={() => { close(true); onPick?.(o.id) }}>{inner}</button>}
       </li>
     )
   }

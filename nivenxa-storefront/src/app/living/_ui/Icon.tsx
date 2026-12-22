@@ -32,6 +32,10 @@ const P = {
   alert: 'M12 3 2 20h20zM12 10v4M12 17h.01',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7h.01',
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8',
+  upload: 'M12 15V4M7 9l5-5 5 5M4 15v5h16v-5',
+  camera: 'M4 8h4l2-3h4l2 3h4v12H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4',
 } as const
 export type IconName = keyof typeof P
 

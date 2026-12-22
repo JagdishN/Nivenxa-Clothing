@@ -55,6 +55,8 @@ button.tab { flex: 0 1 auto; min-width: 0; }
 
 .text { flex: 1; min-width: 0; small { display: block; color: var(--nx-text-secondary); font-size: 0.8125rem; font-weight: 400; line-height: 1.25; } }
 .letter { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--nx-tile); color: var(--nx-text); font-weight: 600; }
+.hint { margin-block-start: 2px; white-space: normal; }
+.item:disabled { color: var(--nx-disabled-text); cursor: not-allowed; &:hover { background: none; } }
 .item[aria-current] .letter { background: var(--nx-current); color: var(--nx-on-current); }
 .tick { flex: none; display: grid; color: var(--nx-current); }
 

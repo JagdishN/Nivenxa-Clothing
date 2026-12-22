@@ -152,12 +152,13 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const flatNo = new Map(flatRows.map((x) => [x.id, x.flat_no]))
     const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
     const bulkLines = meters.filter((m) => String(m.installed_on).slice(0, 10) <= monthEnd && (!m.removed_on || String(m.removed_on).slice(0, 10) >= month)).map((m) => ({ serial: String(m.serial), flat_no: m.flat_id ? (flatNo.get(String(m.flat_id)) ?? '') : '', scope: String(m.scope), closing: String(readings.find((x) => String(x.serial) === String(m.serial))?.closing ?? '') }))
-    content = <Section title={t('mrTitle', { month: monthLabel(month) })}><Stack>
-      <div><h3>{t('itemsTitle')}</h3>{issues(st.items)}</div>
-      {metersOrNull === null || readingsOrNull === null ? <ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} /> : <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null} />}
-      <p className={s.sub}>{t('faultNote')} <Link href={`/living/finance/water?tab=faults&month=${monthKey(month)}`}>{t('meterFaults')}</Link></p>
-      <StepMark apartmentId={apartment.id} month={month} step="meter_readings" marked={st.marked} stale={st.stale} blockers={st.blockers} />
-    </Stack></Section>
+    const faultHref = `/living/finance/water?tab=faults&month=${monthKey(month)}`
+    if (metersOrNull === null || readingsOrNull === null) content = <ErrorState title={t('notAvailable')} hint={t('notAvailableHint')} />
+    else {
+      ownLayout = true
+      content = <BulkReadings key={`${userId}:${apartment.id}:${month}`} userId={userId} draftUnread={rDrafts === null} today={today} apartmentId={apartment.id} month={month} meters={bulkLines} photos={rPhotos as never} items={(rItems as { status: string }[]).filter((i) => i.status === 'pending') as never} draft={rDrafts && rDrafts[0] ? ({ version: Number(rDrafts[0].version), rows: rDrafts[0].rows as unknown as Record<string, unknown>[], updated_at: String(rDrafts[0].updated_at) }) : null}
+        step={{ where, name: stepLabel(t, 'meter_readings'), marked: st.marked, stale: st.stale, blockers: st.blockers, items: st.items }} lead={lead} faultHref={faultHref} />
+    }
   } else if (wanted === 'water_supply') {
     const st = stepOf('water_supply') as Step
     const [sources, supply] = await Promise.all([get('waterSources'), get('waterSupply', { month })])

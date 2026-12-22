@@ -40,10 +40,12 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   await go(READ, page)
   const readings = async () => (await q('select count(*)::int n from biz_water_readings where month = $1', [M1]))[0].n
   const n0 = await readings()
-  await page.locator('summary', { hasText: 'Photographs of meters' }).click()
+  await page.getByRole('tab', { name: 'Photos' }).click()
   const t0 = Date.now()
-  await page.getByLabel('Add photographs').setInputFiles(Object.keys(files).map((n) => path.join(dir, n)))
-  await page.getByText(/5 of 5 photographs processed/).waitFor({ timeout: 60000 }).catch(() => undefined)
+  await page.getByLabel('Choose photos').setInputFiles(Object.keys(files).map((n) => path.join(dir, n)))
+  await page.getByText(/5 of 5 photographs processed/).waitFor({ state: 'attached', timeout: 60000 }).catch(() => undefined)
+  const tab = (p, n) => p.getByRole('tab', { name: n }).click()   // after photographs are read the card opens Type; the photograph list stays under Photos
+  await page.waitForTimeout(800); await tab(page, 'Photos')
   const body = await page.locator('body').innerText()
   const ph = await q('select original_name, status, attempts, extractor from biz_reading_photos order by uploaded_at')
   check('FIVE PHOTOGRAPHS ADDED TOGETHER: a progress list reports every one; four are distinct and stored, the identical copy is recognised as a duplicate and not stored again', /5 of 5 photographs processed/.test(body) && ph.length === 4 && /Duplicate/.test(body) && /already added and (read|is being read|could not be read)/.test(body), JSON.stringify([ph, await page.locator('[aria-label="Photograph progress"]').innerText().catch(() => 'no progress list'), apiProblems]))
@@ -52,6 +54,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   console.log('  (batch of five processed in ' + Math.round((Date.now() - t0) / 100) / 10 + ' s)')
   await page.screenshot({ path: path.join(out, 'photo-1-progress.png'), fullPage: true })
   // placement into the grid (the evidence is reloaded after the progress list completes)
+  await tab(page, 'Type')
   await page.getByRole('link', { name: 'view original' }).first().waitFor({ timeout: 20000 }).catch(() => undefined); await page.waitForTimeout(800)
   const closing = (pgx, flat) => pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`))
   check('THE GRID IS THE SAME GRID: the certain readings of photographs fill their meters (301 and the common meter, 302) marked as coming from a photograph, with the value as read', (await closing(page, '301').inputValue()) === v301 && (await closing(page, '302').inputValue()) === v302 && (await page.getByRole('link', { name: 'view original' }).count()) >= 3, [await closing(page, '301').inputValue(), await closing(page, '302').inputValue(), await page.getByText('Photograph', { exact: true }).count()].join(' '))
@@ -59,11 +62,13 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   const dec = await page.getByRole('button', { name: /Use 1\d\d(\.5)? instead|Use \d+(\.\d+)? instead/ }).count()
   check('A PROBABLE DECIMAL MISREAD IS FLAGGED, NOT FIXED: the value stays as read (' + v302 + ') and a button offers the alternative', dec >= 1 && /decimal point/.test(await page.locator('body').innerText()), dec + ' ' + v302)
   // uncertain / ambiguous values need the user
-  const unplaced = page.getByRole('table', { name: /Values from photographs that need your decision/ })   // one table of undecided values; its caption repeats the title for screen readers
+  await tab(page, 'Photos')
+  const unplaced = page.getByRole('list', { name: /Values from photographs that need your decision/ })   // one list of undecided values, named by its title for screen readers
   check('AN UNCERTAIN LABEL OR AN UNREADABLE VALUE IS NEVER PLACED FOR YOU: they are listed for a decision with their notes (flat number unclear; 5O1 could not be read)', (await unplaced.count()) === 1 && /flat number unclear/.test(await page.locator('body').innerText()) && /could not be read as a number/.test(await page.locator('body').innerText()), (await page.locator('body').innerText()).slice(0, 1800))
   // blocked until reviewed
-  await page.getByRole('button', { name: 'Check the readings' }).click(); await page.waitForTimeout(1500)
-  const enter = page.getByRole('button', { name: 'Enter all readings' }).first()
+  await tab(page, 'Type')
+  await page.getByRole('button', { name: 'Check readings' }).click(); await page.waitForTimeout(1500)
+  const enter = page.getByRole('button', { name: 'Confirm all readings' }).first()
   check('AN UNCERTAIN VALUE MUST BE REVIEWED FIRST: although the check is clean, entering stays disabled until each uncertain photograph value is ticked "I checked this against the photograph"', await enter.isDisabled())
   await page.getByLabel(/Checked against the photograph, flat M-COMMON|Checked against the photograph, flat 302/).first().check()
   const boxes = await page.getByLabel(/Checked against the photograph/).count()
@@ -73,6 +78,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   for (let i = 0; i < (await page.getByLabel(/Checked against the photograph/).count()); i++) await page.getByLabel(/Checked against the photograph/).nth(i).check()
   check('THE USER CORRECTS THE DECIMAL: the row now holds the corrected value (' + (Number(v302) / 10) + ') and is still marked for review until re-checked', Number(await closing(page, '302').inputValue()) === Number(v302) / 10, await closing(page, '302').inputValue())
   // selective retry of the failed photographs
+  await tab(page, 'Photos')
   const retry = page.getByRole('button', { name: 'Try again' }).first()
   check('SELECTIVE RETRY IS OFFERED ONLY FOR PHOTOGRAPHS THAT FAILED', (await page.getByRole('button', { name: 'Try again' }).count()) >= 2)
   await retry.click(); for (let i = 0; i < 40 && (await q(`select count(*)::int n from biz_reading_photos where status = 'failed' and attempts = 2`))[0].n === 0; i++) await page.waitForTimeout(500)
@@ -81,11 +87,11 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   // user places an uncertain-label item by naming the meter
   const sel = page.getByLabel(/^Meter for 30\?/); await sel.selectOption('M-301').catch(() => undefined)
   // M-301 is already used by the certain value; use the second (alternative) approach: place 55 on M-302 would conflict too, so discard it instead
-  await page.getByRole('row', { name: /30\?/ }).getByRole('button', { name: 'Discard' }).click(); await page.waitForTimeout(1200)
+  await page.getByRole('listitem').filter({ has: page.getByLabel(/^Meter for 30\?/) }).getByRole('button', { name: 'Discard' }).click(); await page.waitForTimeout(1200)
   check('A USER CAN DISCARD AN EXTRACTED VALUE: it is recorded as rejected and leaves the list; the original stays on record', (await q(`select count(*)::int n from biz_reading_photo_items where status = 'rejected'`))[0].n === 1 && (await q(`select count(*)::int n from biz_reading_photo_events where event = 'rejected'`))[0].n === 1)
   const unreadable = page.getByLabel(/^Meter for 202/); await unreadable.selectOption('M-202'); await page.getByLabel(/^Value for 202/).fill('0')
   check('AN UNREADABLE VALUE CAN ONLY BE ENTERED BY HAND: the value box starts empty and the "use" button stays off until the user types a value', (await page.getByLabel(/^Value for 202/).inputValue()) === '0')
-  await page.getByRole('row', { name: /202/ }).getByRole('button', { name: 'Discard' }).click(); await page.waitForTimeout(1000)
+  await page.getByRole('listitem').filter({ has: page.getByLabel(/^Value for 202/) }).getByRole('button', { name: 'Discard' }).click(); await page.waitForTimeout(1000)
   // shared draft: save, resume in another session, version conflict
   await page.getByRole('button', { name: 'Save draft' }).click(); await page.waitForTimeout(1500)
   const dr = await q('select version, jsonb_array_length(rows)::int n from biz_reading_drafts where apartment_id = $1', [A])
@@ -95,7 +101,7 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   check('ANOTHER AUTHORISED USER ON ANOTHER DEVICE RESUMES THE DRAFT: the treasurer sees the same readings and a notice that a shared draft was resumed', /shared draft was resumed/.test(await p2.locator('body').innerText()) && (await closing(p2, '301').inputValue()) === v301)
   await closing(p2, '301').fill(String(l301 + 10)); await p2.getByRole('button', { name: 'Save draft' }).click(); await p2.waitForTimeout(1500)
   check('THE SECOND USER SAVES: version 2', (await q('select version from biz_reading_drafts'))[0].version === 2)
-  await closing(page, '301').fill(String(l301 + 11)); await page.getByRole('button', { name: 'Save draft' }).click(); await page.waitForFunction(() => /changed by someone else/.test(document.body.innerText), null, { timeout: 10000 }).catch(() => {})
+  await tab(page, 'Type'); await closing(page, '301').fill(String(l301 + 11)); await page.getByRole('button', { name: 'Save draft' }).click(); await page.waitForFunction(() => /changed by someone else/.test(document.body.innerText), null, { timeout: 10000 }).catch(() => {})
   check('TWO SESSIONS CANNOT SILENTLY OVERWRITE EACH OTHER: the first user (still on version 1) is told the draft was changed by someone else and the draft keeps the second user\'s value', /changed by someone else/.test(await page.locator('body').innerText()) && (await q('select version, rows from biz_reading_drafts'))[0].version === 2, JSON.stringify([(await q('select version from biz_reading_drafts')), (await page.locator('body').innerText()).split(String.fromCharCode(10)).filter((l) => /draft/i.test(l)).slice(0, 6)]))
   await page.screenshot({ path: path.join(out, 'photo-2-review-and-draft.png'), fullPage: true })
   // a newer confirmed reading wins over a draft
@@ -105,10 +111,10 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   for (let i = 0; i < (await p3.getByLabel(/Checked against the photograph/).count()); i++) await p3.getByLabel(/Checked against the photograph/).nth(i).check()
   const alt3 = p3.getByRole('button', { name: /instead/ }); if (await alt3.count()) await alt3.first().click()
   for (let i = 0; i < (await p3.getByLabel(/Checked against the photograph/).count()); i++) await p3.getByLabel(/Checked against the photograph/).nth(i).check()
-  await p3.getByRole('button', { name: 'Check the readings' }).click(); await p3.waitForTimeout(1800)
+  await p3.getByRole('button', { name: 'Check readings' }).click(); await p3.waitForTimeout(1800)
   const b3 = await p3.locator('body').innerText()
-  const warn = p3.getByLabel(/I have reviewed the \d+ warning/); if (await warn.count()) await warn.check()
-  await p3.getByRole('button', { name: 'Enter all readings' }).first().click(); await p3.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }).click(); await p3.waitForTimeout(2500)
+  const warn = p3.getByLabel(/I have checked the \d+ odd/); if (await warn.count()) await warn.check()
+  await p3.getByRole('button', { name: 'Confirm all readings' }).first().click(); await p3.getByRole('alertdialog').getByRole('button', { name: 'Confirm all readings' }).click(); await p3.waitForTimeout(2500)
   const n1 = await readings()
   check('THE CONFIRMED BATCH ENTERS THE READINGS: the grid\'s rows (photograph values included) become readings in one operation', n1 > n0, JSON.stringify([n0, n1, b3.slice(0, 300)]))
   const items = await q(`select status, count(*)::int n from biz_reading_photo_items group by status order by status`)
@@ -132,9 +138,9 @@ const img = (payload, head = JPG, seed = '') => Buffer.from([...head, ...Buffer.
   const tot = await q(`select count(*)::int photos, count(*) filter (where status = 'extracted')::int extracted, count(*) filter (where status = 'failed')::int failed, sum(attempts)::int attempts, sum(tokens_in)::int tokens_in, sum(cost_micro)::bigint cost from biz_reading_photos`)
   check('USAGE AND COST ARE TRACKED PER APARTMENT (simulated provider tokens; nothing is limited or charged)', tot[0].photos === 4 && tot[0].extracted === 2 && tot[0].failed === 2 && Number(tot[0].cost) > 0 && usage !== undefined, JSON.stringify(tot))
   // phone layout
-  const mctx = await ctxFor('admin', { width: 390, height: 844 }); const mp = await mctx.newPage(); await go(READ, mp); await mp.locator('summary', { hasText: 'Photographs of meters' }).click()
+  const mctx = await ctxFor('admin', { width: 390, height: 844 }); const mp = await mctx.newPage(); await go(READ, mp); await mp.getByRole('tab', { name: 'Photos' }).click()
   const overflow = await mp.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
-  check('PHONE (390 px): the photograph panel and grid cause no horizontal page scroll; the add control is usable', !overflow && (await mp.getByLabel('Add photographs').count()) === 1)
+  check('PHONE (390 px): the photograph panel and grid cause no horizontal page scroll; the add control is usable', !overflow && (await mp.getByLabel('Choose photos').count()) === 1)
   await mp.screenshot({ path: path.join(out, 'photo-3-phone.png') })
   fs.writeFileSync(path.join(out, 'photo-extraction-results.json'), JSON.stringify({ at: new Date().toISOString(), engine: 'real Chromium; synthetic UI test mode; local PostgreSQL; SIMULATED extraction provider; storage stand-in (not Supabase)', results }, null, 1))
   await browser.close(); await pg.end()

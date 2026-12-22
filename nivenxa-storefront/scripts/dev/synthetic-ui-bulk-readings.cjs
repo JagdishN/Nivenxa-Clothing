@@ -27,7 +27,7 @@ const TODAY = new Date().toISOString().slice(0, 10)
   const row = (pgx, flat) => pgx.locator('tbody tr', { has: pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`)) })
   const closing = (pgx, flat) => pgx.getByLabel(new RegExp(`Closing reading, flat ${flat}$`))
   const READ = `/living/finance/water?tab=readings&month=${MONTH}`
-  const checkReadings = () => pressAndAnswer(page, page.getByRole('button', { name: 'Check the readings' }), /\/ops\/water\/bulk-readings/)   // waits for the database's answer, however slow the workstation is
+  const checkReadings = () => pressAndAnswer(page, page.getByRole('button', { name: 'Check readings' }), /\/ops\/water\/bulk-readings/)   // waits for the database's answer, however slow the workstation is
 
   // ── the grid ──
   await go(READ)
@@ -44,9 +44,9 @@ const TODAY = new Date().toISOString().slice(0, 10)
   await page.getByLabel('Find').fill('301'); check('SEARCH: typing 301 leaves only that flat', (await page.getByLabel(/^Closing reading, flat/).count()) === 1)
   await page.getByLabel('Find').fill('')
   // Excel paste (tab separated with a header)
-  await page.locator('summary', { hasText: 'Paste from Excel' }).click()
-  await page.getByLabel('Pasted readings').fill('Flat No\tCurrent Reading\tReading Date\n301\t130\t' + TODAY + '\n302\t100\t' + TODAY + '\n')
-  await page.getByRole('button', { name: 'Use the pasted data' }).click()
+  await page.getByRole('tab', { name: 'Paste from Excel' }).click()
+  await page.getByLabel('Paste here').fill('Flat No\tCurrent Reading\tReading Date\n301\t130\t' + TODAY + '\n302\t100\t' + TODAY + '\n')
+  await page.getByRole('button', { name: 'Use pasted readings' }).click()
   check('EXCEL PASTE: the pasted readings fill the grid (301 = 130, 302 = 100); nothing is entered yet', (await closing(page, '301').inputValue()) === '130' && (await closing(page, '302').inputValue()) === '100' && (await readings()) === n0, await closing(page, '301').inputValue())
   // multi-line paste into a closing cell
   await closing(page, '301').focus()
@@ -59,14 +59,14 @@ const TODAY = new Date().toISOString().slice(0, 10)
   await closing(page, '302').fill('1'); await checkReadings()
   let body = await page.locator('body').innerText()
   check('INLINE VALIDATION: a closing reading below the opening is flagged "Fix" against its row with the reason', /Fix/.test(body) && /below the opening reading/.test(body), body.slice(0, 200))
-  check('THE COMMIT IS BLOCKED while a row has an error', await page.getByRole('button', { name: 'Enter all readings' }).first().isDisabled())
+  check('THE COMMIT IS BLOCKED while a row has an error', await page.getByRole('button', { name: 'Confirm all readings' }).first().isDisabled())
   check('ENTERED VALUES ARE PRESERVED after a failed check', (await closing(page, '301').inputValue()) === '131' && (await closing(page, '302').inputValue()) === '1')
   // warning confirmation: a very high reading
   await closing(page, '302').fill('100'); await closing(page, '301').fill('9000'); await checkReadings()
   body = await page.locator('body').innerText()
   check('WARNING: a reading far above the average is a "Check" row that needs confirmation (or at least is flagged)', /Check/.test(body) && /more than three times|to confirm/.test(body), body.slice(0, 200))
-  const enterBtn = page.getByRole('button', { name: 'Enter all readings' }).first()
-  const warnBox = page.getByLabel(/I have reviewed the/)
+  const enterBtn = page.getByRole('button', { name: 'Confirm all readings' }).first()
+  const warnBox = page.getByLabel(/I have checked the/)
   if (await warnBox.count()) { check('WARNING CONFIRMATION: the batch cannot be entered until the warnings are confirmed', await enterBtn.isDisabled()); await warnBox.check() }
   await closing(page, '301').fill('131'); await checkReadings()
   // concurrent update protection: someone else enters flat 301 meanwhile (second browser context, the single-entry API)
@@ -84,10 +84,10 @@ const TODAY = new Date().toISOString().slice(0, 10)
   check('AFTER A RELOAD THE OTHER USER\'S READING (125) IS SHOWN, and the unsaved 302 entry is restored on top, with a notice that the stale 301 draft was not applied', (await closing(page, '301').inputValue()) === '125' && (await closing(page, '302').inputValue()) === '100' && /not restored because the reading changed/.test(await page.locator('body').innerText()),(await closing(page, '301').inputValue()) + '/' + (await closing(page, '302').inputValue()))
   await page.getByRole('button', { name: 'Keep the current one for 301' }).click()      // the typed 301 is kept until the person decides (RV-06)
   await checkReadings()
-  const w2 = page.getByLabel(/I have reviewed the/); if (await w2.count()) await w2.check()
-  body = await page.locator('body').innerText(); const canEnter = !(await page.getByRole('button', { name: 'Enter all readings' }).first().isDisabled())
+  const w2 = page.getByLabel(/I have checked the/); if (await w2.count()) await w2.check()
+  body = await page.locator('body').innerText(); const canEnter = !(await page.getByRole('button', { name: 'Confirm all readings' }).first().isDisabled())
   check('PARTIAL COLLECTION: only the rows with a reading are in the batch; the rest of the apartment is not required', canEnter, body.slice(0, 300))
-  await page.getByRole('button', { name: 'Enter all readings' }).first().click(); await pressAndAnswer(page, page.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }), /\/ops\/water\/bulk-confirm/); await page.waitForTimeout(800)
+  await page.getByRole('button', { name: 'Confirm all readings' }).first().click(); await pressAndAnswer(page, page.getByRole('alertdialog').getByRole('button', { name: 'Confirm all readings' }), /\/ops\/water\/bulk-confirm/); await page.waitForTimeout(800)
   const after = await readings()
   check('THE CONFIRMED BATCH IS ENTERED (302 now has its reading; the common meter is still missing)', after === n0 + 2 || after === n0 + 1, `${n0} -> ${after}`)
   check('THE UNSAVED DRAFT IS CLEARED after the batch is entered', await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('nx-bulk-readings')).every((k) => !localStorage.getItem(k))))
@@ -150,15 +150,15 @@ const TODAY = new Date().toISOString().slice(0, 10)
     check(`${size} FLATS: ${serials.length} meters still need a reading (${already} already have one from an earlier session)`, serials.length === size - already && (size === 100 ? already === 0 : already === 100), serials.length)
     // the first reading of a meter needs its opening: give it in a column
     const withOpening = ['serial' + String.fromCharCode(9) + 'opening' + String.fromCharCode(9) + 'closing' + String.fromCharCode(9) + 'date']; serials.forEach((sn, i) => withOpening.push([sn, 0, 10 + (i % 7), TODAY].join(String.fromCharCode(9))))
-    await op2.locator('summary', { hasText: 'Paste from Excel' }).click(); const t1 = Date.now()
-    await op2.getByLabel('Pasted readings').fill(withOpening.join(String.fromCharCode(10))); await op2.getByRole('button', { name: 'Use the pasted data' }).click(); const pasteMs = Date.now() - t1
-    await op2.getByRole('button', { name: 'Check the readings' }).click(); await op2.waitForFunction(() => /fine ·/.test(document.body.innerText), null, { timeout: 180000 }); const checkMs = Date.now() - t1
+    await op2.getByRole('tab', { name: 'Paste from Excel' }).click(); const t1 = Date.now()
+    await op2.getByLabel('Paste here').fill(withOpening.join(String.fromCharCode(10))); await op2.getByRole('button', { name: 'Use pasted readings' }).click(); const pasteMs = Date.now() - t1
+    await op2.getByRole('button', { name: 'Check readings' }).click(); await op2.waitForFunction(() => /fine ·/.test(document.body.innerText), null, { timeout: 180000 }); const checkMs = Date.now() - t1
     const summary = await op2.locator('text=/fine · /').first().innerText()
     check(`${size} FLATS: pasting ${serials.length} readings and checking them (paste ${pasteMs} ms, check ${checkMs} ms): ${summary.replace(/s+/g, ' ')}`, new RegExp(`${serials.length} fine · 0 to confirm · 0 to fix`).test(summary), summary)
     await op2.getByRole('button', { name: 'Next' }).click(); await op2.getByLabel('Find').fill(serials[serials.length - 1])
     check(`${size} FLATS: search finds the last flat across pages`, (await op2.getByLabel(/^Closing reading, flat/).count()) === 1)
     await op2.getByLabel('Find').fill('')
-    await op2.getByRole('button', { name: 'Enter all readings' }).first().click(); await op2.getByRole('alertdialog').getByRole('button', { name: 'Enter all readings' }).click(); const t3 = Date.now()
+    await op2.getByRole('button', { name: 'Confirm all readings' }).first().click(); await op2.getByRole('alertdialog').getByRole('button', { name: 'Confirm all readings' }).click(); const t3 = Date.now()
     let nOrch = 0; while (Date.now() - t3 < 180000) { nOrch = (await q("select count(*)::int n from biz_water_readings r join biz_water_meters m on m.id = r.meter_id where m.apartment_id = $1 and r.month = $2", [O, M1]))[0].n; if (nOrch === size) break; await op2.waitForTimeout(300) }
     const saveMs = Date.now() - t3
     check(`${size} FLATS: the batch of ${serials.length} is entered atomically, ${size} flats now have a reading (save ${saveMs} ms)`, nOrch === size, nOrch)

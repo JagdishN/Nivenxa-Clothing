@@ -34,14 +34,14 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
 
   await fresh(); await p.reload({ waitUntil: 'commit' }); await cell().waitFor({ state: 'attached', timeout: 60000 })
   const editable = await cell().isEditable().catch(() => false); if (editable) await cell().pressSequentially('5').catch(() => undefined)
-  const enter = p.getByRole('button', { name: 'Enter all readings' }).first(); if (await enter.count()) await enter.click({ force: true, noWaitAfter: true, timeout: 2000 }).catch(() => undefined)
+  const enter = p.getByRole('button', { name: 'Confirm all readings' }).first(); if (await enter.count()) await enter.click({ force: true, noWaitAfter: true, timeout: 2000 }).catch(() => undefined)
   await settle(); const v = await value()
   check('TYPED AND PRESSED TOO EARLY: the kept 133 is not lost (alone, or with the key pressed), and nothing was sent', /^(133|1335|5133|5)$/.test(v) && v !== before && writes === 0, `${v} writes ${writes}`)
   if (v === '5') check('...an early key must not replace the kept value', false, v)
 
   late = 0; await cell().fill('134'); await p.waitForTimeout(800)
   await p.route('**/ops/water/bulk-readings**', async (r) => { await new Promise((ok) => setTimeout(ok, 4000)); await r.continue().catch(() => undefined) })
-  const a = p.waitForResponse((r) => /bulk-readings/.test(r.url())); await p.getByRole('button', { name: 'Check the readings' }).click(); await p.waitForTimeout(500); const wasEditable = await cell().isEditable(); if (wasEditable) await cell().fill('135'); await a; await p.waitForTimeout(1500)
+  const a = p.waitForResponse((r) => /bulk-readings/.test(r.url())); await p.getByRole('button', { name: 'Check readings' }).click(); await p.waitForTimeout(500); const wasEditable = await cell().isEditable(); if (wasEditable) await cell().fill('135'); await a; await p.waitForTimeout(1500)
   check('A SLOW ANSWER to the check: what was typed meanwhile stays', (await value()) === (wasEditable ? '135' : '134'), await value())
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(1500); check('...also after a reload', (await value()) === (wasEditable ? '135' : '134'), await value())
   check('NOTHING WAS ENTERED by all this', (await count()) === n0, `${await count()} / ${n0}`)
