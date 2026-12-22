@@ -1,13 +1,13 @@
 'use client'
 import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { callFinance, newIdempotencyKey } from '@/lib/living/api/clientFinance'
 import { formatCurrency } from '@/lib/living/format'
 import { StatusBadge } from '@/app/living/_ui/ui'
 import { buttonClass } from '@/app/living/_ui/Button'
-import StepBar from '@/app/living/_ui/StepBar'
+import StepBar, { Locked, Why } from '@/app/living/_ui/StepBar'
 import Table from '@/app/living/_ui/Table'
 import { useToast } from '@/app/living/_ui/Toast'
 import { useT } from '@/app/living/_ui/LangContext'
@@ -18,35 +18,57 @@ import s from '@/app/living/_ui/ui.module.scss'
 // Interactive parts of the Monthly Billing workspace. Nothing here decides a financial figure or whether something may be published: every action is one database operation through the versioned API,
 // and the database refuses what is not allowed. Every amount shown comes from the server (the consolidated preview and the adjustment preview).
 
-/** Saves progress on a preparation step (save and resume). Completing is refused by the database while the step still has blocking items.
- *  `where` ("Step 1 of 5"): the buttons stand in the white bar at the end of the page instead of in the step. */
-export function StepMark({ apartmentId, month, step, marked, stale, blockers, where, note }: { apartmentId: string; month: string; step: string; marked: string | null; stale: boolean; blockers: number; where?: string; note?: ReactNode }) {
+/** Saves, completes or reopens a preparation step through the versioned API. Completing is refused by the database while the step still has blocking items. */
+export function useStepMark(apartmentId: string, month: string, step: string) {
   const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const t = useT(BILLING); const errText = useErrorText()
   async function set(status: 'in_progress' | 'complete' | 'reset') {
     setBusy(true); const r = await callFinance(`apartments/${apartmentId}/ops/billing/step`, { month, step, status }); setBusy(false)
     if (r.ok) { notify('ok', status === 'complete' ? t('stepCompleted') : status === 'reset' ? t('stepReopened') : t('progressSaved')); router.refresh() } else notify('bad', errText(r))
   }
-  const state = <>{marked === 'complete' && !stale ? <StatusBadge tone="ok">{t('markedComplete')}</StatusBadge> : null}{stale ? <StatusBadge tone="warn">{t('staleAfterMark')}</StatusBadge> : null}</>
-  const first = blockers > 0 ? <span className={s.sub}>{blockers === 1 ? t('resolveFirstOne') : t('resolveFirst', { n: blockers })}</span> : null
-  const complete = <button type="button" className={buttonClass('primary')} disabled={busy || blockers > 0} onClick={() => void set('complete')}>{marked === 'complete' && stale ? t('confirmComplete') : t('markComplete')}</button>
-  const other = marked === 'complete' ? <button type="button" className={buttonClass()} disabled={busy} onClick={() => void set('reset')}>{t('reopen')}</button> : <button type="button" className={buttonClass()} disabled={busy || marked === 'in_progress'} onClick={() => void set('in_progress')}>{t('saveProgress')}</button>
-  if (where) return <StepBar where={where} label={t('stepProgress')} note={<>{note}{state}{first}</>}>{other}{complete}</StepBar>
-  return <div className={s.actions} role="group" aria-label={t('stepProgress')}>{state}{complete}{first}{other}</div>
+  return { busy, set }
+}
+
+/** The buttons of a preparation step. `bar` (where the reader is, the step's name and status): they stand in the row of the step under the tabs (docs/living-ui-rules.md, Steps):
+ *  Mark step complete as the primary, Save progress as the secondary; a completed step offers only Reopen, and, when something changed afterwards, the warning and the button to confirm it again.
+ *  Without `bar` (a step with another main action) they stay inside the step. */
+export function StepMark({ apartmentId, month, step, marked, stale, blockers, bar, why: whyText }: { apartmentId: string; month: string; step: string; marked: string | null; stale: boolean; blockers: number; bar?: { where: string; name: string; status: string }; /** why it cannot be completed yet, when there is a better sentence than the count */ why?: string }) {
+  const { busy, set } = useStepMark(apartmentId, month, step); const t = useT(BILLING); const whyId = useId()
+  if (!bar) {
+    const state = <>{marked === 'complete' && !stale ? <StatusBadge tone="ok">{t('markedComplete')}</StatusBadge> : null}{stale ? <StatusBadge tone="warn">{t('staleAfterMark')}</StatusBadge> : null}</>
+    const first = blockers > 0 ? <span className={s.sub}>{blockers === 1 ? t('resolveFirstOne') : t('resolveFirst', { n: blockers })}</span> : null
+    const complete = <button type="button" className={buttonClass('primary')} disabled={busy || blockers > 0} onClick={() => void set('complete')}>{marked === 'complete' && stale ? t('confirmComplete') : t('markComplete')}</button>
+    const other = marked === 'complete' ? <button type="button" className={buttonClass()} disabled={busy} onClick={() => void set('reset')}>{t('reopen')}</button> : <button type="button" className={buttonClass()} disabled={busy || marked === 'in_progress'} onClick={() => void set('in_progress')}>{t('saveProgress')}</button>
+    return <div className={s.actions} role="group" aria-label={t('stepProgress')}>{state}{complete}{first}{other}</div>
+  }
+  const reopen = <button type="button" className={buttonClass()} disabled={busy} onClick={() => void set('reset')}>{t('reopen')}</button>
+  let buttons: ReactNode
+  if (marked === 'complete' && !stale) buttons = reopen
+  else if (marked === 'complete') buttons = <><Why id={whyId}>{t('staleAfterMark')}</Why>{reopen}<button type="button" className={buttonClass('primary')} disabled={busy || blockers > 0} aria-describedby={whyId} onClick={() => void set('complete')}>{t('confirmComplete')}</button></>
+  else {
+    const why = blockers > 0 ? (whyText ?? (blockers === 1 ? t('resolveFirstOne') : t('resolveFirst', { n: blockers }))) : null
+    buttons = <>{why ? <Why id={whyId}>{why}</Why> : null}<button type="button" className={buttonClass()} disabled={busy || marked === 'in_progress'} onClick={() => void set('in_progress')}>{t('saveProgress')}</button>
+      <button type="button" className={buttonClass('primary')} disabled={busy || blockers > 0} aria-describedby={why ? whyId : undefined} onClick={() => void set('complete')}>{blockers > 0 ? <Locked /> : null}{t('markComplete')}</button></>
+  }
+  return <StepBar where={bar.where} name={bar.name} status={bar.status} label={t('stepProgress')}>{buttons}</StepBar>
 }
 
 /** Calculates what is out of date. When the calculation is stale it is regenerated once on arrival, so nobody has to go back to an earlier step only to refresh dependent figures. */
-export function CalculateControl({ apartmentId, month, state, canCalculate, why }: { apartmentId: string; month: string; state: 'fresh' | 'stale' | 'none' | 'published'; canCalculate: boolean; why: string | null }) {
+export function CalculateControl({ apartmentId, month, state, canCalculate, why, bar }: { apartmentId: string; month: string; state: 'fresh' | 'stale' | 'none' | 'published'; canCalculate: boolean; why: string | null; /** shown in the row of the step under the tabs */ bar?: { where: string; name: string; status: string } }) {
   const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const auto = useRef(false); const t = useT(BILLING); const errText = useErrorText(), c = useT(COMMON)
   async function run(automatic: boolean) {
     setBusy(true); const r = await callFinance(`apartments/${apartmentId}/ops/billing/calculate`, { month, kind: 'all' }); setBusy(false)
     if (r.ok) { const text = automatic ? t('autoRecalc') : t('calculated'); setMsg({ ok: true, text }); notify('ok', text); router.refresh() } else { const e = errText(r); setMsg({ ok: false, text: e }); notify('bad', e) }
   }
   useEffect(() => { if (state === 'stale' && canCalculate && !auto.current) { auto.current = true; void run(true) } }, [state, canCalculate]) // eslint-disable-line react-hooks/exhaustive-deps
+  const whyId = useId(), locked = !canCalculate
+  const button = <button type="button" className={buttonClass(state === 'fresh' ? 'secondary' : 'primary')} disabled={busy || !canCalculate || state === 'published'} aria-describedby={locked && why ? whyId : undefined} onClick={() => void run(false)}>{bar && locked && state !== 'fresh' && state !== 'published' ? <Locked /> : null}{busy ? c('working') : state === 'fresh' ? t('recalcBtn') : t('calcBtn')}</button>
+  const result = msg ? <span role="status"><StatusBadge tone={msg.ok ? 'ok' : 'bad'}>{msg.text}</StatusBadge></span> : null
+  if (bar) return <StepBar where={bar.where} name={bar.name} status={bar.status} label={t('stepProgress')}>{result}{locked && why ? <Why id={whyId}>{why}</Why> : null}{button}</StepBar>
   return (
     <div className={s.actions}>
-      <button type="button" className={buttonClass(state === 'fresh' ? 'secondary' : 'primary')} disabled={busy || !canCalculate || state === 'published'} onClick={() => void run(false)}>{busy ? c('working') : state === 'fresh' ? t('recalcBtn') : t('calcBtn')}</button>
-      {!canCalculate && why ? <span className={s.sub}>{why}</span> : null}
-      {msg ? <span role="status"><StatusBadge tone={msg.ok ? 'ok' : 'bad'}>{msg.text}</StatusBadge></span> : null}
+      {button}
+      {locked && why ? <span className={s.sub} id={whyId}>{why}</span> : null}
+      {result}
     </div>
   )
 }

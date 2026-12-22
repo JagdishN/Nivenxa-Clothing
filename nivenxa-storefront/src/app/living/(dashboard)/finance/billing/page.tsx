@@ -11,6 +11,8 @@ import HeaderMonth from '@/app/living/_ui/HeaderMonth'
 import { Card } from '@/app/living/_ui/Page'
 import SidePanel from '@/app/living/_ui/SidePanel'
 import Steps, { type StepState } from '@/app/living/_ui/Steps'
+import StepBar from '@/app/living/_ui/StepBar'
+import Icon from '@/app/living/_ui/Icon'
 import Explain from '@/app/living/_ui/Explain'
 import Table from '@/app/living/_ui/Table'
 import { monthText } from '@/app/living/_ui/dates'
@@ -90,6 +92,18 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const periods = await get('periods')
 
   let content: React.ReactNode = null
+  // the row of the step, under the tabs: where the reader is, the step's name and status, and its buttons (docs/living-ui-rules.md, Steps)
+  const barOf = (k: string) => ({ where, name: stepLabel(t, k), status: status(k).text })
+  let bar: React.ReactNode = <StepBar where={where} name={stepLabel(t, wanted)} status={status(wanted).text} label={t('stepProgress')} />
+  let ownLayout = false
+  const gv = await readView(supabase, 'notificationGaps', apartment.id, {}, { all: true })
+  const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
+  const lead = <>
+    <Steps label={t('steps')} active={wanted} where={where} allSteps={t('allSteps')} help={<Explain title={navTitle(lang, 'monthlyBilling')}>{t('lead')}</Explain>}
+      steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), href: `${BASE}?step=${k}&month=${monthKey(month)}`, state: st.state, status: st.text } })} />
+    {missingNotices > 0 ? <p role="status" className={b.notice}><Icon name="alert" size={18} /><span>{missingNotices === 1 ? t('missingNoticesOne') : t('missingNotices', { n: missingNotices })}</span> <ActionButton link path={`${A}/notification/retry`} label={t('createNotices')} /></p> : null}
+    {monthPublished ? <p>{monthPublished}</p> : null}
+  </>
   const issues = (items: Item[]) => items.length === 0 ? <p className={s.sub}>{t('nothingToFix')}</p> : (
     <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{items.map((i, n) => (
       <li key={n} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', padding: '0.4rem 0', borderBottom: '1px solid var(--nx-border)' }}>
@@ -127,7 +141,8 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
           <li key={n}><span>{sentence(i)}{readinessDetail(i, lang) ? <span className={s.sub}> ({readinessDetail(i, lang)})</span> : null}</span><StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge></li>))}</ul>}
       </Card>
     </div>
-    <StepMark apartmentId={apartment.id} month={month} step="common_maintenance" marked={st.marked} stale={st.stale} blockers={st.blockers} where={where} note={monthPublished} /></>
+    </>
+    bar = <StepMark apartmentId={apartment.id} month={month} step="common_maintenance" marked={st.marked} stale={st.stale} blockers={st.blockers} bar={barOf('common_maintenance')} />
   } else if (wanted === 'meter_readings') {
     const st = stepOf('meter_readings') as Step
     const known = async (v: FinanceViewName, f: Record<string, string> = {}, o: { all?: boolean; order?: string } = {}) => { const x = await readView(supabase, v, apartment.id, f, o); return x.ok ? (x.value as Row[]) : null }      // null = could not be read, which is not "none"
@@ -163,12 +178,12 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const blocked = w.steps.filter((x) => x.blockers > 0)
     const why = blocked.length ? t('resolveIn', { steps: blocked.map((x) => stepLabel(t, x.step)).join(', ') }) : null
     const snap = w.water.snapshot
+    bar = <CalculateControl apartmentId={apartment.id} month={month} state={(invalidated(w.maintenance) || (w.water_applicable && invalidated(w.water)) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none')} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} bar={barOf('calculate')} />
     content = <Section title={t('calcTitle', { month: monthLabel(month) })}><Stack>
       <div className={s.cards}>
         <StatCard label={t('maintBills')} value={<StatusBadge tone={w.maintenance.calculation === 'fresh' || w.maintenance.calculation === 'published' ? 'ok' : w.maintenance.calculation === 'stale' ? 'warn' : 'neutral'}>{calcText[calcState(w.maintenance)] ?? ''}</StatusBadge>} />
         {w.water_applicable ? <StatCard label={t('waterBills')} value={<StatusBadge tone={w.water.calculation === 'fresh' || w.water.calculation === 'published' ? 'ok' : w.water.calculation === 'stale' ? 'warn' : 'neutral'}>{calcText[calcState(w.water)] ?? ''}</StatusBadge>} /> : null}
       </div>
-      <CalculateControl apartmentId={apartment.id} month={month} state={(invalidated(w.maintenance) || (w.water_applicable && invalidated(w.water)) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none')} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} />
       {snap ? <><h3>{t('waterCost')}</h3>
         <div className={s.cards}><StatCard label={t('actualWater')} value={<Money value={snap.total_cost} />} /><StatCard label={t('billedToFlats')} value={<Money value={snap.recoverable} />} /><StatCard label={t('gap')} value={<Money value={snap.gap} />} /><StatCard label={t('commonUnits')} value={snap.common_units} /></div>
         {num(snap.gap) !== 0 ? <p className={s.sub}>{t('gapNote')} <Link href={`/living/finance/water?tab=approvals&month=${monthKey(month)}`}>{t('waterApprovals')}</Link></p> : null}</> : null}
@@ -254,16 +269,10 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     </Stack></Section>
   }
 
-  const gv = await readView(supabase, 'notificationGaps', apartment.id, {}, { all: true })
-  const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
   return (
     <Kit>
       <PageTop title={navTitle(lang, 'monthlyBilling')} help={t('lead')} month={<HeaderMonth href={`${BASE}?step=${wanted}&month=`} month={monthKey(month)} current={monthKey(today)} known={periods.map((p) => monthKey(String(p.month ?? '')))} />} />
-      <Steps label={t('steps')} active={wanted} where={where} allSteps={t('allSteps')} help={<Explain title={navTitle(lang, 'monthlyBilling')}>{t('lead')}</Explain>}
-        steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), href: `${BASE}?step=${k}&month=${monthKey(month)}`, state: st.state, status: st.text } })} />
-      {wanted !== 'common_maintenance' && monthPublished ? <p>{monthPublished}</p> : null}
-      {missingNotices > 0 ? <p role="status"><StatusBadge tone="warn">{missingNotices === 1 ? t('missingNoticesOne') : t('missingNotices', { n: missingNotices })}</StatusBadge> <ActionButton quiet path={`${A}/notification/retry`} label={t('createNotices')} /></p> : null}
-      {content}
+      {ownLayout ? content : <>{bar}{lead}{content}</>}
     </Kit>
   )
 }

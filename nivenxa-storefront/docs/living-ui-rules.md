@@ -130,11 +130,16 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 
 ## Steps
 
-- Work done in steps has one white card with numbered circles joined by a line. Every step is a link, and the current one is marked for screen readers.
-- Current: solid Peacock with a light Peacock ring; on phone, its part of the bar is Peacock. To fix: amber, with the count. Not started: outlined. Waiting: grey. Done: green with a tick. The status always stands in words under the name.
+- Work done in steps has one white card with numbered circles joined by a line: one row about 60px high, with the name and the status to the right of each circle. Every step is a link, and the current one is marked for screen readers.
+- Current: solid Peacock with a light Peacock ring; on phone, its part of the bar is Peacock. To fix: amber, with the count. Not started: outlined. Waiting: grey. Done: green with a tick. The status always stands in words beside the circle.
+- In the Check column of a list, a reason stands in a few words; the full sentence is in the To fix tile and shows when the pointer rests on it.
 - On phone: "Step 1 of 5", the name of the step, a bar in as many parts as there are steps, any step that needs fixing, and "All steps", which opens the full list.
-- The buttons of a step stand in one white bar at the end of the content, with "Step 1 of 5" on the left. The bar stays visible while long content scrolls. On phone it does not stay fixed and its buttons are full width. A step with another main action keeps its buttons where they are.
-- "To check" beside a step lists the open points as short sentences. If there are none, it says so.
+- **Step row.** Each step has a white row directly below the tabs, never in the tabs row, about 60px high with a thin bottom line. Left: "Step 2 of 5" in small grey text, then the name of the step and a short status, such as "Water readings · 19 of 25 entered, 6 to fix". Right: the step's buttons. The header, the tabs and this row stay in place while the content scrolls. Tablet uses the same row; there the amber reason, when there is one, takes its own line under the buttons. On the tablet step line the joining lines are left out, so the names have room and none is cut. There is no bar at the end of the page.
+- On phone, the buttons of the step stand in a white bar fixed just above the bottom menu, 44px high. While the on-screen keyboard is open the bar steps aside, so the field being typed in stays visible.
+- A step has at most one primary and one secondary button. When the primary cannot be used, it is greyed with a lock icon and the reason stands beside it in amber. A completed step shows only Reopen, as the secondary; if something changed afterwards, the warning and the button to confirm the step again.
+- A step with more main actions than that keeps its buttons where they are (in Prepare bills: step 3, beside Record water supply, and step 5, with Publish, Excel and PDF).
+- Points that need attention in every step, such as missing resident notices, stand in one slim amber line under the step line, with the action as text.
+- "To check" (step 1) or "To fix" (step 2) beside a step lists the open points as short sentences. If there are none, it says so.
 
 ## Forms in a side panel
 
@@ -236,7 +241,7 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - Measure what fits against the visible area of the browser, not the screen: a laptop of 1366x768 shows 1366x654.
 - No page may have two vertical scrollbars, and no page may scroll sideways.
 - Every screen must work on phone (under 768px), tablet (768 to 1199px) and laptop or larger (1200px and up).
-- Overview with four open items and five payments, and step 1 of Prepare bills, both fit there. Rows of open items are about 41px high and rows of payments about 38px.
+- Overview with four open items and five payments, and steps 1 and 2 of Prepare bills, fit there. In step 2 only the list of readings scrolls, inside its card, under fixed column headings; in windows under 600px high, on tablet and on phone the page scrolls instead. Rows of open items are about 41px high and rows of payments about 38px.
 - On a phone, two amounts stand side by side only if both fit on one line. What the apartment owes becomes full-width rows, with the label on the left and the amount on the right. An amount is never cut off or shrunk.
 - Touch targets are at least 44px on phone and tablet, also rows and buttons that are lower with a mouse.
 - Nothing may depend on hover alone.

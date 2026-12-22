@@ -27,7 +27,15 @@ test('links are never Peacock, and the selected menu item, tab, step and list ro
 })
 test('cards share one style: white, 20px corners and a shadow', () => {
   assert.deepEqual(LIVING_RADIUS, { card: 20, tile: 14, row: 12, list: 16 })
-  for (const f of ['Page', 'Steps', 'StepBar', 'Table', 'Kit', 'ui']) assert.ok(ui(`${f}.module.scss`).includes('@include card;'), f)
+  for (const f of ['Page', 'Steps', 'Table', 'Kit', 'ui']) assert.ok(ui(`${f}.module.scss`).includes('@include card;'), f)
+})
+test('the row of a step is a white row under the tabs, fixed with them, and its buttons sit above the bottom menu on a phone', () => {
+  const bar = ui('StepBar.module.scss')
+  assert.ok(!bar.includes('@include card;'), 'a row, not a card')
+  assert.ok(/position: sticky/.test(bar) && bar.includes('[data-section-tabs]') && /inset-block-start: \$tabs/.test(bar), 'sticky, under the sticky tabs')
+  assert.ok(/min-height: \$row/.test(bar) && /\$row: 60px/.test(bar), 'about 60px high')
+  assert.ok(/inset-block-end: calc\(56px/.test(bar) && bar.includes('html[data-nx-keyboard]'), 'phone: fixed above the bottom menu, out of the way of the keyboard')
+  assert.ok(!/inset-block-end: 0/.test(bar), 'never a bar at the end of the page')
 })
 test('the language list names each language in its own words and in English, with a letter of its script', () => {
   assert.deepEqual(LANGS.map((l) => [l.code, l.letter, l.native, l.english]), [['en', 'A', 'English', 'English'], ['te', 'అ', 'తెలుగు', 'Telugu'], ['hi', 'अ', 'हिन्दी', 'Hindi']])

@@ -15,15 +15,17 @@
 [data-state='done'] .status, .status[data-state='done'] { color: var(--nx-success); font-weight: 600; }
 .card a[aria-current] { .circle { background: var(--nx-current); border-color: var(--nx-current); color: var(--nx-on-current); box-shadow: 0 0 0 4px var(--nx-current-soft); } .name { font-weight: 600; } }
 
-// laptop and tablet: the circles in a row, joined by a line
+// laptop and tablet: one row about 60 px high, the name and the status to the right of each circle, the circles joined by a line
 .line {
-  padding: var(--nx-space-heading) var(--nx-space-label);
-  ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  li { position: relative; }
-  li + li::before { content: ''; position: absolute; inset-block-start: 19px; inset-inline: calc(-50% + 24px) calc(50% + 24px); height: 2px; background: var(--nx-border); }
-  a { display: grid; justify-items: center; align-content: start; gap: 6px; box-sizing: border-box; height: 100%; padding: 4px; border-radius: 8px; color: var(--nx-text); text-align: center; text-decoration: none;
+  padding: 6px var(--nx-space-card);
+  ol { display: flex; align-items: center; }
+  li { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
+  li:last-child { flex: 0 1 auto; }
+  li:not(:last-child)::after { content: ''; flex: 1 1 12px; min-width: 12px; height: 2px; margin-inline: 8px; background: var(--nx-border); }
+  a { display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 4px; border-radius: 8px; color: var(--nx-text); text-align: start; text-decoration: none;
     &:hover .name { text-decoration: underline; text-underline-offset: 3px; }
   }
+  .words { min-width: 0; }
 }
 .phone { display: none; }
 
@@ -47,3 +49,15 @@
   }
 }
 @media (forced-colors: active) { .bar span { border: 1px solid CanvasText; } .bar [data-now] { background: Highlight; } }
+// tablet: the same row; the joining lines give their room to the names, so no name is cut
+@media (min-width: 768px) and (max-width: 1199.98px) and (min-height: 500px) {
+  .line {
+    li { flex: 1 1 0; }
+    li:not(:last-child)::after { display: none; }
+    a { gap: 8px; }
+    .circle { width: 28px; height: 28px; }
+    .name { font-size: 0.8125rem; }
+    .status { font-size: 0.75rem; }
+    .words { overflow-wrap: anywhere; }
+  }
+}

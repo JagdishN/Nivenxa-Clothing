@@ -7,3 +7,8 @@
   li > :last-child { flex: none; }
 }
 .count { margin: 0; font-size: 0.875rem; color: var(--nx-text-secondary); }
+// One slim amber line under the step line: published bills without a notice, with the action as text
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-label); margin: 0; padding: 4px 12px; border-radius: 12px; background: var(--nx-warning-soft); color: var(--nx-warning); font-size: 0.875rem; font-weight: 600;
+  > svg { flex: none; }
+  button { color: var(--nx-text); }
+}
