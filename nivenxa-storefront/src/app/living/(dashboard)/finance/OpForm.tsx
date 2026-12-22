@@ -15,7 +15,7 @@ import { dayText, monthText } from '@/app/living/_ui/dates'
 import { COMMON } from '@/app/living/_ui/text/common'
 import s from '@/app/living/_ui/ui.module.scss'
 
-export interface OpField { name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'select' | 'checkbox' | 'slabs' | 'note'; options?: { value: string; label: string }[]; required?: boolean; hint?: string; initial?: string; list?: boolean; when?: { field: string; is: string[] }; missing?: string }
+export interface OpField { name: string; label: string; type?: 'text' | 'number' | 'date' | 'month' | 'select' | 'checkbox' | 'slabs' | 'note'; options?: { value: string; label: string }[]; required?: boolean; hint?: string; initial?: string; list?: boolean; when?: { field: string; is: string[] }; missing?: string; /** shown inside the box before the value, such as ₹ */ prefix?: string; /** the first, empty choice of a list */ placeholder?: string; /** another label (and missing text) while that choice has one of these values; the name and the value sent stay the same */ labelWhen?: { field: string; is: string[]; label: string; hint?: string; missing?: string } }
 // list: the chosen value "a,b" is sent as ["a", "b"]. when: shown only while that choice has one of these values; emptied when it is hidden, so it is never sent. missing: what to say beside the field when it
 // is empty (or not a number) on sending; nothing is sent then. type 'note': no field, a remark (its label) for a choice.
 /** A form that performs ONE finance API operation. It validates nothing the server does not also validate; it shows the server's refusal against the field it names. */
@@ -48,6 +48,7 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
   const [v, setV] = useState<Record<string, string | boolean>>(() => Object.fromEntries(fields.map((f) => [f.name, f.type === 'checkbox' ? false : (f.initial ?? '')])))
   const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string; field?: string } | null>(null)
   const [confirming, setConfirming] = useState(false), [missing, setMissing] = useState<string[]>([])
+  const named = (f: OpField): OpField => (f.labelWhen && f.labelWhen.is.includes(String(v[f.labelWhen.field])) ? { ...f, label: f.labelWhen.label, hint: f.labelWhen.hint ?? f.hint, missing: f.labelWhen.missing ?? f.missing } : f)
   const seen = (f: OpField, x: Record<string, string | boolean>) => !f.when || f.when.is.includes(String(x[f.when.field]))
   const id = (name: string) => `${uid}-${name}`.replace(/[^a-z0-9-]/gi, '-')
   /** The fields that must be filled in first; the first one gets the focus. */
@@ -80,16 +81,17 @@ export default function OpForm({ title, path, fields, submit, needsKey = false, 
   return (
     <form className={panel ? panelStyles.form : compact ? undefined : s.panel} onSubmit={(e) => { e.preventDefault(); if (!complete()) return; if (effect && !confirming) setConfirming(true); else if (!effect) void go() }} aria-label={title ?? submit}>
       {title ? <h3 style={{ marginTop: 0 }}>{title}</h3> : null}
-      {fields.map((f) => { if (!seen(f, v)) return null; if (f.type === 'note') return <p key={f.name} className={s.notice} role="note" style={{ marginTop: 0 }}>{f.label}</p>; const lacks = missing.includes(f.name), wrong = lacks || (!!res && !res.ok && res.field === f.name), described = [f.hint ? id(f.name) + '-h' : '', wrong ? id(f.name) + '-e' : ''].filter(Boolean).join(' ') || undefined; return (
+      {fields.map(named).map((f) => { if (!seen(f, v)) return null; if (f.type === 'note') return <p key={f.name} className={s.notice} role="note" style={{ marginTop: 0 }}>{f.label}</p>; const lacks = missing.includes(f.name), wrong = lacks || (!!res && !res.ok && res.field === f.name), described = [f.hint ? id(f.name) + '-h' : '', wrong ? id(f.name) + '-e' : ''].filter(Boolean).join(' ') || undefined; return (
         <div className={s.field} key={f.name}>
           {f.type === 'slabs' ? null : f.type === 'checkbox'
             ? <label htmlFor={id(f.name)} className={s.check}><input id={id(f.name)} type="checkbox" checked={!!v[f.name]} onChange={(e) => upd({ ...v, [f.name]: e.target.checked })} /> {f.label}</label>
             : <label htmlFor={id(f.name)}>{f.label}{f.required ? ` ${t('required')}` : ''}</label>}
           {f.type === 'slabs' ? <SlabEditor id={id(f.name)} label={f.label} value={String(v[f.name])} onChange={(x) => upd({ ...v, [f.name]: x })} /> : null}
           {f.type === 'select'
-            ? <select id={id(f.name)} className={s.select} aria-describedby={described} aria-invalid={wrong || undefined} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })}><option value="">{t('choose')}</option>{f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+            ? <select id={id(f.name)} className={s.select} aria-describedby={described} aria-invalid={wrong || undefined} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })}><option value="">{f.placeholder ?? t('choose')}</option>{f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
             : f.type === 'checkbox' || f.type === 'slabs' ? null
             : f.type === 'month' && kit ? <MonthField id={id(f.name)} value={String(v[f.name])} clear={!f.required} onChange={(x) => upd({ ...v, [f.name]: x })} describedBy={described} invalid={wrong} />
+            : f.prefix ? <span className={panelStyles.prefixed}><span aria-hidden="true">{f.prefix}</span><input id={id(f.name)} className={s.input} type="text" inputMode={f.type === 'number' ? 'decimal' : undefined} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })} aria-describedby={described} aria-invalid={wrong || undefined} /></span>
             : <input id={id(f.name)} className={s.input} type={f.type === 'date' ? 'date' : 'text'} inputMode={f.type === 'number' ? 'decimal' : f.type === 'month' ? 'numeric' : undefined} placeholder={f.type === 'month' ? t('monthHint') : undefined} value={String(v[f.name])} onChange={(e) => upd({ ...v, [f.name]: e.target.value })} aria-describedby={described} aria-invalid={wrong || undefined} />}
           {f.hint ? <span id={id(f.name) + '-h'} className={s.sub}>{f.hint}</span> : null}
           {wrong ? <span id={id(f.name) + '-e'} className={s.fieldError} role="alert">{lacks ? f.missing : res?.message}</span> : null}

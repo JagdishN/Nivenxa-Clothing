@@ -49,6 +49,8 @@
   }
 }
 @media (forced-colors: active) { .bar span { border: 1px solid CanvasText; } .bar [data-now] { background: Highlight; } }
+// the short name of a step is shown only on a tablet, where the row is narrow
+.short { display: none; }
 // tablet: the same row; the joining lines give their room to the names, so no name is cut
 @media (min-width: 768px) and (max-width: 1199.98px) and (min-height: 500px) {
   .line {
@@ -58,6 +60,8 @@
     .circle { width: 28px; height: 28px; }
     .name { font-size: 0.8125rem; }
     .status { font-size: 0.75rem; }
-    .words { overflow-wrap: anywhere; }
+    .words { overflow-wrap: normal; hyphens: none; } // a name breaks only between words
+    .long { display: none; }
+    .short { display: inline; }
   }
 }

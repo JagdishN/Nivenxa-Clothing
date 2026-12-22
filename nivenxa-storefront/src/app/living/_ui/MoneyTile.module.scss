@@ -12,6 +12,7 @@
 .due { background: var(--nx-money-due-soft); dt, dd { color: var(--nx-money-due); } }
 .advance { background: var(--nx-money-advance-soft); dt { color: var(--nx-money-advance-label); } dd { color: var(--nx-money-advance); } }
 .collect { background: var(--nx-money-collect-soft); dt { color: var(--nx-money-collect-label); } dd { color: var(--nx-money-collect); } }
+.count { font-variant-numeric: tabular-nums; }
 .none { background: var(--nx-money-none-soft); dt { color: var(--nx-money-none-label); } dd { color: var(--nx-money-none); } }
 
 @media #{$phone} {

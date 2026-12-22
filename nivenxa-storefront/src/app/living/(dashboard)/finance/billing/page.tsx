@@ -3,15 +3,17 @@ import { requireMembership } from '@/lib/living/auth'
 import { getFlatNumbers } from '@/lib/living/queries'
 import { readView, type FinanceViewName } from '@/lib/living/api/finance'
 import { runOperation } from '@/lib/living/api/operations'
-import { ErrorState, Money, Notice, Section, StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import { ErrorState, Money, Notice, StatusBadge, type Tone } from '@/app/living/_ui/ui'
 import { ButtonLink, Buttons } from '@/app/living/_ui/Button'
 import Kit from '@/app/living/_ui/Kit'
-import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import { Empty, PageTop } from '@/app/living/_ui/PageTop'
 import HeaderMonth from '@/app/living/_ui/HeaderMonth'
 import { Card } from '@/app/living/_ui/Page'
 import SidePanel from '@/app/living/_ui/SidePanel'
 import Steps, { type StepState } from '@/app/living/_ui/Steps'
 import StepBar from '@/app/living/_ui/StepBar'
+import SplitButton, { type SplitAction } from '@/app/living/_ui/SplitButton'
+import MoneyTile, { MoneyTiles } from '@/app/living/_ui/MoneyTile'
 import Icon from '@/app/living/_ui/Icon'
 import Explain from '@/app/living/_ui/Explain'
 import Table from '@/app/living/_ui/Table'
@@ -25,7 +27,8 @@ import { CHARGE_WAYS, waysWith } from './charge'
 import b from './Billing.module.scss'
 import { getLang } from '@/lib/living/i18n'
 import { readinessDetail, readinessText } from '@/lib/living/messages'
-import { formatCurrency } from '@/lib/living/format'
+import { formatCurrency, formatInstant } from '@/lib/living/format'
+import { getApartmentRegion } from '@/lib/living/region'
 import { BILLING } from '@/app/living/_ui/text/billing'
 import { COMMON } from '@/app/living/_ui/text/common'
 import { translator } from '@/app/living/_ui/i18n'
@@ -44,6 +47,8 @@ interface Calc { period_id: string | null; period_status: string | null; calcula
 interface Workspace { month: string; water_applicable: boolean; steps: Step[]; maintenance: Calc; water: Calc; publish_blockers: { code: string; message: string }[]; can_publish: boolean }
 const BASE = '/living/finance/billing'
 const TONE: Record<string, Tone> = { blocker: 'warn', warning: 'warn', info: 'info' }
+/** the source kinds whose quantity is a count of tanker loads (biz_water_sources.kind) */
+const TANKER = ['public_tanker', 'private_tanker']
 const SEV = { blocker: 'mustFix', warning: 'check', info: 'forInfo' } as const
 type TB = ReturnType<typeof translator<typeof BILLING>>
 const stepLabel = (t: TB, k: string) => t(`s_${k}` as keyof typeof BILLING)
@@ -100,16 +105,10 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   const missingNotices = gv.ok ? (gv.value as Row[]).reduce((a, g) => a + num(g.missing), 0) : 0
   const lead = <>
     <Steps label={t('steps')} active={wanted} where={where} allSteps={t('allSteps')} help={<Explain title={navTitle(lang, 'monthlyBilling')}>{t('lead')}</Explain>}
-      steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), href: `${BASE}?step=${k}&month=${monthKey(month)}`, state: st.state, status: st.text } })} />
+      steps={visible.map((k) => { const st = status(k); return { id: k, label: stepLabel(t, k), short: t(`sh_${k}` as keyof typeof BILLING), href: `${BASE}?step=${k}&month=${monthKey(month)}`, state: st.state, status: st.text } })} />
     {missingNotices > 0 ? <p role="status" className={b.notice}><Icon name="alert" size={18} /><span>{missingNotices === 1 ? t('missingNoticesOne') : t('missingNotices', { n: missingNotices })}</span> <ActionButton link path={`${A}/notification/retry`} label={t('createNotices')} /></p> : null}
     {monthPublished ? <p>{monthPublished}</p> : null}
   </>
-  const issues = (items: Item[]) => items.length === 0 ? <p className={s.sub}>{t('nothingToFix')}</p> : (
-    <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>{items.map((i, n) => (
-      <li key={n} style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', padding: '0.4rem 0', borderBottom: '1px solid var(--nx-border)' }}>
-        <StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge><span style={{ flex: 1 }}>{readinessText(i, lang, formatCurrency)}{readinessDetail(i, lang) ? <span className={s.sub}> ({readinessDetail(i, lang)})</span> : null}</span>
-        {i.code === 'utility_estimate_available' && i.fault_id ? <ActionButton quiet path={`${A}/utility-fault/apply-estimate`} body={{ faultId: i.fault_id, month }} label={t('applyEstimate')} /> : null}
-      </li>))}</ul>)
 
   if (wanted === 'common_maintenance') {
     const st = stepOf('common_maintenance') as Step
@@ -162,33 +161,85 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
   } else if (wanted === 'water_supply') {
     const st = stepOf('water_supply') as Step
     const [sources, supply] = await Promise.all([get('waterSources'), get('waterSupply', { month })])
-    content = <Stack sides><Section title={t('wsTitle', { month: monthLabel(month) })}><Stack>
-      <Table caption={t('supplyEntries')} rows={supply} rowKey={(x) => String(x.id)} empty={<Empty icon="receipt" text={t('noSupply')} />} columns={[
-        { key: 'n', label: t('colNote'), render: (x) => x.note ?? '' },
-        { key: 'q', label: t('colQuantity'), numeric: true, render: (x) => x.quantity },
-        { key: 'c', label: t('colCost'), numeric: true, part: 'amount', render: (x) => <Money value={x.cost} /> },
-      ]} />
-      <div><h3>{t('itemsTitle')}</h3>{issues(st.items)}</div>
-      <p className={s.sub}>{t('tariffNote')} <Link href={`/living/finance/water?tab=tariff&month=${monthKey(month)}`}>{t('waterConfig')}</Link></p>
-      <StepMark apartmentId={apartment.id} month={month} step="water_supply" marked={st.marked} stale={st.stale} blockers={st.blockers} />
-    </Stack></Section>
-    <OpForm title={t('recordSupply')} path={`${A}/water/add-supply`} submit={t('addSupply')} fixed={{ month }} fields={[
-      { name: 'sourceId', label: t('fSource'), type: 'select', required: true, options: sources.map((x) => ({ value: String(x.source_id), label: `${x.name} (${String(x.kind).replace('_', ' ')})` })) }, { name: 'quantity', label: t('fQuantity'), type: 'number', required: true }, { name: 'cost', label: t('fCost'), type: 'number', required: true }, { name: 'note', label: t('fNote') }]} />
-    </Stack>
+    const sourceName = new Map(sources.map((x) => [String(x.source_id), String(x.name)]))
+    // a tanker source counts loads (its name gives the size); other sources have no unit of their own, so the number stands alone
+    const tankers = sources.filter((x) => TANKER.includes(String(x.kind))).map((x) => String(x.source_id))
+    const qty = (x: Row) => { const q = Number(x.quantity), n = q.toLocaleString('en-IN'); return !tankers.includes(String(x.source_id)) ? n : q === 1 ? t('tankerOne') : t('tankerMany', { n }) }
+    const n = supply.length, entries = n === 1 ? t('supplyOne') : t('supplyMany', { n })
+    // a published month takes no new supply (the water period is closed for it)
+    const closed = w.water.calculation === 'published' || ['published', 'collection', 'closed'].includes(String(w.water.period_status ?? ''))
+    const add = closed ? null : <SidePanel kind="secondary" icon="plus" label={t('addSupply')} sub={monthLabel(month)}>
+      <OpForm path={`${A}/water/add-supply`} submit={t('addSupply')} closeAfter fixed={{ month }} fields={[
+        { name: 'sourceId', label: t('fSource'), type: 'select', placeholder: t('chooseSource'), missing: t('needSource'), options: sources.map((x) => ({ value: String(x.source_id), label: `${x.name} (${String(x.kind).replace('_', ' ')})` })) },
+        { name: 'quantity', label: t('fQty'), type: 'number', missing: t('needQuantity'), labelWhen: { field: 'sourceId', is: tankers, label: t('fTankers'), hint: t('hTankers'), missing: t('needTankers') } },
+        { name: 'cost', label: t('fCost'), type: 'number', prefix: '₹', missing: t('needCost') },
+        { name: 'note', label: t('fNoteOpt'), hint: t('hNote') }]} />
+    </SidePanel>
+    content = <div className={b.fill}><Card icon={['billing', 'truck']} title={t('boughtTitle')} line={t('boughtLine', { month: monthLabel(month) })} actions={<div className={b.headEnd}>{n ? <p className={b.count}>{n === 1 ? t('entryOne') : t('entryMany', { n })}</p> : null}{add}</div>}>
+      {n === 0 ? <div className={b.none}><p>{t('noBought')}</p><p className={s.sub}>{t('noBoughtHint')}</p></div>
+        : <Table plain caption={t('boughtTitle')} rows={supply} rowKey={(x) => String(x.id)} totalLabel={t('total')} columns={[
+          { key: 's', label: t('colSource'), render: (x) => sourceName.get(String(x.source_id)) ?? '–' },
+          { key: 'q', label: t('colQuantity'), numeric: true, render: qty },
+          { key: 'c', label: t('colCost'), numeric: true, part: 'amount', total: <Money value={supply.reduce((a, x) => a + num(x.cost), 0)} />, render: (x) => <Money value={x.cost} /> },
+          { key: 'n', label: t('colNote'), render: (x) => (x.note ? String(x.note) : '–') },
+        ]} />}
+      {st.items.length ? <ul className={b.warns}>{st.items.map((i, k) => (
+        <li key={k}><Icon name="alert" size={18} /><span>{readinessText(i, lang, formatCurrency)}{readinessDetail(i, lang) ? <span className={b.detail}> ({readinessDetail(i, lang)})</span> : null}</span>
+          {i.code === 'utility_estimate_available' && i.fault_id ? <ActionButton quiet path={`${A}/utility-fault/apply-estimate`} body={{ faultId: i.fault_id, month }} label={t('applyEstimate')} /> : null}<StatusBadge tone={TONE[i.severity]}>{c(SEV[i.severity])}</StatusBadge></li>))}</ul> : null}
+      <p className={b.rules}><Icon name="info" size={20} /><span>{t('rulesLine')}</span><Link href={`/living/finance/water?tab=tariff&month=${monthKey(month)}`}>{t('waterRates')}<Icon name="chevronRight" size={16} /></Link></p>
+    </Card></div>
+    const own = status('water_supply')
+    bar = <StepMark apartmentId={apartment.id} month={month} step="water_supply" marked={st.marked} stale={st.stale} blockers={st.blockers} bar={{ where, name: stepLabel(t, 'water_supply'), status: own.text === t('stNotStarted') ? entries : `${entries}, ${own.text}` }} />
   } else if (wanted === 'calculate') {
     const blocked = w.steps.filter((x) => x.blockers > 0)
-    const why = blocked.length ? t('resolveIn', { steps: blocked.map((x) => stepLabel(t, x.step)).join(', ') }) : null
+    const readings = stepOf('meter_readings')?.blockers ?? 0
+    const why = !blocked.length ? null : blocked.length === 1 && blocked[0].step === 'meter_readings' ? (readings === 1 ? t('fixReadingsFirstOne') : t('fixReadingsFirst', { n: readings })) : anyBlockers === 1 ? t('resolveFirstOne') : t('resolveFirst', { n: anyBlockers })
     const snap = w.water.snapshot
-    bar = <CalculateControl apartmentId={apartment.id} month={month} state={(invalidated(w.maintenance) || (w.water_applicable && invalidated(w.water)) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none')} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} bar={barOf('calculate')} />
-    content = <Section title={t('calcTitle', { month: monthLabel(month) })}><Stack>
-      <div className={s.cards}>
-        <StatCard label={t('maintBills')} value={<StatusBadge tone={w.maintenance.calculation === 'fresh' || w.maintenance.calculation === 'published' ? 'ok' : w.maintenance.calculation === 'stale' ? 'warn' : 'neutral'}>{calcText[calcState(w.maintenance)] ?? ''}</StatusBadge>} />
-        {w.water_applicable ? <StatCard label={t('waterBills')} value={<StatusBadge tone={w.water.calculation === 'fresh' || w.water.calculation === 'published' ? 'ok' : w.water.calculation === 'stale' ? 'warn' : 'neutral'}>{calcText[calcState(w.water)] ?? ''}</StatusBadge>} /> : null}
+    const pid = w.maintenance.period_id
+    const [charges, supply, flats, region] = await Promise.all([pid ? get('charges', { period_id: pid }) : Promise.resolve([] as Row[]), w.water_applicable ? get('waterSupply', { month }) : Promise.resolve([] as Row[]), getFlatNumbers(supabase, apartment.id, switched), getApartmentRegion(supabase, apartment.id, today)])
+    const state = invalidated(w.maintenance) || (w.water_applicable && invalidated(w.water)) ? 'stale' : calcDone ? (w.maintenance.calculation === 'published' ? 'published' : 'fresh') : 'none'
+    const own = state === 'published' ? t('stPublished') : state === 'fresh' ? t('stCalculated') : state === 'stale' ? t('stOutOfDate') : t('stNotCalculated')
+    bar = <CalculateControl apartmentId={apartment.id} month={month} state={state} canCalculate={anyBlockers === 0 && w.maintenance.calculation !== 'published'} why={why} bar={{ where, name: stepLabel(t, 'calculate'), status: own }} />
+    const tone = (c: Calc): Tone => (c.calculation === 'fresh' || c.calculation === 'published' ? 'ok' : c.calculation === 'stale' ? 'warn' : 'neutral')
+    const chargeText = charges.length === 0 ? t('noCharges') : charges.length === 1 ? t('chargeOne') : t('chargeMany', { n: charges.length })
+    const shared = charges.reduce((a, x) => a + num(x.total_amount), 0)
+    const maintLine = !pid ? t('noPeriodYet') : charges.length && charges.every((x) => x.total_amount !== null) && flats.length ? t('maintShare', { amount: formatCurrency(shared), n: flats.length }) : chargeText
+    const supplyBlockers = stepOf('water_supply')?.blockers ?? 0
+    const waterLine = readings > 0 ? (readings === 1 ? t('waitingReadingOne') : t('waitingReadings', { n: readings })) : supplyBlockers > 0 ? (supplyBlockers === 1 ? t('toFixOne') : t('toFixMany', { n: supplyBlockers })) : snap ? t('waterBilledLine', { amount: formatCurrency(num(snap.recoverable)) }) : t('waterReadyLine')
+    const latest = [w.maintenance.calculated_at, w.water_applicable ? w.water.calculated_at : null].filter((x): x is string => !!x).sort().at(-1)
+    const sub = (k: string, st: Step) => {
+      const fix = st.blockers === 1 ? t('toFixOne') : t('toFixMany', { n: st.blockers })
+      if (k === 'common_maintenance') return st.blockers ? `${chargeText}, ${fix}` : chargeText
+      if (k === 'meter_readings') return st.blockers ? (st.blockers === 1 ? t('readingsToFixOne') : t('readingsToFix', { n: st.blockers })) : stepState(st, t).text
+      const entries = supply.length === 1 ? t('supplyOne') : t('supplyMany', { n: supply.length })
+      return st.blockers ? `${entries}, ${fix}` : entries
+    }
+    const prep = ['common_maintenance', ...(w.water_applicable ? ['meter_readings', 'water_supply'] : [])]
+    const gap = snap ? num(snap.gap) : 0
+    content = <div className={`${b.fill} ${b.calc}`}>
+      <div className={b.two}>
+        <Card icon={['billing', 'receipt']} title={t('maintBills')} line={maintLine} actions={<StatusBadge tone={tone(w.maintenance)}>{calcText[calcState(w.maintenance)] ?? ''}</StatusBadge>}><></></Card>
+        {w.water_applicable ? <Card icon={['water', 'drop']} title={t('waterBills')} line={waterLine} actions={<StatusBadge tone={tone(w.water)}>{calcText[calcState(w.water)] ?? ''}</StatusBadge>}><></></Card> : null}
       </div>
-      {snap ? <><h3>{t('waterCost')}</h3>
-        <div className={s.cards}><StatCard label={t('actualWater')} value={<Money value={snap.total_cost} />} /><StatCard label={t('billedToFlats')} value={<Money value={snap.recoverable} />} /><StatCard label={t('gap')} value={<Money value={snap.gap} />} /><StatCard label={t('commonUnits')} value={snap.common_units} /></div>
-        {num(snap.gap) !== 0 ? <p className={s.sub}>{t('gapNote')} <Link href={`/living/finance/water?tab=approvals&month=${monthKey(month)}`}>{t('waterApprovals')}</Link></p> : null}</> : null}
-    </Stack></Section>
+      {latest ? <p className={b.last}>{t('lastCalc', { when: formatInstant(latest, region.zone, lang) })}</p> : null}
+      <div className={`${b.two} ${b.lower}`}>
+        {blocked.length ? <Card icon={['attention', 'alert']} title={t('beforeTitle')} line={t('beforeLine')} actions={<StatusBadge tone="warn">{t('stToFix', { n: blocked.length })}</StatusBadge>}>
+          <ol className={b.prep}>{prep.map((k, i) => { const st = stepOf(k) as Step; return (
+            <li key={k}><span className={st.blockers ? `${b.num} ${b.numFix}` : b.num} aria-hidden="true">{i + 1}</span><span className={b.prepName}><strong>{stepLabel(t, k)}</strong><span>{sub(k, st)}</span></span>
+              {st.blockers ? <Link href={`${BASE}?step=${k}&month=${monthKey(month)}`}>{t(`fix_${k}` as keyof typeof BILLING)}<Icon name="chevronRight" size={16} /></Link>
+                : <span className={b.prepState}>{st.marked === 'complete' && !st.stale ? t('stComplete') : t('notMarked')}</span>}</li>) })}</ol>
+        </Card> : null}
+        {w.water_applicable ? <Card icon={['water', 'drop']} title={t('waterCost')} actions={snap ? undefined : <p className={b.count}>{t('shownAfter')}</p>}>
+          {snap ? <><div className={b.tiles4}><MoneyTiles>
+            <MoneyTile kind="plain" label={t('waterCostPaid')} value={snap.total_cost} />
+            <MoneyTile kind="collect" label={t('billedToFlats')} value={snap.recoverable} />
+            {gap > 0 ? <MoneyTile kind="due" label={t('notYetBilled')} value={gap} /> : <MoneyTile kind="collect" label={t('billedAbove')} value={gap === 0 ? 0 : -gap} />}
+            <MoneyTile kind="plain" count label={t('commonUnits')} value={snap.common_units} />
+          </MoneyTiles></div>
+          {gap !== 0 ? <p className={s.sub}>{t('gapNote')} <Link href={`/living/finance/water?tab=approvals&month=${monthKey(month)}`}>{t('waterApprovals')}</Link></p> : null}</> : null}
+        </Card> : null}
+      </div>
+    </div>
   } else {
     const [cons, pr] = await Promise.all([get('billingConsolidated', { month }, { all: true, order: 'flat_no' }), runOperation(supabase, 'apartment', apartment.id, 'adjustment/preview', { month }, null)])
     const sum = (rows: Row[], k: string) => rows.reduce((a, x) => a + num(x[k]), 0)
@@ -207,12 +258,65 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
     const order = pv?.priority === 'advance_first' ? t('orderAdvFirst') : t('orderReimbFirst')
     const summary = { apartment: apartment.name ?? '', monthLabel: monthLabel(month), flats: cons.length, maintenance: sum(cons, 'maintenance'), recovery: sum(cons, 'recovery'), water: sum(cons, 'water'), newCharges: sum(cons, 'new_charges'), previousDues: sum(cons, 'previous_outstanding'), netPayable: sum(cons, 'net_payable'), creditsAvailable: sum(cons, 'advance_available'), reimbursementPending: sum(cons, 'reimbursement_pending'), faultAdjustments: sum(cons, 'fault_adjustments') }
     const kind = (k: string) => (k.startsWith('water') ? t('kindWater') : k.endsWith('recovery') ? t('kindRecovery') : t('kindRegular'))
-    content = <Section title={t('reviewTitle', { month: monthLabel(month) })}><Stack>
+    const exportHref = (f: string) => `/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=${f}`
+    const files: SplitAction[] = cons.length ? [{ id: 'xlsx', label: t('downloadExcel'), href: exportHref('xlsx'), file: true }, { id: 'pdf', label: t('downloadPdf'), href: exportHref('pdf'), file: true }] : []
+    const pb = w.publish_blockers[0]
+    const pubWhy = pb ? (pb.code.endsWith('not_calculated') ? t('calcFirst') : pb.code.endsWith('_stale') ? t('recalcFirst') : readinessText(pb as never, lang, formatCurrency)) : (!mOk || !wOk ? t('notReconciled') : null)
+    const reviewBar = { where, name: stepLabel(t, 'review'), status: published ? t('stPublished') : t('stNotPublished') }
+    bar = published ? <StepBar {...reviewBar} label={t('stepProgress')}>{files.length ? <SplitButton kind="secondary" actions={files} /> : null}</StepBar>
+      : <PublishMonth apartmentId={apartment.id} month={month} summary={summary} adjustments={adjustments} enabled={w.can_publish && mOk && wOk && cons.length > 0} why={pubWhy ?? (cons.length ? null : t('calcFirst'))} bar={reviewBar} download={files} />
+    const change = <Link href="/living/finance/adjustments" aria-label={`${t('change')}: ${t('adjLink')}`}>{t('change')}<Icon name="chevronRight" size={16} /></Link>
+    const adjPanel = pv && pv.enabled ? <SidePanel kind="text" label={t('seeAdj')} title={t('adjPreviewTitle')} sub={monthLabel(month)}><div className={b.adjPanel}>
+      <Notice tone="info">{t('adjOnLead', { order })}</Notice>
+      {full ? <><Notice tone="warn"><strong>{t('projected')}.</strong> {t('projectedNote')}</Notice>
+        <h3 className={s.sectionTitle}>{t('adjTotals')}</h3>
+        <MoneyTiles>
+          <MoneyTile kind="plain" label={`${t('colOriginal')} · ${t('projected')}`} value={tot('original_bill')} />
+          <MoneyTile kind="plain" label={`${t('colRAdj')} · ${t('projected')}`} value={tot('reimbursement_adjustment')} />
+          <MoneyTile kind="plain" label={`${t('colAAdj')} · ${t('projected')}`} value={tot('advance_adjustment')} />
+          <MoneyTile kind="collect" label={`${t('colFinal')} · ${t('projected')}`} value={tot('final_payable')} />
+        </MoneyTiles></> : null}
+      <Table<Row> caption={full ? `${t('adjPreviewTitle')} (${t('projected')})` : t('adjPreviewTitle')} rows={adjRows} rowKey={(f) => String(f.flat_id)} empty={<Empty icon="wallet" text={t('adjNone')} />} columns={full ? [
+        { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
+        { key: 'orig', label: t('colOriginal'), numeric: true, render: (f) => <Money value={f.original_bill} /> },
+        { key: 'prev', label: t('colEarlier'), numeric: true, render: (f) => <Money value={f.previous_owed} /> },
+        { key: 'ro', label: t('colROpen'), numeric: true, render: (f) => <Money value={f.reimbursement_opening} /> },
+        { key: 'ra', label: t('colRAdj'), numeric: true, render: (f) => <Money value={f.reimbursement_adjustment} /> },
+        { key: 'rc', label: t('colRClose'), numeric: true, render: (f) => <Money value={f.reimbursement_closing} /> },
+        { key: 'ao', label: t('colAOpen'), numeric: true, render: (f) => <Money value={f.advance_opening} /> },
+        { key: 'aa', label: t('colAAdj'), numeric: true, render: (f) => <Money value={f.advance_adjustment} /> },
+        { key: 'ac', label: t('colAClose'), numeric: true, render: (f) => <Money value={f.advance_closing} /> },
+        { key: 'fin', label: t('colFinal'), numeric: true, part: 'amount', render: (f) => <strong><Money value={f.final_payable} /></strong> },
+      ] : [
+        { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
+        { key: 'owed', label: t('colOwed'), numeric: true, render: (f) => <Money value={f.owed_after_publication} /> },
+        { key: 'ra', label: t('colReimbAvail'), numeric: true, render: (f) => <Money value={f.reimbursement_available} /> },
+        { key: 'ru', label: t('colReimbUsed'), numeric: true, render: (f) => <Money value={f.reimbursement_used} /> },
+        { key: 'aa', label: t('colAdvAvail'), numeric: true, render: (f) => <Money value={f.advance_available} /> },
+        { key: 'au', label: t('colAdvUsed'), numeric: true, render: (f) => <Money value={f.advance_used} /> },
+        { key: 'left', label: t('colLeft'), numeric: true, part: 'amount', render: (f) => <strong><Money value={f.left_to_pay} /></strong> },
+      ]} />
+      <p className={s.sub}>{t('adjAfterNote')}</p>
+    </div></SidePanel> : null
+    const adjLine = !pv ? <span className={b.warn}><Icon name="alert" size={18} />{t('adjPreviewFailed')} {change}</span>
+      : <span className={b.adj}>{pv.enabled ? t('adjOnShort') : t('adjOffShort')} {adjPanel}{change}</span>
+    content = <div className={`${b.fill} ${b.review}`}><Card icon={['billing', 'receipt']} title={cons.length === 1 ? t('billsForOne') : t('billsFor', { n: cons.length })} line={published ? t('publishedNote') : undefined}
+      actions={published ? <StatusBadge tone="ok">{t('stPublished')}</StatusBadge> : cons.length ? <p className={b.count}>{t('openFlat')}</p> : undefined}>
       {cons.length === 0 ? <Empty icon="receipt" text={t('nothingToReview')} action={<ButtonLink href={`${BASE}?step=calculate&month=${monthKey(month)}`}>{stepLabel(t, 'calculate')}</ButtonLink>} /> : <>
-        <div className={s.cards}><StatCard label={t('flats')} value={cons.length} /><StatCard label={t('maintenance')} value={<Money value={summary.maintenance + summary.recovery} />} /><StatCard label={t('water')} value={<Money value={summary.water} />} /><StatCard label={t('newCharges')} value={<Money value={summary.newCharges} />} /><StatCard label={t('earlierDues')} value={<Money value={summary.previousDues} />} /><StatCard label={t('netPayable')} value={<Money value={summary.netPayable} />} /></div>
-        <p role="group" aria-label={t('reconciliation')}><StatusBadge tone={mOk ? 'ok' : 'bad'}>{mOk ? t('mOk') : t('mBad')}</StatusBadge> {w.water_applicable ? <StatusBadge tone={wOk ? 'ok' : 'bad'}>{wOk ? t('wOk') : t('wBad')}</StatusBadge> : null}</p>
-        <Table caption={t('oneBillPerFlat')} rows={cons} rowKey={(x) => String(x.flat_id)} columns={[
-          { key: 'flat', label: t('flat'), render: (x) => <details><summary>{x.flat_no}</summary>
+        <div className={b.five}><MoneyTiles>
+          <MoneyTile kind="plain" label={t('maintenance')} value={summary.maintenance + summary.recovery} />
+          <MoneyTile kind="plain" label={t('water')} value={summary.water} />
+          <MoneyTile kind="plain" label={t('newCharges')} value={summary.newCharges} />
+          <MoneyTile kind="due" label={t('earlierDues')} value={summary.previousDues} />
+          <MoneyTile kind="collect" label={t('netPayable')} value={summary.netPayable} />
+        </MoneyTiles></div>
+        <div className={b.checks} role="group" aria-label={t('reconciliation')}>
+          {mOk ? <span className={b.ok}><Icon name="check" size={18} />{t('mOkShort')}</span> : <span className={b.warn}><Icon name="alert" size={18} />{t('mBad')}</span>}
+          {w.water_applicable ? (wOk ? <span className={b.ok}><Icon name="check" size={18} />{t('wOkShort')}</span> : <span className={b.warn}><Icon name="alert" size={18} />{t('wBad')}</span>) : null}
+          {adjLine}
+        </div>
+        <Table plain caption={t('oneBillPerFlat')} rows={cons} rowKey={(x) => String(x.flat_id)} columns={[
+          { key: 'flat', label: t('flat'), render: (x) => <details className={b.made}><summary>{x.flat_no}</summary>
             <ul className={s.plainList}>{(x.items as unknown as { kind: string; description: string; amount: number; inputs: unknown }[]).map((i, n) => <li key={n}>{systemLabel(i.description, lang)}: <Money value={i.amount} /> <span className={s.sub}>({kind(String(i.kind))}{explainInputs(i.inputs, lang) ? `; ${explainInputs(i.inputs, lang)}` : ''})</span></li>)}
               {num(x.fault_adjustments) !== 0 ? <li>{t('faultCharges')}: <Money value={x.fault_adjustments} /></li> : null}
               {pv && !pv.enabled && num(x.advance_available) > 0 ? <li>{t('advNotApplied')}: <Money value={x.advance_available} /></li> : null}
@@ -221,53 +325,11 @@ export default async function MonthlyBillingPage({ searchParams }: { searchParam
           { key: 'r', label: t('recovery'), numeric: true, render: (x) => <Money value={x.recovery} /> },
           { key: 'w', label: t('water'), numeric: true, render: (x) => <Money value={x.water} /> },
           { key: 'n', label: t('newCharges'), numeric: true, render: (x) => <Money value={x.new_charges} /> },
-          { key: 'e', label: t('earlierDues'), numeric: true, render: (x) => <Money value={x.previous_outstanding} /> },
+          { key: 'e', label: t('earlierDues'), numeric: true, render: (x) => (num(x.previous_outstanding) > 0 ? <span className={b.due}><Money value={x.previous_outstanding} /></span> : <Money value={x.previous_outstanding} />) },
           { key: 'p', label: t('netPayable'), numeric: true, part: 'amount', render: (x) => <strong><Money value={x.net_payable} /></strong> },
         ]} />
-
-        <section className={s.section} aria-labelledby="adj-prev-h">
-          <div className={s.sectionHead}><h3 className={s.sectionTitle} id="adj-prev-h">{t('adjPreviewTitle')}</h3><Link href="/living/finance/adjustments">{t('adjLink')}</Link></div>
-          {!pv ? <Notice tone="warn">{t('adjPreviewFailed')}</Notice>
-            : !pv.enabled ? <Notice tone="neutral">{t('adjOff')}</Notice>
-            : <>
-              <Notice tone="info">{t('adjOnLead', { order })}</Notice>
-              {full ? <><Notice tone="warn"><strong>{t('projected')}.</strong> {t('projectedNote')}</Notice>
-                <h4 className={s.sectionTitle}>{t('adjTotals')}</h4>
-                <div className={s.cards}>
-                  <StatCard label={`${t('colOriginal')} · ${t('projected')}`} value={<Money value={tot('original_bill')} />} />
-                  <StatCard label={`${t('colRAdj')} · ${t('projected')}`} value={<Money value={tot('reimbursement_adjustment')} />} />
-                  <StatCard label={`${t('colAAdj')} · ${t('projected')}`} value={<Money value={tot('advance_adjustment')} />} />
-                  <StatCard label={`${t('colFinal')} · ${t('projected')}`} value={<Money value={tot('final_payable')} />} />
-                </div></> : null}
-              <Table<Row> caption={full ? `${t('adjPreviewTitle')} (${t('projected')})` : t('adjPreviewTitle')} rows={adjRows} rowKey={(f) => String(f.flat_id)} empty={<Empty icon="wallet" text={t('adjNone')} />} columns={full ? [
-                { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
-                { key: 'orig', label: t('colOriginal'), numeric: true, render: (f) => <Money value={f.original_bill} /> },
-                { key: 'prev', label: t('colEarlier'), numeric: true, render: (f) => <Money value={f.previous_owed} /> },
-                { key: 'ro', label: t('colROpen'), numeric: true, render: (f) => <Money value={f.reimbursement_opening} /> },
-                { key: 'ra', label: t('colRAdj'), numeric: true, render: (f) => <Money value={f.reimbursement_adjustment} /> },
-                { key: 'rc', label: t('colRClose'), numeric: true, render: (f) => <Money value={f.reimbursement_closing} /> },
-                { key: 'ao', label: t('colAOpen'), numeric: true, render: (f) => <Money value={f.advance_opening} /> },
-                { key: 'aa', label: t('colAAdj'), numeric: true, render: (f) => <Money value={f.advance_adjustment} /> },
-                { key: 'ac', label: t('colAClose'), numeric: true, render: (f) => <Money value={f.advance_closing} /> },
-                { key: 'fin', label: t('colFinal'), numeric: true, part: 'amount', render: (f) => <strong><Money value={f.final_payable} /></strong> },
-              ] : [
-                { key: 'flat', label: t('flat'), render: (f) => String(f.flat_no) },
-                { key: 'owed', label: t('colOwed'), numeric: true, render: (f) => <Money value={f.owed_after_publication} /> },
-                { key: 'ra', label: t('colReimbAvail'), numeric: true, render: (f) => <Money value={f.reimbursement_available} /> },
-                { key: 'ru', label: t('colReimbUsed'), numeric: true, render: (f) => <Money value={f.reimbursement_used} /> },
-                { key: 'aa', label: t('colAdvAvail'), numeric: true, render: (f) => <Money value={f.advance_available} /> },
-                { key: 'au', label: t('colAdvUsed'), numeric: true, render: (f) => <Money value={f.advance_used} /> },
-                { key: 'left', label: t('colLeft'), numeric: true, part: 'amount', render: (f) => <strong><Money value={f.left_to_pay} /></strong> },
-              ]} />
-              <p className={s.sub}>{t('adjAfterNote')}</p>
-            </>}
-        </section>
-
-        <Buttons><ButtonLink file href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=xlsx`}>Excel</ButtonLink><ButtonLink file href={`/api/v1/living/finance/apartments/${apartment.id}/export/billing-month?month=${month}&format=pdf`}>PDF</ButtonLink></Buttons>
-        {published ? <p><StatusBadge tone="ok">{t('stPublished')}</StatusBadge> {t('publishedNote')}</p>
-          : <PublishMonth apartmentId={apartment.id} month={month} summary={summary} adjustments={adjustments} enabled={w.can_publish && mOk && wOk} why={w.publish_blockers[0] ? readinessText(w.publish_blockers[0] as never, lang, formatCurrency) : (!mOk || !wOk ? t('notReconciled') : null)} />}
       </>}
-    </Stack></Section>
+    </Card></div>
   }
 
   return (

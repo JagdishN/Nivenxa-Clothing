@@ -15,8 +15,8 @@ const FIELDS = 'main input:not([type=hidden]):not([type=checkbox]):not([type=rad
 const WORDS = { en: [/still loading/, /is ready/], te: [/లోడ్ అవుతోంది/, /సిద్ధంగా ఉంది/], hi: [/लोड हो रहा/, /तैयार है/] }
 // [address, language, how it is pressed, must it have a field to type in]
 const PAGES = [
-  ['/living/finance/billing?month=2026-12&step=water_supply', 'en', 'click', true],      // quantity and cost
-  ['/living/finance/billing?month=2026-12&step=water_supply', 'te', 'Enter in a field', true],
+  ['/living/finance/billing?month=2026-12&step=water_supply', 'en', 'click', false],     // the supply form opens in a side panel only once the page is ready; the buttons of the step row
+  ['/living/finance/billing?month=2026-12&step=water_supply', 'te', 'click', false],
   ['/living/finance/billing?month=2026-12&step=meter_readings', 'en', 'click', true],    // the grid takes no typing until it is ready; the search box does
   ['/living/finance/payments', 'en', 'click', true],                                     // an amount
   ['/living/finance/payments', 'hi', 'click', true],
@@ -58,7 +58,7 @@ const PAGES = [
     check(`${name}: the page keeps every button and field (${kept[0]})`, kept[0] > 0 && kept[0] === kept[1], kept)
     if (typing || typed.length) check(`${name}: what was typed early is kept on the screen and in the form: ${values.map((x) => x.field.trim()).join(', ')}`, values.length > 0 && values.every((x) => x.now === x.was && String(x.form) === x.was), values)
     await p.waitForTimeout(5000); check(`${name}: nothing was sent by itself, and the message leaves`, sent === 0 && !(await box.isVisible()), [sent, await box.isVisible()])
-    if (url.includes('water_supply') && how === 'click') {      // pressing again works: it sends once, with what was typed early
+    if (url.includes('water_supply') && how === 'click' && typing) {      // pressing again works: it sends once, with what was typed early
       const main = p.locator('main form').last(); let body = null; await p.unroute((u) => u.origin === BASE).catch(() => undefined); p.on('request', (r) => { if (/water\/add-supply/.test(r.url())) body = [...(body ?? []), r.postDataJSON()] })
       await main.locator('button[type=submit]').click(); await p.waitForTimeout(1500)
       check(`${name}: PRESSING AGAIN sends once, with the quantity and the cost typed early`, body?.length === 1 && Object.values(body[0]).map(String).includes(values[0].was) && Object.values(body[0]).map(String).includes(values[1].was) && Object.values(body[0]).includes(chosen[0][1]), [body, values])

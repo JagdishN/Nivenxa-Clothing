@@ -1,7 +1,7 @@
 'use client'
 import { createContext, useContext, useRef, type ReactNode, type Ref } from 'react'
 import { buttonClass, type ButtonKind } from './Button'
-import Icon from './Icon'
+import Icon, { type IconName } from './Icon'
 import { useT } from './LangContext'
 import { openModal } from './modal'
 import { COMMON } from './text/common'
@@ -13,18 +13,18 @@ export const usePanel = () => useContext(Panel)
 export { s as panelStyles }
 
 /** The panel itself: the title and × stay at the top, the fields scroll, and the buttons of the form in it (.foot) stay at the bottom. Full screen on a phone. */
-export function PanelDialog({ title, children, ref }: { title: string; children: ReactNode; ref?: Ref<HTMLDialogElement> }) {
+export function PanelDialog({ title, sub, children, ref }: { title: string; /** one short line under the title, such as the month */ sub?: string; children: ReactNode; ref?: Ref<HTMLDialogElement> }) {
   const own = useRef<HTMLDialogElement>(null), t = useT(COMMON), close = () => own.current?.close()
   const both = (el: HTMLDialogElement | null) => { own.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el }
   return (
     <dialog ref={both} className={s.panel} aria-label={title} onClick={(e) => { if (e.target === own.current) close() }}>
-      <div className={s.head}><h2>{title}</h2><button type="button" className={s.close} aria-label={t('close')} onClick={close}><Icon name="close" /></button></div>
+      <div className={s.head}>{sub ? <div className={s.titles}><h2>{title}</h2><p>{sub}</p></div> : <h2>{title}</h2>}<button type="button" className={s.close} aria-label={t('close')} onClick={close}><Icon name="close" /></button></div>
       <div className={s.body}><Panel.Provider value={{ close }}>{children}</Panel.Provider></div>
     </dialog>
   )
 }
 /** A button that opens a side panel. Escape, × or a press outside closes it, what was typed stays, and focus returns to the button (as before the redesign). */
-export default function SidePanel({ label, title, children, kind = 'primary' }: { label: string; title?: string; children: ReactNode; kind?: ButtonKind }) {
+export default function SidePanel({ label, title, sub, icon, children, kind = 'primary' }: { label: string; title?: string; sub?: string; /** a small icon before the label, such as plus for Add */ icon?: IconName; children: ReactNode; kind?: ButtonKind }) {
   const d = useRef<HTMLDialogElement>(null)
-  return <><button type="button" className={buttonClass(kind)} aria-haspopup="dialog" onClick={() => openModal(d.current)}>{label}</button><PanelDialog ref={d} title={title ?? label}>{children}</PanelDialog></>
+  return <><button type="button" className={buttonClass(kind)} aria-haspopup="dialog" onClick={() => openModal(d.current)}>{icon ? <Icon name={icon} size={18} /> : null}{label}</button><PanelDialog ref={d} title={title ?? label} sub={sub}>{children}</PanelDialog></>
 }

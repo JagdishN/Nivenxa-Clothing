@@ -36,6 +36,8 @@ const P = {
   upload: 'M12 15V4M7 9l5-5 5 5M4 15v5h16v-5',
   camera: 'M4 8h4l2-3h4l2 3h4v12H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4',
+  truck: 'M2 6h12v10H2zM14 9h4l3 3.5V16h-7M6.5 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  plus: 'M12 5v14M5 12h14',
 } as const
 export type IconName = keyof typeof P
 

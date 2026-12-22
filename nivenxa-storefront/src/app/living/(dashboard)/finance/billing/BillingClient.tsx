@@ -9,6 +9,7 @@ import { StatusBadge } from '@/app/living/_ui/ui'
 import { buttonClass } from '@/app/living/_ui/Button'
 import StepBar, { Locked, Why } from '@/app/living/_ui/StepBar'
 import Table from '@/app/living/_ui/Table'
+import SplitButton, { type SplitAction } from '@/app/living/_ui/SplitButton'
 import { useToast } from '@/app/living/_ui/Toast'
 import { useT } from '@/app/living/_ui/LangContext'
 import { BILLING } from '@/app/living/_ui/text/billing'
@@ -98,7 +99,7 @@ function planChanges(before: PlanFlat[], after: PlanFlat[]) {
 const money = (n: number) => formatCurrency(n)
 /** One Publish action for the combined month. The confirmation states what will be created and what will be applied from advances and money owed to residents;
  *  new charges are shown apart from dues that already exist. Notices go out afterwards in a separate request: if that fails nothing published is affected. */
-export function PublishMonth({ apartmentId, month, summary, adjustments, enabled, why }: { apartmentId: string; month: string; summary: PublishSummary; adjustments: AdjustmentPreview | null; enabled: boolean; why: string | null }) {
+export function PublishMonth({ apartmentId, month, summary, adjustments, enabled, why, bar, download }: { apartmentId: string; month: string; summary: PublishSummary; adjustments: AdjustmentPreview | null; enabled: boolean; why: string | null; /** in the row of the step under the tabs, with the downloads beside it */ bar?: { where: string; name: string; status: string }; download?: SplitAction[] }) {
   const router = useRouter(); const { notify } = useToast(); const dlg = useRef<HTMLDialogElement>(null); const [key] = useState(newIdempotencyKey); const [busy, setBusy] = useState(false); const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null); const t = useT(BILLING); const errText = useErrorText(), c = useT(COMMON)
   // The fingerprint names the adjustment plan that was reviewed. Publication re-derives the plan under the posting lock and refuses (40001) if it differs; nothing is published then.
   const [plan, setPlan] = useState<{ fp: string | null; flats: PlanFlat[] }>({ fp: adjustments?.fingerprint ?? null, flats: adjustments?.flats ?? [] })
@@ -124,14 +125,10 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
     setBusy(false); router.refresh()
   }
   const whatLabel = (w: 'r' | 'a' | 'f') => (w === 'r' ? t('colRAdj') : w === 'a' ? t('colAAdj') : t('colFinal'))
+  const whyId = useId()
   const row = (label: string, v: number, strong = false) => <tr><th scope="row">{strong ? <strong>{label}</strong> : label}</th><td className={s.num}>{strong ? <strong>{money(v)}</strong> : money(v)}</td></tr>
-  return (
-    <div>
-      <div className={s.actions}>
-        <button type="button" className={buttonClass('primary')} disabled={!enabled || busy} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{busy ? t('publishing') : t('publishBtn')}</button>
-        {!enabled && why ? <span className={s.sub}>{why}</span> : null}
-        {res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.text}</StatusBadge></span> : null}
-      </div>
+  const result = res ? <span role="status"><StatusBadge tone={res.ok ? 'ok' : 'bad'}>{res.text}</StatusBadge></span> : null
+  const dialog = (
       <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby="publish-h" onCancel={holdWhileBusy(busy)}>
         <h2 id="publish-h" style={{ marginTop: 0 }}>{t('confirmTitle', { month: summary.monthLabel })}</h2>
         <p className={s.sub}>{summary.apartment} · {t('confirmFlats', { n: summary.flats })}</p>
@@ -158,6 +155,22 @@ export function PublishMonth({ apartmentId, month, summary, adjustments, enabled
         <p>{t('pFinal')}</p>
         <div className={s.actions}><button type="button" className={buttonClass()} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); if (stale) router.refresh() }}>{c('cancel')}</button><button type="button" className={buttonClass('primary')} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e)) void go() }}>{stale ? t('confirmAgain') : t('publishNow')}</button></div>
       </dialog>
+  )
+  if (bar) return (
+    <StepBar where={bar.where} name={bar.name} status={bar.status} label={t('stepProgress')}>
+      {result}{download?.length ? <SplitButton kind="secondary" actions={download} /> : null}{!enabled && why ? <Why id={whyId}>{why}</Why> : null}
+      <button type="button" className={buttonClass('primary')} disabled={!enabled || busy} aria-describedby={!enabled && why ? whyId : undefined} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{!enabled ? <Locked /> : null}{busy ? t('publishing') : t('publishBtn')}</button>
+      {dialog}
+    </StepBar>
+  )
+  return (
+    <div>
+      <div className={s.actions}>
+        <button type="button" className={buttonClass('primary')} disabled={!enabled || busy} onClick={() => openModal(dlg.current)} aria-haspopup="dialog">{busy ? t('publishing') : t('publishBtn')}</button>
+        {!enabled && why ? <span className={s.sub}>{why}</span> : null}
+        {result}
+      </div>
+      {dialog}
     </div>
   )
 }
