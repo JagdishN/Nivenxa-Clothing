@@ -179,7 +179,7 @@ export const SHELL_TEXT = {
   config: { en: 'Billing and approval settings', te: 'బిల్లింగ్, ఆమోద అమరికలు', hi: 'बिलिंग और मंज़ूरी सेटिंग' },
   lateCharges: { en: 'Late charges and disputes', te: 'ఆలస్య రుసుములు, వివాదాలు', hi: 'देर शुल्क और विवाद' },
   audit: { en: 'Audit history', te: 'ఆడిట్ చరిత్ర', hi: 'ऑडिट इतिहास' },
-  financeSetup: { en: 'Money setup', te: 'డబ్బు అమరిక', hi: 'पैसे की सेटिंग' },
+  financeSetup: { en: 'Setup and facilities', te: 'అమరిక మరియు సౌకర్యాలు', hi: 'सेटअप और सुविधाएँ' },
   waterRates: { en: 'Water rates', te: 'నీటి ధరలు', hi: 'पानी की दरें' },
   tankers: { en: 'Tanker rates', te: 'ట్యాంకర్ ధరలు', hi: 'टैंकर दरें' },
   myBills: { en: 'My bills', te: 'నా బిల్లులు', hi: 'मेरे बिल' },

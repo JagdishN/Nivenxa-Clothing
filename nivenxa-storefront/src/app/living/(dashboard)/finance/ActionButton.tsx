@@ -16,7 +16,7 @@ import k from '@/app/living/_ui/Kit.module.scss'
  *  CR-06: focus starts on Cancel; a double click cannot confirm; while the request runs the button is aria-disabled (not disabled), so the focus the dialog returns
  *  to it is kept. */
 export default function ActionButton({ path, label, body = {}, needsKey = false, quiet = false, confirm, danger = false, link = false, toggle }: { path: string; label: string; body?: Record<string, unknown>; needsKey?: boolean; quiet?: boolean; confirm?: string; danger?: boolean; /** drawn as a link, for an action in a row; its confirmation stays the same */ link?: boolean
-  /** drawn as an on/off switch (a facility in Money setup): `on` is what is recorded and `name` what it switches; a press asks first exactly as the button did (`confirm`), then does the same call */ toggle?: { on: boolean; name: string } }) {
+  /** drawn as an on/off switch (a facility in Setup and facilities): `on` is what is recorded and `name` what it switches; a press asks first exactly as the button did (`confirm`), then does the same call */ toggle?: { on: boolean; name: string } }) {
   const router = useRouter(); const { notify } = useToast(); const [busy, setBusy] = useState(false), [res, setRes] = useState<{ ok: boolean; message: string } | null>(null); const [key] = useState(newIdempotencyKey)
   const dlg = useRef<HTMLDialogElement>(null); const dlgId = useId(); const t = useT(COMMON); const errText = useErrorText(), btn = useButtonClass()
   async function go() {

@@ -4,7 +4,7 @@ type E = Record<Lang, string>
 
 export const SETUP = {
   title: { en: 'Apartment setup', te: 'అపార్ట్‌మెంట్ అమరిక', hi: 'अपार्टमेंट सेटअप' },
-  lead: { en: 'Flats, their area, billing and classification from a chosen month, who lives in each, facilities, and bulk import with a review step.', te: 'ఫ్లాట్‌లు, వాటి విస్తీర్ణం, ఎంచుకున్న నెల నుండి బిల్లింగ్ మరియు వర్గీకరణ, ఎవరు నివసిస్తున్నారు, సౌకర్యాలు, సమీక్షతో బల్క్ దిగుమతి.', hi: 'फ़्लैट, उनका क्षेत्रफल, चुने गए महीने से बिलिंग और वर्गीकरण, कौन रहता है, सुविधाएँ, और समीक्षा के साथ थोक आयात।' },
+  lead: { en: 'The setup checklist, the facilities the apartment has, and flat changes and bulk import.', te: 'అమరిక తనిఖీ జాబితా, అపార్ట్‌మెంట్‌లో ఉన్న సౌకర్యాలు, ఫ్లాట్ మార్పులు మరియు ఒకేసారి దిగుమతి.', hi: 'सेटअप जाँच सूची, अपार्टमेंट की सुविधाएँ, और फ़्लैट में बदलाव व एक साथ आयात।' },
   managersOnly: { en: 'Apartment setup is for the apartment’s managers.', te: 'అపార్ట్‌మెంట్ అమరిక నిర్వాహకుల కోసం.', hi: 'अपार्टमेंट सेटअप अपार्टमेंट के प्रबंधकों के लिए है।' },
   flats: { en: 'Flats', te: 'ఫ్లాట్‌లు', hi: 'फ़्लैट' },
   expected: { en: 'Expected residents', te: 'రావలసిన నివాసులు', hi: 'अपेक्षित निवासी' },
@@ -103,9 +103,9 @@ export const SETUP = {
   linkOpening: { en: 'Opening balances and earlier records', te: 'ప్రారంభ నిల్వలు మరియు పాత రికార్డులు', hi: 'शुरुआती शेष और पुराने रिकॉर्ड' },
   linkPeople: { en: 'People and approvals', te: 'వ్యక్తులు మరియు ఆమోదాలు', hi: 'लोग और मंज़ूरियाँ' },
   linkAudit: { en: 'Audit history', te: 'ఆడిట్ చరిత్ర', hi: 'ऑडिट इतिहास' },
-  // Configuration redesign (Prompt C, owner design "Configuration · Money setup", 23 Dec)
+  // Configuration redesign (Prompt C, owner design "Configuration · Money setup", 23 Dec; renamed Setup and facilities)
   vChecklist: { en: 'Checklist and facilities', te: 'తనిఖీ జాబితా, సౌకర్యాలు', hi: 'जाँच सूची और सुविधाएँ' },
-  viewsLabel: { en: 'Money setup views', te: 'డబ్బు అమరిక వీక్షణలు', hi: 'पैसे की व्यवस्था के दृश्य' },
+  viewsLabel: { en: 'Setup and facilities views', te: 'అమరిక మరియు సౌకర్యాల వీక్షణలు', hi: 'सेटअप और सुविधाओं के दृश्य' },
   doneOf: { en: '{done} of {all} done', te: '{all}లో {done} పూర్తయ్యాయి', hi: '{all} में से {done} पूरे' },
   inUseN: { en: '{n} in use', te: '{n} వాడుకలో', hi: '{n} उपयोग में' },
   showAllN: { en: 'Show all {n}', te: 'మొత్తం {n} చూపించు', hi: 'सभी {n} दिखाएँ' },

@@ -118,5 +118,5 @@ test('the back arrow leads to the section, or to the page a record belongs to; a
   assert.equal(backFor('admin', true, '/living/apartments'), '/living/home')
 })
 test('the title of a page is the name of its tab', () => {
-  assert.equal(navTitle('en', 'financeSetup'), 'Money setup'); assert.equal(navTitle('hi', 'financeSetup'), SHELL_TEXT.financeSetup.hi)
+  assert.equal(navTitle('en', 'financeSetup'), 'Setup and facilities'); assert.equal(navTitle('hi', 'financeSetup'), SHELL_TEXT.financeSetup.hi)
 })
