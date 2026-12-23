@@ -1,3 +1,4 @@
+import type React from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { formatMonthLabel } from '@/lib/living/format'
@@ -5,9 +6,16 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingNotice } from '@/lib/living/flash'
 import type { SlabConfig } from '@/lib/living/types'
 import { readAll, WITH_TOTAL } from '@/lib/living/readOrFail'
-import KeepForm, { type KeepResult } from '@/app/living/_ui/KeepForm'
-import theme from '../../../LivingTheme.module.scss'
-import homeStyles from '../../Home.module.scss'
+import type { KeepResult } from '@/app/living/_ui/KeepForm'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import { monthRange } from '@/app/living/_ui/months'
+import { monthText } from '@/app/living/_ui/dates'
+import ui from '@/app/living/_ui/ui.module.scss'
+import MeterRules from './MeterRules'
+import w from './Water.module.scss'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
@@ -56,15 +64,14 @@ export default async function LivingSlabSettingsPage() {
   const thisMonth = monthOf(await getApartmentToday(supabase, apartment.id))
   const rules = latest && latest.meter_state !== 'not_set' ? latest : null   // null: never entered, so the fields are empty and nothing is suggested as if it applied
 
-  return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'waterRates')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('slabIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>.
-      </p>
+  // the months Effective from offers: a year back to a year ahead of this month, and every month a setting was saved for; each is sent as its first day, as the date field sent it
+  const months = monthRange(configs.map((c) => c.effective_from), thisMonth.slice(0, 7), thisMonth.slice(0, 7)).map((m) => ({ id: `${m}-01`, label: monthText(m, lang, true) }))
+  const dash = <span className={w.none}>—</span>
+  const field = (id: string, label: string, input: React.ReactNode) => <div className={w.field}><label htmlFor={id}>{label}</label>{input}</div>
 
+  return (
+    <Kit>
+      <PageTop title={navTitle(lang, 'waterRates')} help={<p>{t('slabIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>.</p>} helpInHead />
       <Tabs
         tabs={[
           {
@@ -73,6 +80,7 @@ export default async function LivingSlabSettingsPage() {
             content: (
               <BillingMethodEditor
                 effectiveFrom={thisMonth}
+                months={months}
                 initialMethod={latest?.water_billing_method ?? 'standard'}
                 initialSlabMethod={latest?.slab_calculation_method ?? 'progressive'}
                 initialTiers={(latest?.slabs as TierRow[] | null) ?? []}
@@ -84,150 +92,39 @@ export default async function LivingSlabSettingsPage() {
             id: 'rates',
             label: t('tabMeter'),
             content: (
-              <div className={theme.card}>
-                {rules ? null : <p className={theme.alertInfo} style={{ marginBottom: '1rem' }}>{t('meterNotSet')}</p>}
-                <KeepForm action={saveMeterRulesAction}>
-                  <div className={theme.field}>
-                    <label className={theme.label} htmlFor="effective_from">
-                      {t('effectiveFrom')}
-                    </label>
-                    <input
-                      id="effective_from"
-                      name="effective_from"
-                      type="date"
-                      className={theme.input}
-                      defaultValue={thisMonth}
-                      required
-                    />
-                  </div>
-
-                  <div className={homeStyles.grid} style={{ marginBottom: '1rem' }}>
-                    <div>
-                      <label className={theme.label} htmlFor="grace_period_days">
-                        {t('graceDays')}
-                      </label>
-                      <input
-                        id="grace_period_days"
-                        name="grace_period_days"
-                        type="number"
-                        className={theme.input}
-                        defaultValue={rules?.grace_period_days ?? ''} min={0} required
-                      />
-                    </div>
-                    <div>
-                      <label className={theme.label} htmlFor="escalation_cadence">
-                        {t('cadence')}
-                      </label>
-                      <select
-                        id="escalation_cadence"
-                        name="escalation_cadence"
-                        className={theme.select}
-                        defaultValue={rules?.escalation_cadence ?? ''} required
-                      >
-                        <option value="" disabled></option>
-                        <option value="weekly">{t('weekly')}</option>
-                        <option value="monthly">{t('monthly')}</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className={theme.label} htmlFor="escalation_multiplier">
-                        {t('escalationMultiplier')}
-                      </label>
-                      <input
-                        id="escalation_multiplier"
-                        name="escalation_multiplier"
-                        type="number"
-                        step="0.1"
-                        className={theme.input}
-                        defaultValue={rules?.escalation_multiplier ?? ''} min={0} required
-                      />
-                    </div>
-                  </div>
-
-                  <div className={homeStyles.grid} style={{ marginBottom: '1.25rem' }}>
-                    <div>
-                      <label className={theme.label} htmlFor="rise_threshold_percent">
-                        {t('riseThreshold')}
-                      </label>
-                      <input
-                        id="rise_threshold_percent"
-                        name="rise_threshold_percent"
-                        type="number"
-                        className={theme.input}
-                        defaultValue={rules?.rise_threshold_percent ?? ''} min={0} required
-                      />
-                    </div>
-                    <div>
-                      <label className={theme.label} htmlFor="notify_admin_at_streak">
-                        {t('notifyAfter')}
-                      </label>
-                      <input
-                        id="notify_admin_at_streak"
-                        name="notify_admin_at_streak"
-                        type="number"
-                        className={theme.input}
-                        defaultValue={rules?.notify_admin_at_streak ?? ''} min={1} required
-                      />
-                    </div>
-                  </div>
-
-                  <button type="submit" className={theme.button}>
-                    {t('save')}
-                  </button>
-                </KeepForm>
-              </div>
+              <MeterRules effectiveFrom={thisMonth} months={months} save={saveMeterRulesAction}>
+                {rules ? null : <p className={w.info}>{t('meterNotSet')}</p>}
+                <div className={w.grid}>
+                  {field('grace_period_days', t('graceDays'), <input id="grace_period_days" name="grace_period_days" type="number" className={ui.input} defaultValue={rules?.grace_period_days ?? ''} min={0} required />)}
+                  {field('escalation_cadence', t('cadence'), <select id="escalation_cadence" name="escalation_cadence" className={ui.select} defaultValue={rules?.escalation_cadence ?? ''} required>
+                    <option value="" disabled></option><option value="weekly">{t('weekly')}</option><option value="monthly">{t('monthly')}</option></select>)}
+                  {field('escalation_multiplier', t('escalationMultiplier'), <input id="escalation_multiplier" name="escalation_multiplier" type="number" step="0.1" className={ui.input} defaultValue={rules?.escalation_multiplier ?? ''} min={0} required />)}
+                  {field('rise_threshold_percent', t('riseThreshold'), <input id="rise_threshold_percent" name="rise_threshold_percent" type="number" className={ui.input} defaultValue={rules?.rise_threshold_percent ?? ''} min={0} required />)}
+                  {field('notify_admin_at_streak', t('notifyAfter'), <input id="notify_admin_at_streak" name="notify_admin_at_streak" type="number" className={ui.input} defaultValue={rules?.notify_admin_at_streak ?? ''} min={1} required />)}
+                </div>
+              </MeterRules>
             ),
           },
           {
             id: 'history',
             label: t('tabHistory'),
-            badge: configs.length,
             content: (
-              <div className={theme.card}>
-                {configs.length > 0 ? (
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('effectiveFrom')}</th>
-                          <th>{t('method')}</th>
-                          <th className={theme.num}>{t('tiers')}</th>
-                          <th className={theme.num}>{t('graceShort')}</th>
-                          <th>{t('cadenceShort')}</th>
-                          <th className={theme.num}>{t('multiplier')}</th>
-                          <th className={theme.num}>{t('riseShort')}</th>
-                          <th className={theme.num}>{t('notifyShort')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {configs.map((c) => (
-                          <tr key={c.id}>
-                            <td>{formatMonthLabel(c.effective_from, lang)}</td>
-                            <td>
-                              {c.water_billing_method === 'slab'
-                                ? t('methodSlab', { how: c.slab_calculation_method === 'whole_consumption' ? t('slabWhole') : t('slabProgressive') })
-                                : t('methodStandard')}
-                            </td>
-                            <td className={theme.num}>{c.water_billing_method === 'slab' ? (c.slabs?.length ?? 0) : '—'}</td>
-                            {c.meter_state === 'not_set' ? <td colSpan={5}>{t('notEntered')}</td> : <>
-                            <td className={theme.num}>{c.grace_period_days}</td>
-                            <td>{c.escalation_cadence === 'weekly' ? t('weekly') : c.escalation_cadence === 'monthly' ? t('monthly') : c.escalation_cadence}</td>
-                            <td className={theme.num}>{c.escalation_multiplier}×</td>
-                            <td className={theme.num}>{c.rise_threshold_percent}%</td>
-                            <td className={theme.num}>{c.notify_admin_at_streak}</td></>}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className={theme.muted}>{t('nothingYet')}</p>
-                )}
-              </div>
+              <Card icon={['water', 'history']} title={t('tabHistory')} line={t('historyLine')}>
+                <Table plain caption={t('historyTable')} rows={configs} rowKey={(c) => c.id} empty={<p className={w.none}>{t('nothingYet')}</p>} columns={[
+                  { key: 'from', label: t('effectiveFrom'), part: 'name', render: (c) => <strong>{formatMonthLabel(c.effective_from, lang)}</strong> },
+                  { key: 'method', label: t('method'), part: 'status', render: (c) => (c.water_billing_method === 'slab' ? t('methodSlab', { how: c.slab_calculation_method === 'whole_consumption' ? t('slabWhole') : t('slabProgressive') }) : t('methodStandard')) },
+                  { key: 'tiers', label: t('bands'), numeric: true, render: (c) => (c.water_billing_method === 'slab' ? (c.slabs?.length ?? 0) : dash) },
+                  { key: 'grace', label: t('graceShort'), numeric: true, render: (c) => (c.meter_state === 'not_set' ? t('notEntered') : c.grace_period_days) },
+                  { key: 'cadence', label: t('cadenceShort'), render: (c) => (c.meter_state === 'not_set' ? dash : c.escalation_cadence === 'weekly' ? t('weekly') : c.escalation_cadence === 'monthly' ? t('monthly') : c.escalation_cadence) },
+                  { key: 'mult', label: t('multiplier'), numeric: true, render: (c) => (c.meter_state === 'not_set' ? dash : `${c.escalation_multiplier}×`) },
+                  { key: 'rise', label: t('riseShort'), numeric: true, render: (c) => (c.meter_state === 'not_set' ? dash : `${c.rise_threshold_percent}%`) },
+                  { key: 'notify', label: t('notifyShort'), numeric: true, render: (c) => (c.meter_state === 'not_set' ? dash : c.notify_admin_at_streak) },
+                ]} />
+              </Card>
             ),
           },
         ]}
       />
-    </>
+    </Kit>
   )
 }

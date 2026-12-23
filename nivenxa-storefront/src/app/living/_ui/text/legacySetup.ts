@@ -83,4 +83,23 @@ export const LSU = {
   mailCode: { en: 'Join code: {code}', te: 'జాయిన్ కోడ్: {code}', hi: 'जॉइन कोड: {code}' },
   mailHow: { en: 'Open Nivenxa Living, sign up, and enter this join code with your flat number.', te: 'Nivenxa Living తెరిచి, సైన్ అప్ చేసి, ఈ జాయిన్ కోడ్‌ను మీ ఫ్లాట్ నంబర్‌తో నమోదు చేయండి.', hi: 'Nivenxa Living खोलें, साइन अप करें, और यह जॉइन कोड अपने फ़्लैट नंबर के साथ दर्ज करें।' },
   mailSubject: { en: 'Join {apartment} on Nivenxa Living', te: 'Nivenxa Livingలో {apartment}లో చేరండి', hi: 'Nivenxa Living पर {apartment} से जुड़ें' },
+
+  // Configuration redesign (Prompt C, 23 Dec): the row below the tabs, the split button, the line tabs, the table and its panels
+  flatsN: { en: '{n} flats', te: '{n} ఫ్లాట్లు', hi: '{n} फ़्लैट' },
+  flatsOne: { en: '1 flat', te: '1 ఫ్లాట్', hi: '1 फ़्लैट' },
+  withoutOwnerN: { en: '{n} without an owner', te: '{n}కు యజమాని లేరు', hi: '{n} बिना मालिक के' },
+  bulkImport: { en: 'Bulk import from the template', te: 'టెంప్లేట్ నుండి ఒకేసారి దిగుమతి', hi: 'टेम्पलेट से एक साथ आयात' },
+  countHint: { en: 'Between 1 and {max}. {n} flats are added now.', te: '1 నుండి {max} మధ్య. ఇప్పటికి {n} ఫ్లాట్లు జోడించారు.', hi: '1 से {max} के बीच। अभी {n} फ़्लैट जोड़े गए हैं।' },
+  countHint1: { en: 'Between 1 and {max}. 1 flat is added now.', te: '1 నుండి {max} మధ్య. ఇప్పటికి 1 ఫ్లాట్ జోడించారు.', hi: '1 से {max} के बीच। अभी 1 फ़्लैट जोड़ा गया है।' },
+  areaSqFt: { en: 'Area (sq ft)', te: 'విస్తీర్ణం (చ. అడుగులు)', hi: 'क्षेत्रफल (वर्ग फ़ुट)' },
+  edit: { en: 'Edit', te: 'మార్చండి', hi: 'बदलें' },
+  change: { en: 'Change', te: 'మార్చండి', hi: 'बदलें' },
+  flatsTabsLabel: { en: 'Flats, common split and join requests', te: 'ఫ్లాట్లు, ఉమ్మడి పంపిణీ, చేరిక అభ్యర్థనలు', hi: 'फ़्लैट, साझा बँटवारा और जुड़ने के अनुरोध' },
+  splitTitle: { en: 'Shared cost split', te: 'ఉమ్మడి ఖర్చు పంపిణీ', hi: 'साझा ख़र्च का बँटवारा' },
+  dividedBy: { en: 'Divided by', te: 'భాగించేది', hi: 'भाग देने की संख्या' },
+  openingNone: { en: 'Not entered: starts from zero', te: 'నమోదు చేయలేదు: సున్నా నుండి మొదలు', hi: 'दर्ज नहीं: शून्य से शुरू' },
+  editFlatTitle: { en: 'Edit flat', te: 'ఫ్లాట్ మార్చండి', hi: 'फ़्लैट बदलें' },
+  sendJoinCode: { en: 'Email the join code', te: 'జాయిన్ కోడ్ ఇమెయిల్ చేయండి', hi: 'जॉइन कोड ईमेल करें' },
+  flatsTable: { en: 'Flats of the apartment', te: 'అపార్ట్‌మెంట్ ఫ్లాట్లు', hi: 'अपार्टमेंट के फ़्लैट' },
+  requestFrom: { en: 'Request from {who}', te: '{who} నుండి అభ్యర్థన', hi: '{who} का अनुरोध' },
 } satisfies Dict

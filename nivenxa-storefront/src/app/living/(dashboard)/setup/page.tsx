@@ -1,4 +1,5 @@
 import { writeError } from '@/lib/living/readOrFail'
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
@@ -9,13 +10,22 @@ import { getLang, type Lang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
 import { LSU } from '@/app/living/_ui/text/legacySetup'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
-import Tabs from '../Tabs'
-import FlatRow from './FlatRow'
-import styles from './Setup.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
+import { LOCALE } from '@/app/living/_ui/i18n'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import CardTabs from '@/app/living/_ui/CardTabs'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import FileBox from '@/app/living/_ui/FileBox'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { Money } from '@/app/living/_ui/ui'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
+import s from './Setup.module.scss'
 
 // The platform's absolute ceiling on Apartment.flat_count itself (validated
 // when that field is set/edited) — NOT the number used for the "X / Y" cap
@@ -226,235 +236,137 @@ export default async function LivingSetupPage() {
   const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin']), getLang()])
   const t = translator(LSU, lang)
   const [flats, claims] = await Promise.all([getFlats(supabase, apartment.id), getPendingClaims(supabase, apartment.id)])
+  const num = (v: number) => v.toLocaleString(LOCALE[lang])
+  const dash = <span className={s.none} aria-label={t('none')}>—</span>
+  const noOwner = flats.filter((f) => !f.owner_name).length
+  const merged = flats.some((f) => f.merged_into_flat_id)
+  const line = [flats.length === 1 ? t('flatsOne') : t('flatsN', { n: flats.length }), t('withoutOwnerN', { n: noOwner })].join(' · ')
+  const field = (id: string, label: string, input: ReactNode, hint?: string) => <Field id={id} label={label} hint={hint}>{input}</Field>
+
+  // the ways to add flats the page already had: one by hand (the main part), the template upload, and the set flat count, each in a side panel with the same fields and action
+  const addOne = (
+    <PanelForm action={addFlatAction} submit={t('addFlat')} emptyAfter>
+      {field('flat_no', t('flatNumber'), <input id="flat_no" name="flat_no" className={ui.input} required />)}
+      {field('owner_name', t('ownerName'), <input id="owner_name" name="owner_name" className={ui.input} />)}
+      {field('owner_contact', t('ownerContact'), <input id="owner_contact" name="owner_contact" className={ui.input} />)}
+    </PanelForm>
+  )
+  const upload = (
+    <PanelForm action={uploadFlatsAction} submit={t('upload')} emptyAfter>
+      <p className={l.lead}>{t('bulkIntro')} <code>flat_no</code>, <code>owner_name</code>, <code>owner_contact</code>.</p>
+      <FileBox name="file" accept=".xlsx" title={t('spreadsheetFile')} choose={t('spreadsheetFile')} label={t('spreadsheetFile')} required />
+    </PanelForm>
+  )
+  const count = (
+    <PanelForm action={updateFlatCountAction} submit={t('update')}>
+      {field('flat_count', t('configuredCount'), <input id="flat_count" name="flat_count" type="number" min={1} max={PLATFORM_MAX_FLATS} className={ui.input} defaultValue={apartment.flat_count} aria-describedby="flat_count-hint" />,
+        (flats.length === 1 ? t('countHint1', { max: PLATFORM_MAX_FLATS }) : t('countHint', { max: PLATFORM_MAX_FLATS, n: flats.length })))}
+    </PanelForm>
+  )
+
+  // one flat in a side panel: the same fields and action as the row's pencil form had; the join-code email moves here from the row
+  const editFlat = (flat: (typeof flats)[number]) => {
+    const fid = `flat-${flat.id}`, others = flats.filter((o) => o.id !== flat.id)
+    const mailBody = [t('mailGreeting', { name: flat.owner_name ?? t('mailThere') }), '', t('mailInvite', { apartment: apartment.name, flat: flat.flat_no }), '', t('mailCode', { code: apartment.join_code }), '', t('mailHow')].join('\n')
+    const mail = flat.owner_contact?.includes('@')
+      ? <p className={l.lead}><a href={`mailto:${flat.owner_contact}?subject=${encodeURIComponent(t('mailSubject', { apartment: apartment.name }))}&body=${encodeURIComponent(mailBody)}`} title={t('emailJoinCode', { to: flat.owner_contact })}>{t('sendJoinCode')}</a></p> : null
+    return (
+      <SidePanel kind="text" label={t('edit')} name={t('editFlat', { flat: flat.flat_no })} title={t('editFlatTitle')} sub={t('flatLabel', { flat: flat.flat_no })}>
+        {mail}
+        <PanelForm action={updateSingleFlatAction.bind(null, flat.id)} submit={t('save')}>
+          {field(`${fid}-no`, t('flat'), <input id={`${fid}-no`} name="flat_no" className={ui.input} defaultValue={flat.flat_no} required />)}
+          <div className={l.two}>
+            {field(`${fid}-owner`, t('owner'), <input id={`${fid}-owner`} name="owner_name" className={ui.input} defaultValue={flat.owner_name ?? ''} />)}
+            {field(`${fid}-contact`, t('contact'), <input id={`${fid}-contact`} name="owner_contact" className={ui.input} defaultValue={flat.owner_contact ?? ''} />)}
+            {field(`${fid}-sqft`, t('areaSqFt'), <input id={`${fid}-sqft`} name="sq_ft" className={ui.input} type="number" step="0.01" defaultValue={flat.sq_ft ?? ''} />)}
+            {field(`${fid}-share`, t('splitOverride'), <input id={`${fid}-share`} name="share_override" className={ui.input} type="number" step="0.01" defaultValue={flat.share_override ?? ''} />)}
+          </div>
+          <label className={s.check}><input type="checkbox" name="excluded" defaultChecked={flat.excluded_from_billing} /> {t('sharedMeter')}</label>
+          {field(`${fid}-merge`, t('mergeWaterInto'), <select id={`${fid}-merge`} name="merge_into" className={ui.select} defaultValue={flat.merged_into_flat_id ?? ''}>
+            <option value="">{t('none')}</option>{others.map((o) => <option key={o.id} value={o.id}>{o.flat_no}</option>)}</select>)}
+        </PanelForm>
+      </SidePanel>
+    )
+  }
+
+  const flatsTable = (
+    <>
+      <Table plain caption={t('flatsTable')} rows={flats} rowKey={(f) => f.id} empty={<p className={l.empty}>{t('noFlats')}</p>} columns={[
+        { key: 'flat', label: t('flat'), part: 'name', render: (f) => <strong>{t('flatLabel', { flat: f.flat_no })}</strong> },
+        { key: 'owner', label: t('owner'), render: (f) => f.owner_name ?? dash },
+        { key: 'contact', label: t('contact'), render: (f) => f.owner_contact ?? dash },
+        { key: 'area', label: t('areaSqFt'), numeric: true, render: (f) => (f.sq_ft == null ? dash : num(Number(f.sq_ft))) },
+        { key: 'share', label: t('splitOverride'), numeric: true, render: (f) => (f.share_override == null ? dash : num(Number(f.share_override))) },
+        { key: 'meter', label: t('waterMeter'), render: (f) => (f.excluded_from_billing ? t('sharedCommon') : dash) },
+        ...(merged ? [{ key: 'merged', label: t('mergedInto'), render: (f: (typeof flats)[number]) => (flats.find((o) => o.id === f.merged_into_flat_id) ? t('flatLabel', { flat: flats.find((o) => o.id === f.merged_into_flat_id)!.flat_no }) : dash) }] : []),
+        { key: 'edit', label: '', part: 'status', render: (f) => <span className={s.end}>{editFlat(f)}</span> },
+      ]} />
+    </>
+  )
+
+  // the common split: the two figures the tab set, each with Change in a side panel (the same fields and actions)
+  const split = (
+    <div className={s.settings}>
+      <section className={s.setting}>
+        <div className={s.settingText}>
+          <h3>{t('splitTitle')}</h3>
+          <p>{t('splitIntro')}</p>
+          <p className={s.value}>{t('dividedBy')}: <strong>{num(apartment.shared_cost_divisor ?? flats.length)}</strong> · {apartment.shared_cost_divisor ? t('overrideNote') : t('autoNote')}</p>
+        </div>
+        <SidePanel kind="secondary" label={t('change')} name={`${t('change')}: ${t('splitTitle')}`} title={t('splitTitle')}>
+          <PanelForm action={updateSharedCostDivisorAction} submit={t('update')}>
+            <p className={l.lead}>{t('splitIntro')}</p>
+            {field('shared_cost_divisor', t('divisor'), <input id="shared_cost_divisor" name="shared_cost_divisor" type="number" min={1} className={ui.input} defaultValue={apartment.shared_cost_divisor ?? ''} placeholder={String(flats.length)} aria-describedby="shared_cost_divisor-hint" />,
+              t('dividingBy', { n: apartment.shared_cost_divisor ?? flats.length }))}
+          </PanelForm>
+        </SidePanel>
+      </section>
+      <section className={s.setting}>
+        <div className={s.settingText}>
+          <h3>{t('openingBalance')}</h3>
+          <p>{t('openingIntroBefore')} <Link href="/living/statements">{t('statementsLink')}</Link>. {t('openingIntroAfter')}</p>
+          <p className={s.value}>{apartment.opening_cash_balance == null ? t('openingNone') : <strong><Money value={apartment.opening_cash_balance} /></strong>}</p>
+        </div>
+        <SidePanel kind="secondary" label={t('change')} name={`${t('change')}: ${t('openingBalance')}`} title={t('openingBalance')}>
+          <PanelForm action={updateOpeningCashBalanceAction} submit={t('update')}>
+            {field('opening_cash_balance', t('openingBalance'), <input id="opening_cash_balance" name="opening_cash_balance" type="number" step="0.01" className={ui.input} defaultValue={apartment.opening_cash_balance ?? ''} placeholder="0" />)}
+          </PanelForm>
+        </SidePanel>
+      </section>
+    </div>
+  )
+
+  // join requests: Approve and Decline side by side, the same forms and actions
+  const requests = claims.length === 0 ? <p className={l.empty}>{t('noRequests')}</p> : (
+    <ul className={l.rows}>
+      {claims.map((claim) => (
+        <li key={claim.id}>
+          <span className={l.rowMain}><strong>{t('flatLabel', { flat: claim.flat.flat_no })}</strong> <span className={s.muted}>{t('requestFrom', { who: claim.requester_email ?? claim.requester_phone ?? t('noContact') })}</span></span>
+          <span className={l.actions}>
+            <form action={approveClaimAction}><input type="hidden" name="claim_id" value={claim.id} /><button type="submit" className={buttonClass('primary')}>{t('approve')}</button></form>
+            <form action={rejectClaimAction}><input type="hidden" name="claim_id" value={claim.id} /><button type="submit" className={buttonClass('secondary')}>{t('decline')}</button></form>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {navTitle(lang, 'apartmentSetup')}
-      </h1>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'flats',
-            label: t('tabFlats'),
-            content: (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                  <h2 className={homeStyles.sectionTitle} style={{ margin: 0 }}>
-                    {t('flatsCount', { n: flats.length, count: apartment.flat_count })}
-                  </h2>
-                  <form action={updateFlatCountAction} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <label htmlFor="flat_count" className={theme.muted} style={{ fontSize: '0.85rem' }}>
-                      {t('configuredCount')}
-                    </label>
-                    <input
-                      id="flat_count"
-                      name="flat_count"
-                      type="number"
-                      min={1}
-                      max={PLATFORM_MAX_FLATS}
-                      className={theme.input}
-                      style={{ width: '5rem' }}
-                      defaultValue={apartment.flat_count}
-                    />
-                    <button type="submit" className={theme.buttonGhost}>
-                      {t('update')}
-                    </button>
-                  </form>
-                </div>
-
-                {/* An action, not a peer view — a <details> disclosure rather than a tab, opened on demand instead of always taking up its own place in the tab row. */}
-                <details className={styles.addFlats}>
-                  <summary className={`${theme.button} ${styles.addFlatsSummary}`}>
-                    <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-                    {t('addFlats')}
-                  </summary>
-                  <div className={styles.addFlatsPanel}>
-                    <div className={theme.card}>
-                      <h2 className={homeStyles.sectionTitle}>{t('bulkUpload')}</h2>
-                      <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        {t('bulkIntro')} <code>flat_no</code>, <code>owner_name</code>, <code>owner_contact</code>.
-                      </p>
-                      <form action={uploadFlatsAction}>
-                        <div className={theme.field}>
-                          <input type="file" name="file" accept=".xlsx" aria-label={t('spreadsheetFile')} required />
-                        </div>
-                        <button type="submit" className={theme.button}>
-                          {t('upload')}
-                        </button>
-                      </form>
-                    </div>
-
-                    <div className={theme.card}>
-                      <h2 className={homeStyles.sectionTitle}>{t('addManually')}</h2>
-                      <form action={addFlatAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                        <div className={theme.field} style={{ marginBottom: 0 }}>
-                          <label className={theme.label} htmlFor="flat_no">
-                            {t('flatNumber')}
-                          </label>
-                          <input id="flat_no" name="flat_no" className={theme.input} required />
-                        </div>
-                        <div className={theme.field} style={{ marginBottom: 0 }}>
-                          <label className={theme.label} htmlFor="owner_name">
-                            {t('ownerName')}
-                          </label>
-                          <input id="owner_name" name="owner_name" className={theme.input} />
-                        </div>
-                        <div className={theme.field} style={{ marginBottom: 0 }}>
-                          <label className={theme.label} htmlFor="owner_contact">
-                            {t('ownerContact')}
-                          </label>
-                          <input id="owner_contact" name="owner_contact" className={theme.input} />
-                        </div>
-                        <button type="submit" className={theme.button}>
-                          <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('addFlat')}
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                </details>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('flat')}</th>
-                          <th>{t('owner')}</th>
-                          <th>{t('contact')}</th>
-                          <th className={theme.num}>{t('sqFt')}</th>
-                          <th className={theme.num}>{t('splitOverride')}</th>
-                          <th>{t('waterMeter')}</th>
-                          <th>{t('mergedInto')}</th>
-                          <th aria-label={t('actions')}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {flats.map((flat) => (
-                          <FlatRow
-                            key={flat.id}
-                            flat={flat}
-                            otherFlats={flats.filter((other) => other.id !== flat.id)}
-                            apartmentName={apartment.name}
-                            joinCode={apartment.join_code}
-                            action={updateSingleFlatAction.bind(null, flat.id)}
-                          />
-                        ))}
-                        {flats.length === 0 && (
-                          <tr>
-                            <td colSpan={8} className={theme.muted}>
-                              {t('noFlats')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    {t('flatsHelp')}
-                  </p>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'split',
-            label: t('tabSplit'),
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {t('splitIntro')}
-                  </p>
-                  <form action={updateSharedCostDivisorAction} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="shared_cost_divisor">
-                        {t('divisor')}
-                      </label>
-                      <input
-                        id="shared_cost_divisor"
-                        name="shared_cost_divisor"
-                        type="number"
-                        min={1}
-                        className={theme.input}
-                        style={{ width: '6rem' }}
-                        defaultValue={apartment.shared_cost_divisor ?? ''}
-                        placeholder={String(flats.length)}
-                      />
-                    </div>
-                    <button type="submit" className={theme.buttonGhost}>
-                      {t('update')}
-                    </button>
-                  </form>
-                  <p className={theme.muted} style={{ marginTop: '0.5rem' }}>
-                    {t('dividingBy', { n: apartment.shared_cost_divisor ?? flats.length })}{' '}
-                    {apartment.shared_cost_divisor ? t('overrideNote') : t('autoNote')}
-                  </p>
-                </div>
-
-                <div className={theme.card}>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {t('openingIntroBefore')} <Link href="/living/statements">{t('statementsLink')}</Link>. {t('openingIntroAfter')}
-                  </p>
-                  <form action={updateOpeningCashBalanceAction} style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="opening_cash_balance">
-                        {t('openingBalance')}
-                      </label>
-                      <input
-                        id="opening_cash_balance"
-                        name="opening_cash_balance"
-                        type="number"
-                        step="0.01"
-                        className={theme.input}
-                        style={{ width: '10rem' }}
-                        defaultValue={apartment.opening_cash_balance ?? ''}
-                        placeholder="0"
-                      />
-                    </div>
-                    <button type="submit" className={theme.buttonGhost}>
-                      {t('update')}
-                    </button>
-                  </form>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'requests',
-            label: t('tabRequests'),
-            badge: claims.length,
-            content: (
-              <div className={homeStyles.rowList}>
-                {claims.map((claim) => (
-                  <div key={claim.id} className={homeStyles.row}>
-                    <span>
-                      {t('flatLabel', { flat: claim.flat.flat_no })}
-                      <span className={theme.muted}> — {claim.requester_email ?? claim.requester_phone ?? t('noContact')}</span>
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <form action={approveClaimAction}>
-                        <input type="hidden" name="claim_id" value={claim.id} />
-                        <button type="submit" className={theme.buttonGhost}>
-                          {t('approve')}
-                        </button>
-                      </form>
-                      <form action={rejectClaimAction}>
-                        <input type="hidden" name="claim_id" value={claim.id} />
-                        <button type="submit" className={theme.buttonGhost}>
-                          {t('decline')}
-                        </button>
-                      </form>
-                    </div>
-                  </div>
-                ))}
-                {claims.length === 0 && <p className={theme.muted}>{t('noRequests')}</p>}
-              </div>
-            ),
-          },
-        ]}
-      />
-    </>
+    <Kit>
+      <PageTop title={navTitle(lang, 'apartmentSetup')} line={line} help={t('flatsHelp')} helpInHead>
+        <SplitButton actions={[
+          { id: 'add', label: t('addFlats'), title: t('addManually'), icon: 'plus', content: addOne },
+          { id: 'upload', label: t('bulkImport'), title: t('bulkUpload'), content: upload },
+          { id: 'count', label: t('configuredCount'), content: count },
+        ]} />
+      </PageTop>
+      <Card>
+        <CardTabs label={t('flatsTabsLabel')} tabs={[
+          { id: 'flats', label: t('tabFlats'), badge: flats.length, content: flatsTable },
+          { id: 'split', label: t('tabSplit'), content: split },
+          { id: 'requests', label: t('tabRequests'), badge: claims.length, content: requests },
+        ]} />
+      </Card>
+    </Kit>
   )
 }

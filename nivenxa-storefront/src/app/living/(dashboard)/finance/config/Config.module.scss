@@ -1,0 +1,12 @@
+// Billing and approval settings (Prompt C, the Configuration patterns, 23 Dec). Colours only from _ui/tokens.ts.
+.none { color: var(--nx-text-secondary); }
+.from { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.note { margin: 12px 0 0; font-size: 0.875rem; color: var(--nx-text-secondary); }
+.acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+// the water settings now: name on the left, value on the right
+.settings { margin: 0;
+  > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; min-height: 44px; align-items: center; padding-block: 8px; border-block-end: 1px solid var(--nx-line); }
+  > div:last-child { border-block-end: 0; }
+  dt { color: var(--nx-text-secondary); }
+  dd { margin: 0; font-weight: 600; color: var(--nx-text); }
+}

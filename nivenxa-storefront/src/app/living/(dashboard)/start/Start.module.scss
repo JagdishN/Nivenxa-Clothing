@@ -8,3 +8,6 @@
   .head { grid-template-columns: 1fr auto; > :first-child { grid-column: 1 / -1; justify-self: start; } }
   .tool { margin-inline-start: 0; }
 }
+// Prompt C (Configuration, 23 Dec): inside the shared card the steps are rows, not a box in a box
+:global([data-kit]) .list { border: 0; border-radius: 0; }
+:global([data-kit]) .step { padding-inline: 0; background: transparent; }

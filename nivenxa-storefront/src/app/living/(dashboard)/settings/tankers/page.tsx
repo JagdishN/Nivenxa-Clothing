@@ -3,9 +3,16 @@ import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { formatCurrency, formatMonthLabel } from '@/lib/living/format'
 import ConfirmSubmitButton from '../../ConfirmSubmitButton'
-import MaterialIcon from '../../../MaterialIcon'
-import theme from '../../../LivingTheme.module.scss'
-import homeStyles from '../../Home.module.scss'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { monthRange } from '@/app/living/_ui/months'
+import { monthText } from '@/app/living/_ui/dates'
+import { LOCALE } from '@/app/living/_ui/i18n'
+import ui from '@/app/living/_ui/ui.module.scss'
+import MeterRules from '../slabs/MeterRules'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
@@ -81,222 +88,72 @@ export default async function LivingTankerSettingsPage() {
   const isSet = (id: string, group: Group) => (group === 'private' ? states.get(id)?.private_state : states.get(id)?.government_state) !== 'not_set'
   const shown = (group: Group, value: number | undefined) => (latest && value !== undefined && isSet(latest.id, group) ? value : '')      // empty until somebody enters it
 
-  return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'tankers')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('tankerIntro')}
-      </p>
+  // the months Effective from offers (a year back to a year ahead, and every month a rate was saved for); each is sent as its first day, as the date box sent this month
+  const months = monthRange(rates.map((r) => r.effective_from), month.slice(0, 7), month.slice(0, 7)).map((m) => ({ id: `${m}-01`, label: monthText(m, lang, true) }))
+  const money = (v: number) => <>{formatCurrency(v)}</>
+  const rateBox = (group: Group, name: string, label: string, size: string, value: number | undefined) => (
+    <div className={styles.rateField} key={name}>
+      <label className={styles.rateLabel} htmlFor={name}><span className={styles.rateName}>{label}</span><span className={styles.rateCapacity}>{size}</span></label>
+      <div className={styles.amountWrap}><span className={styles.currencySign}>₹</span>
+        <input id={name} name={name} type="number" step="0.01" className={ui.input} min="0" defaultValue={shown(group, value)} required /></div>
+    </div>
+  )
+  const big = (n: number) => `${n.toLocaleString(LOCALE[lang])} L`
 
+  return (
+    <Kit>
+      <PageTop title={navTitle(lang, 'tankers')} help={t('tankerIntro')} helpInHead />
       <Tabs
+        label={t('viewsLabel')}
         tabs={[
           {
             id: 'private',
             label: t('tabPrivate'),
             content: (
-              <div className={theme.card}>
-                <form action={savePrivateRatesAction}>
-                  <div className={styles.effectiveField}>
-                    <label className={theme.label} htmlFor="effective_from">
-                      {t('effectiveFrom')}
-                    </label>
-                    <input id="effective_from" name="effective_from" type="date" className={theme.input} defaultValue={month} required />
-                    <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-                      {t('pastUnchanged')}
-                    </p>
-                  </div>
-
-                  <h2 className={styles.subheading}>{t('privateRates')}</h2>
-                  <p className={theme.muted}>{t('zeroMeansFree')}</p>
-                  <div className={styles.rateGrid}>
-                    <div className={styles.rateField}>
-                      <label className={styles.rateLabel} htmlFor="rate_small_5000l">
-                        <span className={styles.rateName}>{t('small')}</span>
-                        <span className={styles.rateCapacity}>5,000 L</span>
-                      </label>
-                      <div className={styles.amountWrap}>
-                        <span className={styles.currencySign}>₹</span>
-                        <input
-                          id="rate_small_5000l"
-                          name="rate_small_5000l"
-                          type="number"
-                          step="0.01"
-                          className={theme.input}
-                          min="0"
-                          defaultValue={shown('private', latest?.rate_small_5000l)}
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div className={styles.rateField}>
-                      <label className={styles.rateLabel} htmlFor="rate_large_10000l">
-                        <span className={styles.rateName}>{t('large')}</span>
-                        <span className={styles.rateCapacity}>10,000 L</span>
-                      </label>
-                      <div className={styles.amountWrap}>
-                        <span className={styles.currencySign}>₹</span>
-                        <input
-                          id="rate_large_10000l"
-                          name="rate_large_10000l"
-                          type="number"
-                          step="0.01"
-                          className={theme.input}
-                          min="0"
-                          defaultValue={shown('private', latest?.rate_large_10000l)}
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div className={styles.rateField}>
-                      <label className={styles.rateLabel} htmlFor="rate_xlarge_25000l">
-                        <span className={styles.rateName}>{t('xlarge')}</span>
-                        <span className={styles.rateCapacity}>25,000 L</span>
-                      </label>
-                      <div className={styles.amountWrap}>
-                        <span className={styles.currencySign}>₹</span>
-                        <input
-                          id="rate_xlarge_25000l"
-                          name="rate_xlarge_25000l"
-                          type="number"
-                          step="0.01"
-                          className={theme.input}
-                          min="0"
-                          defaultValue={shown('private', latest?.rate_xlarge_25000l)}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <button type="submit" className={theme.button}>
-                    {t('save')}
-                  </button>
-                </form>
-              </div>
+              <MeterRules effectiveFrom={month} months={months} save={savePrivateRatesAction} icon={['water', 'truck']} title={t('privateRates')} line={t('pastUnchanged')}>
+                <p className={styles.hint}>{t('zeroMeansFree')}</p>
+                <div className={styles.rateGrid}>
+                  {rateBox('private', 'rate_small_5000l', t('small'), big(5000), latest?.rate_small_5000l)}
+                  {rateBox('private', 'rate_large_10000l', t('large'), big(10000), latest?.rate_large_10000l)}
+                  {rateBox('private', 'rate_xlarge_25000l', t('xlarge'), big(25000), latest?.rate_xlarge_25000l)}
+                </div>
+              </MeterRules>
             ),
           },
           {
             id: 'govt',
             label: t('tabGovt'),
             content: (
-              <div className={theme.card}>
-                <form action={saveGovtRatesAction}>
-                  <div className={styles.effectiveField}>
-                    <label className={theme.label} htmlFor="effective_from_govt">
-                      {t('effectiveFrom')}
-                    </label>
-                    <input id="effective_from_govt" name="effective_from" type="date" className={theme.input} defaultValue={month} required />
-                    <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-                      {t('pastUnchanged')}
-                    </p>
-                  </div>
-
-                  <h2 className={styles.subheading}>{t('govtRates')}</h2>
-                  <p className={theme.muted}>{t('zeroMeansFree')}</p>
-                  <div className={styles.rateGrid}>
-                    <div className={styles.rateField}>
-                      <label className={styles.rateLabel} htmlFor="rate_govt_small_5000l">
-                        <span className={styles.rateName}>{t('small')}</span>
-                        <span className={styles.rateCapacity}>5,000 L</span>
-                      </label>
-                      <div className={styles.amountWrap}>
-                        <span className={styles.currencySign}>₹</span>
-                        <input
-                          id="rate_govt_small_5000l"
-                          name="rate_govt_small_5000l"
-                          type="number"
-                          step="0.01"
-                          className={theme.input}
-                          min="0"
-                          defaultValue={shown('government', latest?.rate_govt_small_5000l)}
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div className={styles.rateField}>
-                      <label className={styles.rateLabel} htmlFor="rate_govt_large_10000l">
-                        <span className={styles.rateName}>{t('large')}</span>
-                        <span className={styles.rateCapacity}>10,000 L</span>
-                      </label>
-                      <div className={styles.amountWrap}>
-                        <span className={styles.currencySign}>₹</span>
-                        <input
-                          id="rate_govt_large_10000l"
-                          name="rate_govt_large_10000l"
-                          type="number"
-                          step="0.01"
-                          className={theme.input}
-                          min="0"
-                          defaultValue={shown('government', latest?.rate_govt_large_10000l)}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <button type="submit" className={theme.button}>
-                    {t('save')}
-                  </button>
-                </form>
-              </div>
+              <MeterRules effectiveFrom={month} months={months} save={saveGovtRatesAction} icon={['water', 'truck']} title={t('govtRates')} line={t('pastUnchanged')}>
+                <p className={styles.hint}>{t('zeroMeansFree')}</p>
+                <div className={styles.rateGrid}>
+                  {rateBox('government', 'rate_govt_small_5000l', t('small'), big(5000), latest?.rate_govt_small_5000l)}
+                  {rateBox('government', 'rate_govt_large_10000l', t('large'), big(10000), latest?.rate_govt_large_10000l)}
+                </div>
+              </MeterRules>
             ),
           },
           {
             id: 'history',
             label: t('tabRateHistory'),
-            badge: rates.length,
             content: (
-              <div className={theme.card}>
-                <h2 className={homeStyles.sectionTitle}>{t('historyHeading')}</h2>
-                {rates.length > 0 ? (
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('effectiveFrom')}</th>
-                          <th className={theme.num}>{t('privateSmall')}</th>
-                          <th className={theme.num}>{t('privateLarge')}</th>
-                          <th className={theme.num}>{t('privateXlarge')}</th>
-                          <th className={theme.num}>{t('govtSmall')}</th>
-                          <th className={theme.num}>{t('govtLarge')}</th>
-                          <th aria-label={t('deleteRate')}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rates.map((r) => (
-                          <tr key={r.id}>
-                            <td>{formatMonthLabel(r.effective_from, lang)}</td>
-                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_small_5000l) : t('notSet')}</td>
-                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_large_10000l) : t('notSet')}</td>
-                            <td className={theme.num}>{isSet(r.id, 'private') ? formatCurrency(r.rate_xlarge_25000l) : t('notSet')}</td>
-                            <td className={theme.num}>{isSet(r.id, 'government') ? formatCurrency(r.rate_govt_small_5000l) : t('notSet')}</td>
-                            <td className={theme.num}>{isSet(r.id, 'government') ? formatCurrency(r.rate_govt_large_10000l) : t('notSet')}</td>
-                            <td>
-                              <ConfirmSubmitButton
-                                formAction={deleteRateAction.bind(null, r.id)}
-                                confirmMessage={t('deleteRateConfirm', { month: formatMonthLabel(r.effective_from, lang) })}
-                                className={theme.iconButtonDanger}
-                                title={t('deleteRate')}
-                                aria-label={t('deleteRate')}
-                              >
-                                <MaterialIcon name="delete" size={18} />
-                              </ConfirmSubmitButton>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className={theme.muted}>{t('nothingYet')}</p>
-                )}
-              </div>
+              <Card icon={['water', 'history']} title={t('historyHeading')}>
+                <Table plain caption={t('historyHeading')} rows={rates} rowKey={(r) => r.id} empty={<p className={styles.none}>{t('nothingYet')}</p>} columns={[
+                  { key: 'f', label: t('effectiveFrom'), part: 'name', render: (r) => <strong>{formatMonthLabel(r.effective_from, lang)}</strong> },
+                  { key: 'ps', label: t('privateSmall'), numeric: true, render: (r) => (isSet(r.id, 'private') ? money(r.rate_small_5000l) : <span className={styles.none}>{t('notSet')}</span>) },
+                  { key: 'pl', label: t('privateLarge'), numeric: true, render: (r) => (isSet(r.id, 'private') ? money(r.rate_large_10000l) : <span className={styles.none}>{t('notSet')}</span>) },
+                  { key: 'px', label: t('privateXlarge'), numeric: true, render: (r) => (isSet(r.id, 'private') ? money(r.rate_xlarge_25000l) : <span className={styles.none}>{t('notSet')}</span>) },
+                  { key: 'gs', label: t('govtSmall'), numeric: true, render: (r) => (isSet(r.id, 'government') ? money(r.rate_govt_small_5000l) : <span className={styles.none}>{t('notSet')}</span>) },
+                  { key: 'gl', label: t('govtLarge'), numeric: true, render: (r) => (isSet(r.id, 'government') ? money(r.rate_govt_large_10000l) : <span className={styles.none}>{t('notSet')}</span>) },
+                  { key: 'x', label: t('deleteRate'), part: 'status', render: (r) => (
+                    <ConfirmSubmitButton formAction={deleteRateAction.bind(null, r.id)} confirmMessage={t('deleteRateConfirm', { month: formatMonthLabel(r.effective_from, lang) })} className={buttonClass('text')} title={t('deleteRate')}>{t('deleteRate')}</ConfirmSubmitButton>
+                  ) },
+                ]} />
+              </Card>
             ),
           },
         ]}
       />
-    </>
+    </Kit>
   )
 }

@@ -19,7 +19,7 @@ export const CONFIG = {
   send: { en: 'Send for approval', te: 'ఆమోదానికి పంపండి', hi: 'मंज़ूरी के लिए भेजें' },
   effect: { en: 'This proposes a change from {effectiveFrom}. Nothing changes until it is approved and applied. Bills already published stay as they are.', te: 'ఇది {effectiveFrom} నుండి మార్పును ప్రతిపాదిస్తుంది. ఆమోదించి అమలు చేసే వరకు ఏదీ మారదు. ప్రచురించిన బిల్లులు అలాగే ఉంటాయి.', hi: 'यह {effectiveFrom} से बदलाव प्रस्तावित करता है। मंज़ूर और लागू होने तक कुछ नहीं बदलता। प्रकाशित बिल वैसे ही रहते हैं।' },
   effectMonth: { en: 'This proposes an extra billing month for {month}. It is created only after approval, and it is billed separately from the regular month.', te: 'ఇది {month}కు అదనపు బిల్లింగ్ నెలను ప్రతిపాదిస్తుంది. ఆమోదం తర్వాతే సృష్టించబడుతుంది, సాధారణ నెల నుండి వేరుగా బిల్లు అవుతుంది.', hi: 'यह {month} के लिए अतिरिक्त बिलिंग महीना प्रस्तावित करता है। यह मंज़ूरी के बाद ही बनता है और सामान्य महीने से अलग बिल होता है।' },
-  effectiveFrom: { en: 'From month (YYYY-MM)', te: 'నెల నుండి (YYYY-MM)', hi: 'महीने से (YYYY-MM)' },
+  effectiveFrom: { en: 'From month', te: 'నెల నుండి', hi: 'महीने से' },
   reason: { en: 'Reason', te: 'కారణం', hi: 'कारण' },
   noteOpt: { en: 'Note (optional)', te: 'గమనిక (ఐచ్ఛికం)', hi: 'टिप्पणी (वैकल्पिक)' },
   colFrom: { en: 'From', te: 'నుండి', hi: 'से' },
@@ -39,6 +39,7 @@ export const CONFIG = {
   tm_arrears: { en: 'The month just ended', te: 'ఇప్పుడే ముగిసిన నెల', hi: 'अभी ख़त्म हुआ महीना' },
   billingText: { en: '{due}; maintenance for {maint}; water for {water}', te: '{due}; నిర్వహణ {maint}కు; నీరు {water}కు', hi: '{due}; रखरखाव {maint} के लिए; पानी {water} के लिए' },
   dueAfter: { en: 'due {n} days after publication', te: 'ప్రచురణ తర్వాత {n} రోజుల్లో గడువు', hi: 'प्रकाशन के {n} दिन बाद देय' },
+  dueAfter1: { en: 'due 1 day after publication', te: 'ప్రచురణ తర్వాత 1 రోజులో గడువు', hi: 'प्रकाशन के 1 दिन बाद देय' },
   dueOn: { en: 'due on day {n}', te: '{n}వ రోజున గడువు', hi: '{n} तारीख को देय' },
   // maintenance policy
   method: { en: 'How maintenance is shared', te: 'నిర్వహణ ఎలా పంచుతారు', hi: 'रखरखाव कैसे बाँटा जाता है' },
@@ -71,7 +72,7 @@ export const CONFIG = {
   basis: { en: 'Bill water by', te: 'నీటి బిల్లు దేని ప్రకారం', hi: 'पानी का बिल किसके अनुसार' },
   bs_tariff: { en: 'The water rates (tariff)', te: 'నీటి రేట్లు (టారిఫ్)', hi: 'पानी की दरें (टैरिफ़)' },
   bs_legacy_rule: { en: 'The older simple rule', te: 'పాత సాధారణ నియమం', hi: 'पुराना सरल नियम' },
-  legacyUntil: { en: 'Older rule until (YYYY-MM, optional)', te: 'పాత నియమం వరకు (YYYY-MM, ఐచ్ఛికం)', hi: 'पुराना नियम तक (YYYY-MM, वैकल्पिक)' },
+  legacyUntil: { en: 'Older rule until (optional)', te: 'పాత నియమం వరకు (ఐచ్ఛికం)', hi: 'पुराना नियम तक (वैकल्पिक)' },
   proposeBasis: { en: 'Change the billing basis', te: 'బిల్లింగ్ ఆధారం మార్చండి', hi: 'बिलिंग आधार बदलें' },
   waterRatesHint: { en: 'Water rates, meters and faults are on the Water page.', te: 'నీటి రేట్లు, మీటర్లు, లోపాలు నీటి పేజీలో ఉన్నాయి.', hi: 'पानी की दरें, मीटर और ख़राबियाँ पानी पेज पर हैं।' },
   // approval rules
@@ -101,7 +102,7 @@ export const CONFIG = {
   rv_pool: { en: 'In the monthly maintenance', te: 'నెలవారీ నిర్వహణలో', hi: 'मासिक रखरखाव में' },
   rv_schedule: { en: 'In instalments', te: 'వాయిదాలలో', hi: 'किस्तों में' },
   // supplementary
-  month: { en: 'Month (YYYY-MM)', te: 'నెల (YYYY-MM)', hi: 'महीना (YYYY-MM)' },
+  month: { en: 'Month', te: 'నెల', hi: 'महीना' },
   reference: { en: 'Reference (for example a resolution number)', te: 'సూచన (ఉదాహరణకు తీర్మాన సంఖ్య)', hi: 'संदर्भ (उदाहरण के लिए प्रस्ताव संख्या)' },
   periodReason: { en: 'What the extra month is for', te: 'అదనపు నెల దేనికి', hi: 'अतिरिक्त महीना किसलिए' },
   colRef: { en: 'Reference', te: 'సూచన', hi: 'संदर्भ' },

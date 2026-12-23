@@ -1,5 +1,7 @@
 import Drawer from '@/app/living/_ui/Drawer'
-import { ErrorState, Notice, Section, StatusBadge } from '@/app/living/_ui/ui'
+import { ErrorState, Notice, StatusBadge } from '@/app/living/_ui/ui'
+import { Card } from '@/app/living/_ui/Page'
+import { dayText } from '@/app/living/_ui/dates'
 import { translator } from '@/app/living/_ui/i18n'
 import { LIFECYCLE } from '@/app/living/_ui/text/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
@@ -18,24 +20,23 @@ export default async function ActivationPanel({ apiBase, lang }: { apiBase: stri
   if (membership.role !== 'admin') return null
   const t = translator(LIFECYCLE, lang)
   const lc = await currentLifecycle()
-  if (lc?.state === 'active') return lc.activatedAt ? <Section title={t('actTitle')}><p><StatusBadge tone="ok">{t('actDone', { date: lc.activatedAt.slice(0, 10) })}</StatusBadge></p></Section> : null
+  if (lc?.state === 'active') return lc.activatedAt ? <Card icon={['approval', 'check']} title={t('actTitle')}><p><StatusBadge tone="ok">{t('actDone', { date: dayText(lc.activatedAt.slice(0, 10), lang) })}</StatusBadge></p></Card> : null
   if (lc?.state !== 'openings_posted') return null
   const { data, error } = await supabase.rpc('biz_activation_preview', { p_apartment: apartment.id })
-  if (error || !data) return <Section title={t('actTitle')}><ErrorState title={t('actUnavailable')} /></Section>
+  if (error || !data) return <Card icon={['approval', 'check']} title={t('actTitle')}><ErrorState title={t('actUnavailable')} /></Card>
   const p = data as Preview
   const ready = p.apartment?.result === 'READY'
   const badge = (ok: boolean, yes: string, no: string) => <StatusBadge tone={ok ? 'ok' : 'bad'}>{ok ? yes : no}</StatusBadge>
   return (
-    <Section title={t('actTitle')} actions={ready ? <Drawer label={t('actButton')}>
+    <Card icon={['approval', 'check']} title={t('actTitle')} line={t('actLead')} actions={ready ? <Drawer label={t('actButton')}>
       <OpForm compact path={`${apiBase}/opening/activate`} submit={t('actButton')} effect={t('actEffect')} fields={[{ name: 'note', label: t('actNote'), required: true }, { name: 'confirm', label: t('actConfirm'), type: 'checkbox' }]} />
     </Drawer> : null}>
-      <p>{t('actLead')}</p>
       <ul className={s.plainList}>
         <li>{t('actApartment')}: {badge(ready, t('ready'), t('notReady'))}</li>
         <li>{t('actShared')}: {badge(p.shared_integrity === 'PASS', t('pass'), t('fail'))}</li>
         <li>{t('actEnvironment')}: {badge(p.environment?.overall === 'PASS', t('ready'), t('notReady'))}{p.environment?.overall !== 'PASS' ? <span className={s.sub}> {t('actEnvNote')}</span> : null}</li>
       </ul>
       {!ready && p.apartment?.reasons?.length ? <Notice tone="warn" title={t('actReasons')}><ul>{p.apartment.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul></Notice> : null}
-    </Section>
+    </Card>
   )
 }

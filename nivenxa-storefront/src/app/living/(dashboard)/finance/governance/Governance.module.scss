@@ -1,0 +1,17 @@
+// People and approvals (Prompt C, the Configuration patterns, 23 Dec). Colours only from _ui/tokens.ts.
+.none { margin: 0; color: var(--nx-text-secondary); }
+// the approval rules, the one in force marked with its words and a Peacock edge
+.modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none;
+  @media (max-width: 1199.98px) { grid-template-columns: minmax(0, 1fr); }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; padding: 12px 14px; border: 1px solid var(--nx-border); border-radius: var(--nx-radius-tile); color: var(--nx-text-secondary); }
+  li[data-on] { border: 2px solid var(--nx-current); background: var(--nx-current-soft); padding: 11px 13px; color: var(--nx-text); }
+  strong { color: var(--nx-heading); font-weight: 600; }
+}
+.nowTag { padding: 1px 8px; border-radius: 999px; background: var(--nx-current); color: var(--nx-on-current); font-size: 0.75rem; font-weight: 600; }
+.modeLine { flex-basis: 100%; font-size: 0.8125rem; color: var(--nx-text-secondary); }
+// a recovery request: a block in the card, separated by a line (not a card in a card)
+.req { padding-block: 12px; border-block-start: 1px solid var(--nx-line);
+  &:first-of-type { border-block-start: 0; padding-block-start: 0; }
+  p { margin: 0 0 6px; }
+  h3 { margin: 8px 0 4px; font-size: 0.9375rem; }
+}

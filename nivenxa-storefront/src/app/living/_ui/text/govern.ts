@@ -290,4 +290,10 @@ export const GOV = {
   fac_LIFT_AMC: { en: 'Lift maintenance contract', te: 'లిఫ్ట్ నిర్వహణ ఒప్పందం', hi: 'लिफ़्ट रखरखाव अनुबंध' },
   fac_GARDEN_SERVICE: { en: 'Garden maintenance', te: 'తోట నిర్వహణ', hi: 'बगीचे का रखरखाव' },
   fac_ACCOUNTING_SERVICE: { en: 'Accounting and audit', te: 'అకౌంటింగ్ మరియు ఆడిట్', hi: 'लेखा और ऑडिट' },
+  // Prompt C (Configuration, 23 Dec): the lines under the card titles
+  peopleLine: { en: 'Everyone with access, their roles and flats', te: 'ప్రవేశం ఉన్న అందరూ, వారి పాత్రలు మరియు ఫ్లాట్‌లు', hi: 'पहुँच वाले सभी लोग, उनकी भूमिकाएँ और फ़्लैट' },
+  requestsLine: { en: 'Changes to roles take effect only after a second person approves', te: 'రెండవ వ్యక్తి ఆమోదించిన తర్వాతే పాత్రల మార్పులు అమలవుతాయి', hi: 'भूमिकाओं में बदलाव दूसरे व्यक्ति की मंज़ूरी के बाद ही लागू होते हैं' },
+  policyLine: { en: 'How many people must approve money going out', te: 'బయటకు వెళ్ళే డబ్బును ఎంతమంది ఆమోదించాలి', hi: 'बाहर जाने वाले पैसे को कितने लोग मंज़ूर करें' },
+  inForce: { en: 'In force', te: 'అమలులో ఉంది', hi: 'लागू है' },
+  nothingDecided: { en: 'Nothing has been decided yet.', te: 'ఇంకా ఏదీ నిర్ణయించబడలేదు.', hi: 'अभी तक कुछ तय नहीं हुआ है।' },
 } satisfies Record<string, E>
