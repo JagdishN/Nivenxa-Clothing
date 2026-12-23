@@ -10,7 +10,9 @@ const BASE = process.env.SYNTH_URL || 'http://localhost:3101'
 if (!/^http:\/\/(localhost|127\.0\.0\.1):3101$/.test(BASE)) { console.error('Only the automated server on port 3101 may be used.'); process.exit(3) }
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true })
 const results = []; let failed = 0
-const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail: ok ? '' : String(detail).slice(0, 500) }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 500))) }
+// when a check fails, a picture of the page in use at that moment (fail-<n>.png), taken while the test goes on and awaited before the end
+let cur = null; const shots = []
+const check = (name, ok, detail = '') => { if (!ok && cur) { const n = shots.length + 1; shots.push(cur.screenshot({ path: path.join(out, `fail-${n}.png`), fullPage: true }).then(() => console.log(`NOTE picture fail-${n}.png for: ${name}`)).catch(() => undefined)) } results.push({ name, ok: !!ok, detail: ok ? '' : String(detail).slice(0, 500) }); if (!ok) failed++; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  -> ' + String(detail).slice(0, 500))) }
 const U = { admin: '10000000-0000-4000-8000-000000000001', treasurer: '20000000-0000-4000-8000-000000000002', owner: '30000000-0000-4000-8000-000000000003' }
 const A = 'a0000000-0000-4000-8000-00000000000a'
 const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u.pathname = '/nivenxa_synthetic_auto'; return u.toString() })()
@@ -20,7 +22,7 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   const browser = await launchBrowser(); const pg = new Client({ connectionString: url, ssl: false }); await pg.connect()
   const q = async (sql, p) => (await pg.query(sql, p)).rows
   const ctxFor = async (who, vp = { width: 1280, height: 900 }) => { const c = await browser.newContext({ viewport: vp, acceptDownloads: true }); await c.addCookies([{ name: 'nx_synthetic_user', value: U[who], url: BASE }]); return c }
-  const go = (p, pgx) => pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 })
+  const go = (p, pgx) => { cur = pgx; return pgx.goto(BASE + p, { waitUntil: 'networkidle', timeout: 180000 }) }
   const text = (pgx) => pgx.locator('body').innerText()
   const ctx = await ctxFor('admin'); const page = await ctx.newPage()
   await go(BILL('common_maintenance'), page)
@@ -89,8 +91,25 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   await go(BILL('meter_readings'), page)
   const markR = page.getByRole('button', { name: 'Mark step complete' })
   check('...and the step can then be marked complete (no blocker left)', !(await markR.isDisabled()), (await text(page)).slice(0, 400))
+  // RECORDING of this press (a full run once lost it with nothing sent, 22 Dec 2026): the requests it sent and their answers, the guard's box, any message, and the page text. The press and the check are unchanged.
+  const sent = [], onReq = (r) => { if (r.method() === 'POST' && /\/ops\/billing\/step$/.test(r.url())) sent.push({ at: Date.now(), body: r.postData(), answer: null, failed: null }) }
+  const onRes = async (r) => { const x = sent.find((e) => e.answer === null && r.request().method() === 'POST' && /\/ops\/billing\/step$/.test(r.url())); if (x) { x.answer = r.status(); x.ms = Date.now() - x.at; x.text = (await r.text().catch(() => '')).slice(0, 300) } }
+  const onFail = (r) => { const x = sent.find((e) => e.answer === null && /\/ops\/billing\/step$/.test(r.url())); if (x) x.failed = r.failure()?.errorText ?? 'failed' }
+  page.on('request', onReq); page.on('response', onRes); page.on('requestfailed', onFail)
+  // the button is the one the test presses (the same locator); messages are only those visible on the screen
+  const scene = async () => { const one = await markR.count() === 1 ? await markR.elementHandle({ timeout: 1000 }).catch(() => null) : null
+    return page.evaluate((b) => { const box = document.getElementById('nx-loading'), seen = (e) => e.checkVisibility ? e.checkVisibility() : !!e.offsetParent
+    return { button: b ? { text: b.textContent.trim(), disabled: b.disabled, connected: Object.keys(b).some((k) => k.startsWith('__reactProps$')) } : null, allButtonsConnected: [...document.querySelectorAll('main button')].every((e) => Object.keys(e).some((k) => k.startsWith('__reactProps$'))),
+      guardBox: box ? (box.hidden ? 'hidden' : [...box.children].filter((c) => !c.hidden).map((c) => c.textContent).join(' | ')) : 'absent', pressedEarly: !!window.__livingPressed,
+      messages: [...document.querySelectorAll('[role=status], [role=alert]')].filter(seen).map((e) => e.innerText.trim()).filter(Boolean) } }, one) }
+  const atPress = await scene(), t0 = Date.now()
   await markR.click(); await page.waitForTimeout(1500)
-  check('STEP 2 COMPLETE is stored with the inputs it was completed against', (await q(`select status, inputs_hash is not null h from biz_billing_steps where month = $1 and step = 'meter_readings'`, [MONTH + '-01']))[0]?.status === 'complete')
+  const storedR = (await q(`select status, inputs_hash is not null h from biz_billing_steps where month = $1 and step = 'meter_readings'`, [MONTH + '-01']))[0]?.status === 'complete'
+  { const after = await scene(); if (!storedR) { const t1 = Date.now(); while (Date.now() - t1 < 10000 && sent.some((e) => e.answer === null && !e.failed)) await page.waitForTimeout(250) }   // when it failed: wait up to 10 s more for a late answer, for the record only
+    const rec = { atPress, after, afterMs: Date.now() - t0, requests: sent.map((e) => ({ body: e.body, answer: e.answer, ms: e.ms ?? null, failed: e.failed, text: e.text ?? null })), storedLater: storedR ? null : (await q(`select status from biz_billing_steps where month = $1 and step = 'meter_readings'`, [MONTH + '-01']))[0]?.status ?? 'none', pageText: storedR ? undefined : (await text(page)).slice(0, 1500) }
+    fs.writeFileSync(path.join(out, 'step2-press.json'), JSON.stringify(rec, null, 1)); console.log('NOTE step 2 press:', JSON.stringify({ ...rec, pageText: undefined })) }
+  page.off('request', onReq); page.off('response', onRes); page.off('requestfailed', onFail)
+  check('STEP 2 COMPLETE is stored with the inputs it was completed against', storedR, 'see step2-press.json')
 
   // step 3: supply
   await go(BILL('water_supply'), page)
@@ -209,6 +228,6 @@ const BILL = (step) => `/living/finance/billing?step=${step}&month=${MONTH}`
   await mctx.close()
 
   fs.writeFileSync(path.join(out, 'billing-workspace-results.json'), JSON.stringify({ at: new Date().toISOString(), engine: 'synthetic UI test mode, local PostgreSQL (not Supabase), development server on 3101', results }, null, 1))
-  await browser.close(); await pg.end()
+  await Promise.all(shots); await browser.close(); await pg.end()
   console.log(`\n${results.length - failed}/${results.length} passed`); process.exit(failed ? 1 : 0)
 })().catch((e) => { console.error(e); process.exit(2) })
