@@ -108,7 +108,6 @@ export const WATER = {
   noReadings: { en: 'No readings entered for this month', te: 'ఈ నెలకు రీడింగ్‌లు నమోదు కాలేదు', hi: 'इस महीने कोई रीडिंग दर्ज नहीं' },
   noReadingsHint: { en: 'Opening readings carry forward from the previous closing reading.', te: 'ప్రారంభ రీడింగ్ గత ముగింపు రీడింగ్ నుండి కొనసాగుతుంది.', hi: 'शुरुआती रीडिंग पिछली अंतिम रीडिंग से आगे आती है।' },
   flatMeter: { en: 'Flat / meter', te: 'ఫ్లాట్ / మీటర్', hi: 'फ़्लैट / मीटर' },
-  flatAndMeter: { en: '{flat} · {meter}', te: '{flat} · {meter}', hi: '{flat} · {meter}' },
   opening: { en: 'Opening', te: 'ప్రారంభం', hi: 'शुरुआत' },
   closing: { en: 'Closing', te: 'ముగింపు', hi: 'अंतिम' },
   used: { en: 'Used', te: 'వాడకం', hi: 'उपयोग' },

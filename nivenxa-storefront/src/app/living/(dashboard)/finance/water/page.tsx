@@ -173,7 +173,7 @@ export default async function WaterPage({ searchParams }: { searchParams: Promis
         </div> : null}
         <DetailsRows><Table plain caption={t('readingsFor')} rows={readings ?? []} rowKey={(rr) => String(rr.reading_id)} empty={<Empty icon="drop" text={t('noReadings')} />} columns={[
           // one line: "Flat 404 · M-404"; a column that is empty in every row is left out
-          { key: 'f', label: t('flatMeter'), render: (rr) => t('flatAndMeter', { flat: rr.flat_no ? t('flatN', { n: String(rr.flat_no) }) : rr.scope === 'common' ? t('sc_common') : t('sc_source'), meter: String(rr.serial ?? '') }) },
+          { key: 'f', label: t('flatMeter'), render: (rr) => `${rr.flat_no ? t('flatN', { n: String(rr.flat_no) }) : rr.scope === 'common' ? t('sc_common') : t('sc_source')} · ${String(rr.serial ?? '')}` },
           ...((readings ?? []).some((rr) => rr.opening != null) ? [{ key: 'o', label: t('opening'), numeric: true, render: (rr: NonNullable<typeof readings>[number]) => rr.opening }] : []),
           { key: 'c', label: t('closing'), numeric: true, render: (rr) => rr.closing },
           { key: 'u', label: t('used'), numeric: true, part: 'amount', render: (rr) => rr.consumption },
