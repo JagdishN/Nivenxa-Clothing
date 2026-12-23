@@ -57,7 +57,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
   await rp.getByLabel(/What is wrong/).fill('The dial is stuck and does not turn')
   await confirmForm(tp, rp, 'Report fault'); await tp.waitForTimeout(800); await shut(rp)
   const f1 = await q(`select id, status, flat_id from biz_meter_faults`)
-  check('A MANAGER REPORTS A FAULTY METER from the screen: recorded as reported for the right flat; the card appears', f1.length === 1 && f1[0].status === 'reported' && /Meter M-301/.test(await tp.locator('body').innerText()), JSON.stringify(f1))
+  // the card comes with the refreshed page: wait for it (up to 10 s) instead of reading the page right after saving
+  const card = await tp.getByText(/Meter M-301/).first().waitFor({ timeout: 10000 }).then(() => true, () => false)
+  check('A MANAGER REPORTS A FAULTY METER from the screen: recorded as reported for the right flat; the card appears', f1.length === 1 && f1[0].status === 'reported' && card, JSON.stringify(f1))
   // readiness: the missing December reading of flat 301 still blocks (unconfirmed)
   const billing = await ctx.newPage(); await go(`/living/finance/billing?step=meter_readings&month=${MONTH}`, billing)   // the readings to fix are listed in step 2 of Prepare bills
   await billing.waitForFunction(() => /no meter reading|meter readings/i.test(document.querySelector('main')?.innerText || ''), null, { timeout: 60000 }).catch(() => undefined)   // a new tab: wait for the step's list, not only the frame
