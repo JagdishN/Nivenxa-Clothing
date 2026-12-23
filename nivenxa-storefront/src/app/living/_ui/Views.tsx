@@ -74,7 +74,8 @@ export function Grow({ children }: { children: ReactNode }) {
 /** The month's three figures, each a tile with a coloured icon and label (docs/living-ui-rules.md, Money): Billed in plum, Paid or settled in green, Still owed in the dues colours.
  *  A figure at zero is a plain tile. Only formats the server's amounts. */
 export function FigureTiles({ label, children }: { label: string; children: ReactNode }) {
-  return <dl className={s.figures} role="group" aria-label={label}>{children}</dl>
+  // the group and its name on a wrapper: a role on the list itself would hide it as a list from screen readers (axe dlitem, final audit 23 Dec)
+  return <div role="group" aria-label={label}><dl className={s.figures}>{children}</dl></div>
 }
 const FIGURE: Record<'billed' | 'paid' | 'owed', IconName> = { billed: 'receipt', paid: 'check', owed: 'alert' }
 export function FigureTile({ kind, label, value }: { kind: 'billed' | 'paid' | 'owed'; label: string; value: unknown }) {

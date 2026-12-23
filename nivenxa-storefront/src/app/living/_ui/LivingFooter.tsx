@@ -12,11 +12,11 @@ export const OTHER_APPS = [...BRAND_LINKS, ...APP_LINKS].filter((l) => l.href !=
  * Living's own footer: one slim white line in the reader's language. The shared AppFooter (Chess, Technologies) is not used here and stays as it is; the addresses still come from the
  * same configuration. `apps` adds the links to NIVENXA Technologies and NIVENXA Chess, on pages that have no avatar menu to hold them.
  */
-export default function LivingFooter({ lang, apps }: { lang: Lang; apps?: boolean }) {
+export default function LivingFooter({ lang, apps, builtBy }: { lang: Lang; apps?: boolean; /** the public Living page: "Built by Nivenxa Technologies, Hyderabad · © year NIVENXA" in place of the usual line */ builtBy?: boolean }) {
   const t = translator(FOOTER, lang), c = APP_FOOTERS.living
   return (
     <footer className={s.footer} aria-label={t('footerAria')}><div className={s.line}>
-      <p className={s.copy}>{t('copyright', { year: new Date().getFullYear() })}</p>
+      <p className={s.copy}>{t(builtBy ? 'builtBy' : 'copyright', { year: new Date().getFullYear() })}</p>
       <ul className={s.links}>
         {apps ? OTHER_APPS.map((l) => <li key={l.href}><Link href={l.href}>{l.label}</Link></li>) : null}
         <li><a href={c.contact.href}>{t('contact')}</a></li>

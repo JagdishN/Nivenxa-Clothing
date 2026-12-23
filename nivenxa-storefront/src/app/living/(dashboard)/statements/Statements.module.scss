@@ -19,9 +19,7 @@
 .total th { color: var(--nx-heading); }
 .credit { color: var(--nx-money-have); font-weight: 600; }
 .warn { color: var(--nx-money-due); font-weight: 600; }
-.note { margin: 0; color: var(--nx-text-secondary); font-size: 0.85rem; }
-.muted { margin: 0; color: var(--nx-text-secondary); }
-.action { display: flex; justify-content: flex-end; }
+.note { margin: 0; color: var(--nx-text-secondary); font-size: 0.85rem; }.action { display: flex; justify-content: flex-end; }
 .alert { margin-block-end: var(--nx-space-section); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media #{$phone} { .action > form, .action button { width: 100%; } }

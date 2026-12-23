@@ -123,54 +123,6 @@
 // checkbox itself stays in the DOM (visually hidden, not display:none) so
 // this is still a native, keyboard/screen-reader-accessible control, just
 // restyled — no new form-submission behavior to account for.
-.toggleRow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  cursor: pointer;
-}
-
-.toggleInput {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-
-.toggleTrack {
-  position: relative;
-  flex: 0 0 auto;
-  width: 2.1rem;
-  height: 1.2rem;
-  border-radius: 9999px;
-  background: var(--nx-input-border);
-  transition: background 0.15s ease;
-}
-
-.toggleThumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--living-paper-raised);
-  box-shadow: 0 1px 2px var(--nx-shadow);
-  transition: transform 0.15s ease;
-}
-
-.toggleInput:checked + .toggleTrack {
-  background: var(--living-water);
-}
-
-.toggleInput:checked + .toggleTrack .toggleThumb {
-  transform: translateX(0.9rem);
-}
-
-.toggleInput:focus-visible + .toggleTrack {
-  outline: 3px solid var(--nx-focus);
-  outline-offset: 2px;
-}
 
 .button {
   font: inherit;
@@ -358,14 +310,6 @@
 // Compact underline tabs — no boxes/borders, just a 3px Deep Jamun underline on
 // the active one, sitting on the row's own hairline baseline so the whole
 // bar reads as one connected unit right above the card below it.
-.tabRow {
-  overflow: auto hidden; // on a narrow screen the tabs scroll, not the page
-  scrollbar-width: thin;
-  display: flex;
-  gap: 1.75rem;
-  border-bottom: 1px solid var(--living-rule);
-  margin-bottom: 1rem;
-}
 
 .tab {
   font: inherit;
@@ -417,24 +361,6 @@
 .totalCol {
   background: var(--living-water-soft);
 }
-
-.infoIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  border: 1px solid var(--living-ink-faint);
-  color: var(--living-ink-soft);
-  font-size: 0.62rem;
-  font-style: normal;
-  line-height: 1;
-  cursor: help;
-  margin-left: 0.35rem;
-  vertical-align: middle;
-}
-
 .filterBar {
   display: flex;
   gap: 0.6rem;
@@ -453,7 +379,6 @@
   width: 15rem;
   max-width: 100%;
 }
-
 .filterChip {
   font: inherit;
   font-size: 0.82rem;
@@ -467,7 +392,6 @@
   cursor: pointer;
   white-space: nowrap;
 }
-
 .filterChipActive {
   composes: filterChip;
   border-color: var(--living-water);

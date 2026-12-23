@@ -69,3 +69,6 @@
     opacity: 1;
   }
 }
+
+// people who ask for less motion get the toast without the slide (final audit, 23 Dec)
+@media (prefers-reduced-motion: reduce) { .toastSuccess, .toastWarning, .toastError { animation: none; } }
