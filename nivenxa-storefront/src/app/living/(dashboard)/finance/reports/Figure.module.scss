@@ -2,6 +2,7 @@
 // The figure cards of the Reports pages (Figure.tsx). Colours only from _ui/tokens.ts.
 .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nx-space-section); margin: 0; }
 .five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }   // three cards in one row (Payments: Flat accounts, Advances, Deposits)
 // the shared card fills its place in the row, so every card of a row is as tall as the tallest; the amount and the change line sit at its foot, level across the row
 .figure { --amount: var(--nx-heading); display: flex; min-width: 0;
   > section { flex: 1 1 auto; display: flex; flex-direction: column; margin: 0; }
@@ -22,8 +23,8 @@
 }
 // a laptop with a mouse: a link in a list row or a header takes the row's height, not 44 px (touch screens keep 44 px)
 @media (pointer: fine) and (min-width: 1200px) { .link { min-height: 28px; } }
-@media (max-width: 1199.98px) { .figures, .five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media #{$phone} { .figures, .five { grid-template-columns: minmax(0, 1fr); } }   // a phone: one card a row, so the label is never cut
+@media (max-width: 1199.98px) { .figures, .five, .three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media #{$phone} { .figures, .five, .three { grid-template-columns: minmax(0, 1fr); } }   // a phone: one card a row, so the label is never cut
 // Expenses: two by two on a phone as well, the label on up to two lines
 @media #{$phone} {
   .figures.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

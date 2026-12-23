@@ -1,0 +1,33 @@
+@use './card' as *;
+@use './screens' as *;
+// The loading picture of a page (PageSkeleton): the sizes of the parts it stands for, so the page does not jump when it arrives. The blocks are ui .skeleton (grey, a slow shine,
+// still when the reader asks for less motion).
+.stack { display: grid; gap: var(--nx-space-section); }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; min-height: 44px; }
+.switch { width: 22rem; max-width: 70%; height: 40px; border-radius: 10px; }
+.button { width: 11rem; height: 44px; border-radius: 8px; }
+.line { width: 24rem; max-width: 60%; height: 1rem; }
+.fields { display: flex; flex-wrap: wrap; gap: 16px; }
+.field { display: grid; gap: 4px; }
+.label { width: 4rem; height: 0.9rem; }
+.input { width: 12rem; height: 44px; border-radius: 8px; }
+.card { box-sizing: border-box; min-width: 0; padding: var(--nx-space-card); @include card; display: grid; gap: 12px; align-content: start; }
+.figures, .lists { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nx-space-section); }
+.lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.figHead { display: flex; align-items: center; gap: 12px; }
+.icon { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.figLabel { width: 60%; height: 1rem; }
+.amount { width: 45%; height: 1.5rem; }
+.tabs { display: flex; gap: 24px; padding-block-end: 8px; border-block-end: 1px solid var(--nx-border); }
+.tab { width: 5.5rem; height: 1rem; }
+.head { height: 0.9rem; width: 100%; opacity: 0.6; }
+.row { height: 1.25rem; margin-block: 8px; }
+@media (max-width: 1199.98px) { .figures, .figures.three, .lists.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media #{$phone} {
+  .lists, .lists.three { grid-template-columns: minmax(0, 1fr); }
+  .top { flex-direction: column-reverse; align-items: stretch; }
+  .button { width: 100%; }
+  .switch, .line { max-width: 100%; }
+  .input { width: 10rem; }
+}

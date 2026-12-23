@@ -11,8 +11,8 @@ import f from './Figure.module.scss'
 // it only formats the server's amounts.
 // Expenses (Prompt E) adds `wait`: something waiting for a decision, an amber chip, and `count`, a number of things in place of an amount.
 export type FigureTone = 'held' | 'due' | 'billed' | 'neutral' | 'wait'
-export function Figures({ label, children, five, pairs }: { label: string; children: ReactNode; /** five in one row (Detailed reports) instead of four */ five?: boolean; /** two by two on a phone too (Expenses), instead of one a row */ pairs?: boolean }) {
-  return <div role="group" className={[f.figures, five ? f.five : '', pairs ? f.pairs : ''].join(' ').trim()} aria-label={label}>{children}</div>
+export function Figures({ label, children, five, three, pairs }: { label: string; children: ReactNode; /** five in one row (Detailed reports) instead of four */ five?: boolean; /** three in one row (Payments) */ three?: boolean; /** two by two on a phone too (Expenses), instead of one a row */ pairs?: boolean }) {
+  return <div role="group" className={[f.figures, five ? f.five : '', three ? f.three : '', pairs ? f.pairs : ''].join(' ').trim()} aria-label={label}>{children}</div>
 }
 export function Figure({ icon, label, value, line, line2, tone, count }: { icon: IconName; label: string; value: number; line?: string; /** a second line: the change against the period before, when Compare is on */ line2?: string; tone: FigureTone; /** a number of things, not an amount */ count?: boolean }) {
   const look = value === 0 || tone === 'billed' ? 'neutral' : tone === 'held' && value < 0 ? 'due' : tone   // money held below zero (an overdrawn bank) is shown as owed, never in green

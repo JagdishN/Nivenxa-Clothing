@@ -71,5 +71,11 @@ strong.monthName { justify-content: center; border-color: transparent; backgroun
 }
 .pickWide { width: 13rem; }
 .pickNarrow { width: 8rem; }
+// a field as wide as its longest choice (PickField fit): the choices share one grid cell, unseen, and the chosen one shows over them
+.pickFit { width: max-content; }
+.pickSize { display: grid; min-width: 0; text-align: start;
+  > * { grid-area: 1 / 1; }
+}
+.pickGhost { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
 .pickLabel { color: var(--nx-text-secondary); font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
 .pickValue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

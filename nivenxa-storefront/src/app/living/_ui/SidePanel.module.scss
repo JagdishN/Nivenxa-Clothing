@@ -1,6 +1,6 @@
 @use './screens' as *;
 
-.panel { margin: 0 0 0 auto; height: var(--nx-visible-height, 100dvh); max-height: 100dvh; width: min(32rem, 100vw); max-width: none; box-sizing: border-box; padding: 0; border: 0; border-inline-start: 1px solid var(--nx-border); border-radius: 0; color: var(--nx-text); background: var(--nx-surface); overflow: hidden;
+.panel { text-align: start; margin: 0 0 0 auto; height: var(--nx-visible-height, 100dvh); max-height: 100dvh; width: min(32rem, 100vw); max-width: none; box-sizing: border-box; padding: 0; border: 0; border-inline-start: 1px solid var(--nx-border); border-radius: 0; color: var(--nx-text); background: var(--nx-surface); overflow: hidden;
   &[open] { display: flex; flex-direction: column; }
   &::backdrop { background: var(--nx-scrim); }
   @media #{$phone} { width: 100vw; border: 0; }
