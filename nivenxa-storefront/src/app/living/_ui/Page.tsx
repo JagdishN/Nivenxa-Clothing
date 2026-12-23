@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import Explain from './Explain'
 import type { IconName } from './Icon'
-import SubjectIcon, { type Subject } from './SubjectIcon'
+import SubjectIcon, { type MoneySubject, type Subject } from './SubjectIcon'
 import s from './Page.module.scss'
 
 // The shared page, section and card of Living. They own the spacing (docs/living-ui-rules.md): a page is built from them and sets no margins or padding of its own. Server- and client-safe.
@@ -10,7 +10,7 @@ import s from './Page.module.scss'
 export function Page({ children }: { children: ReactNode }) {
   return <div className={s.page} data-living-page>{children}</div>
 }
-interface HeadProps { title: string; actions?: ReactNode; /** its explanation, behind the info icon beside the title */ help?: ReactNode; /** the title of that explanation, when it is not `title` */ helpTitle?: string; /** a main card: the subject and icon its heading starts with */ icon?: [Subject, IconName]; /** a short line under the title */ line?: string }
+interface HeadProps { title: string; actions?: ReactNode; /** its explanation, behind the info icon beside the title */ help?: ReactNode; /** the title of that explanation, when it is not `title` */ helpTitle?: string; /** a main card: the subject and icon its heading starts with (a figure card: the money colour of its amount) */ icon?: [Subject | MoneySubject, IconName]; /** a short line under the title */ line?: string }
 function Head({ title, actions, icon, help, helpTitle, line }: HeadProps) {
   const name = <h2 className={s.title}>{title}</h2>
   return (

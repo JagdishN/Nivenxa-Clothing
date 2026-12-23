@@ -7,6 +7,7 @@ export const LIVING_TOKENS = {
   text: '#4E2A3F', heading: '#4E2A3F', textSecondary: '#6B6560', textMuted: '#6B6560',
   background: '#F4F2EF', surface: '#FFFFFF', menu: '#ECE9E5', track: '#ECE9E5', hover: '#F8F6F3', border: '#E4E0DA', inputBorder: '#8C857E',
   line: '#EFECE8', tile: '#F7F5F2',
+  switchOn: '#316977', switchOff: '#CFC9C1',   // the quiet switch (the Compare switch of Detailed reports, owner review 10c): Peacock on, light grey off, a white knob
   current: '#316977', onCurrent: '#FFFFFF', currentSoft: '#E3EDEF',   // the selected menu item, the current tab and step, the chosen row of a list
   active: '#4E2A3F', onActive: '#FFFFFF', selected: '#EDE4E9', onSelected: '#4E2A3F',
   avatar: '#804868', onAvatar: '#FFFFFF', tag: '#70405C', tagSoft: '#F3E8EE',

@@ -1,0 +1,6 @@
+@use '../../../_ui/screens' as *;
+// The Download button: a split button on a laptop and a tablet, one icon button with the same menu on a phone.
+.wide { display: inline-flex; }
+.narrow { display: none; }
+.icon { padding-inline: 10px; gap: 4px; }
+@media #{$phone} { .wide { display: none; } .narrow { display: inline-flex; } }

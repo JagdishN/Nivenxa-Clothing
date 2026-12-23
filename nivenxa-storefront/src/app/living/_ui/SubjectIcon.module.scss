@@ -6,6 +6,8 @@
 .attention { color: var(--nx-warning); background: var(--nx-warning-soft); }
 .payment { color: var(--nx-success); background: var(--nx-success-soft); }
 .other { color: var(--nx-subject-other); background: var(--nx-subject-other-soft); }
+.have { color: var(--nx-money-have); background: var(--nx-money-have-soft); }   // a figure card: money held
+.due { color: var(--nx-money-due); background: var(--nx-money-due-soft); }      // a figure card: money owed
 .head { width: 40px; height: 40px; border-radius: 12px; }
 .white { background: var(--nx-surface); }
 @media print { .icon { print-color-adjust: exact; } }

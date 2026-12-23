@@ -30,6 +30,8 @@
 .empty { display: grid; justify-items: center; gap: var(--nx-space-heading); padding: 24px var(--nx-space-card); text-align: center; color: var(--nx-text-secondary); @include card;
   p { margin: 0; max-width: 40rem; }
 }
+.emptyTitle { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; color: var(--nx-heading); }
+.emptyFill { flex: 1 1 auto; align-content: center; min-height: 16rem; margin: 0; }
 .emptyIcon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--nx-information-soft); color: var(--nx-information); }
 
 .month { display: inline-flex; align-items: center; gap: 4px; }
@@ -58,5 +60,16 @@ strong.monthName { justify-content: center; border-color: transparent; backgroun
 }
 .switch[aria-checked='true'] .track { background: var(--nx-active); &::after { transform: translateX(20px); } }
 .state { color: var(--nx-text-secondary); font-size: 0.875rem; }
+// the quiet switch: no On/Off text, the label 8 px from the track, Peacock on and light grey off (owner review 10c)
+.quiet { gap: 8px; white-space: nowrap; .track { background: var(--nx-switch-off); } &[aria-checked='true'] .track { background: var(--nx-switch-on); } }
 @media (forced-colors: active) { .track { border: 1px solid ButtonText; &::after { background: ButtonText; } } }
 @media (prefers-reduced-motion: reduce) { .track, .track::after { transition: none; } }
+
+// PickField: a label above a 44 px field; fields of one filter row stand side by side and line up at the bottom
+.pick { display: grid; gap: 4px; min-width: 0; width: 11rem; max-width: 100%;
+  > button { width: 100%; }
+}
+.pickWide { width: 13rem; }
+.pickNarrow { width: 8rem; }
+.pickLabel { color: var(--nx-text-secondary); font-size: 0.875rem; font-weight: 600; line-height: 1.3; }
+.pickValue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

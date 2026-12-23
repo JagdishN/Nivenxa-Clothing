@@ -24,8 +24,9 @@ export function PageTop({ title, month, line, help: explained, left, children, h
   )
 }
 /** Nothing here yet: a small icon, one sentence and, where the reader's role can act, the next action. */
-export function Empty({ text, icon = 'folder', action }: { text: string; icon?: IconName; action?: ReactNode }) {
-  return <div className={s.empty} role="status"><span className={s.emptyIcon}><Icon name={icon} size={22} /></span><p>{text}</p>{action}</div>
+/** The shared empty state: icon chip, an optional title, one line and an optional action. `fill`: the whole content area is empty, so the card takes the room that is left and centres its content (inside Grow of a FitPage). */
+export function Empty({ text, icon = 'folder', action, title, fill }: { text: string; icon?: IconName; action?: ReactNode; title?: string; fill?: boolean }) {
+  return <div className={fill ? `${s.empty} ${s.emptyFill}` : s.empty} role="status"><span className={s.emptyIcon}><Icon name={icon} size={22} /></span>{title ? <h2 className={s.emptyTitle}>{title}</h2> : null}<p>{text}</p>{action}</div>
 }
 /** Parts below each other, 16 px apart. `sides`: a wide part and a narrow one beside it, below each other on a small screen. */
 export function Stack({ children, sides }: { children: ReactNode; sides?: boolean }) {
