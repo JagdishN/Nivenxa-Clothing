@@ -41,6 +41,7 @@ export const COMMON = {
   nextMonth: { en: 'Next month', te: 'తదుపరి నెల', hi: 'अगला महीना' },
   currentMonth: { en: 'This month', te: 'ఈ నెల', hi: 'यह महीना' },
   chooseMonth: { en: 'Choose a month', te: 'నెలను ఎంచుకోండి', hi: 'महीना चुनें' },
+  chooseDate: { en: 'Choose a date', te: 'తేదీని ఎంచుకోండి', hi: 'तारीख़ चुनें' },
   previousYear: { en: 'Previous year', te: 'మునుపటి సంవత్సరం', hi: 'पिछला साल' },
   nextYear: { en: 'Next year', te: 'తదుపరి సంవత్సరం', hi: 'अगला साल' },
   clear: { en: 'Clear', te: 'తీసివేయండి', hi: 'हटाएँ' },

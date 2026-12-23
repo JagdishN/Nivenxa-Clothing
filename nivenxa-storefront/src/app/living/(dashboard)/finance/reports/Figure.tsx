@@ -9,16 +9,17 @@ import f from './Figure.module.scss'
 // label and the detail line under it), with the amount in it and, when Compare is on, the change under the amount. Colour only on the chip and the amount, in the money colours:
 // held (green), due (red), or neutral (a grey chip and a Deep Jamun amount). An amount of zero is neutral; a held amount below zero is shown as owed. Server- and client-safe;
 // it only formats the server's amounts.
-export type FigureTone = 'held' | 'due' | 'billed' | 'neutral'
-export function Figures({ label, children, five }: { label: string; children: ReactNode; /** five in one row (Detailed reports) instead of four */ five?: boolean }) {
-  return <div role="group" className={five ? `${f.figures} ${f.five}` : f.figures} aria-label={label}>{children}</div>
+// Expenses (Prompt E) adds `wait`: something waiting for a decision, an amber chip, and `count`, a number of things in place of an amount.
+export type FigureTone = 'held' | 'due' | 'billed' | 'neutral' | 'wait'
+export function Figures({ label, children, five, pairs }: { label: string; children: ReactNode; /** five in one row (Detailed reports) instead of four */ five?: boolean; /** two by two on a phone too (Expenses), instead of one a row */ pairs?: boolean }) {
+  return <div role="group" className={[f.figures, five ? f.five : '', pairs ? f.pairs : ''].join(' ').trim()} aria-label={label}>{children}</div>
 }
-export function Figure({ icon, label, value, line, line2, tone }: { icon: IconName; label: string; value: number; line?: string; /** a second line: the change against the period before, when Compare is on */ line2?: string; tone: FigureTone }) {
+export function Figure({ icon, label, value, line, line2, tone, count }: { icon: IconName; label: string; value: number; line?: string; /** a second line: the change against the period before, when Compare is on */ line2?: string; tone: FigureTone; /** a number of things, not an amount */ count?: boolean }) {
   const look = value === 0 || tone === 'billed' ? 'neutral' : tone === 'held' && value < 0 ? 'due' : tone   // money held below zero (an overdrawn bank) is shown as owed, never in green
   return (
     <div className={`${f.figure} ${f[look]}`} data-money={look}>
-      <Card icon={[look === 'held' ? 'have' : look === 'due' ? 'due' : 'other', icon]} title={label} line={line}>
-        <p className={f.amount}><Money value={value} /></p>
+      <Card icon={[look === 'held' ? 'have' : look === 'due' ? 'due' : look === 'wait' ? 'attention' : 'other', icon]} title={label} line={line}>
+        <p className={f.amount}>{count ? value.toLocaleString('en-IN') : <Money value={value} />}</p>
         {line2 ? <p className={f.line} title={line2.trim() ? line2 : undefined}>{line2}</p> : null}
       </Card>
     </div>

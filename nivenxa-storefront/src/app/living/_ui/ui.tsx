@@ -8,10 +8,10 @@ import s from './ui.module.scss'
 // 'wait': in preparation, waiting, proposed: the colours of warn with a clock, so that a waiting step does not read as something to fix
 export type Tone = 'ok' | 'warn' | 'bad' | 'neutral' | 'info' | 'wait'
 const GLYPH: Record<Tone, string> = { ok: '✓', warn: '!', bad: '✕', neutral: '•', info: 'i', wait: '!' }
-/** The line icon of a status label (owner decision, 22 Dec): a tick for done, a clock for waiting, a warning triangle for something to fix, a cross for an error. */
-export type StatusMark = 'done' | 'wait' | 'fix' | 'error'
+/** The line icon of a status label (owner decision, 22 Dec): a tick for done, a clock for waiting, a warning triangle for something to fix, a cross for an error; a pencil for a draft (Expenses, Prompt E). */
+export type StatusMark = 'done' | 'wait' | 'fix' | 'error' | 'draft'
 const MARK: Record<Tone, StatusMark | null> = { ok: 'done', wait: 'wait', info: 'wait', warn: 'fix', bad: 'error', neutral: null }
-const MARK_ICON = { done: 'check', wait: 'clock', fix: 'alert', error: 'close' } as const
+const MARK_ICON = { done: 'check', wait: 'clock', fix: 'alert', error: 'close', draft: 'pencil' } as const
 
 export function StatusBadge({ tone, plain, mark, children }: { tone: Tone; /** only the word, without the sign before it */ plain?: boolean; /** the icon, where it is not the tone's own (Not calculated: grey, with a clock) */ mark?: StatusMark; children: ReactNode }) {
   const m = mark ?? MARK[tone]

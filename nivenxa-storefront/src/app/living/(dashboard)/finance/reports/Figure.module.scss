@@ -14,6 +14,7 @@
 .held { --amount: var(--nx-money-have); }
 .due { --amount: var(--nx-money-due); }
 .neutral { --amount: var(--nx-heading); }
+.wait { --amount: var(--nx-heading); }
 .link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--nx-active); font-weight: 600; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px;
   &:hover { text-decoration-thickness: 2px; }
   &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; }
@@ -23,3 +24,11 @@
 @media (pointer: fine) and (min-width: 1200px) { .link { min-height: 28px; } }
 @media (max-width: 1199.98px) { .figures, .five { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media #{$phone} { .figures, .five { grid-template-columns: minmax(0, 1fr); } }   // a phone: one card a row, so the label is never cut
+// Expenses: two by two on a phone as well, the label on up to two lines
+@media #{$phone} {
+  .figures.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  // half a phone is too narrow for the icon beside the label: the icon stands above it (the heading of the shared card: its icon and names)
+  .pairs .figure > section > div:first-child > div:first-child { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .pairs .figure h2 { font-size: 0.9375rem; }
+  .pairs .amount { font-size: 1.125rem; }
+}
