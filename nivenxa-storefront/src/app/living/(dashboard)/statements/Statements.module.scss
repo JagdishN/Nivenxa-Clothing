@@ -1,0 +1,27 @@
+@use '../../_ui/card';
+@use '../../_ui/screens' as *;
+// Financial statements (page.tsx; owner design, Reports, 23 Dec): each statement in a white card, its lines in the shared table style: right-aligned amounts with tabular figures,
+// room between the columns, totals in bold over a thin line. Collections in the held green, payments out in the dues red, as before. Colours only from _ui/tokens.ts.
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--nx-space-section); align-items: start; }
+.card { box-sizing: border-box; min-width: 0; @include card.card; padding: var(--nx-space-card); display: flex; flex-direction: column; gap: 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.title { flex: 1 1 10rem; margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; color: var(--nx-heading); }
+.badge { flex: none; }
+.wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums;
+  th, td { padding: 8px 12px; border-block-end: 1px solid var(--nx-line); font-size: 0.9375rem; }
+  th { text-align: start; font-weight: 400; color: var(--nx-text); padding-inline-start: 0; }
+  td { padding-inline-end: 0; }
+  tr:last-child > * { border-block-end: 0; }
+}
+.num { text-align: end; white-space: nowrap; color: var(--nx-heading); }
+.total > * { font-weight: 600; border-block-start: 1px solid var(--nx-border); }
+.total th { color: var(--nx-heading); }
+.credit { color: var(--nx-money-have); font-weight: 600; }
+.warn { color: var(--nx-money-due); font-weight: 600; }
+.note { margin: 0; color: var(--nx-text-secondary); font-size: 0.85rem; }
+.muted { margin: 0; color: var(--nx-text-secondary); }
+.action { display: flex; justify-content: flex-end; }
+.alert { margin-block-end: var(--nx-space-section); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media #{$phone} { .action > form, .action button { width: 100%; } }

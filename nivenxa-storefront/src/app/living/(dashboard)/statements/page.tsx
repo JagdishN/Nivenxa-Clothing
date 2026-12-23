@@ -10,9 +10,15 @@ import { dbErrorText } from '@/lib/living/messages'
 import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator, type T } from '@/app/living/_ui/i18n'
 import { LM } from '@/app/living/_ui/text/legacyMoney'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
+import Kit from '@/app/living/_ui/Kit'
+import Link from 'next/link'
+import { Empty, PageTop } from '@/app/living/_ui/PageTop'
+import { FitPage, Grow } from '@/app/living/_ui/Views'
+import SubjectIcon from '@/app/living/_ui/SubjectIcon'
+import { Notice, StatusBadge } from '@/app/living/_ui/ui'
+import { buttonClass } from '@/app/living/_ui/Button'
+import st from './Statements.module.scss'
 
 async function publishStatementAction(periodId: string) {
   'use server'
@@ -63,15 +69,9 @@ export default async function LivingStatementsPage() {
   if (!canManage) {
     const statements = await getPublishedStatements(supabase, apartment.id)
     return (
-      <>
-        <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-          {navTitle(lang, 'statements')}
-        </h1>
-        <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-          {t('statementsResidentIntro')}
-        </p>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <Kit><FillWhen on={statements.length === 0}>
+        <PageTop title={navTitle(lang, 'statements')} helpInHead help={t('statementsResidentIntro')} />
+        <div className={st.list} hidden={statements.length === 0}>
           {statements.map((s) => (
             <StatementCard
               key={s.id}
@@ -82,13 +82,9 @@ export default async function LivingStatementsPage() {
               footer={t('publishedOn', { date: new Date(s.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}
             />
           ))}
-          {statements.length === 0 && (
-            <div className={theme.card}>
-              <p className={theme.muted}>{t('nothingPublished')}</p>
-            </div>
-          )}
         </div>
-      </>
+        {statements.length === 0 ? <Grow><Empty fill icon="file" title={t('noStatementsTitle')} text={t('nothingPublished')} /></Grow> : null}
+      </FillWhen></Kit>
     )
   }
 
@@ -97,20 +93,13 @@ export default async function LivingStatementsPage() {
   const publishedByPeriod = new Map(published.map((s) => [s.maintenance_month_id, s]))
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'statements')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('statementsManagerIntro')}
-      </p>
+    <Kit><FillWhen on={computed.length === 0}>
+      <PageTop title={navTitle(lang, 'statements')} helpInHead help={t('statementsManagerIntro')} />
       {review.size > 0 && (
-        <p role="status" className={theme.alert} style={{ marginBottom: '1.5rem' }}>
-          {t('reviewFirst', { n: review.size })}
-        </p>
+        <div role="status" className={st.alert}><Notice tone="warn">{t('reviewFirst', { n: review.size })}</Notice></div>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div className={st.list} hidden={computed.length === 0}>
         {computed.map((s) => {
           const existing = publishedByPeriod.get(s.period.id), inReview = existing ? review.get(existing.id) : undefined
           return (
@@ -127,15 +116,15 @@ export default async function LivingStatementsPage() {
               ]}
               footer={
                 existing ? (
-                  <span className={theme.pillOk}>{t('publishedLocked', { date: new Date(existing.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}</span>
+                  <StatusBadge tone="ok">{t('publishedLocked', { date: new Date(existing.published_at).toLocaleDateString(DATE_LOCALE[lang]) })}</StatusBadge>
                 ) : (
-                  <span className={theme.pillBrass}>{t('notPublished')}</span>
+                  <StatusBadge tone="wait">{t('notPublished')}</StatusBadge>
                 )
               }
               action={
                 existing || review.size > 0 ? undefined : (
                   <form action={publishStatementAction.bind(null, s.period.id)}>
-                    <button type="submit" className={theme.buttonGhost}>
+                    <button type="submit" className={buttonClass('secondary')}>
                       {t('publish')}
                     </button>
                   </form>
@@ -144,13 +133,11 @@ export default async function LivingStatementsPage() {
             />
           )
         })}
-        {computed.length === 0 && (
-          <div className={theme.card}>
-            <p className={theme.muted}>{t('noPublishedPeriods')}</p>
-          </div>
-        )}
       </div>
-    </>
+      {/* nothing published yet: the shared empty state, centred in the content area (owner review of 10a, 23 Dec) */}
+      {computed.length === 0 ? <Grow><Empty fill icon="file" title={t('noStatementsTitle')} text={t('noPublishedPeriods')}
+        action={<Link href="/living/finance/billing" className={buttonClass('secondary')}>{t('goMonthlyBilling')}</Link>} /></Grow> : null}
+    </FillWhen></Kit>
   )
 }
 
@@ -172,54 +159,64 @@ function StatementCard({ periodLabel, t, figures: f, advancesHeld, notes, footer
   footer: ReactNode
   action?: ReactNode
 }) {
+  // one statement in a white card (owner design, Reports, 23 Dec): the icon square, the period and its status label, then its lines as a table in the shared style. Every line and total as before.
   const line = (label: string, amount: number, tone = '') => (
-    <div className={homeStyles.billLine}>
-      <span>{label}</span>
-      <span className={`${theme.num} ${tone}`}>{formatCurrency(amount)}</span>
-    </div>
+    <tr>
+      <th scope="row">{label}</th>
+      <td className={`${st.num} ${tone}`}>{formatCurrency(amount)}</td>
+    </tr>
   )
   const total = (label: string, amount: number) => (
-    <div className={homeStyles.billTotal}>
-      <span>{label}</span>
-      <span className={theme.num}>{formatCurrency(amount)}</span>
-    </div>
+    <tr className={st.total}>
+      <th scope="row">{label}</th>
+      <td className={st.num}>{formatCurrency(amount)}</td>
+    </tr>
   )
   const p = f.parts
   return (
-    <div className={theme.card}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '0.75rem' }}>
-        <strong>{periodLabel}</strong>
-        {footer}
+    <section className={st.card} aria-label={periodLabel}>
+      <div className={st.head}>
+        <SubjectIcon head subject="money" name="file" />
+        <h2 className={st.title}>{periodLabel}</h2>
+        <span className={st.badge}>{footer}</span>
       </div>
-      <div className={homeStyles.billSummary}>
+      <div className={st.wrap}><table className={st.table}>
+        <caption className={st.sr}>{periodLabel}</caption>
+        <tbody>
         {p ? (
           <>
             {/* the money: only what moved */}
             {line(t('openingCash'), f.openingBalance)}
-            {line(t('collections'), f.collections, theme.creditText)}
-            {line(t('paidFromAccount'), p.paidFromAccount, theme.warnText)}
-            {p.repaidInCash > 0 && line(t('repaidInCash'), p.repaidInCash, theme.warnText)}
+            {line(t('collections'), f.collections, st.credit)}
+            {line(t('paidFromAccount'), p.paidFromAccount, st.warn)}
+            {p.repaidInCash > 0 && line(t('repaidInCash'), p.repaidInCash, st.warn)}
             {total(t('closingCash'), f.closingBalance)}
             {/* the expenses, each once, and what is owed */}
             {line(t('expensesOfPeriod'), f.expenses)}
             {p.paidByResidents > 0 && line(t('ofWhichResidents'), p.paidByResidents)}
             {p.repaidOnBills > 0 && line(t('repaidOnBills'), p.repaidOnBills)}
             {(p.owedToResidents > 0 || p.paidByResidents > 0 || p.repaidInCash > 0 || p.repaidOnBills > 0) && line(t('owedToResidents'), p.owedToResidents)}
-            {p.overpaidToResidents > 0 && line(t('overpaidToResidents'), p.overpaidToResidents, theme.warnText)}
+            {p.overpaidToResidents > 0 && line(t('overpaidToResidents'), p.overpaidToResidents, st.warn)}
           </>
         ) : (
           <>
             {line(t('openingBalance'), f.openingBalance)}
-            {line(t('collections'), f.collections, theme.creditText)}
-            {line(t('expenses'), f.expenses, theme.warnText)}
+            {line(t('collections'), f.collections, st.credit)}
+            {line(t('expenses'), f.expenses, st.warn)}
             {total(t('closingBalance'), f.closingBalance)}
           </>
         )}
         {line(t('outstandingDues'), f.outstandingDues)}
         {advancesHeld !== undefined && line(t('advancesHeld'), advancesHeld)}
-        {notes?.map((n) => n && <p key={n} className={theme.muted} style={{ margin: '0.4rem 0 0', fontSize: '0.85rem' }}>{n}</p>)}
-      </div>
-      {action && <div style={{ marginTop: '1rem' }}>{action}</div>}
-    </div>
+        </tbody>
+      </table></div>
+      {notes?.map((n) => n && <p key={n} className={st.note}>{n}</p>)}
+      {action && <div className={st.action}>{action}</div>}
+    </section>
   )
+}
+
+/** With nothing published the page fills the window so the empty state sits in the middle; a list of statements scrolls as a normal page. */
+function FillWhen({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? <FitPage>{children}</FitPage> : <>{children}</>
 }

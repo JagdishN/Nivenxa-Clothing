@@ -2,7 +2,10 @@ import { getApartmentRegion } from '@/lib/living/region'
 import { dayBefore, dayInZone, financialYear } from '@/lib/living/zoneDates'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { DataTable, EmptyState, ErrorState, Money, Notice, PageHeader, PermissionState, Section } from '@/app/living/_ui/ui'
+import { Card, EmptyState, ErrorState, Money, Notice, PermissionState } from '@/app/living/_ui/ui'
+import Table from '@/app/living/_ui/Table'
+import PickField from '@/app/living/_ui/PickField'
+import Icon from '@/app/living/_ui/Icon'
 import { LOCALE, translator } from '@/app/living/_ui/i18n'
 import { REPORT } from '@/app/living/_ui/text/report'
 import { EXPENSE_CATEGORY, FUND, INCOME_CATEGORY } from '@/app/living/_ui/text/messages'
@@ -14,9 +17,16 @@ import { buildDuesAgeing, DUE_BANDS, type DuesLine } from '@/lib/living/duesAgei
 import s from '@/app/living/_ui/ui.module.scss'
 import { systemLabel } from '@/lib/living/systemText'
 import c from './reports.module.scss'
-import theme from '../../../LivingTheme.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 import Choices from '@/app/living/_ui/Choices'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { ViewRow } from '@/app/living/_ui/Views'
+import { readView } from '@/lib/living/api/finance'
+import Download from './Download'
+import { Figure, Figures, type FigureTone } from './Figure'
+import RangeFields, { type MonthChoice, type Preset } from './RangeFields'
+import type { IconName } from '@/app/living/_ui/Icon'
 
 // Financial reports (Group C). Every figure is the database's: the statement and the period series come from biz_financial_report, the entries behind a figure
 // from biz_financial_report_lines, spending by heading from biz_v_report_spending (package 7i; the page works without it) and water from
@@ -40,7 +50,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams
   const { isManager, get, lang, supabase, apartment, t: tm, today } = await moneyCtx()
   const t = translator(REPORT, lang), tf = translator(FUND, lang), te = translator(EXPENSE_CATEGORY, lang), ti = translator(INCOME_CATEGORY, lang)
-  if (!isManager) return <div className={`${theme.pageShell} ${s.root}`}><PageHeader title={navTitle(lang, 'financialReports')} /><PermissionState title={t('managersOnly')} hint="" /></div>
+  if (!isManager) return <Kit><PageTop title={navTitle(lang, 'financialReports')} /><PermissionState title={t('managersOnly')} hint="" /></Kit>
 
   // ── the range, from the address ──
   // the financial year of the apartment's own settings, as the report itself uses it (RV-13). Without settings there is no financial year, and the report says so; the form then starts at this year.
@@ -70,28 +80,72 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     return mark && p.partial ? `${text} ${t('toDate')}` : text
   }
 
+  // the months the From and To lists offer: three financial years back up to this month; the first day of each month for From, its last day (today for this month) for To.
+  // A value from the address that is not in the list (a financial year that starts on another day) is kept as its own choice, so the form sends what it showed.
+  const monthStarts: MonthChoice[] = [], monthEnds: MonthChoice[] = []
+  for (let d = new Date(`${fy.previous.slice(0, 7)}-01T00:00:00Z`), stop = `${today.slice(0, 7)}-01`, n = 0; n < 60; n++) {
+    d.setUTCFullYear(d.getUTCFullYear() - (n === 0 ? 2 : 0))
+    const start = d.toISOString().slice(0, 10); if (start > stop) break
+    const e = new Date(d); e.setUTCMonth(e.getUTCMonth() + 1); e.setUTCDate(0)
+    const end = e.toISOString().slice(0, 10), current = start === stop
+    monthStarts.push({ value: start, label: mon(start) }); monthEnds.push({ value: current ? today : end, label: mon(start) })   // short names (Dec 2026): the This month end is today, and the help says a period that has not ended is marked to date
+    d.setUTCMonth(d.getUTCMonth() + 1)
+  }
+  // the choices of the Period field (owner review 10c): each is only a From and To pair from the values above (the month list, the financial year and today) and one of the
+  // existing Show by values (monthly, quarterly); nothing new is worked out
+  const at = (n: number) => monthStarts.length > n ? { from: monthStarts[monthStarts.length - 1 - n].value, to: monthEnds[monthEnds.length - 1 - n].value } : null
+  const thisYear = { from: fyStart, to: today }, lastYear = { from: fy.previous, to: dayBefore(fyStart) }
+  const presets: Preset[] = [
+    { id: 'this_month', label: t('rThisMonth'), g: 'monthly', ...(at(0) ?? thisYear) },
+    ...(at(1) ? [{ id: 'last_month', label: t('rLastMonth'), g: 'monthly', ...at(1)! }] : []),
+    ...(at(5) ? [{ id: 'last_6', label: t('rLast6M'), g: 'monthly', from: at(5)!.from, to: today }] : []),
+    { id: 'fy_this_m', label: t('rFyThisM'), g: 'monthly', ...thisYear },
+    { id: 'fy_this_q', label: t('rFyThisQ'), g: 'quarterly', ...thisYear },
+    { id: 'fy_last_m', label: t('rFyLastM'), g: 'monthly', ...lastYear },
+    { id: 'fy_last_q', label: t('rFyLastQ'), g: 'quarterly', ...lastYear },
+  ]
+  if (!monthStarts.some((x) => x.value === from)) monthStarts.push({ value: from, label: day(from) })
+  if (!monthEnds.some((x) => x.value === to)) monthEnds.push({ value: to, label: day(to) })
+  monthStarts.sort((a, b) => b.value.localeCompare(a.value)); monthEnds.sort((a, b) => b.value.localeCompare(a.value))
+  const tables = view !== 'overview'
+  const dlBase = `/api/v1/living/finance/apartments/${apartment.id}/export/financial-report`
+  const download = rep.ok ? <Download label={t('downloadLabel')} formats={['xlsx', 'csv', 'pdf'].map((f) => ({ id: f, label: t('download', { f: f === 'xlsx' ? 'Excel' : f.toUpperCase() }), href: `${dlBase}?${new URLSearchParams({ format: f, granularity: g, from, to }).toString()}` }))} /> : null
+
   return (
-    <div className={`${theme.pageShell} ${s.root}`}>
-      <PageHeader title={navTitle(lang, 'financialReports')} sub={t('lead')} />
-      <form className={s.panel} method="get" action={BASE} aria-label={t('rangeLabel')}>
+    <Kit>
+      <PageTop title={navTitle(lang, 'financialReports')} helpInHead help={<><p>{t('lead')}</p><p>{t('partialNote')}</p><p>{t('downloadNote')}</p></>} />
+      <ViewRow actions={download}>
+        <Choices fixed label={t('showAs')} active={tables ? 'tables' : 'charts'} options={[
+          { id: 'charts', label: t('vCharts'), href: `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: 'overview' }).toString()}` },
+          { id: 'tables', label: t('vTables'), href: `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: tables ? (view === 'source' ? 'details' : view) : 'statement' }).toString()}` },
+        ]} />
+      </ViewRow>
+      <form className={c.filters} method="get" action={BASE} aria-label={t('rangeLabel')}>
         <input type="hidden" name="view" value={view} />
         {metric ? <input type="hidden" name="metric" value={metric} /> : null}
-        <div className={c.range}>
-          <div className={s.field}><label htmlFor="rp-g">{t('periodType')}</label><select id="rp-g" name="g" className={s.select} defaultValue={g}>{GRAN.map((v) => <option key={v} value={v}>{t(`g_${v}`)}</option>)}</select></div>
-          <div className={s.field}><label htmlFor="rp-f">{t('from')}</label><input id="rp-f" name="from" type="date" className={s.input} defaultValue={from} required /></div>
-          <div className={s.field}><label htmlFor="rp-t">{t('to')}</label><input id="rp-t" name="to" type="date" className={s.input} defaultValue={to} required /></div>
-          <input type="hidden" name="cmp" value="0" />
-          <label className={s.check}><input type="checkbox" name="cmp" value="1" defaultChecked={cmp} /> {t('compare')}</label>
-          <div className={s.actions}><button type="submit" className={s.btn}>{t('show')}</button></div>
+        <div className={c.filterRow}>
+          <RangeFields g={g} from={from} to={to} cmp={cmp} presets={presets} starts={monthStarts} ends={monthEnds}
+            labels={{ period: t('rPeriod'), custom: t('rCustom'), split: t('rSplit'), byMonth: t('rByMonth'), byQuarter: t('rByQuarter'), from: t('from'), to: t('to'), compare: t('compare'), show: t('show') }} />
         </div>
       </form>
-      <Choices label={t('viewsLabel')} active={view === 'source' ? 'details' : view} options={VIEWS.map((v) => ({ id: v, label: t(`v_${v}`), href: `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}` }))} />
-      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : view === 'statement' ? Statement() : view === 'dues' ? await Dues() : view === 'budget' ? await Budget() : view === 'source' ? await Source() : await Details()}
-      {rep.ok ? <Section title={t('downloadNote')}>
-        <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/financial-report?${new URLSearchParams({ format: f, granularity: g, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
-      </Section> : null}
-    </div>
+      {tables ? <Choices label={t('viewsLabel')} active={view === 'source' ? 'details' : view} options={VIEWS.filter((v) => v !== 'overview').map((v) => ({ id: v, label: t(`v_${v}`), href: `${BASE}?${new URLSearchParams({ g, from, to, cmp: cmp ? '1' : '0', view: v }).toString()}` }))} /> : null}
+      {!rep.ok ? <ErrorState title={t('failed')} hint={t('failedHint')} /> : view === 'overview' ? await Overview() : <div className={c.tables}>{view === 'statement' ? <>{Statement()}{await Recovery()}</> : view === 'dues' ? await Dues() : view === 'budget' ? await Budget() : view === 'source' ? await Source() : await Details()}</div>}
+    </Kit>
   )
+
+  // ── expense recovery (moved here from Money at a glance, owner design, 23 Dec): the three figures of biz_v_apartment_dashboard, as of today ──
+  async function Recovery() {
+    const dv = await readView(supabase, 'apartmentDashboard', apartment.id)
+    const d = dv.ok ? ((dv.value as J[])[0] as J | undefined) : undefined
+    if (!d) return null
+    const rows: [string, unknown][] = [[t('recBilled'), d.recovery_billed], [t('recScheduled'), d.recovery_scheduled], [t('recUnscheduled'), d.recovery_unscheduled]]
+    return <Card icon={['money', 'receipt']} title={t('recTitle')} line={t('recNote')}>
+      <Table<[string, unknown]> plain caption={t('recTitle')} rows={rows} rowKey={(x) => x[0]} columns={[
+        { key: 'i', label: t('colItem'), render: (x) => x[0] },
+        { key: 'a', label: t('colAmount'), numeric: true, part: 'amount', render: (x) => <Money value={num(x[1])} /> },
+      ]} />
+    </Card>
+  }
 
   // ── charts ──
   async function Overview() {
@@ -104,14 +158,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       return d === 0 ? t('sameAsPrevious', { label: prev }) : t('vsPrevious', { sign: d > 0 ? '+' : '−', amount: new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency, maximumFractionDigits: 0 }).format(Math.abs(d)), label: prev })
     }
     const one = periods.length === 1
-    const total = periods.length > 1 ? t('rangeTotal') : null
-    const tiles: [string, number, string | null][] = [
-      [t('tBilled'), sum((x) => x.billing?.billed_total), one ? change('billed_total') : total],
-      [t('tCollected'), sum((x) => x.collections?.net), one ? change('collections_net') : total],
-      [t('tSpent'), sum((x) => x.expenditure?.operating), one ? change('expenditure_operating') : total],
-      [t('tOwedEnd'), num(last ? st(last).outstanding?.closing : 0), change('outstanding_closing')],
-      [t('tCashEnd'), num(last ? st(last).cash?.total_closing : 0), change('cash_closing')],
+    // the detail line: the period (one period) or the total for the range, and for the two closing figures the month they stand at; the change against the period before (Compare) on the second line
+    const span = one ? label(periods[0], false) : periods.length > 1 ? t('rangeTotal') : null
+    const atEnd = last ? t('atEndOf', { month: mon(String(last.to).slice(0, 10)) }) : null
+    const tiles: [string, number, string | null, string | null, FigureTone, IconName][] = [
+      [t('tBilled'), sum((x) => x.billing?.billed_total), span, one ? change('billed_total') : null, 'neutral', 'receipt'],
+      [t('tCollected'), sum((x) => x.collections?.net), span, one ? change('collections_net') : null, 'held', 'check'],
+      [t('tSpent'), sum((x) => x.expenditure?.operating), span, one ? change('expenditure_operating') : null, 'due', 'wallet'],
+      [t('tOwedEnd'), num(last ? st(last).outstanding?.closing : 0), atEnd, change('outstanding_closing'), 'due', 'alert'],
+      [t('tCashEnd'), num(last ? st(last).cash?.total_closing : 0), atEnd, change('cash_closing'), 'held', 'bank'],
     ]
+    const twoLines = tiles.some((x) => x[3])   // when one tile has a change line every tile keeps the room for one, so the five are the same height on every screen
     const labels = periods.map((p) => label(p, false))
     // spending by heading for the range (package 7i); null when the view is not installed on this server
     const [spend, cats, water] = await Promise.all([get('reportSpending', {}, 'month'), get('expenseCategories'), get('waterRecovery', {}, 'month')])
@@ -131,20 +188,22 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     const barRows = rest.length ? [...top, { name: t('otherHeadings', { n: rest.length }), value: rest.reduce((a, h) => a + h.value, 0), count: rest.reduce((a, h) => a + h.count, 0) }] : top
     const waterRows = (water ?? []).filter((w) => inRange(w.month))
     return <>
-      {periods.some((p) => p.partial) ? <p className={s.sub}>{t('partialNote')}</p> : null}
-      <div className={c.tiles}>{tiles.map(([l, v, d]) => <div key={l} className={c.tile}><span>{l}</span><strong><Money value={v} /></strong>{d ? <small>{d}</small> : null}</div>)}</div>
+      <Figures five label={t('rangeLabel')}>{tiles.map(([l, v, d, d2, tone, icon]) => <Figure key={l} icon={icon} tone={tone} label={l} value={v} line={d ?? undefined} line2={d2 ?? (twoLines ? '\u00a0' : undefined)} />)}</Figures>
       {periods.length === 0 ? <EmptyState title={t('nothing')} /> : <div className={c.grid2}>
-        <ColumnChart title={t('cBilledCollected')} note={t('cBilledCollectedNote')} labels={labels} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colPeriod')}
+        <ColumnChart icon={['billing', 'chart']} title={g === 'monthly' ? t('cBilledMonthly') : t('cBilledCollected')} note={t('cBilledCollectedNote')} labels={labels} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colPeriod')}
           series={[{ name: t('tBilled'), values: periods.map((p) => num(st(p).billing?.billed_total)) }, { name: t('tCollected'), values: periods.map((p) => num(st(p).collections?.net)) }]} />
-        <LineChart title={t('cPosition')} note={t('cPositionNote')} labels={labels} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colPeriod')}
-          series={[{ name: t('sBank'), values: periods.map((p) => num(st(p).cash?.total_closing)) }, { name: t('sOwedByFlats'), values: periods.map((p) => num(st(p).outstanding?.closing)) },
-            { name: t('sOwedByApartment'), values: periods.map((p) => num(st(p).liabilities?.vendors?.closing) + num(st(p).liabilities?.reimbursements_payable?.closing)) }]} />
+        {/* bank and cash in held green, owed by the apartment in red dashed, owed by flats in Peacock dotted (owner decision, 23 Dec: all three lines kept) */}
+        <LineChart icon={['money', 'bank']} title={g === 'monthly' ? t('cHeldMonthly') : t('cPosition')} note={t('cPositionNote')} labels={labels} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colPeriod')}
+          colors={['var(--nx-money-have)', 'var(--nx-money-due)', 'var(--nx-chart-2)']}
+          series={[{ name: t('sBank'), values: periods.map((p) => num(st(p).cash?.total_closing)) },
+            { name: t('sOwedByApartment'), values: periods.map((p) => num(st(p).liabilities?.vendors?.closing) + num(st(p).liabilities?.reimbursements_payable?.closing)) },
+            { name: t('sOwedByFlats'), values: periods.map((p) => num(st(p).outstanding?.closing)) }]} />
         {spend === null ? <Notice title={t('cSpending')}>{t('cSpendingMissing')}</Notice> : barRows.length === 0 ? <figure className={c.figure}><figcaption><strong>{t('cSpending')}</strong></figcaption><EmptyState title={t('nothing')} /></figure> : <div>
-          <BarList title={t('cSpending')} note={t('cSpendingNote')} rows={barRows} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colHeading')} valueLabel={t('colAmount')} countLabel={t('colExpenses')} />
+          <BarList icon={['money', 'wallet']} title={t('cSpending')} note={t('cSpendingNote')} rows={barRows} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colHeading')} valueLabel={t('colAmount')} countLabel={t('colExpenses')} />
           {heads.some((h) => h.value < 0) ? <p className={s.sub}>{t('netNegative')}</p> : null}
         </div>}
         {water === null ? null : waterRows.length === 0 ? <figure className={c.figure}><figcaption><strong>{t('cWater')}</strong></figcaption><EmptyState title={t('noWater')} /></figure> :
-          <ColumnChart title={t('cWater')} note={t('cWaterNote')} labels={waterRows.map((w) => mon(String(w.month).slice(0, 10)))} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colMonth')}
+          <ColumnChart icon={['water', 'drop']} title={t('cWater')} note={t('cWaterNote')} labels={waterRows.map((w) => mon(String(w.month).slice(0, 10)))} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colMonth')}
             series={[{ name: t('sWaterBilled'), values: waterRows.map((w) => num(w.recoverable)) }, { name: t('sWaterCost'), values: waterRows.map((w) => num(w.total_cost)) }]} />}
       </div>}
     </>
@@ -186,7 +245,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ]
     const cell = (v: unknown, strong?: boolean): ReactNode => strong ? <strong><Money value={num(v)} /></strong> : <Money value={num(v)} />
     return (
-      <div className={s.tableWrap} tabIndex={0} role="region" aria-label={t('v_statement')}>
+      <Card><div className={c.scroll} tabIndex={0} role="region" aria-label={t('v_statement')}>
         <table className={`${s.table} ${c.statement}`}>
           <caption className={s.sr}>{t('v_statement')}</caption>
           <thead><tr><th scope="col">{t('colFigure')}</th>{cols.map((x, i) => <th key={i} scope="col" className={s.num}>{x.head}</th>)}{withPrev ? <th scope="col" className={s.num}>{t('colChange')}</th> : null}</tr></thead>
@@ -201,7 +260,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             </tbody>
           ))}
         </table>
-      </div>
+      </div></Card>
     )
   }
 
@@ -211,46 +270,47 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   // do not add up to the ledger total, the page says so instead of showing a split that cannot be relied on.
   async function Dues() {
     const [dues, summary] = await Promise.all([get('billDues'), get('flatMoneySummary')])
-    if (dues === null || summary === null) return <Section title={t('duesTitle')}><Notice>{t('duesUnavailable')}</Notice></Section>
+    if (dues === null || summary === null) return <Card title={t('duesTitle')}><Notice>{t('duesUnavailable')}</Notice></Card>
     const { lines, all, difference: off } = buildDuesAgeing(dues, summary, t('dAllFlats'))
     type Line = DuesLine
     const BANDS = DUE_BANDS
     const rupees = (v: number) => v / 100
     const head = <><p className={s.sub}>{t('duesLead')}</p><p className={s.sub}>{t('duesAsOf', { date: day(today) })}</p></>
-    if (lines.length === 0) return <Section title={t('duesTitle')}>{head}<EmptyState title={t('duesNone')} /></Section>
+    if (lines.length === 0) return <Card title={t('duesTitle')}>{head}<EmptyState title={t('duesNone')} /></Card>
     const money = (v: number, strong?: boolean) => strong ? <strong><Money value={rupees(v)} /></strong> : <Money value={rupees(v)} />
-    return <Section title={t('duesTitle')}>
+    return <Card title={t('duesTitle')}>
       {head}
       {off === 0 ? <Notice tone="neutral">{t('duesCheckOk')}</Notice>
         : <Notice tone="warn">{t('duesCheckBad', { amount: new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(rupees(off)) })}</Notice>}
       <div className={c.grid2}>
-        <BarList title={t('duesChart')} note={t('duesChartNote')} rows={BANDS.map((b) => ({ name: t(`b_${b}`), value: rupees(all.bands[b]) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('duesChart')} valueLabel={t('colAmount')} />
+        <BarList bare title={t('duesChart')} note={t('duesChartNote')} rows={BANDS.map((b) => ({ name: t(`b_${b}`), value: rupees(all.bands[b]) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('duesChart')} valueLabel={t('colAmount')} />
       </div>
-      <DataTable<Line> caption={t('duesTitle')} rows={[...lines, all]} rowKey={(l) => l.id} empty={<EmptyState title={t('duesNone')} />} columns={[
+      <Table<Line> plain caption={t('duesTitle')} rows={[...lines, all]} rowKey={(l) => l.id} empty={<EmptyState title={t('duesNone')} />} columns={[
         { key: 'f', label: t('colFlat'), render: (l) => l.id === 'all' ? <strong>{l.flat}</strong> : l.flat },
         ...BANDS.map((b) => ({ key: b, label: t(`b_${b}`), numeric: true, render: (l: Line) => money(l.bands[b], l.id === 'all') })),
         { key: 'late', label: t('dLate'), numeric: true, render: (l) => money(l.late, l.id === 'all') },
         { key: 'other', label: t('dOther'), numeric: true, render: (l) => money(l.other, l.id === 'all') },
-        { key: 'total', label: t('dTotal'), numeric: true, render: (l) => money(l.total, true) },
+        { key: 'total', label: t('dTotal'), numeric: true, part: 'amount', render: (l) => money(l.total, true) },
         { key: 'un', label: t('dUnapplied'), numeric: true, render: (l) => money(l.unapplied, l.id === 'all') },
         { key: 'adv', label: t('dAdvance'), numeric: true, render: (l) => money(l.advance, l.id === 'all') },
       ]} />
       <p className={s.sub}>{t('dOtherNote')}</p>
-    </Section>
+    </Card>
   }
 
   // ── the entries behind one figure, filtered (package 7j), a page at a time ──
   // biz_report_entries returns the filtered lines and their totals by month, heading and flat, so the chart, the totals, the table and the download agree.
   // On a database without package 7j the page falls back to biz_financial_report_lines, unfiltered, and says so.
   async function Details() {
-    const picker = <Choices label={t('metric')} caption={t('metric')} active={metric} options={METRICS.map((m) => ({ id: m, label: t(`m_${m}`), href: keep({ view: 'details', metric: m, ...fq }) }))} />
-    if (!metric) return <Section title={t('v_details')}>{picker}<p className={s.sub}>{t('pickFigure')}</p></Section>
+    // one filter row (owner review of 10a, 23 Dec): Figure, then Flat, Block, Heading and Status where they apply, each a dropdown that applies when changed
+    const picker = <PickField label={t('metric')} value={metric} wide options={[...(metric ? [] : [{ id: '', label: t('pickFigure') }]), ...METRICS.map((m) => ({ id: m, label: t(`m_${m}`), href: keep({ view: 'details', metric: m, ...fq }) }))]} />
+    if (!metric) return <Card title={t('v_details')}><div className={c.filterRow}>{picker}</div></Card>
     const r = await runOperation(supabase, 'apartment', apartment.id, 'report/entries', { metric, from, to, flatId: flat || undefined, blockId: block || undefined, category: cat || undefined, status: st, limit: SIZE, offset: page * SIZE }, null)
     // a refusal (a flat or block of another apartment, a bad filter, not a manager) is shown as such; only a database without package 7j falls back to the unfiltered lines
-    if (!r.ok && r.error.reason !== 'database_error') return <Section title={t('v_details')}>{picker}<ErrorState title={t('failed')} hint={t('failedHint')} /><p><Link href={keep({ view: 'details', metric })}>{t('fClear')}</Link></p></Section>
+    if (!r.ok && r.error.reason !== 'database_error') return <Card title={t('v_details')}><div className={c.filterRow}>{picker}</div><ErrorState title={t('failed')} hint={t('failedHint')} /><p><Link className={c.clear} href={keep({ view: 'details', metric })}>{t('fClear')}</Link></p></Card>
     const filtered = r.ok
     const r0 = r.ok ? r : await runOperation(supabase, 'apartment', apartment.id, 'report/lines', { metric, from, to, limit: SIZE, offset: page * SIZE }, null)
-    if (!r0.ok) return <Section title={t('v_details')}>{picker}<ErrorState title={t('failed')} hint={t('failedHint')} /></Section>
+    if (!r0.ok) return <Card title={t('v_details')}><div className={c.filterRow}>{picker}</div><ErrorState title={t('failed')} hint={t('failedHint')} /></Card>
     const d = r0.value as J, rows = (d.lines ?? []) as Row[], total = num(d.total_lines)
     const kindText = (k: unknown) => { const key = `k_${String(k ?? '')}`; return has(REPORT, key) ? t(key) : String(k ?? '') }
     const catKind = EXPENSE_METRICS.includes(metric) ? 'expense' : INCOME_METRICS.includes(metric) ? 'income' : null
@@ -263,50 +323,57 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     }
     const flats = (dir ?? []).map((x) => ({ id: String(x.flat_id), no: String(x.flat_no ?? ''), block: x.block_id ? String(x.block_id) : '', blockCode: String(x.block_code ?? '') }))
     const blocks = [...new Map(flats.filter((x) => x.block).map((x) => [x.block, x.blockCode])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
-    const hidden = { g, from, to, cmp: cmp ? '1' : '0', view: 'details', metric }
-    const what = [flat ? `${t('fFlat')} ${flats.find((x) => x.id === flat)?.no ?? ''}` : '', block ? `${t('fBlock')} ${blocks.find((x) => x[0] === block)?.[1] ?? ''}` : '', cat ? `${t('fCategory')}: ${catName(cat)}` : '', st !== 'all' ? t(`st_${st}` as keyof typeof REPORT) : ''].filter(Boolean).join(' · ')
-    const filters = filtered ? <form className={s.panel} method="get" action={BASE} aria-label={t('filtersLabel')}>
-      {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <div className={c.range}>
-        <div className={s.field}><label htmlFor="rf-flat">{t('fFlat')}</label><select id="rf-flat" name="flat" className={s.select} defaultValue={flat}><option value="">{t('fAny')}</option>{flats.map((x) => <option key={x.id} value={x.id}>{x.no}</option>)}</select></div>
-        {blocks.length ? <div className={s.field}><label htmlFor="rf-block">{t('fBlock')}</label><select id="rf-block" name="block" className={s.select} defaultValue={block}><option value="">{t('fAny')}</option>{blocks.map(([id, code]) => <option key={id} value={id}>{code}</option>)}</select></div> : null}
-        {catKind ? <div className={s.field}><label htmlFor="rf-cat">{t('fCategory')}</label><select id="rf-cat" name="cat" className={s.select} defaultValue={cat}><option value="">{t('fAny')}</option>{(cats ?? []).map((x) => <option key={String(x.code)} value={String(x.code)}>{catName(x.code)}</option>)}</select></div> : null}
-        <div className={s.field}><label htmlFor="rf-st">{t('fStatus')}</label><select id="rf-st" name="st" className={s.select} defaultValue={st}>{STATUSES.map((v) => <option key={v} value={v}>{t(`st_${v}`)}</option>)}</select></div>
-        <div className={s.actions}><button type="submit" className={s.btn}>{t('fApply')}</button>{Object.keys(fq).length ? <Link className={s.btnQuiet} href={keep({ view: 'details', metric })}>{t('fClear')}</Link> : null}</div>
+    // a filter's address keeps the others; a chip's address drops its own filter
+    const without = (k: string) => Object.fromEntries(Object.entries(fq).filter(([x]) => x !== k))
+    const go = (k: string, v: string) => keep({ view: 'details', metric, ...without(k), ...(v && v !== 'all' ? { [k]: v } : {}) })
+    const chips: [string, string][] = [
+      ...(flat ? [['flat', `${t('fFlat')} ${flats.find((x) => x.id === flat)?.no ?? ''}`] as [string, string]] : []),
+      ...(block ? [['block', `${t('fBlock')} ${blocks.find((x) => x[0] === block)?.[1] ?? ''}`] as [string, string]] : []),
+      ...(cat ? [['cat', `${t('fCategory')}: ${catName(cat)}`] as [string, string]] : []),
+      ...(st !== 'all' ? [['st', t(`st_${st}` as keyof typeof REPORT)] as [string, string]] : []),
+    ]
+    const filters = filtered ? <>
+      <div className={c.filterRow} role="group" aria-label={t('filtersLabel')}>
+        {picker}
+        <PickField label={t('fFlat')} value={flat} options={[{ id: '', label: t('fAny'), href: go('flat', '') }, ...flats.map((x) => ({ id: x.id, label: x.no, href: go('flat', x.id) }))]} />
+        {blocks.length ? <PickField label={t('fBlock')} value={block} options={[{ id: '', label: t('fAny'), href: go('block', '') }, ...blocks.map(([id, code]) => ({ id, label: code, href: go('block', id) }))]} /> : null}
+        {catKind ? <PickField label={t('fCategory')} value={cat} wide options={[{ id: '', label: t('fAny'), href: go('cat', '') }, ...(cats ?? []).map((x) => ({ id: String(x.code), label: catName(x.code), href: go('cat', String(x.code)) }))]} /> : null}
+        <PickField label={t('fStatus')} value={st} options={STATUSES.map((v) => ({ id: v, label: t(`st_${v}`), href: go('st', v) }))} />
+        {chips.length ? <Link className={c.clear} href={keep({ view: 'details', metric })}>{t('fClear')}</Link> : null}
       </div>
-    </form> : <Notice tone="warn">{t('filtersUnavailable')}</Notice>
+      {chips.length ? <ul className={c.chips} aria-label={t('activeFilters')}>{chips.map(([k, what]) => <li key={k}>
+        <Link href={go(k, '')} className={c.chip} aria-label={t('removeFilter', { what })}>{what}<Icon name="close" size={14} /></Link></li>)}</ul> : null}
+    </> : <><div className={c.filterRow}>{picker}</div><Notice tone="warn">{t('filtersUnavailable')}</Notice></>
     const money = (v: number) => new Intl.NumberFormat(fmt.locale, { style: 'currency', currency: fmt.currency }).format(v)
     const byCat = ((d.by_category ?? []) as J[]).filter((x) => num(x.amount) !== 0), byFlat = ((d.by_flat ?? []) as J[]).filter((x) => num(x.amount) !== 0)
     const chart = !filtered || total === 0 ? null : catKind && byCat.length > 1
-      ? <BarList title={t('cByCategory')} rows={byCat.map((x) => ({ name: catName(x.category), value: num(x.amount), count: num(x.lines) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colHeading')} valueLabel={t('colAmount')} countLabel={t('details')} />
-      : !catKind && byFlat.length > 1 ? <BarList title={t('cByFlat')} rows={byFlat.map((x) => ({ name: x.flat_no ? `${x.flat_no}${x.block ? ` · ${x.block}` : ''}` : t('noFlatRow'), value: num(x.amount) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colFlat')} valueLabel={t('colAmount')} /> : null
+      ? <BarList bare title={t('cByCategory')} rows={byCat.map((x) => ({ name: catName(x.category), value: num(x.amount), count: num(x.lines) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colHeading')} valueLabel={t('colAmount')} countLabel={t('details')} />
+      : !catKind && byFlat.length > 1 ? <BarList bare title={t('cByFlat')} rows={byFlat.map((x) => ({ name: x.flat_no ? `${x.flat_no}${x.block ? ` · ${x.block}` : ''}` : t('noFlatRow'), value: num(x.amount) }))} fmt={fmt} tableLabel={t('asTable')} nameLabel={t('colFlat')} valueLabel={t('colAmount')} /> : null
     const dl = new URLSearchParams({ metric, from, to, ...(flat ? { flat } : {}), ...(block ? { block } : {}), ...(cat ? { category: cat } : {}), status: st })
-    return <Section title={t('detailsFor', { what: t(`m_${metric}` as keyof typeof REPORT) })}>
-      {picker}
+    return <Card title={t('detailsFor', { what: t(`m_${metric}` as keyof typeof REPORT) })}>
       {filters}
-      {filtered && what ? <p className={s.sub}>{t('filteredBy', { what })}</p> : null}
       {filtered && (flat || block) && metric === 'expenditure' ? <Notice tone="neutral">{t('filterNoFlat')}</Notice> : null}
       <p className={s.sub}>{t('detailsSummary', { n: total, amount: money(num(d.total_amount)), from: day(from), to: day(to) })}</p>
-      {chart ? <div className={c.grid2}>{chart}</div> : null}
-      <DataTable<Row> caption={t(`m_${metric}` as keyof typeof REPORT)} rows={rows} rowKey={(x) => `${x.txn_id}-${x.account}-${x.side}-${x.amount}`} empty={<EmptyState title={t('nothing')} />} columns={[
+      {chart ? <div className={c.half}>{chart}</div> : null}
+      <Table<Row> plain caption={t(`m_${metric}` as keyof typeof REPORT)} rows={rows} rowKey={(x) => `${x.txn_id}-${x.account}-${x.side}-${x.amount}`} empty={<EmptyState title={t('nothing')} />} columns={[
         { key: 'd', label: t('colDate'), render: (x) => day(String(x.date).slice(0, 10)) },
         { key: 'k', label: t('colWhat'), render: (x) => <>{kindText(x.kind)}{x.is_reversal ? <span className={c.tag}>{t('tagCancellation')}</span> : x.reversed ? <span className={c.tag}>{t('tagCancelled')}</span> : null}</> },
         { key: 'e', label: t('colDescription'), render: (x) => <span style={{ overflowWrap: 'anywhere' }}>{systemLabel(String(x.description ?? ''), lang)}</span> },
         { key: 'f', label: t('colFlat'), render: (x) => String(x.flat_no ?? '—') },
         ...(filtered && catKind ? [{ key: 'h', label: t('colHeading'), render: (x: Row) => catName(x.category) }] : []),
-        { key: 'a', label: t('colAmount'), numeric: true, render: (x) => <Money value={num(x.amount)} /> },
+        { key: 'a', label: t('colAmount'), numeric: true, part: 'amount' as const, render: (x: Row) => <Money value={num(x.amount)} /> },
         ...(filtered ? [{ key: 'r', label: t('colRecord'), render: (x: Row) => <Link href={keep({ view: 'source', metric, txn: String(x.txn_id), ...fq, ...(page ? { page: String(page) } : {}) })}>{t('openRecord')}</Link> }] : []),
       ]} />
       <Pager base={BASE} params={{ g, from, to, cmp: cmp ? '1' : '0', view: 'details', metric, ...fq }} page={page} more={(page + 1) * SIZE < total} t={tm} />
       {filtered ? <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/report-entries?format=${f}&${dl.toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p> : null}
-    </Section>
+    </Card>
   }
 
   // ── where one ledger entry came from (package 7j): only authoritative links; when there is no record, the reason is shown ──
   async function Source() {
     const back = <p><Link href={keep({ view: 'details', ...(metric ? { metric } : {}), ...fq, ...(page ? { page: String(page) } : {}) })}>{t('srcBack')}</Link></p>
     const r = txn ? await runOperation(supabase, 'apartment', apartment.id, 'report/source', { txnId: txn }, null) : null
-    if (!r || !r.ok) return <Section title={t('srcTitle')}>{back}<ErrorState title={t('srcFailed')} hint={t('failedHint')} /></Section>
+    if (!r || !r.ok) return <Card title={t('srcTitle')}>{back}<ErrorState title={t('srcFailed')} hint={t('failedHint')} /></Card>
     const d = r.value as J, tx = d.txn as J, src = d.source as J, rec = (src.record ?? null) as J | null
     const kindText = (k: unknown) => { const key = `k_${String(k ?? '')}`; return has(REPORT, key) ? t(key) : String(k ?? '') }
     const cats = await get(src.kind === 'money_entry' ? 'incomeCategories' : 'expenseCategories')
@@ -327,16 +394,16 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     const docs = (src.documents ?? []) as J[], appr = (src.approvals ?? []) as J[], related = (src.related ?? []) as J[], bank = (d.bank ?? []) as J[]
     const sk = `sk_${String(src.kind ?? '')}`
     const link = (id: unknown, text: string) => <Link href={keep({ view: 'source', ...(metric ? { metric } : {}), txn: String(id), ...fq })}>{text}</Link>
-    return <Section title={t('srcTitle')}>
+    return <Card title={t('srcTitle')}>
       {back}
-      <div className={s.panel}>
+      <div className={c.srcTop}>
         <p><strong>{kindText(tx.kind)}</strong> · {day(String(tx.date).slice(0, 10))}</p>
         {tx.description ? <p style={{ overflowWrap: 'anywhere' }}>{systemLabel(String(tx.description), lang)}</p> : null}
         <p className={s.sub}>{t('srcPosted', { date: day(dayInZone(new Date(String(tx.posted_at ?? `${String(tx.date).slice(0, 10)}T12:00:00Z`)), region.zone ?? 'UTC')), who: tx.posted_by ? t('srcBy', { name: String(tx.posted_by) }) : '' })}</p>
         {d.reverses ? <p>{t('srcReverses')}: {link((d.reverses as J).txn_id, `${kindText((d.reverses as J).kind)} · ${day(String((d.reverses as J).date).slice(0, 10))}`)}{tx.reversal_reason ? ` — ${String(tx.reversal_reason)}` : ''}</p> : null}
         {((d.reversed_by ?? []) as J[]).map((z) => <p key={String(z.txn_id)}>{t('srcReversedBy')}: {link(z.txn_id, day(String(z.date).slice(0, 10)))}{z.reason ? ` — ${String(z.reason)}` : ''}</p>)}
       </div>
-      <DataTable<J> caption={t('srcLines')} rows={(d.entries ?? []) as J[]} rowKey={(x) => `${x.account}-${x.side}-${x.amount}-${x.flat ?? ''}-${x.memo ?? ''}`} columns={[
+      <Table<J> plain caption={t('srcLines')} rows={(d.entries ?? []) as J[]} rowKey={(x) => `${x.account}-${x.side}-${x.amount}-${x.flat ?? ''}-${x.memo ?? ''}`} columns={[
         { key: 'a', label: t('colAccount'), render: (x) => String(x.account_name ?? x.account) },
         { key: 'f', label: t('colFlat'), render: (x) => String(x.flat ?? '—') },
         { key: 'dr', label: t('colDebit'), numeric: true, render: (x) => x.side === 'debit' ? <Money value={num(x.amount)} /> : '' },
@@ -355,13 +422,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </>}
       <h3 className={c.srcHead}>{t('srcBank')}</h3>
       {bank.length === 0 ? <p className={s.sub}>{t('srcNoBank')}</p> : <ul>{bank.map((x, i) => <li key={i}>{day(String(x.date).slice(0, 10))} · {plain(x.direction)} · <Money value={num(x.amount)} />{x.reference ? ` · ${String(x.reference)}` : ''}{x.description ? ` · ${systemLabel(String(x.description), lang)}` : ''}</li>)}</ul>}
-    </Section>
+    </Card>
   }
 
   // ── the approved budget against actual spending (package 7j): whole months; no approved budget is never shown as zero ──
   async function Budget() {
     const r = await runOperation(supabase, 'apartment', apartment.id, 'report/budget', { from, to }, null)
-    if (!r.ok) return <Section title={t('v_budget')}><Notice>{t('bFailed')}</Notice></Section>
+    if (!r.ok) return <Card title={t('v_budget')}><Notice>{t('bFailed')}</Notice></Card>
     const b = r.value as J, ov = b.overall as J, cats = await get('expenseCategories')
     const catName = (code: unknown) => {
       if (code == null) return t('notFromExpense')
@@ -383,7 +450,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       [t('tUsed'), pct(ov.utilisation)],
     ]
     const missing = t('bNone')
-    return <Section title={t('v_budget')}>
+    return <Card title={t('v_budget')}>
       <p className={s.sub}>{t('bLead')}</p>
       {quick}
       <p className={s.sub}>{t('bMonths', { from: mon(String(b.from).slice(0, 10), true), to: mon(String(b.to).slice(0, 10), true) })}</p>
@@ -391,11 +458,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       {drafts.length ? <Notice tone="neutral" title={t('bDrafts', { n: drafts.length })}><ul>{drafts.map((x) => <li key={String(x.request_id)}>{t('bDraftLine', { month: mon(String(x.start_month).slice(0, 10), true), months: num(x.months), amount: money(num(x.total)), status: plain(x.status) })}</li>)}</ul></Notice> : null}
       <div className={c.tiles}>{tiles.map(([l, v]) => <div key={l} className={c.tile}><span>{l}</span><strong>{v}</strong></div>)}</div>
       {months.length && has_ ? <div className={c.grid2}>
-        <ColumnChart title={t('bChart')} note={t('bChartNote')} labels={months.map((m) => mon(String(m.month).slice(0, 10)))} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colMonth')} missing={missing}
+        <ColumnChart bare title={t('bChart')} note={t('bChartNote')} labels={months.map((m) => mon(String(m.month).slice(0, 10)))} fmt={fmt} tableLabel={t('asTable')} periodLabel={t('colMonth')} missing={missing}
           series={[{ name: t('colBudget'), values: months.map((m) => m.covered ? num(m.budget) : null) }, { name: t('colActual'), values: months.map((m) => m.covered ? num(m.actual_budgeted) : null) }]} />
       </div> : null}
       <h3 className={c.srcHead}>{t('bByHeading')}</h3>
-      <DataTable<J> caption={t('bByHeading')} rows={heads} rowKey={(x) => String(x.category ?? '-')} empty={<EmptyState title={t('nothing')} />} columns={[
+      <Table<J> plain caption={t('bByHeading')} rows={heads} rowKey={(x) => String(x.category ?? '-')} empty={<EmptyState title={t('nothing')} />} columns={[
         { key: 'h', label: t('colHeading'), render: (x) => <>{catName(x.category)}{x.budgeted ? null : <span className={c.tag}>{t('notBudgeted')}</span>}</> },
         { key: 'b', label: t('colBudget'), numeric: true, render: (x) => x.budgeted ? <Money value={num(x.budget)} /> : '—' },
         { key: 'a', label: t('colActual'), numeric: true, render: (x) => <Money value={num(x.budgeted ? x.actual_in_budget_months : x.actual)} /> },
@@ -406,7 +473,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         { key: 'e', label: t('details'), render: (x) => x.category ? <Link href={`${BASE}?${new URLSearchParams({ g, from: String(b.from).slice(0, 10), to: String(b.to).slice(0, 10), cmp: cmp ? '1' : '0', view: 'details', metric: 'expenditure', cat: String(x.category) }).toString()}`}>{t('bSeeEntries')}</Link> : '—' },
       ]} />
       <h3 className={c.srcHead}>{t('bByMonth')}</h3>
-      <DataTable<J> caption={t('bByMonth')} rows={months} rowKey={(x) => String(x.month)} columns={[
+      <Table<J> plain caption={t('bByMonth')} rows={months} rowKey={(x) => String(x.month)} columns={[
         { key: 'm', label: t('colMonth'), render: (x) => mon(String(x.month).slice(0, 10), true) },
         { key: 'b', label: t('colBudget'), numeric: true, render: (x) => x.covered ? <Money value={num(x.budget)} /> : missing },
         { key: 'a', label: t('colActual'), numeric: true, render: (x) => x.covered ? <Money value={num(x.actual_budgeted)} /> : '—' },
@@ -417,6 +484,6 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <p className={s.sub}>{t('bOutside', { amount: money(num(ov.actual_unbudgeted)) })}</p>
       {num(b.capital) !== 0 ? <p className={s.sub}>{t('bCapital', { amount: money(num(b.capital)) })}</p> : null}
       <p className={s.actions}>{['xlsx', 'csv', 'pdf'].map((f) => <a key={f} className={s.btnQuiet} href={`/api/v1/living/finance/apartments/${apartment.id}/export/budget?${new URLSearchParams({ format: f, from, to }).toString()}`}>{t('download', { f: f.toUpperCase() })}</a>)}</p>
-    </Section>
+    </Card>
   }
 }

@@ -1,5 +1,7 @@
 'use client'
-import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from 'react'
+import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import SubjectIcon, { type Subject } from '@/app/living/_ui/SubjectIcon'
+import type { IconName } from '@/app/living/_ui/Icon'
 import s from '@/app/living/_ui/ui.module.scss'
 import c from './reports.module.scss'
 
@@ -9,8 +11,18 @@ import c from './reports.module.scss'
 // Every chart has a legend for two or more series, a tooltip on hover and on keyboard focus (arrow keys), and a table view with the same numbers.
 export const SERIES = ['var(--nx-chart-1)', 'var(--nx-chart-2)', 'var(--nx-chart-3)'] as const
 const DASH = [undefined, '7 5', '2 5'] as const
-/** A sample of the series as it is drawn: solid, striped or dotted. */
-const swatch = (i: number) => ({ background: i === 0 ? SERIES[0] : i === 1 ? `repeating-linear-gradient(45deg, ${SERIES[1]} 0 3px, var(--nx-surface) 3px 5px)` : `radial-gradient(circle, ${SERIES[2]} 1.4px, var(--nx-surface) 1.7px) 0 0 / 4px 4px` })
+type Pal = readonly string[]
+/** A sample of the series as it is drawn: solid, striped or dotted. `pal`: the colours of a chart that uses the money colours (bank and cash held green, owed red) instead of the series colours. */
+const swatch = (i: number, pal: Pal = SERIES) => ({ background: i === 0 ? pal[0] : i === 1 ? `repeating-linear-gradient(45deg, ${pal[1]} 0 3px, var(--nx-surface) 3px 5px)` : `radial-gradient(circle, ${pal[2]} 1.4px, var(--nx-surface) 1.7px) 0 0 / 4px 4px` })
+/** The look shared by every chart card: `icon` starts its heading with the 40 px icon square, `action` sits on the right of the heading (a link such as Detailed reports),
+ *  `height` sets the plot's height (a page that fits the window), `bare` leaves out the card's own frame (a chart inside another card). */
+interface Look { icon?: [Subject, IconName]; action?: ReactNode; height?: number; bare?: boolean; /** the card around the chart shows the title in the shared card header: the caption is for screen readers only */ titled?: boolean; /** the least room a period name needs (short month names need less) */ labelRoom?: number }
+function Caption({ title, note, icon, action, titled }: { title: string; note?: string } & Look) {
+  if (titled) return <figcaption className={s.sr}>{title}{note ? `. ${note}` : ''}</figcaption>
+  if (!icon && !action) return <figcaption><strong>{title}</strong>{note ? <span className={s.sub}>{note}</span> : null}</figcaption>
+  // the link sits on the line under the title, after the note, so the title keeps one line in a narrow card
+  return <figcaption className={c.head}>{icon ? <SubjectIcon head subject={icon[0]} name={icon[1]} /> : null}<span className={c.names}><strong>{title}</strong>{note || action ? <span className={c.line}>{note ? <span>{note}</span> : null}{action ? <span className={c.action}>{action}</span> : null}</span> : null}</span></figcaption>
+}
 export interface Series { name: string; values: number[] }
 /** A column series may have gaps: null is drawn as no column and read out as the chart's missing text (for example a month with no approved budget), never as zero. */
 export interface ColumnSeries { name: string; values: (number | null)[] }
@@ -39,19 +51,17 @@ function useWidth() {
   return { ref, width }
 }
 
-function Legend({ names }: { names: string[] }) {
+function Legend({ names, pal = SERIES }: { names: string[]; pal?: Pal }) {
   if (names.length < 2) return null
-  return <ul className={c.legend}>{names.map((n, i) => <li key={n}><span className={c.swatch} style={{ ...swatch(i), border: `1px solid ${SERIES[i]}` }} aria-hidden="true" />{n}</li>)}</ul>
+  return <ul className={c.legend}>{names.map((n, i) => <li key={n}><span className={c.swatch} style={{ ...swatch(i, pal), border: `1px solid ${pal[i]}` }} aria-hidden="true" />{n}</li>)}</ul>
 }
-function TableView({ caption, head, rows, label }: { caption: string; head: string[]; rows: (string | number)[][]; label: string }) {
+/** The chart's numbers as a table for screen readers only (owner review of 10a, 23 Dec: no "Show as a table" on the cards; the Figures view shows the tables). `label` is kept for the callers. */
+function TableView({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][]; label: string }) {
   return (
-    <details className={c.table}>
-      <summary>{label}</summary>
-      <div className={s.tableWrap} tabIndex={0} role="region" aria-label={caption}><table className={s.table}><caption className={s.sr}>{caption}</caption>
-        <thead><tr>{head.map((h, i) => <th key={i} scope="col" className={i ? s.num : undefined}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((v, j) => j === 0 ? <th key={j} scope="row">{v}</th> : <td key={j} className={s.num}>{v}</td>)}</tr>)}</tbody>
-      </table></div>
-    </details>
+    <div className={s.sr}><table><caption>{caption}</caption>
+      <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((v, j) => j === 0 ? <th key={j} scope="row">{v}</th> : <td key={j}>{v}</td>)}</tr>)}</tbody>
+    </table></div>
   )
 }
 /** A bar or column with a 4px rounded data end and a square end at the baseline (y0). Vertical: x is the left edge; horizontal: the roles swap. */
@@ -66,26 +76,26 @@ function barPath(x: number, w: number, y0: number, y1: number, horizontal = fals
   return `M${b},${x} L${e - dir * r},${x} Q${e},${x} ${e},${x + r} L${e},${x + w - r} Q${e},${x + w} ${e - dir * r},${x + w} L${b},${x + w} Z`
 }
 
-function Tip({ x, y, width, title, lines, f, missing = '—' }: { x: number; y: number; width: number; title: string; lines: { name: string; value: number | null; i: number }[]; f: Fmt; missing?: string }) {
+function Tip({ x, y, width, title, lines, f, missing = '—', pal = SERIES }: { x: number; y: number; width: number; title: string; lines: { name: string; value: number | null; i: number }[]; f: Fmt; missing?: string; pal?: Pal }) {
   const left = Math.max(8, Math.min(x + 12, width - 264))
-  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ ...swatch(l.i), border: `1px solid ${SERIES[l.i]}` }} aria-hidden="true" />{l.name}: <b>{l.value == null ? missing : money(f, l.value)}</b></span>)}</div>
+  return <div className={c.tip} style={{ left, top: Math.max(0, y - 8) }} role="presentation"><strong>{title}</strong>{lines.map((l) => <span key={l.name}><i style={{ ...swatch(l.i, pal), border: `1px solid ${pal[l.i]}` }} aria-hidden="true" />{l.name}: <b>{l.value == null ? missing : money(f, l.value)}</b></span>)}</div>
 }
 
 /** Paired columns per period (for example billed and collected). */
-export function ColumnChart({ title, note, labels, series, fmt, tableLabel, periodLabel, missing = '—' }: { title: string; note?: string; labels: string[]; series: ColumnSeries[]; fmt: Fmt; tableLabel: string; periodLabel: string; missing?: string }) {
+export function ColumnChart({ title, note, labels, series, fmt, tableLabel, periodLabel, missing = '—', icon, action, height, bare, children, labelRoom = 64, titled }: { title: string; note?: string; labels: string[]; series: ColumnSeries[]; fmt: Fmt; tableLabel: string; periodLabel: string; missing?: string; children?: ReactNode } & Look) {
   const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null); const pid = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const H = 240, L = 52, R = 8, T = 12, B = 44
+  const H = height ?? 240, L = 52, R = 8, T = 12, B = height ? 28 : 44
   const all = series.flatMap((x) => x.values.filter((v): v is number => v != null)), ticks = niceTicks(Math.min(...all, 0), Math.max(...all, 0)), lo = ticks[0], hi = ticks[ticks.length - 1]
   const show = (v: number | null | undefined) => v == null ? missing : money(fmt, v)
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1)), band = (width - L - R) / Math.max(1, labels.length)
   const bw = Math.min(24, Math.max(4, (band * 0.7 - 2 * (series.length - 1)) / series.length)), group = bw * series.length + 2 * (series.length - 1)
-  const every = Math.ceil(labels.length / Math.max(1, Math.floor((width - L - R) / 64)))
+  const every = Math.ceil(labels.length / Math.max(1, Math.floor((width - L - R) / labelRoom)))
   const summary = labels.map((l, i) => `${l}: ${series.map((x) => `${x.name} ${show(x.values[i])}`).join(', ')}`).join('; ')
   const pick = (e: PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L) / band); setHot(i >= 0 && i < labels.length ? i : null) }
   const key = (e: KeyboardEvent<SVGSVGElement>) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setHot((h) => Math.min(labels.length - 1, Math.max(0, (h ?? -1) + (e.key === 'ArrowRight' ? 1 : -1)))) } else if (e.key === 'Escape') setHot(null) }
   return (
-    <figure className={c.figure}>
-      <figcaption><strong>{title}</strong>{note ? <span className={s.sub}>{note}</span> : null}</figcaption>
+    <figure className={bare ? c.bare : c.figure}>
+      <Caption title={title} note={note} icon={icon} action={action} titled={titled} />
       <Legend names={series.map((x) => x.name)} />
       <div ref={ref} className={c.plot}>
         <svg width={width} height={H} role="img" aria-label={`${title}. ${summary}`} tabIndex={0} onPointerMove={pick} onPointerLeave={() => setHot(null)} onKeyDown={key} onBlur={() => setHot(null)}>
@@ -105,15 +115,16 @@ export function ColumnChart({ title, note, labels, series, fmt, tableLabel, peri
         </svg>
         {hot != null ? <Tip x={L + band * hot + band / 2} y={T} width={width} title={labels[hot]} lines={series.map((x, i) => ({ name: x.name, value: x.values[hot] ?? null, i }))} f={fmt} missing={missing} /> : null}
       </div>
+      {children}
       <TableView caption={title} label={tableLabel} head={[periodLabel, ...series.map((x) => x.name)]} rows={labels.map((l, i) => [l, ...series.map((x) => show(x.values[i]))])} />
     </figure>
   )
 }
 
 /** Lines of the same unit across periods (money held and money owed at each period's end). */
-export function LineChart({ title, note, labels, series, fmt, tableLabel, periodLabel }: { title: string; note?: string; labels: string[]; series: Series[]; fmt: Fmt; tableLabel: string; periodLabel: string }) {
-  const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null)
-  const H = 240, L = 52, R = 12, T = 12, B = 44
+export function LineChart({ title, note, labels, series, fmt, tableLabel, periodLabel, colors, icon, action, height, bare, titled }: { title: string; note?: string; labels: string[]; series: Series[]; fmt: Fmt; tableLabel: string; periodLabel: string; /** money colours in place of the series colours, in the order of `series` */ colors?: Pal } & Look) {
+  const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null); const pal = colors ?? SERIES
+  const H = height ?? 240, L = 52, R = 12, T = 12, B = height ? 28 : 44
   const all = series.flatMap((x) => x.values), ticks = niceTicks(Math.min(...all, 0), Math.max(...all, 0)), lo = ticks[0], hi = ticks[ticks.length - 1]
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1))
   const IN = 32   // room for the first and last period names
@@ -123,20 +134,20 @@ export function LineChart({ title, note, labels, series, fmt, tableLabel, period
   const pick = (e: PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); const i = step ? Math.round((e.clientX - r.left - L - IN) / step) : 0; setHot(i >= 0 && i < labels.length ? i : null) }
   const key = (e: KeyboardEvent<SVGSVGElement>) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); setHot((h) => Math.min(labels.length - 1, Math.max(0, (h ?? -1) + (e.key === 'ArrowRight' ? 1 : -1)))) } else if (e.key === 'Escape') setHot(null) }
   return (
-    <figure className={c.figure}>
-      <figcaption><strong>{title}</strong>{note ? <span className={s.sub}>{note}</span> : null}</figcaption>
-      <Legend names={series.map((sr) => sr.name)} />
+    <figure className={bare ? c.bare : c.figure}>
+      <Caption title={title} note={note} icon={icon} action={action} titled={titled} />
+      <Legend names={series.map((sr) => sr.name)} pal={pal} />
       <div ref={ref} className={c.plot}>
         <svg width={width} height={H} role="img" aria-label={`${title}. ${summary}`} tabIndex={0} onPointerMove={pick} onPointerLeave={() => setHot(null)} onKeyDown={key} onBlur={() => setHot(null)}>
           {ticks.map((v) => <g key={v}><line x1={L} x2={width - R} y1={y(v)} y2={y(v)} className={v === 0 ? c.base : c.grid} /><text x={L - 6} y={y(v) + 4} textAnchor="end" className={c.tick}>{tick(fmt, v)}</text></g>)}
           {labels.map((l, i) => i % every === 0 ? <text key={i} x={x(i)} y={H - B + 16} textAnchor="middle" className={c.tick}>{l}</text> : null)}
           {hot != null ? <line x1={x(hot)} x2={x(hot)} y1={T} y2={H - B} className={c.cross} /> : null}
           {series.map((sr, k) => <g key={k}>
-            {labels.length > 1 ? <polyline points={sr.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={SERIES[k]} strokeWidth={2} strokeDasharray={DASH[k]} strokeLinejoin="round" strokeLinecap="round" /> : null}
-            {sr.values.map((v, i) => (i === sr.values.length - 1 || hot === i || labels.length === 1) ? <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={SERIES[k]} stroke="var(--nx-surface)" strokeWidth={2} /> : null)}
+            {labels.length > 1 ? <polyline points={sr.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={pal[k]} strokeWidth={2} strokeDasharray={DASH[k]} strokeLinejoin="round" strokeLinecap="round" /> : null}
+            {sr.values.map((v, i) => (i === sr.values.length - 1 || hot === i || labels.length === 1) ? <circle key={i} cx={x(i)} cy={y(v)} r={4} fill={pal[k]} stroke="var(--nx-surface)" strokeWidth={2} /> : null)}
           </g>)}
         </svg>
-        {hot != null ? <Tip x={x(hot)} y={T} width={width} title={labels[hot]} lines={series.map((sr, i) => ({ name: sr.name, value: sr.values[hot] ?? 0, i }))} f={fmt} /> : null}
+        {hot != null ? <Tip x={x(hot)} y={T} width={width} title={labels[hot]} lines={series.map((sr, i) => ({ name: sr.name, value: sr.values[hot] ?? 0, i }))} f={fmt} pal={pal} /> : null}
       </div>
       <TableView caption={title} label={tableLabel} head={[periodLabel, ...series.map((sr) => sr.name)]} rows={labels.map((l, i) => [l, ...series.map((sr) => money(fmt, sr.values[i] ?? 0))])} />
     </figure>
@@ -144,22 +155,24 @@ export function LineChart({ title, note, labels, series, fmt, tableLabel, period
 }
 
 /** One series as horizontal bars, largest first (spending by heading). Each row is named on the left and its amount sits at the bar's end. */
-export function BarList({ title, note, rows, fmt, tableLabel, nameLabel, valueLabel, countLabel }: { title: string; note?: string; rows: { name: string; value: number; count?: number }[]; fmt: Fmt; tableLabel: string; nameLabel: string; valueLabel: string; countLabel?: string }) {
+export function BarList({ title, note, rows, fmt, tableLabel, nameLabel, valueLabel, countLabel, icon, action, bare, rowHeight, amountRight, titled }: { title: string; note?: string; rows: { name: string; value: number; count?: number }[]; fmt: Fmt; tableLabel: string; nameLabel: string; valueLabel: string; countLabel?: string
+  /** a smaller row (a page that fits the window) */ rowHeight?: number; /** each amount in full on the right edge, the bars between the names and the amounts */ amountRight?: boolean } & Look) {
   const { ref, width } = useWidth(); const [hot, setHot] = useState<number | null>(null)
-  const shown = rows.filter((r) => r.value > 0), rowH = 32, bh = 20, nameW = Math.min(180, Math.round(width * 0.38)), valW = 84
+  const shown = rows.filter((r) => r.value > 0), rowH = rowHeight ?? 32, bh = Math.min(20, rowH - 10), nameW = Math.min(180, Math.round(width * (amountRight ? 0.46 : 0.38))), valW = amountRight ? Math.min(110, Math.round(width * 0.3)) : 84
   const H = Math.max(rowH, shown.length * rowH), max = Math.max(...shown.map((r) => r.value), 1), len = (v: number) => (width - nameW - valW - 8) * (v / max)
   const summary = shown.map((r) => `${r.name} ${money(fmt, r.value)}`).join('; ')
   const key = (e: KeyboardEvent<SVGSVGElement>) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setHot((h) => Math.min(shown.length - 1, Math.max(0, (h ?? -1) + (e.key === 'ArrowDown' ? 1 : -1)))) } else if (e.key === 'Escape') setHot(null) }
   return (
-    <figure className={c.figure}>
-      <figcaption><strong>{title}</strong>{note ? <span className={s.sub}>{note}</span> : null}</figcaption>
+    <figure className={bare ? c.bare : c.figure}>
+      <Caption title={title} note={note} icon={icon} action={action} titled={titled} />
       <div ref={ref} className={c.plot}>
         <svg width={width} height={H} role="img" aria-label={`${title}. ${summary}`} tabIndex={0} onKeyDown={key} onBlur={() => setHot(null)} onPointerLeave={() => setHot(null)}>
           {shown.map((r, i) => <g key={r.name} onPointerEnter={() => setHot(i)}>
             {hot === i ? <rect x={0} y={i * rowH} width={width} height={rowH} className={c.hot} /> : null}
             <text x={0} y={i * rowH + rowH / 2 + 4} className={c.name}>{r.name.length > nameW / 7 ? r.name.slice(0, Math.floor(nameW / 7) - 1) + '…' : r.name}</text>
             <path d={barPath(i * rowH + (rowH - bh) / 2, bh, nameW, nameW + Math.max(1, len(r.value)), true)} fill={SERIES[0]} />
-            <text x={nameW + len(r.value) + 6} y={i * rowH + rowH / 2 + 4} className={c.value}>{tick(fmt, r.value)}</text>
+            {amountRight ? <text x={width - 2} y={i * rowH + rowH / 2 + 4} textAnchor="end" className={c.value}>{money(fmt, r.value)}</text>
+              : <text x={nameW + len(r.value) + 6} y={i * rowH + rowH / 2 + 4} className={c.value}>{tick(fmt, r.value)}</text>}
           </g>)}
         </svg>
         {hot != null && shown[hot] ? <Tip x={nameW + len(shown[hot].value)} y={hot * rowH} width={width} title={shown[hot].name} lines={[{ name: valueLabel, value: shown[hot].value, i: 0 }]} f={fmt} /> : null}
