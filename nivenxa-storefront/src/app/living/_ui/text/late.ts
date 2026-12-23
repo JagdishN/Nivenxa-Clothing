@@ -11,7 +11,7 @@ export const LATE = {
   tabCharges: { en: 'Charges', te: 'రుసుములు', hi: 'शुल्क' },
   tabPrepare: { en: 'Prepare and post', te: 'సిద్ధం చేసి నమోదు', hi: 'तैयार करें और दर्ज करें' },
   tabPolicy: { en: 'Rule', te: 'నియమం', hi: 'नियम' },
-  tabDisputes: { en: 'Disputes', te: 'వివాదాలు', hi: 'विवाद' },
+  tabDisputes: { en: 'Bill disputes', te: 'బిల్లు వివాదాలు', hi: 'बिल विवाद' },
   tabCorrections: { en: 'Corrections', te: 'సవరణలు', hi: 'सुधार' },
   // policy
   polNow: { en: 'Rule in force', te: 'అమలులో ఉన్న నియమం', hi: 'लागू नियम' },

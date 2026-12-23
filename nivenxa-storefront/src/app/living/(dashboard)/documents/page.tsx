@@ -9,10 +9,20 @@ import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
-import Tabs from '../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import Find from '@/app/living/_ui/Find'
+import FileBox from '@/app/living/_ui/FileBox'
+import Icon from '@/app/living/_ui/Icon'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText } from '@/app/living/_ui/ui'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { getApartmentToday, monthOf } from '@/lib/living/today'
 import { navTitle } from '@/app/living/_ui/nav'
 
@@ -70,123 +80,65 @@ async function deleteAction(id: string, path: string) {
   redirect('/living/documents')
 }
 
-export default async function LivingDocumentsPage() {
-  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
+type Doc = { id: string; label: string; month: string; category: string | null; file_path: string; created_at: string; url: string | null }
+
+/** The kind of file, from the end of its name (PDF, JPG); the size is not kept, so it is not shown. */
+const fileType = (path: string) => { const m = /\.([a-z0-9]{1,5})$/i.exec(path); return m ? m[1].toUpperCase() : '—' }
+
+export default async function LivingDocumentsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const [{ supabase, membership, apartment }, lang, { tab }] = await Promise.all([requireMembership(), getLang(), searchParams])
   const t = translator(COMM, lang)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
   const thisMonth = monthOf(await getApartmentToday(supabase, apartment.id))
 
-  const docs = await readAll<{ id: string; label: string; month: string; category: string | null; file_path: string }>('the documents', () => supabase.from('living_bill_documents').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('created_at', { ascending: false }).order('id'))
+  const docs = await readAll<Omit<Doc, 'url'>>('the documents', () => supabase.from('living_bill_documents').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('created_at', { ascending: false }).order('id'))
 
-  const withUrls = await Promise.all(
+  const withUrls: Doc[] = await Promise.all(
     docs.map(async (doc) => {
       const { data } = await supabase.storage.from(BUCKET).createSignedUrl(doc.file_path, 60 * 10)
       return { ...doc, url: data?.signedUrl ?? null }
     })
   )
 
-  return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {navTitle(lang, 'documents')}
-      </h1>
+  // the form of the Upload tab, now in its panel: the same fields, the same action (the old address tab=upload opens it)
+  const upload = canManage ? (
+    <SidePanel icon="upload" label={t('uploadDocument')} sub={t('uploadSeenBy', { name: apartment.name })} open={tab === 'upload'}>
+      <PanelForm action={uploadAction} submit={t('upload')} emptyAfter>
+        <Field id="label" label={t('label')} hint={t('labelExample')}><input id="label" name="label" className={ui.input} aria-describedby="label-hint" required /></Field>
+        <Field id="category" label={t('categoryOptional')} hint={t('categoryExample')}><input id="category" name="category" className={ui.input} aria-describedby="category-hint" /></Field>
+        <Field id="month" label={t('month')}><input id="month" name="month" type="date" className={ui.input} defaultValue={thisMonth} required /></Field>
+        <FileBox name="file" title={t('chooseAFile')} choose={t('chooseFile')} label={t('file')} required />
+      </PanelForm>
+    </SidePanel>
+  ) : null
 
-      {canManage ? (
-        <Tabs
-          tabs={[
-            {
-              id: 'documents',
-              label: t('documents'),
-              badge: withUrls.length,
-              content: <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} lang={lang} />,
-            },
-            {
-              id: 'upload',
-              label: t('upload'),
-              content: (
-                <div className={theme.card}>
-                  <form action={uploadAction}>
-                    <div className={theme.field}>
-                      <label className={theme.label} htmlFor="label">
-                        {t('label')}
-                      </label>
-                      <input id="label" name="label" className={theme.input} placeholder={t('labelExample')} required />
-                    </div>
-                    <div className={theme.field}>
-                      <label className={theme.label} htmlFor="category">
-                        {t('categoryOptional')}
-                      </label>
-                      <input id="category" name="category" className={theme.input} placeholder={t('categoryExample')} />
-                    </div>
-                    <div className={theme.field}>
-                      <label className={theme.label} htmlFor="month">
-                        {t('month')}
-                      </label>
-                      <input id="month" name="month" type="date" className={theme.input} defaultValue={thisMonth} required />
-                    </div>
-                    <div className={theme.field}>
-                      <input type="file" name="file" aria-label={t('file')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      {t('upload')}
-                    </button>
-                  </form>
-                </div>
-              ),
-            },
-          ]}
-        />
-      ) : (
+  return (
+    <Kit>
+      <PageTop title={navTitle(lang, 'documents')} line={t('docsLine')}>{upload}</PageTop>
+      <Card icon={['money', 'folder']} title={t('allDocuments')} line={withUrls.length === 1 ? t('docOne') : t('docCount', { n: withUrls.length })} actions={withUrls.length > 0 ? <div className={l.headActions}><Find target="documents" label={t('findDocument')} /></div> : undefined}>
         <DocumentList docs={withUrls} canManage={canManage} deleteAction={deleteAction} lang={lang} />
-      )}
-    </>
+      </Card>
+    </Kit>
   )
 }
 
-function DocumentList({
-  docs,
-  canManage,
-  deleteAction,
-  lang,
-}: {
-  docs: { id: string; label: string; month: string; category: string | null; url: string | null; file_path: string }[]
-  canManage: boolean
-  deleteAction: (id: string, path: string) => void
-  lang: Lang
-}) {
+function DocumentList({ docs, canManage, deleteAction, lang }: { docs: Doc[]; canManage: boolean; deleteAction: (id: string, path: string) => void; lang: Lang }) {
   const t = translator(COMM, lang)
   return (
-    <div className={homeStyles.rowList}>
-      {docs.map((doc) => (
-        <div key={doc.id} className={homeStyles.row}>
-          <span>
-            {doc.label} <span className={theme.muted}>— {formatMonthLabel(doc.month, lang)}</span>
-            {doc.category && (
-              <span className={theme.pillBrass} style={{ marginLeft: '0.5rem' }}>
-                {doc.category}
-              </span>
-            )}
+    <div id="documents">
+      <Table plain caption={t('allDocuments')} rows={docs} rowKey={(d) => d.id} empty={<p className={l.empty}>{t('noDocuments')}</p>} columns={[
+        { key: 'name', label: t('name'), part: 'name', render: (d) => <span className={l.named}><span className={l.square} aria-hidden="true"><Icon name="file" size={18} /></span>{d.label}</span> },
+        { key: 'category', label: t('category'), render: (d) => (d.category ? <span className={l.tag}>{d.category}</span> : '—') },
+        { key: 'month', label: t('month'), render: (d) => formatMonthLabel(d.month, lang) },
+        { key: 'file', label: t('file'), render: (d) => fileType(d.file_path) },
+        { key: 'added', label: t('addedOn'), render: (d) => <DateText value={d.created_at} locale={DATE_LOCALE[lang]} /> },
+        { key: 'actions', label: '', part: 'status', render: (d) => (
+          <span className={l.actions}>
+            {d.url ? <a href={d.url} target="_blank" rel="noopener noreferrer" className={buttonClass('text')}>{t('open')}</a> : null}
+            {canManage ? <ConfirmSubmitButton formAction={deleteAction.bind(null, d.id, d.file_path)} confirmMessage={t('deleteNamed', { name: d.label })} className={buttonClass('text')} title={t('removeNamed', { name: d.label })}>{t('remove')}</ConfirmSubmitButton> : null}
           </span>
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-            {doc.url && (
-              <a href={doc.url} target="_blank" rel="noopener noreferrer">
-                {t('view')}
-              </a>
-            )}
-            {canManage && (
-              <ConfirmSubmitButton
-                formAction={deleteAction.bind(null, doc.id, doc.file_path)}
-                confirmMessage={t('deleteNamed', { name: doc.label })}
-                className={theme.iconButtonDanger}
-                title={t('deleteDocument')}
-              >
-                <MaterialIcon name="delete" size={18} />
-              </ConfirmSubmitButton>
-            )}
-          </div>
-        </div>
-      ))}
-      {docs.length === 0 && <p className={theme.muted}>{t('noDocuments')}</p>}
+        ) },
+      ]} />
     </div>
   )
 }

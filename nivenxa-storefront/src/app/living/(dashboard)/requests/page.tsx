@@ -8,15 +8,20 @@ import { getLang, type Lang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
 import { RES } from '@/app/living/_ui/text/resident'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import CardTabs from '@/app/living/_ui/CardTabs'
+import { DateText, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 
-function statusPillClass(status: RequestStatus): string {
-  if (status === 'resolved') return theme.pillOk
-  if (status === 'in_progress') return theme.pillBrass
-  return theme.pillFlag
-}
+/** The status of a request in words, with its icon: open (to fix), in progress (waiting) or resolved (done). */
+const TONE: Record<RequestStatus, Tone> = { open: 'warn', in_progress: 'info', resolved: 'ok' }
 
 function statusLabel(status: RequestStatus, lang: Lang): string {
   const t = translator(RES, lang)
@@ -81,128 +86,98 @@ async function updateRequestAction(formData: FormData) {
 export default async function LivingRequestsPage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
   const t = translator(RES, lang)
+  const date = (v: string | null) => <DateText value={v} locale={DATE_LOCALE[lang]} />
 
   if (membership.role === 'owner') {
     if (!membership.flat_id) {
-      return (
-        <div className={theme.card}>
-          <p className={theme.muted}>{t('notLinked')}</p>
-        </div>
-      )
+      return <Kit><PageTop title={navTitle(lang, 'requests')} /><Card><p className={l.empty}>{t('notLinked')}</p></Card></Kit>
     }
 
     const requests = await getMyRequests(supabase, membership.flat_id)
 
     return (
-      <>
-        <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-          {navTitle(lang, 'requests')}
-        </h1>
-        <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-          {t('requestsIntro')}
-        </p>
-
-        <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <h2 className={homeStyles.sectionTitle}>{t('raiseRequest')}</h2>
-          <form action={raiseRequestAction}>
-            <div className={theme.field}>
-              <label className={theme.label} htmlFor="title">
-                {t('title')}
-              </label>
-              <input id="title" name="title" className={theme.input} placeholder={t('requestExample')} required />
-            </div>
-            <div className={theme.field}>
-              <label className={theme.label} htmlFor="description">
-                {t('detailsOptional')}
-              </label>
-              <textarea id="description" name="description" className={theme.textarea} />
-            </div>
-            <button type="submit" className={theme.button}>
-              {t('submit')}
-            </button>
-          </form>
-        </div>
-
-        <h2 className={homeStyles.sectionTitle}>{t('myRequests')}</h2>
-        <div className={homeStyles.rowList}>
-          {requests.map((r) => (
-            <div key={r.id} className={theme.card}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', marginBottom: '0.4rem' }}>
-                <strong>{r.title}</strong>
-                <span className={statusPillClass(r.status)}>{statusLabel(r.status, lang)}</span>
-              </div>
-              {r.description && <p className={theme.muted}>{r.description}</p>}
-              {r.admin_response && (
-                <p className={theme.muted} style={{ marginTop: '0.5rem' }}>
-                  {t('responseIs', { text: r.admin_response })}
-                </p>
-              )}
-            </div>
-          ))}
-          {requests.length === 0 && (
-            <div className={theme.card}>
-              <p className={theme.muted}>{t('nothingRaised')}</p>
-            </div>
+      <Kit>
+        <PageTop title={navTitle(lang, 'requests')} help={t('requestsIntro')} helpInHead>
+          <SidePanel icon="plus" label={t('raiseARequest')} title={t('raiseRequest')}>
+            <PanelForm action={raiseRequestAction} submit={t('submit')} emptyAfter>
+              <Field id="title" label={t('title')} hint={t('requestExample')}><input id="title" name="title" className={ui.input} aria-describedby="title-hint" required /></Field>
+              <Field id="description" label={t('detailsOptional')}><textarea id="description" name="description" className={ui.textarea} /></Field>
+            </PanelForm>
+          </SidePanel>
+        </PageTop>
+        <Card icon={['money', 'message']} title={t('myRequests')} line={requests.length === 1 ? t('requestOne') : t('requestCount', { n: requests.length })}>
+          {requests.length === 0 ? <p className={l.empty}>{t('nothingRaised')}</p> : (
+            <ul className={l.rows}>
+              {requests.map((r) => (
+                <li key={r.id}>
+                  <div className={l.rowMain}>
+                    <h3 className={l.rowTitle}>{r.title}<span className={l.date}>{date(r.raised_at)}</span></h3>
+                    {r.description ? <p className={l.rowText}>{r.description}</p> : null}
+                    {r.admin_response ? <p className={l.sub}>{t('responseIs', { text: r.admin_response })}</p> : null}
+                  </div>
+                  <span className={l.rowEnd}><StatusBadge tone={TONE[r.status]}>{statusLabel(r.status, lang)}</StatusBadge></span>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      </>
+        </Card>
+      </Kit>
     )
   }
 
   const requests = await getAllRequests(supabase, apartment.id)
+  const open = requests.filter((r) => r.status !== 'resolved'), resolved = requests.filter((r) => r.status === 'resolved')
+
+  // one request: its flat, title, what it says and when; its status; Respond (View once resolved) opens the form that stood under it, the same fields and action
+  const list = (rows: typeof requests) => rows.length === 0 ? <p className={l.empty}>{t('nothingHere')}</p> : (
+    <ul className={l.rows}>
+      {rows.map((r) => {
+        const done = r.status === 'resolved', name = t('flatTitle', { flat: r.flat.flat_no, title: r.title })
+        return (
+          <li key={r.id}>
+            <span className={l.flat}>{t('flat')} {r.flat.flat_no}</span>
+            <div className={l.rowMain}>
+              <h3 className={l.rowTitle}>{r.title}</h3>
+              <span className={l.sub}>{r.description ? <>{r.description} · </> : null}{date(r.raised_at)}</span>
+            </div>
+            <span className={l.rowEnd}>
+              <StatusBadge tone={TONE[r.status]}>{statusLabel(r.status, lang)}</StatusBadge>
+              <SidePanel kind={done ? 'text' : 'secondary'} label={done ? t('view') : t('respond')} name={done ? t('viewNamed', { name }) : t('respondNamed', { name })} title={t('respondTitle')} sub={`${t('flat')} ${r.flat.flat_no} · ${r.title}`}>
+                <div className={l.quote}>
+                  <p>{r.description ?? r.title}</p>
+                  <p>{t('raisedOn', { date: new Date(r.raised_at).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' }) })}</p>
+                </div>
+                <PanelForm action={updateRequestAction} submit={t('save')}>
+                  <input type="hidden" name="request_id" value={r.id} />
+                  <Field id={`status-${r.id}`} label={t('status')}>
+                    <select id={`status-${r.id}`} name="status" className={ui.select} defaultValue={r.status}>
+                      <option value="open">{t('statusOpen')}</option>
+                      <option value="in_progress">{t('statusInProgress')}</option>
+                      <option value="resolved">{t('statusResolved')}</option>
+                    </select>
+                  </Field>
+                  <Field id={`response-${r.id}`} label={t('response')} hint={t('shownToResident')}>
+                    <textarea id={`response-${r.id}`} name="admin_response" className={ui.textarea} defaultValue={r.admin_response ?? ''} aria-describedby={`response-${r.id}-hint`} />
+                  </Field>
+                </PanelForm>
+              </SidePanel>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        {navTitle(lang, 'requests')}
-      </h1>
-
-      {requests.length === 0 ? (
-        <div className={theme.card}>
-          <p className={theme.muted}>{t('nothingRaised')}</p>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {requests.map((r) => (
-            <div key={r.id} className={theme.card}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                <strong>
-                  {t('flatTitle', { flat: r.flat.flat_no, title: r.title })}
-                </strong>
-                <span className={statusPillClass(r.status)}>{statusLabel(r.status, lang)}</span>
-              </div>
-              {r.description && (
-                <p className={homeStyles.statSub} style={{ marginBottom: '0.75rem' }}>
-                  {r.description}
-                </p>
-              )}
-
-              <form action={updateRequestAction}>
-                <input type="hidden" name="request_id" value={r.id} />
-                <div className={theme.field}>
-                  <label className={theme.label} htmlFor={`status-${r.id}`}>
-                    {t('status')}
-                  </label>
-                  <select id={`status-${r.id}`} name="status" className={theme.select} defaultValue={r.status}>
-                    <option value="open">{t('statusOpen')}</option>
-                    <option value="in_progress">{t('statusInProgress')}</option>
-                    <option value="resolved">{t('statusResolved')}</option>
-                  </select>
-                </div>
-                <div className={theme.field}>
-                  <label className={theme.label} htmlFor={`response-${r.id}`}>
-                    {t('response')}
-                  </label>
-                  <textarea id={`response-${r.id}`} name="admin_response" className={theme.textarea} defaultValue={r.admin_response ?? ''} />
-                </div>
-                <button type="submit" className={theme.button}>
-                  {t('save')}
-                </button>
-              </form>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
+    <Kit>
+      <PageTop title={navTitle(lang, 'requests')} line={t('requestsManagerLine')} />
+      <Card>
+        <CardTabs label={t('requestsByStatus')} tabs={[
+          { id: 'open', label: t('tabOpen'), badge: open.length, content: list(open) },
+          { id: 'resolved', label: t('tabResolved'), badge: resolved.length, content: list(resolved) },
+          { id: 'all', label: t('tabAll'), badge: requests.length, content: list(requests) },
+        ]} />
+      </Card>
+    </Kit>
   )
 }

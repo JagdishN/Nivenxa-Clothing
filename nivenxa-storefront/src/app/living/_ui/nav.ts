@@ -161,7 +161,7 @@ export const SHELL_TEXT = {
   notices: { en: 'Notices', te: 'ప్రకటనలు', hi: 'सूचनाएँ' },
   meetings: { en: 'Meetings', te: 'సమావేశాలు', hi: 'बैठकें' },
   requests: { en: 'Requests', te: 'అభ్యర్థనలు', hi: 'अनुरोध' },
-  disputes: { en: 'Disputes', te: 'వివాదాలు', hi: 'विवाद' },
+  disputes: { en: 'Reading disputes', te: 'రీడింగ్ వివాదాలు', hi: 'रीडिंग विवाद' },
   documents: { en: 'Documents', te: 'పత్రాలు', hi: 'दस्तावेज़' },
   settings: { en: 'Configuration', te: 'అమరికలు', hi: 'सेटिंग्स' },
   gettingStarted: { en: 'Getting started', te: 'ప్రారంభం', hi: 'शुरुआत' },

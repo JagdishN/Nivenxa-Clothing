@@ -9,9 +9,16 @@ import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import styles from './Notices.module.scss'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import Icon from '@/app/living/_ui/Icon'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText } from '@/app/living/_ui/ui'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 
 async function addNoticeAction(formData: FormData) {
@@ -51,70 +58,41 @@ export default async function LivingNoticesPage() {
   const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
   const t = translator(COMM, lang)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
-  const notices = await getNotices(supabase, apartment.id)
+  const notices = await getNotices(supabase, apartment.id)   // newest first
+
+  // the form that stood above the list, the same fields and action
+  const post = canManage ? (
+    <SidePanel icon="plus" label={t('postANotice')}>
+      <PanelForm action={addNoticeAction} submit={t('postNotice')} emptyAfter>
+        <Field id="title" label={t('title')} hint={t('noticeTitleExample')}><input id="title" name="title" className={ui.input} aria-describedby="title-hint" required /></Field>
+        <Field id="body" label={t('details')} hint={t('noticeBodyExample')}><textarea id="body" name="body" className={ui.textarea} aria-describedby="body-hint" required /></Field>
+      </PanelForm>
+    </SidePanel>
+  ) : null
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'notices')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('noticesIntro')}
-      </p>
-
-      {canManage && (
-        <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <form action={addNoticeAction}>
-            <div className={theme.field}>
-              <label className={theme.label} htmlFor="title">
-                {t('title')}
-              </label>
-              <input id="title" name="title" className={theme.input} placeholder={t('noticeTitleExample')} required />
-            </div>
-            <div className={theme.field}>
-              <label className={theme.label} htmlFor="body">
-                {t('details')}
-              </label>
-              <textarea id="body" name="body" className={theme.textarea} placeholder={t('noticeBodyExample')} required />
-            </div>
-            <button type="submit" className={theme.button}>
-              <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-              {t('postNotice')}
-            </button>
-          </form>
-        </div>
-      )}
-
-      <div className={styles.list}>
-        {notices.map((notice) => (
-          <div key={notice.id} className={theme.card}>
-            <div className={styles.noticeHead}>
-              <div>
-                <h2 className={styles.noticeTitle}>{notice.title}</h2>
-                <span className={theme.muted} style={{ fontSize: '0.8rem' }}>
-                  {new Date(notice.created_at).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' })}
-                </span>
-              </div>
-              {canManage && (
-                <ConfirmSubmitButton
-                  formAction={deleteNoticeAction.bind(null, notice.id)}
-                  confirmMessage={t('deleteNamed', { name: notice.title })}
-                  className={theme.iconButtonDanger}
-                  title={t('deleteNotice')}
-                >
-                  <MaterialIcon name="delete" size={18} />
-                </ConfirmSubmitButton>
-              )}
-            </div>
-            <p className={styles.noticeBody}>{notice.body}</p>
-          </div>
-        ))}
-        {notices.length === 0 && (
-          <div className={theme.card}>
-            <p className={theme.muted}>{t('nothingPosted')}</p>
-          </div>
+    <Kit>
+      <PageTop title={navTitle(lang, 'notices')} line={t('noticesLine')} help={t('noticesIntro')} helpInHead>{post}</PageTop>
+      <Card icon={['money', 'megaphone']} title={t('notices')} line={notices.length === 1 ? t('noticeOne') : t('noticeCount', { n: notices.length })}>
+        {notices.length === 0 ? <p className={l.empty}>{t('nothingPosted')}</p> : (
+          <ul className={l.rows}>
+            {notices.map((notice) => (
+              <li key={notice.id}>
+                <span className={l.subjectSquare} aria-hidden="true"><Icon name="megaphone" size={18} /></span>
+                <div className={l.rowMain}>
+                  <h3 className={l.rowTitle}>{notice.title}<DateText value={notice.created_at} locale={DATE_LOCALE[lang]} /></h3>
+                  <p className={l.rowText}>{notice.body}</p>
+                </div>
+                {canManage ? (
+                  <span className={l.rowEnd}>
+                    <ConfirmSubmitButton formAction={deleteNoticeAction.bind(null, notice.id)} confirmMessage={t('deleteNamed', { name: notice.title })} className={buttonClass('text')} title={t('removeNamed', { name: notice.title })}>{t('remove')}</ConfirmSubmitButton>
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-    </>
+      </Card>
+    </Kit>
   )
 }

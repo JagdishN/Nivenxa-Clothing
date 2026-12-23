@@ -2,17 +2,24 @@ import { writeError } from '@/lib/living/readOrFail'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatCurrency } from '@/lib/living/format'
 import { getEventCategories, getEventCollections, getEventExpenses, getEvents, sumEventCollections, sumEventExpenses } from '@/lib/living/queries'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
-import Tabs from '../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, Money } from '@/app/living/_ui/ui'
+import { GoLink } from '@/app/living/_ui/Views'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 
 async function addEventAction(formData: FormData) {
@@ -100,8 +107,8 @@ async function deleteEventCategoryAction(id: string) {
   await setLivingNotice(t('removed'))
 }
 
-export default async function LivingEventsPage() {
-  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+export default async function LivingEventsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const [{ supabase, apartment }, lang, { tab }] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang(), searchParams])
   const t = translator(COMM, lang)
   const [events, categories] = await Promise.all([getEvents(supabase, apartment.id), getEventCategories(supabase)])
 
@@ -114,199 +121,64 @@ export default async function LivingEventsPage() {
     })
   )
 
+  // the form of the old "Add event" tab, the same fields and action
+  const add = (
+    <PanelForm action={addEventAction} submit={t('addAnEvent')} emptyAfter>
+      <Field id="name" label={t('eventName')} hint={t('eventNameExample')}><input id="name" name="name" className={ui.input} aria-describedby="name-hint" required /></Field>
+      <Field id="category" label={t('category')} hint={categories.length === 0 ? t('noCategoriesHint') : undefined}>
+        {categories.length > 0 ? (
+          <select id="category" name="category" className={ui.select} defaultValue="">
+            <option value="">{t('none')}</option>
+            {categories.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+          </select>
+        ) : <input id="category" name="category" className={ui.input} placeholder={t('eventCategoryExample')} aria-describedby="category-hint" />}
+      </Field>
+      <Field id="event_date" label={t('date')}><input id="event_date" name="event_date" type="date" className={ui.input} /></Field>
+      <Field id="notes" label={t('notesOptional')} hint={t('notesExample')}><input id="notes" name="notes" className={ui.input} aria-describedby="notes-hint" /></Field>
+    </PanelForm>
+  )
+  // the old "Categories" tab: add several at once, and the list with Remove
+  const cats = (
+    <PanelForm action={addEventCategoriesAction} submit={t('add')} emptyAfter stay>
+      <p className={l.lead}>{t('categoriesHint')}</p>
+      <Field id="names" label={t('categoryNames')} hint={t('categoryNamesExample')}><input id="names" name="names" className={ui.input} aria-describedby="names-hint" required /></Field>
+      {categories.length === 0 ? <p className={l.empty}>{t('noCategories')}</p> : (
+        <ul className={l.rows}>
+          {categories.map((c) => (
+            <li key={c.id}>
+              <span className={l.rowMain}>{c.name}</span>
+              <ConfirmSubmitButton formAction={deleteEventCategoryAction.bind(null, c.id)} confirmMessage={t('deleteCategoryConfirm', { name: c.name })} className={buttonClass('text')} title={t('removeNamed', { name: c.name })}>{t('remove')}</ConfirmSubmitButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelForm>
+  )
+
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'events')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('eventsIntro')}
-      </p>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'events',
-            label: t('events'),
-            badge: events.length,
-            content: (
-              <div className={theme.card}>
-                <div className={theme.tableScroll}>
-                  <table className={theme.table}>
-                    <thead>
-                      <tr>
-                        <th>{t('event')}</th>
-                        <th>{t('category')}</th>
-                        <th>{t('date')}</th>
-                        <th className={theme.num}>{t('collected')}</th>
-                        <th className={theme.num}>{t('spent')}</th>
-                        <th className={theme.num}>{t('net')}</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map(({ event, collected, spent, net }) => (
-                        <tr key={event.id}>
-                          <td>
-                            <Link href={`/living/events/${event.id}`}>{event.name}</Link>
-                          </td>
-                          <td>{event.category ?? '—'}</td>
-                          <td>{event.event_date ? new Date(event.event_date).toLocaleDateString('en-IN') : '—'}</td>
-                          <td className={theme.num}>{formatCurrency(collected)}</td>
-                          <td className={theme.num}>{formatCurrency(spent)}</td>
-                          <td className={net >= 0 ? theme.creditText : theme.warnText} style={{ textAlign: 'right' }}>
-                            {formatCurrency(net)}
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '0.3rem', justifyContent: 'flex-end' }}>
-                              <Link href={`/living/events/${event.id}`} className={theme.iconButton} title={t('openNamed', { name: event.name })} aria-label={t('openNamed', { name: event.name })}>
-                                <MaterialIcon name="arrow_forward" size={20} />
-                              </Link>
-                              <ConfirmSubmitButton
-                                formAction={deleteEventAction.bind(null, event.id)}
-                                confirmMessage={t('deleteEventConfirm', { name: event.name })}
-                                className={theme.iconButtonDanger}
-                                title={t('deleteEvent')}
-                              >
-                                <MaterialIcon name="delete" size={20} />
-                              </ConfirmSubmitButton>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                      {rows.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className={theme.muted}>
-                            {t('noEvents')}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ),
-          },
-          {
-            id: 'add',
-            label: t('addEventTab'),
-            content: (
-              <div className={theme.card}>
-                <form action={addEventAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                  <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                    <label className={theme.label} htmlFor="name">
-                      {t('eventName')}
-                    </label>
-                    <input id="name" name="name" className={theme.input} placeholder={t('eventNameExample')} required />
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
-                    <label className={theme.label} htmlFor="category">
-                      {t('category')}
-                    </label>
-                    {categories.length > 0 ? (
-                      <select id="category" name="category" className={theme.select} defaultValue="">
-                        <option value="">{t('none')}</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.name}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input id="category" name="category" className={theme.input} placeholder={t('eventCategoryExample')} />
-                    )}
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0 }}>
-                    <label className={theme.label} htmlFor="event_date">
-                      {t('date')}
-                    </label>
-                    <input id="event_date" name="event_date" type="date" className={theme.input} />
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                    <label className={theme.label} htmlFor="notes">
-                      {t('notesOptional')}
-                    </label>
-                    <input id="notes" name="notes" className={theme.input} placeholder={t('notesExample')} />
-                  </div>
-                  <button type="submit" className={theme.button}>
-                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('addEventTab')}
-                  </button>
-                </form>
-                {categories.length === 0 && (
-                  <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    {t('noCategoriesHint')}
-                  </p>
-                )}
-              </div>
-            ),
-          },
-          {
-            id: 'categories',
-            label: t('categories'),
-            badge: categories.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{t('addCategories')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {t('categoriesHint')}
-                  </p>
-                  <form action={addEventCategoriesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
-                      <label className={theme.label} htmlFor="names">
-                        {t('categoryNames')}
-                      </label>
-                      <input id="names" name="names" className={theme.input} placeholder={t('categoryNamesExample')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('add')}
-                    </button>
-                  </form>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('category')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {categories.map((c) => (
-                          <tr key={c.id}>
-                            <td>{c.name}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteEventCategoryAction.bind(null, c.id)}
-                                  confirmMessage={t('deleteCategoryConfirm', { name: c.name })}
-                                  className={theme.iconButtonDanger}
-                                  title={t('deleteCategory')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {categories.length === 0 && (
-                          <tr>
-                            <td colSpan={2} className={theme.muted}>
-                              {t('noCategories')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-        ]}
-      />
-    </>
+    <Kit>
+      <PageTop title={navTitle(lang, 'events')} line={t('eventsLine')} help={t('eventsIntro')} helpInHead>
+        <SplitButton actions={[
+          { id: 'add', label: t('addAnEvent'), icon: 'plus', content: add, open: tab === 'add' },
+          { id: 'categories', label: t('categoriesCount', { n: categories.length }), title: t('categories'), content: cats, open: tab === 'categories' },
+        ]} />
+      </PageTop>
+      <Card icon={['money', 'calendar']} title={t('events')} line={events.length === 1 ? t('eventOne') : t('eventCount', { n: events.length })}>
+        <Table plain caption={t('events')} rows={rows} rowKey={(r) => r.event.id} empty={<p className={l.empty}>{t('noEvents')}</p>} columns={[
+          { key: 'event', label: t('event'), part: 'name', render: ({ event }) => <Link href={`/living/events/${event.id}`}>{event.name}</Link> },
+          { key: 'category', label: t('category'), render: ({ event }) => (event.category ? <span className={l.tag}>{event.category}</span> : '—') },
+          { key: 'date', label: t('date'), render: ({ event }) => <DateText value={event.event_date} locale={DATE_LOCALE[lang]} /> },
+          { key: 'collected', label: t('collected'), numeric: true, render: (r) => <Money value={r.collected} /> },
+          { key: 'spent', label: t('spent'), numeric: true, render: (r) => <Money value={r.spent} /> },
+          { key: 'net', label: t('net'), numeric: true, part: 'amount', render: (r) => <Money value={r.net} /> },
+          { key: 'actions', label: '', part: 'status', render: ({ event }) => (
+            <span className={l.actions}>
+              <GoLink href={`/living/events/${event.id}`} label={t('openNamed', { name: event.name })}>{t('open')}</GoLink>
+              <ConfirmSubmitButton formAction={deleteEventAction.bind(null, event.id)} confirmMessage={t('deleteEventConfirm', { name: event.name })} className={buttonClass('text')} title={t('removeNamed', { name: event.name })}>{t('remove')}</ConfirmSubmitButton>
+            </span>
+          ) },
+        ]} />
+      </Card>
+    </Kit>
   )
 }

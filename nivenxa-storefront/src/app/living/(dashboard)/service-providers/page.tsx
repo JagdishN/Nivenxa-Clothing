@@ -13,7 +13,17 @@ import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
-import Tabs from '../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import EditableCard, { EditBar } from '@/app/living/_ui/EditableCard'
+import Find from '@/app/living/_ui/Find'
+import { buttonClass } from '@/app/living/_ui/Button'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 
 async function addProviderAction(formData: FormData): Promise<KeepResult> {
@@ -131,232 +141,131 @@ function serviceOptions(types: ServiceType[], currentValue: string) {
   return [...names, ...extra]
 }
 
-export default async function LivingServiceProvidersPage() {
-  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+export default async function LivingServiceProvidersPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const [{ supabase, apartment }, lang, { tab }] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang(), searchParams])
   const tx = translator(COMM, lang)
   const [providers, serviceTypes] = await Promise.all([
     readAll<ServiceProvider>('the service providers', () => supabase.from('living_service_providers').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('service_type').order('id')),
     getServiceTypes(supabase),
   ])
+  const remove = (p: ServiceProvider) => <ConfirmSubmitButton formAction={deleteProviderAction.bind(null, p.id)} confirmMessage={tx('deleteCannotUndo', { name: p.name })} className={buttonClass('text')} title={tx('removeNamed', { name: p.name })}>{tx('remove')}</ConfirmSubmitButton>
+
+  // the form of the old "Add provider" tab, the same fields and action
+  const add = (
+    <PanelForm action={addProviderAction} submit={tx('add')} emptyAfter>
+      <Field id="name" label={tx('name')} hint={tx('providerNameExample')}><input id="name" name="name" className={ui.input} aria-describedby="name-hint" required /></Field>
+      <Field id="phone" label={tx('phone')}><input id="phone" name="phone" type="tel" className={ui.input} placeholder="98765 43210" required /></Field>
+      <Field id="service_type" label={tx('service')} hint={serviceTypes.length === 0 ? tx('noServicesHint') : undefined}>
+        {serviceTypes.length > 0 ? (
+          <select id="service_type" name="service_type" className={ui.select} defaultValue="" required>
+            <option value="" disabled>{tx('chooseService')}</option>
+            {serviceTypes.map((t) => <option key={t.id} value={t.name}>{t.name}</option>)}
+          </select>
+        ) : <input id="service_type" name="service_type" className={ui.input} placeholder={tx('serviceExample')} aria-describedby="service_type-hint" required />}
+      </Field>
+      <Field id="notes" label={tx('notes')} hint={tx('providerNotesExample')}><input id="notes" name="notes" className={ui.input} aria-describedby="notes-hint" /></Field>
+    </PanelForm>
+  )
+  // the old "Service types" tab: add several at once, and the list with Remove
+  const types = (
+    <PanelForm action={addServiceTypesAction} submit={tx('add')} emptyAfter stay>
+      <p className={l.lead}>{tx('servicesHint')}</p>
+      <Field id="names" label={tx('serviceNames')} hint={tx('serviceNamesExample')}><input id="names" name="names" className={ui.input} aria-describedby="names-hint" required /></Field>
+      {serviceTypes.length === 0 ? <p className={l.empty}>{tx('noServices')}</p> : (
+        <ul className={l.rows}>
+          {serviceTypes.map((t) => (
+            <li key={t.id}>
+              <span className={l.rowMain}>{t.name}</span>
+              <ConfirmSubmitButton formAction={deleteServiceTypeAction.bind(null, t.id)} confirmMessage={tx('deleteServiceConfirm', { name: t.name })} className={buttonClass('text')} title={tx('removeNamed', { name: t.name })}>{tx('remove')}</ConfirmSubmitButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelForm>
+  )
+
+  // reading: the list, with Edit per row; its panel saves that row only, as the row's own Save button did (only_row)
+  const view = (
+    <div id="providers">
+      <Table plain caption={tx('providers')} rows={providers} rowKey={(p) => p.id} empty={<p className={l.empty}>{tx('noProviders')}</p>} columns={[
+        { key: 'name', label: tx('name'), part: 'name', render: (p) => <strong>{p.name}</strong> },
+        { key: 'service', label: tx('service'), render: (p) => <span className={l.tag}>{p.service_type}</span> },
+        { key: 'phone', label: tx('phone'), render: (p) => <a href={`tel:${p.phone.replace(/\s/g, '')}`}>{p.phone}</a> },
+        { key: 'notes', label: tx('notes'), render: (p) => p.notes ?? '—' },
+        { key: 'edit', label: '', part: 'status', render: (p) => (
+          <SidePanel kind="text" label={tx('edit')} name={tx('editNamed', { name: p.name })} title={tx('editProvider')} sub={p.name}>
+            <PanelForm action={updateProvidersAction} submit={tx('save')} name="only_row" value={p.id} side={remove(p)}>
+              <Field id={`p-name-${p.id}`} label={tx('name')}><input id={`p-name-${p.id}`} name={`name_${p.id}`} className={ui.input} defaultValue={p.name} required /></Field>
+              <Field id={`p-service-${p.id}`} label={tx('service')}>
+                <select id={`p-service-${p.id}`} name={`service_type_${p.id}`} className={ui.select} defaultValue={p.service_type}>
+                  {serviceOptions(serviceTypes, p.service_type).map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </Field>
+              <Field id={`p-phone-${p.id}`} label={tx('phone')}><input id={`p-phone-${p.id}`} name={`phone_${p.id}`} type="tel" className={ui.input} defaultValue={p.phone} required /></Field>
+              <Field id={`p-notes-${p.id}`} label={tx('notes')}><input id={`p-notes-${p.id}`} name={`notes_${p.id}`} className={ui.input} defaultValue={p.notes ?? ''} /></Field>
+            </PanelForm>
+          </SidePanel>
+        ) },
+      ]} />
+    </div>
+  )
+
+  // editing as a table: the grid as it was, with Save all changes and Cancel
+  const edit = providers.length === 0 ? null : (
+    <KeepForm action={updateProvidersAction}>
+      {/* Enter in a field saves the whole list, not the first row */}
+      <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
+      <div className={theme.tableScroll}>
+        <table className={theme.table}>
+          <thead>
+            <tr>
+              <th>{tx('name')}</th>
+              <th>{tx('service')}</th>
+              <th>{tx('phone')}</th>
+              <th>{tx('notes')}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {providers.map((p) => (
+              <tr key={JSON.stringify(p)}>
+                <td><input name={`name_${p.id}`} aria-label={`${tx('name')}: ${p.name}`} className={ui.input} defaultValue={p.name} /></td>
+                <td>
+                  <select name={`service_type_${p.id}`} aria-label={`${tx('service')}: ${p.name}`} className={ui.select} defaultValue={p.service_type}>
+                    {serviceOptions(serviceTypes, p.service_type).map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </td>
+                <td><input name={`phone_${p.id}`} aria-label={`${tx('phone')}: ${p.name}`} type="tel" className={ui.input} defaultValue={p.phone} /></td>
+                <td><input name={`notes_${p.id}`} aria-label={`${tx('notes')}: ${p.name}`} className={ui.input} defaultValue={p.notes ?? ''} /></td>
+                <td>
+                  <span className={l.actions}>
+                    <button type="submit" name="only_row" value={p.id} className={theme.iconButton} title={tx('saveRow')} aria-label={tx('saveRow')}>
+                      <IconDeviceFloppy size={20} stroke={1.75} />
+                    </button>
+                    <ConfirmSubmitButton formAction={deleteProviderAction.bind(null, p.id)} confirmMessage={tx('deleteCannotUndo', { name: p.name })} className={theme.iconButtonDanger} title={tx('deleteProvider')}>
+                      <MaterialIcon name="delete" size={20} />
+                    </ConfirmSubmitButton>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <EditBar save={tx('saveAllChanges')} />
+    </KeepForm>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'providers')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {tx('providersIntro')}
-      </p>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'providers',
-            label: tx('providers'),
-            badge: providers.length,
-            content: (
-              <div className={theme.card}>
-                <KeepForm action={updateProvidersAction}>
-                  {/* Enter in a field saves the whole list, not the first row */}
-                  <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{tx('name')}</th>
-                          <th>{tx('service')}</th>
-                          <th>{tx('phone')}</th>
-                          <th>{tx('notes')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {providers.map((p) => (
-                          <tr key={JSON.stringify(p)}>
-                            <td>
-                              <input name={`name_${p.id}`} aria-label={`${tx('name')}: ${p.name}`} className={theme.input} defaultValue={p.name} />
-                            </td>
-                            <td>
-                              <select name={`service_type_${p.id}`} aria-label={`${tx('service')}: ${p.name}`} className={theme.select} defaultValue={p.service_type}>
-                                {serviceOptions(serviceTypes, p.service_type).map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td>
-                              <input name={`phone_${p.id}`} aria-label={`${tx('phone')}: ${p.name}`} type="tel" className={theme.input} defaultValue={p.phone} />
-                            </td>
-                            <td>
-                              <input name={`notes_${p.id}`} aria-label={`${tx('notes')}: ${p.name}`} className={theme.input} defaultValue={p.notes ?? ''} />
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', gap: '0.3rem' }}>
-                                <button
-                                  type="submit"
-                                  name="only_row" value={p.id}
-                                  className={theme.iconButton}
-                                  title={tx('saveRow')}
-                                  aria-label={tx('saveRow')}
-                                >
-                                  <IconDeviceFloppy size={20} stroke={1.75} />
-                                </button>
-                                <ConfirmSubmitButton
-                                  formAction={deleteProviderAction.bind(null, p.id)}
-                                  confirmMessage={tx('deleteCannotUndo', { name: p.name })}
-                                  className={theme.iconButtonDanger}
-                                  title={tx('deleteProvider')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                        {providers.length === 0 && (
-                          <tr>
-                            <td colSpan={5} className={theme.muted}>
-                              {tx('noProviders')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  {providers.length > 0 && (
-                    <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-                      {tx('saveAll')}
-                    </button>
-                  )}
-                </KeepForm>
-              </div>
-            ),
-          },
-          {
-            id: 'add',
-            label: tx('addProvider'),
-            content: (
-              <div className={theme.card}>
-                <KeepForm emptyAfter action={addProviderAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                  <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                    <label className={theme.label} htmlFor="name">
-                      {tx('name')}
-                    </label>
-                    <input id="name" name="name" className={theme.input} placeholder={tx('providerNameExample')} required />
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
-                    <label className={theme.label} htmlFor="phone">
-                      {tx('phone')}
-                    </label>
-                    <input id="phone" name="phone" type="tel" className={theme.input} placeholder="98765 43210" required />
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
-                    <label className={theme.label} htmlFor="service_type">
-                      {tx('service')}
-                    </label>
-                    {serviceTypes.length > 0 ? (
-                      <select id="service_type" name="service_type" className={theme.select} defaultValue="" required>
-                        <option value="" disabled>
-                          {tx('chooseService')}
-                        </option>
-                        {serviceTypes.map((t) => (
-                          <option key={t.id} value={t.name}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input id="service_type" name="service_type" className={theme.input} placeholder={tx('serviceExample')} required />
-                    )}
-                  </div>
-                  <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                    <label className={theme.label} htmlFor="notes">
-                      {tx('notes')}
-                    </label>
-                    <input id="notes" name="notes" className={theme.input} placeholder={tx('providerNotesExample')} />
-                  </div>
-                  <button type="submit" className={theme.button}>
-                    <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
-                  </button>
-                </KeepForm>
-                {serviceTypes.length === 0 && (
-                  <p className={theme.muted} style={{ marginTop: '0.75rem' }}>
-                    {tx('noServicesHint')}
-                  </p>
-                )}
-              </div>
-            ),
-          },
-          {
-            id: 'service-types',
-            label: tx('serviceTypes'),
-            badge: serviceTypes.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={theme.label} style={{ fontSize: '1rem', marginBottom: '0.5rem' }}>
-                    {tx('addServices')}
-                  </h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {tx('servicesHint')}
-                  </p>
-                  <KeepForm emptyAfter action={addServiceTypesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
-                      <label className={theme.label} htmlFor="names">
-                        {tx('serviceNames')}
-                      </label>
-                      <input id="names" name="names" className={theme.input} placeholder={tx('serviceNamesExample')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
-                    </button>
-                  </KeepForm>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{tx('service')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {serviceTypes.map((t) => (
-                          <tr key={t.id}>
-                            <td>{t.name}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteServiceTypeAction.bind(null, t.id)}
-                                  confirmMessage={tx('deleteServiceConfirm', { name: t.name })}
-                                  className={theme.iconButtonDanger}
-                                  title={tx('deleteService')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {serviceTypes.length === 0 && (
-                          <tr>
-                            <td colSpan={2} className={theme.muted}>
-                              {tx('noServices')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-        ]}
-      />
-    </>
+    <Kit>
+      <PageTop title={navTitle(lang, 'providers')} line={tx('providersLine')} help={tx('providersIntro')} helpInHead>
+        <SplitButton actions={[
+          { id: 'add', label: tx('addProvider'), icon: 'plus', content: add, open: tab === 'add' },
+          { id: 'service-types', label: tx('servicesCount', { n: serviceTypes.length }), title: tx('serviceTypes'), content: types, open: tab === 'service-types' },
+        ]} />
+      </PageTop>
+      <EditableCard icon={['money', 'phone']} title={tx('providers')} line={providers.length === 1 ? tx('providerOne') : tx('providerCount', { n: providers.length })}
+        find={providers.length > 0 ? <Find target="providers" label={tx('findProvider')} /> : undefined} editLabel={tx('editAsTable')} view={view} edit={edit} />
+    </Kit>
   )
 }

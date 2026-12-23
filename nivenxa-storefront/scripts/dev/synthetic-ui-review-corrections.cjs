@@ -50,7 +50,10 @@ const url = (() => { const u = new URL(process.env.NIVENXA_TEST_DATABASE_URL); u
   const reach = async (x, target) => { await x.waitForFunction(() => [...document.querySelectorAll('button')].every((e) => Object.keys(e).some((k) => k.startsWith('__reactProps$'))), null, { timeout: 60000 }).catch(() => undefined)   // a press before that is held back (RV-18)
     if (await target.isVisible()) return true; for (const b of await x.getByRole('tab').all()) { await b.click(); if (await target.isVisible()) return true }
     const view = x.locator('main [data-choices] [data-menu-button]').first(), n = (await view.count()) ? (await view.click(), await x.locator('[data-menu] button').count()) : 0   // five or more: the View dropdown
-    for (let i = 0; i < n; i++) { if (!(await x.locator('[data-menu]').isVisible())) await view.click(); await x.locator('[data-menu] button').nth(i).click(); if (await target.isVisible()) return true } return false }
+    for (let i = 0; i < n; i++) { if (!(await x.locator('[data-menu]').isVisible())) await view.click(); await x.locator('[data-menu] button').nth(i).click(); if (await target.isVisible()) return true }
+    // a list that is read first: its grid is behind "Edit as a table", and a form to add is in the side panel of the page's main button (docs/living-ui-rules.md, Tabs only move between pages)
+    for (const name of ['Edit as a table', 'Add items']) { const b = x.getByRole('button', { name, exact: true }).first(); if (!(await b.count()) || !(await b.isVisible())) continue; await b.click(); if (await target.isVisible()) return true; await x.keyboard.press('Escape').catch(() => undefined) }
+    return false }
   const money = (x) => [...x.matchAll(/(-|−)?\s?₹\s?(-?[\d,]+(?:\.\d+)?)/g)].map((m) => (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')))
   const near = (list, v) => list.some((m) => Math.abs(m - v) < 0.011)
 

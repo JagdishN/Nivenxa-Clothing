@@ -6,8 +6,10 @@ import type { PaymentMethod } from '@/lib/living/types'
 import { useLang } from '@/app/living/_ui/LangContext'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
-import theme from '../../../LivingTheme.module.scss'
-import homeStyles from '../../Home.module.scss'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import type { KeepResult } from '@/app/living/_ui/KeepForm'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 
@@ -19,6 +21,7 @@ const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'chequ
  * field (via direct DOM writes, not React state, since these stay plain
  * uncontrolled inputs) — rows are still edited individually afterward for
  * anyone paying a different amount.
+ * It stands in the side panel of "Record collections" on the event page; the fields and what they send are as before.
  */
 export default function RecordCollectionsForm({
   flats,
@@ -26,7 +29,7 @@ export default function RecordCollectionsForm({
   defaultDate,
 }: {
   flats: { id: string; flat_no: string }[]
-  action: (formData: FormData) => void
+  action: (formData: FormData) => Promise<KeepResult>
   defaultDate: string
 }) {
   const lang = useLang(), t = translator(COMM, lang)
@@ -41,68 +44,32 @@ export default function RecordCollectionsForm({
   }
 
   return (
-    <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-      <h2 className={homeStyles.sectionTitle}>{t('recordAllFlats')}</h2>
-      <form action={action}>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div className={theme.field} style={{ marginBottom: 0 }}>
-            <label className={theme.label} htmlFor="decided_amount">
-              {t('decidedAmount')}
-            </label>
-            <input
-              id="decided_amount"
-              type="number"
-              step="0.01"
-              min="0"
-              className={theme.input}
-              placeholder={t('sameForEvery')}
-              onChange={(e) => applyDecidedAmount(e.target.value)}
-            />
-          </div>
-          <div className={theme.field} style={{ marginBottom: 0 }}>
-            <label className={theme.label} htmlFor="collected_date">
-              {t('date')}
-            </label>
-            <input id="collected_date" name="collected_date" type="date" className={theme.input} defaultValue={defaultDate} required />
-          </div>
-          <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-            <label className={theme.label} htmlFor="reference_note">
-              {t('referenceOptional')}
-            </label>
-            <input id="reference_note" name="reference_note" className={theme.input} placeholder={t('collectedAtExample')} />
-          </div>
-        </div>
-        <p className={theme.muted} style={{ marginTop: '0.4rem', marginBottom: '1rem', fontSize: '0.78rem' }}>
-          {t('decidedHint')}
-        </p>
+    <PanelForm action={action} submit={t('recordCollections')} emptyAfter>
+      <Field id="decided_amount" label={t('decidedAmount')} hint={t('decidedHint')}>
+        <input id="decided_amount" type="number" step="0.01" min="0" className={ui.input} placeholder={t('sameForEvery')} aria-describedby="decided_amount-hint" onChange={(e) => applyDecidedAmount(e.target.value)} />
+      </Field>
+      <Field id="collected_date" label={t('date')}><input id="collected_date" name="collected_date" type="date" className={ui.input} defaultValue={defaultDate} required /></Field>
+      <Field id="reference_note" label={t('referenceOptional')} hint={t('collectedAtExample')}><input id="reference_note" name="reference_note" className={ui.input} aria-describedby="reference_note-hint" /></Field>
 
-        <div className={theme.tableScroll} ref={tableRef}>
-          <table className={theme.table}>
+      <div ref={tableRef}>
+        {flats.length === 0 ? <p className={l.empty}>{t('noFlatsSetup')}</p> : (
+          <table className={l.panelTable}>
             <thead>
               <tr>
-                <th>{t('flat')}</th>
-                <th className={theme.num}>{t('amount')}</th>
-                <th>{t('method')}</th>
+                <th scope="col">{t('flat')}</th>
+                <th scope="col">{t('amount')}</th>
+                <th scope="col">{t('method')}</th>
               </tr>
             </thead>
             <tbody>
               {flats.map((flat) => (
                 <tr key={flat.id}>
-                  <td>{flat.flat_no}</td>
+                  <td><span className={l.flat}>{flat.flat_no}</span></td>
                   <td>
-                    <input
-                      name={`amount_${flat.id}`}
-                      data-row-amount
-                      aria-label={t('amountForFlat', { flat: flat.flat_no })}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className={theme.input}
-                      style={{ width: '7rem' }}
-                    />
+                    <input name={`amount_${flat.id}`} data-row-amount aria-label={t('amountForFlat', { flat: flat.flat_no })} type="number" step="0.01" min="0" className={ui.input} />
                   </td>
                   <td>
-                    <select name={`method_${flat.id}`} aria-label={t('methodForFlat', { flat: flat.flat_no })} className={theme.select} style={{ width: '9rem' }} defaultValue="cash">
+                    <select name={`method_${flat.id}`} aria-label={t('methodForFlat', { flat: flat.flat_no })} className={ui.select} defaultValue="cash">
                       {PAYMENT_METHODS.map((m) => (
                         <option key={m} value={m}>
                           {formatPaymentMethod(m, lang)}
@@ -112,23 +79,10 @@ export default function RecordCollectionsForm({
                   </td>
                 </tr>
               ))}
-              {flats.length === 0 && (
-                <tr>
-                  <td colSpan={3} className={theme.muted}>
-                    {t('noFlatsSetup')}
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
-        </div>
-
-        {flats.length > 0 && (
-          <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-            {t('recordCollections')}
-          </button>
         )}
-      </form>
-    </div>
+      </div>
+    </PanelForm>
   )
 }

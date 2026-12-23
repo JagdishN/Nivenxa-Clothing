@@ -10,9 +10,16 @@ import { DATE_LOCALE } from '@/lib/living/formatText'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import { GoLink } from '@/app/living/_ui/Views'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
 import { navTitle } from '@/app/living/_ui/nav'
 
@@ -52,10 +59,11 @@ async function deleteMeetingAction(id: string) {
   redirect('/living/meetings')
 }
 
-function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }, today: string, t: (k: 'momAvailable' | 'awaitingMom' | 'upcoming') => string): { label: string; pillClass: string } {
-  if (meeting.mom_published_at) return { label: t('momAvailable'), pillClass: theme.pillOk }
+/** The status of a meeting, in words: minutes available, past and awaiting minutes, or upcoming (by the apartment's own day). */
+function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }, today: string, t: (k: 'momAvailable' | 'awaitingMom' | 'upcoming') => string): { label: string; tone: Tone } {
+  if (meeting.mom_published_at) return { label: t('momAvailable'), tone: 'ok' }
   const isPast = meeting.meeting_date.slice(0, 10) < today   // the apartment's own day
-  return isPast ? { label: t('awaitingMom'), pillClass: theme.pillBrass } : { label: t('upcoming'), pillClass: theme.pill }
+  return isPast ? { label: t('awaitingMom'), tone: 'wait' } : { label: t('upcoming'), tone: 'info' }
 }
 
 export default async function LivingMeetingsPage() {
@@ -65,78 +73,42 @@ export default async function LivingMeetingsPage() {
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
   const meetings = await getMeetings(supabase, apartment.id)
 
+  // the form that stood above the list, the same fields and action
+  const add = canManage ? (
+    <SidePanel icon="plus" label={t('addAMeeting')}>
+      <PanelForm action={addMeetingAction} submit={t('addMeeting')} emptyAfter>
+        <Field id="title" label={t('title')} hint={t('meetingTitleExample')}><input id="title" name="title" className={ui.input} aria-describedby="title-hint" required /></Field>
+        <Field id="meeting_date" label={t('date')}><input id="meeting_date" name="meeting_date" type="date" className={ui.input} required /></Field>
+        <Field id="agenda" label={t('agendaOptional')} hint={t('agendaExample')}><input id="agenda" name="agenda" className={ui.input} aria-describedby="agenda-hint" /></Field>
+      </PanelForm>
+    </SidePanel>
+  ) : null
+
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'meetings')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('meetingsIntro')}
-      </p>
-
-      {canManage && (
-        <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <form action={addMeetingAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
-              <label className={theme.label} htmlFor="title">
-                {t('title')}
-              </label>
-              <input id="title" name="title" className={theme.input} placeholder={t('meetingTitleExample')} required />
-            </div>
-            <div className={theme.field} style={{ marginBottom: 0 }}>
-              <label className={theme.label} htmlFor="meeting_date">
-                {t('date')}
-              </label>
-              <input id="meeting_date" name="meeting_date" type="date" className={theme.input} required />
-            </div>
-            <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '14rem' }}>
-              <label className={theme.label} htmlFor="agenda">
-                {t('agendaOptional')}
-              </label>
-              <input id="agenda" name="agenda" className={theme.input} placeholder={t('agendaExample')} />
-            </div>
-            <button type="submit" className={theme.button}>
-              <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-              {t('addMeeting')}
-            </button>
-          </form>
-        </div>
-      )}
-
-      <div className={homeStyles.rowList}>
-        {meetings.map((meeting) => {
-          const status = meetingStatus(meeting, today, t)
-          return (
-            <div key={meeting.id} className={homeStyles.row}>
-              <span>
-                {new Date(meeting.meeting_date).toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' })} —{' '}
-                <Link href={`/living/meetings/${meeting.id}`}>{meeting.title}</Link>
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <span className={status.pillClass}>{status.label}</span>
-                <Link href={`/living/meetings/${meeting.id}`} className={theme.iconButton} title={t('open')} aria-label={t('open')}>
-                  <MaterialIcon name="arrow_forward" size={20} />
-                </Link>
-                {canManage && (
-                  <ConfirmSubmitButton
-                    formAction={deleteMeetingAction.bind(null, meeting.id)}
-                    confirmMessage={t('deleteMeetingConfirm', { name: meeting.title })}
-                    className={theme.iconButtonDanger}
-                    title={t('deleteMeeting')}
-                  >
-                    <MaterialIcon name="delete" size={18} />
-                  </ConfirmSubmitButton>
-                )}
-              </div>
-            </div>
-          )
-        })}
-        {meetings.length === 0 && (
-          <div className={theme.card}>
-            <p className={theme.muted}>{t('noMeetings')}</p>
-          </div>
+    <Kit>
+      <PageTop title={navTitle(lang, 'meetings')} line={t('meetingsLine')} help={t('meetingsIntro')} helpInHead>{add}</PageTop>
+      <Card icon={['money', 'chat']} title={t('meetings')} line={meetings.length === 1 ? t('meetingOne') : t('meetingCount', { n: meetings.length })}>
+        {meetings.length === 0 ? <p className={l.empty}>{t('noMeetings')}</p> : (
+          <ul className={l.rows}>
+            {meetings.map((meeting) => {
+              const status = meetingStatus(meeting, today, t)
+              return (
+                <li key={meeting.id}>
+                  <div className={l.rowMain}>
+                    <h3 className={l.rowTitle}><Link href={`/living/meetings/${meeting.id}`}>{meeting.title}</Link></h3>
+                    <span className={l.sub}><DateText value={meeting.meeting_date} locale={DATE_LOCALE[lang]} /></span>
+                  </div>
+                  <span className={l.rowEnd}>
+                    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                    <GoLink href={`/living/meetings/${meeting.id}`} label={t('openNamed', { name: meeting.title })}>{t('open')}</GoLink>
+                    {canManage ? <ConfirmSubmitButton formAction={deleteMeetingAction.bind(null, meeting.id)} confirmMessage={t('deleteMeetingConfirm', { name: meeting.title })} className={buttonClass('text')} title={t('removeNamed', { name: meeting.title })}>{t('remove')}</ConfirmSubmitButton> : null}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
         )}
-      </div>
-    </>
+      </Card>
+    </Kit>
   )
 }

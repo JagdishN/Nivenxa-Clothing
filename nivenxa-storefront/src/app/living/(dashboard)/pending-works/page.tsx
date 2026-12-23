@@ -2,17 +2,26 @@ import { readAll, WITH_TOTAL, writeError } from '@/lib/living/readOrFail'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { formatCurrency } from '@/lib/living/format'
 import type { PendingItem } from '@/lib/living/types'
 import { getLang } from '@/lib/living/i18n'
 import { dbErrorText } from '@/lib/living/messages'
 import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
-import Tabs from '../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import CardTabs from '@/app/living/_ui/CardTabs'
+import MoneyTile, { MoneyTiles } from '@/app/living/_ui/MoneyTile'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, Money } from '@/app/living/_ui/ui'
+import { Due } from '@/app/living/_ui/Views'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
 import { navTitle } from '@/app/living/_ui/nav'
 
@@ -107,181 +116,65 @@ export default async function LivingPendingWorksPage() {
   const pending = items.filter((i) => i.status === 'pending')
   const resolved = items.filter((i) => i.status === 'resolved')
   const totalPending = pending.reduce((sum, i) => sum + i.amount, 0)
+  const date = (v: string | null) => <DateText value={v} locale={DATE_LOCALE[lang]} />
+  const remove = (item: PendingItem) => <ConfirmSubmitButton formAction={deletePendingItemAction.bind(null, item.id)} confirmMessage={t('deletePendingConfirm')} className={buttonClass('text')} title={t('removeNamed', { name: item.description })}>{t('remove')}</ConfirmSubmitButton>
+
+  // the form that stood above the list, the same fields and action
+  const add = (
+    <SidePanel icon="plus" label={t('addAPendingItem')} title={t('addPendingItem')}>
+      <PanelForm action={addPendingItemAction} submit={t('add')} emptyAfter>
+        <Field id="description" label={t('description')} hint={t('pendingExample')}><input id="description" name="description" className={ui.input} aria-describedby="description-hint" required /></Field>
+        <Field id="amount" label={t('estimatedAmount')}><input id="amount" name="amount" type="number" step="0.01" min="0" className={ui.input} /></Field>
+        <Field id="raised_at" label={t('date')}><input id="raised_at" name="raised_at" type="date" className={ui.input} defaultValue={today} /></Field>
+        <Field id="reason" label={t('whyNotInCycle')} hint={t('whyExample')}><input id="reason" name="reason" className={ui.input} aria-describedby="reason-hint" /></Field>
+      </PanelForm>
+    </SidePanel>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'pendingWorks')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {t('pendingIntro')}
-      </p>
-
-      <div className={homeStyles.grid} style={{ marginBottom: '1.5rem' }}>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{t('pendingItems')}</div>
-          <div className={homeStyles.statValue}>{pending.length}</div>
-        </div>
-        <div className={theme.card}>
-          <div className={homeStyles.statLabel}>{t('pendingAmount')}</div>
-          <div className={`${homeStyles.statValue} ${totalPending > 0 ? theme.warnText : ''}`}>{formatCurrency(totalPending)}</div>
-          <div className={homeStyles.statSub}>{t('notInCycle')}</div>
-        </div>
-      </div>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'pending',
-            label: t('pending'),
-            badge: pending.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{t('addPendingItem')}</h2>
-                  <form action={addPendingItemAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
-                      <label className={theme.label} htmlFor="description">
-                        {t('description')}
-                      </label>
-                      <input id="description" name="description" className={theme.input} placeholder={t('pendingExample')} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="amount">
-                        {t('estimatedAmount')}
-                      </label>
-                      <input id="amount" name="amount" type="number" step="0.01" min="0" className={theme.input} />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="raised_at">
-                        {t('date')}
-                      </label>
-                      <input id="raised_at" name="raised_at" type="date" className={theme.input} defaultValue={today} />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '12rem' }}>
-                      <label className={theme.label} htmlFor="reason">
-                        {t('whyNotInCycle')}
-                      </label>
-                      <input id="reason" name="reason" className={theme.input} placeholder={t('whyExample')} />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{t('add')}
-                    </button>
+    <Kit>
+      <PageTop title={navTitle(lang, 'pendingWorks')} line={t('pendingLine')} help={t('pendingIntro')} helpInHead>{add}</PageTop>
+      <MoneyTiles>
+        <MoneyTile kind="plain" count label={t('pendingItems')} value={pending.length} />
+        <MoneyTile kind="due" label={t('pendingAmountNotInCycle')} value={totalPending} />
+      </MoneyTiles>
+      <Card>
+        <CardTabs label={t('worksByStatus')} tabs={[
+          { id: 'pending', label: t('pending'), badge: pending.length, content: (
+            <Table plain caption={t('pending')} rows={pending} rowKey={(i) => i.id} empty={<p className={l.empty}>{t('nothingPending')}</p>} columns={[
+              { key: 'description', label: t('description'), part: 'name', render: (i) => <strong>{i.description}</strong> },
+              { key: 'amount', label: t('amount'), numeric: true, part: 'amount', render: (i) => (i.amount > 0 ? <Due><Money value={i.amount} /></Due> : <Money value={i.amount} />) },
+              { key: 'reason', label: t('whyNotInCycle'), render: (i) => i.reason ?? '—' },
+              { key: 'raised', label: t('raised'), render: (i) => date(i.raised_at) },
+              { key: 'actions', label: '', part: 'status', render: (i) => (
+                <span className={l.actions}>
+                  <form action={resolvePendingItemAction}>
+                    <input type="hidden" name="id" value={i.id} />
+                    <button type="submit" className={buttonClass('secondary')}>{t('markResolved')}</button>
                   </form>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('description')}</th>
-                          <th className={theme.num}>{t('amount')}</th>
-                          <th>{t('reason')}</th>
-                          <th>{t('raised')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pending.map((item) => (
-                          <tr key={item.id}>
-                            <td>{item.description}</td>
-                            <td className={theme.num}>
-                              <span className={item.amount > 0 ? theme.warnText : undefined}>{formatCurrency(item.amount)}</span>
-                            </td>
-                            <td>{item.reason ?? '—'}</td>
-                            <td>{new Date(item.raised_at).toLocaleDateString('en-IN')}</td>
-                            <td>
-                              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                <form action={resolvePendingItemAction}>
-                                  <input type="hidden" name="id" value={item.id} />
-                                  <button type="submit" className={theme.buttonGhost}>
-                                    {t('markResolved')}
-                                  </button>
-                                </form>
-                                <ConfirmSubmitButton
-                                  formAction={deletePendingItemAction.bind(null, item.id)}
-                                  confirmMessage={t('deletePendingConfirm')}
-                                  className={theme.iconButtonDanger}
-                                  title={t('delete')}
-                                >
-                                  <MaterialIcon name="delete" size={18} />
-                                </ConfirmSubmitButton>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                        {pending.length === 0 && (
-                          <tr>
-                            <td colSpan={5} className={theme.muted}>
-                              {t('nothingPending')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'resolved',
-            label: t('resolvedTab'),
-            badge: resolved.length,
-            content: (
-              <div className={theme.card}>
-                <div className={theme.tableScroll}>
-                  <table className={theme.table}>
-                    <thead>
-                      <tr>
-                        <th>{t('description')}</th>
-                        <th className={theme.num}>{t('amount')}</th>
-                        <th>{t('resolvedOn')}</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {resolved.map((item) => (
-                        <tr key={item.id}>
-                          <td>{item.description}</td>
-                          <td className={theme.num}>{formatCurrency(item.amount)}</td>
-                          <td>{item.resolved_at ? new Date(item.resolved_at).toLocaleDateString('en-IN') : '—'}</td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <form action={reopenPendingItemAction}>
-                                <input type="hidden" name="id" value={item.id} />
-                                <button type="submit" className={theme.buttonGhost}>
-                                  {t('reopen')}
-                                </button>
-                              </form>
-                              <ConfirmSubmitButton
-                                formAction={deletePendingItemAction.bind(null, item.id)}
-                                confirmMessage={t('deletePendingConfirm')}
-                                className={theme.iconButtonDanger}
-                                title={t('delete')}
-                              >
-                                <MaterialIcon name="delete" size={18} />
-                              </ConfirmSubmitButton>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                      {resolved.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className={theme.muted}>
-                            {t('nothingResolved')}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ),
-          },
-        ]}
-      />
-    </>
+                  {remove(i)}
+                </span>
+              ) },
+            ]} />
+          ) },
+          { id: 'resolved', label: t('resolvedTab'), badge: resolved.length, content: (
+            <Table plain caption={t('resolvedTab')} rows={resolved} rowKey={(i) => i.id} empty={<p className={l.empty}>{t('nothingResolved')}</p>} columns={[
+              { key: 'description', label: t('description'), part: 'name', render: (i) => <strong>{i.description}</strong> },
+              { key: 'amount', label: t('amount'), numeric: true, part: 'amount', render: (i) => <Money value={i.amount} /> },
+              { key: 'resolved', label: t('resolvedOn'), render: (i) => date(i.resolved_at) },
+              { key: 'actions', label: '', part: 'status', render: (i) => (
+                <span className={l.actions}>
+                  <form action={reopenPendingItemAction}>
+                    <input type="hidden" name="id" value={i.id} />
+                    <button type="submit" className={buttonClass('secondary')}>{t('reopen')}</button>
+                  </form>
+                  {remove(i)}
+                </span>
+              ) },
+            ]} />
+          ) },
+        ]} />
+      </Card>
+    </Kit>
   )
 }

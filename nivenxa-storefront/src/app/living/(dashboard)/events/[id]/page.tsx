@@ -1,4 +1,5 @@
 import { writeError } from '@/lib/living/readOrFail'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
@@ -11,10 +12,21 @@ import { translator } from '@/app/living/_ui/i18n'
 import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../../ConfirmSubmitButton'
 import RecordCollectionsForm from './RecordCollectionsForm'
-import MaterialIcon from '../../../MaterialIcon'
-import theme from '../../../LivingTheme.module.scss'
-import homeStyles from '../../Home.module.scss'
-import Tabs from '../../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import MoneyTile, { MoneyTiles } from '@/app/living/_ui/MoneyTile'
+import Icon from '@/app/living/_ui/Icon'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, Money } from '@/app/living/_ui/ui'
+import { navTitle } from '@/app/living/_ui/nav'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { getApartmentToday } from '@/lib/living/today'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
@@ -204,280 +216,76 @@ export default async function LivingEventDetailPage({ params }: { params: Promis
   const boundRecordCollectionsForFlats = recordCollectionsForFlatsAction.bind(null, event.id)
   const boundRecordCollection = recordCollectionAction.bind(null, event.id)
   const boundRecordExpense = recordExpenseAction.bind(null, event.id)
+  const date = (v: string | null) => <DateText value={v} locale={DATE_LOCALE[lang]} />
+  const methods = PAYMENT_METHODS.map((m) => <option key={m} value={m}>{formatPaymentMethod(m, lang)}</option>)
+
+  // the single contribution form of the old Collections tab: the same fields and action
+  const one = (
+    <PanelForm action={boundRecordCollection} submit={t('recordCollection')} emptyAfter>
+      <p className={l.lead}>{t('singleContributionHint')}</p>
+      <Field id="amount" label={t('amount')}><input id="amount" name="amount" type="number" step="0.01" min="0.01" className={ui.input} required /></Field>
+      <Field id="one_collected_date" label={t('date')}><input id="one_collected_date" name="collected_date" type="date" className={ui.input} defaultValue={todayIso} required /></Field>
+      <Field id="flat_id" label={t('flatOptional')}>
+        <select id="flat_id" name="flat_id" className={ui.select} defaultValue="">
+          <option value="">{t('none')}</option>
+          {flats.map((f) => <option key={f.id} value={f.id}>{f.flat_no}</option>)}
+        </select>
+      </Field>
+      <Field id="contributor_name" label={t('contributorOptional')} hint={t('contributorExample')}><input id="contributor_name" name="contributor_name" className={ui.input} aria-describedby="contributor_name-hint" /></Field>
+      <Field id="method" label={t('method')}><select id="method" name="method" className={ui.select} defaultValue="cash">{methods}</select></Field>
+      <Field id="one_reference_note" label={t('referenceOptional')} hint={t('receiptNoExample')}><input id="one_reference_note" name="reference_note" className={ui.input} aria-describedby="one_reference_note-hint" /></Field>
+    </PanelForm>
+  )
+  // the expense form of the old Expenses tab: the same fields and action
+  const expense = (
+    <PanelForm action={boundRecordExpense} submit={t('recordExpense')} emptyAfter>
+      <Field id="description" label={t('description')} hint={t('expenseExample')}><input id="description" name="description" className={ui.input} aria-describedby="description-hint" required /></Field>
+      <Field id="expense_amount" label={t('amount')}><input id="expense_amount" name="amount" type="number" step="0.01" min="0.01" className={ui.input} required /></Field>
+      <Field id="expense_date" label={t('date')}><input id="expense_date" name="expense_date" type="date" className={ui.input} defaultValue={todayIso} required /></Field>
+      <Field id="paid_to" label={t('paidTo')} hint={t('paidToExample')}><input id="paid_to" name="paid_to" className={ui.input} aria-describedby="paid_to-hint" /></Field>
+      <Field id="expense_method" label={t('method')}><select id="expense_method" name="method" className={ui.select} defaultValue="cash">{methods}</select></Field>
+      <Field id="expense_reference_note" label={t('referenceOptional')} hint={t('invoiceExample')}><input id="expense_reference_note" name="reference_note" className={ui.input} aria-describedby="expense_reference_note-hint" /></Field>
+    </PanelForm>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {event.name}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {event.category ?? t('uncategorized')}
-        {event.event_date ? ` · ${new Date(event.event_date).toLocaleDateString('en-IN')}` : ''}
-        {event.notes ? ` · ${event.notes}` : ''}
-      </p>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'overview',
-            label: t('overview'),
-            content: (
-              <div className={homeStyles.grid}>
-                <div className={theme.card}>
-                  <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    {t('collected')}
-                  </p>
-                  <p className={theme.num} style={{ fontSize: '1.4rem' }}>
-                    {formatCurrency(collected)}
-                  </p>
-                </div>
-                <div className={theme.card}>
-                  <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    {t('spent')}
-                  </p>
-                  <p className={theme.num} style={{ fontSize: '1.4rem' }}>
-                    {formatCurrency(spent)}
-                  </p>
-                </div>
-                <div className={theme.card}>
-                  <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                    {t('net')}
-                  </p>
-                  <p className={collected - spent >= 0 ? theme.creditText : theme.warnText} style={{ fontSize: '1.4rem' }}>
-                    {formatCurrency(collected - spent)}
-                  </p>
-                </div>
-              </div>
-            ),
-          },
-          {
-            id: 'collections',
-            label: t('collections'),
-            badge: collections.length,
-            content: (
-              <>
-                <RecordCollectionsForm flats={billableFlats.map((f) => ({ id: f.id, flat_no: f.flat_no }))} action={boundRecordCollectionsForFlats} defaultDate={todayIso} />
-
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{t('singleContribution')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {t('singleContributionHint')}
-                  </p>
-                  <form action={boundRecordCollection} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="amount">
-                        {t('amount')}
-                      </label>
-                      <input id="amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="collected_date">
-                        {t('date')}
-                      </label>
-                      <input id="collected_date" name="collected_date" type="date" className={theme.input} defaultValue={todayIso} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
-                      <label className={theme.label} htmlFor="flat_id">
-                        {t('flatOptional')}
-                      </label>
-                      <select id="flat_id" name="flat_id" className={theme.select} defaultValue="">
-                        <option value="">{t('none')}</option>
-                        {flats.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.flat_no}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                      <label className={theme.label} htmlFor="contributor_name">
-                        {t('contributorOptional')}
-                      </label>
-                      <input id="contributor_name" name="contributor_name" className={theme.input} placeholder={t('contributorExample')} />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="method">
-                        {t('method')}
-                      </label>
-                      <select id="method" name="method" className={theme.select} defaultValue="cash">
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {formatPaymentMethod(m, lang)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                      <label className={theme.label} htmlFor="reference_note">
-                        {t('referenceOptional')}
-                      </label>
-                      <input id="reference_note" name="reference_note" className={theme.input} placeholder={t('receiptNoExample')} />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      {t('recordCollection')}
-                    </button>
-                  </form>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('date')}</th>
-                          <th>{t('from')}</th>
-                          <th className={theme.num}>{t('amount')}</th>
-                          <th>{t('method')}</th>
-                          <th>{t('reference')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {collections.map((c) => (
-                          <tr key={c.id}>
-                            <td>{new Date(c.collected_date).toLocaleDateString('en-IN')}</td>
-                            <td>{c.flat_id ? t('flatNo', { flat: flatById.get(c.flat_id)?.flat_no ?? '—' }) : c.contributor_name ?? '—'}</td>
-                            <td className={theme.num}>{formatCurrency(c.amount)}</td>
-                            <td>{formatPaymentMethod(c.method, lang)}</td>
-                            <td>{c.reference_note ?? '—'}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteCollectionAction.bind(null, c.id)}
-                                  confirmMessage={t('deleteCollectionConfirm', { amount: formatCurrency(c.amount) })}
-                                  className={theme.iconButtonDanger}
-                                  title={t('deleteCollection')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {collections.length === 0 && (
-                          <tr>
-                            <td colSpan={6} className={theme.muted}>
-                              {t('nothingCollected')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'expenses',
-            label: t('expenses'),
-            badge: expenses.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{t('recordExpenseTitle')}</h2>
-                  <form action={boundRecordExpense} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
-                      <label className={theme.label} htmlFor="description">
-                        {t('description')}
-                      </label>
-                      <input id="description" name="description" className={theme.input} placeholder={t('expenseExample')} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="expense_amount">
-                        {t('amount')}
-                      </label>
-                      <input id="expense_amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="expense_date">
-                        {t('date')}
-                      </label>
-                      <input id="expense_date" name="expense_date" type="date" className={theme.input} defaultValue={todayIso} required />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, minWidth: '9rem' }}>
-                      <label className={theme.label} htmlFor="paid_to">
-                        {t('paidTo')}
-                      </label>
-                      <input id="paid_to" name="paid_to" className={theme.input} placeholder={t('paidToExample')} />
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0 }}>
-                      <label className={theme.label} htmlFor="expense_method">
-                        {t('method')}
-                      </label>
-                      <select id="expense_method" name="method" className={theme.select} defaultValue="cash">
-                        {PAYMENT_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {formatPaymentMethod(m, lang)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
-                      <label className={theme.label} htmlFor="expense_reference_note">
-                        {t('referenceOptional')}
-                      </label>
-                      <input id="expense_reference_note" name="reference_note" className={theme.input} placeholder={t('invoiceExample')} />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      {t('recordExpense')}
-                    </button>
-                  </form>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{t('date')}</th>
-                          <th>{t('description')}</th>
-                          <th>{t('paidTo')}</th>
-                          <th className={theme.num}>{t('amount')}</th>
-                          <th>{t('method')}</th>
-                          <th>{t('reference')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {expenses.map((e) => (
-                          <tr key={e.id}>
-                            <td>{new Date(e.expense_date).toLocaleDateString('en-IN')}</td>
-                            <td>{e.description}</td>
-                            <td>{e.paid_to ?? '—'}</td>
-                            <td className={theme.num}>{formatCurrency(e.amount)}</td>
-                            <td>{formatPaymentMethod(e.method, lang)}</td>
-                            <td>{e.reference_note ?? '—'}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteExpenseAction.bind(null, e.id)}
-                                  confirmMessage={t('deleteExpenseConfirm', { name: e.description, amount: formatCurrency(e.amount) })}
-                                  className={theme.iconButtonDanger}
-                                  title={t('deleteExpense')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {expenses.length === 0 && (
-                          <tr>
-                            <td colSpan={7} className={theme.muted}>
-                              {t('nothingSpent')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-        ]}
-      />
-    </>
+    <Kit>
+      <PageTop title={event.name} left={
+        <p className={l.crumb}>
+          <Link href="/living/events" className={l.back}><Icon name="chevronLeft" size={18} />{navTitle(lang, 'events')}</Link>
+          <span aria-hidden="true" className={l.slash}>/</span>
+          <span>{event.category ?? t('uncategorized')}{event.event_date ? <> · {date(event.event_date)}</> : null}{event.notes ? ` · ${event.notes}` : ''}</span>
+        </p>
+      } />
+      <MoneyTiles>
+        <MoneyTile kind="have" label={t('collected')} value={collected} small />
+        <MoneyTile kind="due" label={t('spent')} value={spent} small />
+        <MoneyTile kind="plain" label={t('net')} value={collected - spent} small />
+      </MoneyTiles>
+      <div className={l.pair}>
+        <Card icon={['payment', 'wallet']} title={t('collections')} line={collections.length === 1 ? t('collectionOne') : t('collectionCount', { n: collections.length })}
+          actions={<SplitButton kind="secondary" actions={[
+            { id: 'all', label: t('recordCollections'), icon: 'plus', title: t('recordAllFlats'), content: <RecordCollectionsForm flats={billableFlats.map((f) => ({ id: f.id, flat_no: f.flat_no }))} action={boundRecordCollectionsForFlats} defaultDate={todayIso} /> },
+            { id: 'one', label: t('recordOneContribution'), title: t('singleContribution'), content: one },
+          ]} />}>
+          <Table plain caption={t('collections')} rows={collections} rowKey={(c) => c.id} empty={<p className={l.empty}>{t('nothingCollected')}</p>} columns={[
+            { key: 'from', label: t('from'), part: 'name', render: (c) => <>{c.flat_id ? t('flatNo', { flat: flatById.get(c.flat_id)?.flat_no ?? '—' }) : c.contributor_name ?? '—'}{c.reference_note ? <span className={l.sub}>{t('reference')}: {c.reference_note}</span> : null}</> },
+            { key: 'amount', label: t('amount'), numeric: true, part: 'amount', render: (c) => <Money value={c.amount} /> },
+            { key: 'method', label: t('method'), render: (c) => formatPaymentMethod(c.method, lang) },
+            { key: 'date', label: t('date'), render: (c) => date(c.collected_date) },
+            { key: 'remove', label: '', part: 'status', render: (c) => <ConfirmSubmitButton formAction={deleteCollectionAction.bind(null, c.id)} confirmMessage={t('deleteCollectionConfirm', { amount: formatCurrency(c.amount) })} className={buttonClass('text')} title={t('removeNamed', { name: formatCurrency(c.amount) })}>{t('remove')}</ConfirmSubmitButton> },
+          ]} />
+        </Card>
+        <Card icon={['money', 'receipt']} title={t('expenses')} line={expenses.length === 1 ? t('expenseOne') : t('expenseCount', { n: expenses.length })}
+          actions={<SidePanel kind="secondary" icon="plus" label={t('recordAnExpense')} title={t('recordExpenseTitle')}>{expense}</SidePanel>}>
+          <Table plain caption={t('expenses')} rows={expenses} rowKey={(e) => e.id} empty={<p className={l.empty}>{t('nothingSpent')}</p>} columns={[
+            { key: 'description', label: t('description'), part: 'name', render: (e) => <>{e.description}<span className={l.sub}>{date(e.expense_date)} · {formatPaymentMethod(e.method, lang)}{e.reference_note ? ` · ${e.reference_note}` : ''}</span></> },
+            { key: 'paid_to', label: t('paidTo'), render: (e) => e.paid_to ?? '—' },
+            { key: 'amount', label: t('amount'), numeric: true, part: 'amount', render: (e) => <Money value={e.amount} /> },
+            { key: 'remove', label: '', part: 'status', render: (e) => <ConfirmSubmitButton formAction={deleteExpenseAction.bind(null, e.id)} confirmMessage={t('deleteExpenseConfirm', { name: e.description, amount: formatCurrency(e.amount) })} className={buttonClass('text')} title={t('removeNamed', { name: e.description })}>{t('remove')}</ConfirmSubmitButton> },
+          ]} />
+        </Card>
+      </div>
+    </Kit>
   )
 }

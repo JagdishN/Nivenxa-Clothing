@@ -17,8 +17,21 @@ import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
-import Tabs from '../Tabs'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import Table from '@/app/living/_ui/Table'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import SplitButton from '@/app/living/_ui/SplitButton'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import EditableCard, { EditBar } from '@/app/living/_ui/EditableCard'
+import Find from '@/app/living/_ui/Find'
+import FileBox from '@/app/living/_ui/FileBox'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, Money } from '@/app/living/_ui/ui'
+import { formatCurrency } from '@/lib/living/format'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
 import { navTitle } from '@/app/living/_ui/nav'
 
 // Blank rows offered on the "Add Items" manual grid — leaving a row's Item
@@ -236,383 +249,157 @@ function optionsWithCurrent(master: { name: string }[], currentValue: string | n
   return [...names, ...extra]
 }
 
-export default async function LivingInventoryPage() {
-  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+export default async function LivingInventoryPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const [{ supabase, apartment }, lang, { tab }] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang(), searchParams])
   const tx = translator(COMM, lang)
   const [items, categories, units] = await Promise.all([
     readAll<InventoryItem>('the inventory', () => supabase.from('living_inventory_items').select('*', WITH_TOTAL).eq('apartment_id', apartment.id).order('item_name').order('id')),
     getInventoryCategories(supabase),
     getInventoryUnits(supabase),
   ])
+  const total = items.reduce((sum, i) => sum + Number(i.value ?? 0), 0)   // shown only: the sum of the values typed in the list
+  const remove = (item: InventoryItem) => <ConfirmSubmitButton formAction={deleteInventoryItemAction.bind(null, item.id)} confirmMessage={tx('deleteCannotUndo', { name: item.item_name })} className={buttonClass('text')} title={tx('removeNamed', { name: item.item_name })}>{tx('remove')}</ConfirmSubmitButton>
+  const choices = (master: { name: string }[], current: string | null) => <><option value="">{tx('none')}</option>{optionsWithCurrent(master, current).map((name) => <option key={name} value={name}>{name}</option>)}</>
+  const masterPanel = (action: (fd: FormData) => Promise<KeepResult>, hint: string, field: string, label: string, example: string, list: { id: string; name: string }[], none: string, del: (id: string) => Promise<void>, confirm: string) => (
+    <PanelForm action={action} submit={tx('add')} emptyAfter stay>
+      <p className={l.lead}>{hint}</p>
+      <Field id={field} label={label} hint={example}><input id={field} name="names" className={ui.input} aria-describedby={`${field}-hint`} required /></Field>
+      {list.length === 0 ? <p className={l.empty}>{none}</p> : (
+        <ul className={l.rows}>
+          {list.map((c) => (
+            <li key={c.id}>
+              <span className={l.rowMain}>{c.name}</span>
+              <ConfirmSubmitButton formAction={del.bind(null, c.id)} confirmMessage={confirm.replace('{name}', c.name)} className={buttonClass('text')} title={tx('removeNamed', { name: c.name })}>{tx('remove')}</ConfirmSubmitButton>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelForm>
+  )
+
+  // the grid of the old "Add items" tab: five items, the same field names and action
+  const add = (
+    <PanelForm action={addInventoryItemsAction} submit={tx('addItems')} emptyAfter>
+      <p className={l.lead}>{tx('addItemsHint')}</p>
+      {Array.from({ length: ADD_ROWS }).map((_, i) => (
+        <fieldset key={i} className={l.group}>
+          <legend>{tx('itemRow', { n: i + 1 })}</legend>
+          <Field id={`add-item-${i}`} label={tx('item')}><input id={`add-item-${i}`} name={`item_name_${i}`} className={ui.input} placeholder={tx('itemExample')} /></Field>
+          <div className={l.two}>
+            <Field id={`add-category-${i}`} label={tx('category')}><select id={`add-category-${i}`} name={`category_${i}`} className={ui.select} defaultValue="">{choices(categories, null)}</select></Field>
+            <Field id={`add-location-${i}`} label={tx('location')}><input id={`add-location-${i}`} name={`location_${i}`} className={ui.input} placeholder={tx('locationExample')} /></Field>
+            <Field id={`add-quantity-${i}`} label={tx('qty')}><input id={`add-quantity-${i}`} name={`quantity_${i}`} type="number" step="1" min="0" className={ui.input} defaultValue={1} /></Field>
+            <Field id={`add-unit-${i}`} label={tx('unit')}><select id={`add-unit-${i}`} name={`unit_${i}`} className={ui.select} defaultValue="">{choices(units, null)}</select></Field>
+            <Field id={`add-value-${i}`} label={tx('value')}><input id={`add-value-${i}`} name={`value_${i}`} type="number" step="0.01" min="0" className={ui.input} /></Field>
+            <Field id={`add-purchased-${i}`} label={tx('purchased')}><input id={`add-purchased-${i}`} name={`purchased_on_${i}`} type="date" className={ui.input} /></Field>
+          </div>
+          <Field id={`add-notes-${i}`} label={tx('notes')}><input id={`add-notes-${i}`} name={`notes_${i}`} className={ui.input} placeholder={tx('itemNotesExample')} /></Field>
+        </fieldset>
+      ))}
+    </PanelForm>
+  )
+  // the spreadsheet upload of the old "Add items" tab, the same field and action
+  const upload = (
+    <PanelForm action={uploadInventoryTemplateAction} submit={tx('upload')} emptyAfter>
+      <p className={l.lead}>{tx('bulkUploadHint', { columns: 'item_name, quantity, unit, category, location, value, purchased_on, notes', required: 'item_name' })}</p>
+      <FileBox name="file" accept=".xlsx" title={tx('chooseAFile')} choose={tx('chooseFile')} label={tx('bulkUpload')} required />
+    </PanelForm>
+  )
+
+  // reading: the list, with Edit per row; its panel saves that row only, as the row's own Save button did (only_row)
+  const view = (
+    <div id="items">
+      <Table plain caption={tx('items')} rows={items} rowKey={(i) => i.id} empty={<p className={l.empty}>{tx('noItems')}</p>} columns={[
+        { key: 'item', label: tx('item'), part: 'name', render: (i) => <strong>{i.item_name}</strong> },
+        { key: 'category', label: tx('category'), render: (i) => (i.category ? <span className={l.tag}>{i.category}</span> : '—') },
+        { key: 'quantity', label: tx('quantity'), numeric: true, render: (i) => `${i.quantity}${i.unit ? ` ${i.unit}` : ''}` },
+        { key: 'location', label: tx('location'), render: (i) => i.location ?? '—' },
+        { key: 'value', label: tx('value'), numeric: true, part: 'amount', render: (i) => (i.value === null ? '—' : <Money value={i.value} />) },
+        { key: 'bought', label: tx('bought'), render: (i) => <DateText value={i.purchased_on} locale={DATE_LOCALE[lang]} /> },
+        { key: 'edit', label: '', part: 'status', render: (i) => (
+          <SidePanel kind="text" label={tx('edit')} name={tx('editNamed', { name: i.item_name })} title={tx('editItem')} sub={i.item_name}>
+            <PanelForm action={updateInventoryItemsAction} submit={tx('save')} name="only_row" value={i.id} side={remove(i)}>
+              <Field id={`e-item-${i.id}`} label={tx('item')}><input id={`e-item-${i.id}`} name={`item_name_${i.id}`} className={ui.input} defaultValue={i.item_name} required /></Field>
+              <div className={l.two}>
+                <Field id={`e-category-${i.id}`} label={tx('category')}><select id={`e-category-${i.id}`} name={`category_${i.id}`} className={ui.select} defaultValue={i.category ?? ''}>{choices(categories, i.category)}</select></Field>
+                <Field id={`e-location-${i.id}`} label={tx('location')}><input id={`e-location-${i.id}`} name={`location_${i.id}`} className={ui.input} defaultValue={i.location ?? ''} /></Field>
+                <Field id={`e-quantity-${i.id}`} label={tx('qty')}><input id={`e-quantity-${i.id}`} name={`quantity_${i.id}`} type="number" step="1" min="0" className={ui.input} defaultValue={i.quantity} required /></Field>
+                <Field id={`e-unit-${i.id}`} label={tx('unit')}><select id={`e-unit-${i.id}`} name={`unit_${i.id}`} className={ui.select} defaultValue={i.unit ?? ''}>{choices(units, i.unit)}</select></Field>
+                <Field id={`e-value-${i.id}`} label={tx('value')}><input id={`e-value-${i.id}`} name={`value_${i.id}`} type="number" step="0.01" min="0" className={ui.input} defaultValue={i.value ?? ''} /></Field>
+                <Field id={`e-purchased-${i.id}`} label={tx('purchased')}><input id={`e-purchased-${i.id}`} name={`purchased_on_${i.id}`} type="date" className={ui.input} defaultValue={i.purchased_on ?? ''} /></Field>
+              </div>
+              <Field id={`e-notes-${i.id}`} label={tx('notes')}><input id={`e-notes-${i.id}`} name={`notes_${i.id}`} className={ui.input} defaultValue={i.notes ?? ''} /></Field>
+            </PanelForm>
+          </SidePanel>
+        ) },
+      ]} />
+    </div>
+  )
+
+  // editing as a table: the grid as it was, with Save all changes and Cancel
+  const edit = items.length === 0 ? null : (
+    <KeepForm action={updateInventoryItemsAction}>
+      {/* Enter in a field saves the whole list, not the first row */}
+      <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
+      <div className={theme.tableScroll}>
+        <table className={theme.table}>
+          <thead>
+            <tr>
+              <th>{tx('item')}</th>
+              <th>{tx('category')}</th>
+              <th className={theme.num}>{tx('qty')}</th>
+              <th>{tx('unit')}</th>
+              <th>{tx('location')}</th>
+              <th className={theme.num}>{tx('value')}</th>
+              <th>{tx('purchased')}</th>
+              <th>{tx('notes')}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={JSON.stringify(item)}>
+                <td><input name={`item_name_${item.id}`} aria-label={`${tx('item')}: ${item.item_name}`} className={ui.input} defaultValue={item.item_name} /></td>
+                <td><select name={`category_${item.id}`} aria-label={`${tx('category')}: ${item.item_name}`} className={ui.select} defaultValue={item.category ?? ''}>{choices(categories, item.category)}</select></td>
+                <td><input name={`quantity_${item.id}`} aria-label={`${tx('qty')}: ${item.item_name}`} type="number" step="1" min="0" className={ui.input} style={{ width: '4.5rem' }} defaultValue={item.quantity} /></td>
+                <td><select name={`unit_${item.id}`} aria-label={`${tx('unit')}: ${item.item_name}`} className={ui.select} style={{ width: '6rem' }} defaultValue={item.unit ?? ''}>{choices(units, item.unit)}</select></td>
+                <td><input name={`location_${item.id}`} aria-label={`${tx('location')}: ${item.item_name}`} className={ui.input} defaultValue={item.location ?? ''} /></td>
+                <td><input name={`value_${item.id}`} aria-label={`${tx('value')}: ${item.item_name}`} type="number" step="0.01" min="0" className={ui.input} style={{ width: '6rem' }} defaultValue={item.value ?? ''} /></td>
+                <td><input name={`purchased_on_${item.id}`} aria-label={`${tx('purchased')}: ${item.item_name}`} type="date" className={ui.input} defaultValue={item.purchased_on ?? ''} /></td>
+                <td><input name={`notes_${item.id}`} aria-label={`${tx('notes')}: ${item.item_name}`} className={ui.input} defaultValue={item.notes ?? ''} /></td>
+                <td>
+                  <span className={l.actions}>
+                    <button type="submit" name="only_row" value={item.id} className={theme.iconButton} title={tx('saveRow')} aria-label={tx('saveRow')}>
+                      <IconDeviceFloppy size={20} stroke={1.75} />
+                    </button>
+                    <ConfirmSubmitButton formAction={deleteInventoryItemAction.bind(null, item.id)} confirmMessage={tx('deleteCannotUndo', { name: item.item_name })} className={theme.iconButtonDanger} title={tx('deleteItem')}>
+                      <MaterialIcon name="delete" size={20} />
+                    </ConfirmSubmitButton>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <EditBar save={tx('saveAllChanges')} />
+    </KeepForm>
+  )
 
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        {navTitle(lang, 'inventory')}
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        {tx('inventoryIntro')}
-      </p>
-
-      <Tabs
-        tabs={[
-          {
-            id: 'items',
-            label: tx('items'),
-            badge: items.length,
-            content: (
-              <div className={theme.card}>
-                <KeepForm action={updateInventoryItemsAction}>
-                  {/* Enter in a field saves the whole list, not the first row */}
-                  <button type="submit" style={{ display: 'none' }} tabIndex={-1} aria-hidden="true" />
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{tx('item')}</th>
-                          <th>{tx('category')}</th>
-                          <th className={theme.num}>{tx('qty')}</th>
-                          <th>{tx('unit')}</th>
-                          <th>{tx('location')}</th>
-                          <th className={theme.num}>{tx('value')}</th>
-                          <th>{tx('purchased')}</th>
-                          <th>{tx('notes')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map((item) => (
-                          <tr key={JSON.stringify(item)}>
-                            <td>
-                              <input name={`item_name_${item.id}`} aria-label={`${tx('item')}: ${item.item_name}`} className={theme.input} defaultValue={item.item_name} />
-                            </td>
-                            <td>
-                              <select name={`category_${item.id}`} aria-label={`${tx('category')}: ${item.item_name}`} className={theme.select} defaultValue={item.category ?? ''}>
-                                <option value="">{tx('none')}</option>
-                                {optionsWithCurrent(categories, item.category).map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td>
-                              <input
-                                name={`quantity_${item.id}`}
-                                aria-label={`${tx('qty')}: ${item.item_name}`}
-                                type="number"
-                                step="1"
-                                min="0"
-                                className={theme.input}
-                                style={{ width: '4.5rem' }}
-                                defaultValue={item.quantity}
-                              />
-                            </td>
-                            <td>
-                              <select name={`unit_${item.id}`} aria-label={`${tx('unit')}: ${item.item_name}`} className={theme.select} style={{ width: '6rem' }} defaultValue={item.unit ?? ''}>
-                                <option value="">{tx('none')}</option>
-                                {optionsWithCurrent(units, item.unit).map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td>
-                              <input name={`location_${item.id}`} aria-label={`${tx('location')}: ${item.item_name}`} className={theme.input} defaultValue={item.location ?? ''} />
-                            </td>
-                            <td>
-                              <input
-                                name={`value_${item.id}`}
-                                aria-label={`${tx('value')}: ${item.item_name}`}
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                className={theme.input}
-                                style={{ width: '6rem' }}
-                                defaultValue={item.value ?? ''}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                name={`purchased_on_${item.id}`}
-                                aria-label={`${tx('purchased')}: ${item.item_name}`}
-                                type="date"
-                                className={theme.input}
-                                defaultValue={item.purchased_on ?? ''}
-                              />
-                            </td>
-                            <td>
-                              <input name={`notes_${item.id}`} aria-label={`${tx('notes')}: ${item.item_name}`} className={theme.input} defaultValue={item.notes ?? ''} />
-                            </td>
-                            <td>
-                              <div style={{ display: 'flex', gap: '0.3rem' }}>
-                                <button
-                                  type="submit"
-                                  name="only_row" value={item.id}
-                                  className={theme.iconButton}
-                                  title={tx('saveRow')}
-                                  aria-label={tx('saveRow')}
-                                >
-                                  <IconDeviceFloppy size={20} stroke={1.75} />
-                                </button>
-                                <ConfirmSubmitButton
-                                  formAction={deleteInventoryItemAction.bind(null, item.id)}
-                                  confirmMessage={tx('deleteCannotUndo', { name: item.item_name })}
-                                  className={theme.iconButtonDanger}
-                                  title={tx('deleteItem')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                        {items.length === 0 && (
-                          <tr>
-                            <td colSpan={9} className={theme.muted}>
-                              {tx('noItems')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                  {items.length > 0 && (
-                    <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-                      {tx('saveAll')}
-                    </button>
-                  )}
-                </KeepForm>
-              </div>
-            ),
-          },
-          {
-            id: 'add',
-            label: tx('addItems'),
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{tx('bulkUpload')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {tx('bulkUploadHint', { columns: 'item_name, quantity, unit, category, location, value, purchased_on, notes', required: 'item_name' })}
-                  </p>
-                  <KeepForm emptyAfter action={uploadInventoryTemplateAction}>
-                    <div className={theme.field}>
-                      <input type="file" name="file" accept=".xlsx" aria-label={tx('bulkUpload')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      {tx('upload')}
-                    </button>
-                  </KeepForm>
-                </div>
-
-                <div className={theme.card}>
-                  <h2 className={homeStyles.sectionTitle}>{tx('addItems')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {tx('addItemsHint')}
-                  </p>
-                  <KeepForm emptyAfter action={addInventoryItemsAction}>
-                    <div className={theme.tableScroll}>
-                      <table className={theme.table}>
-                        <thead>
-                          <tr>
-                            <th>{tx('item')}</th>
-                            <th>{tx('category')}</th>
-                            <th className={theme.num}>{tx('qty')}</th>
-                            <th>{tx('unit')}</th>
-                            <th>{tx('location')}</th>
-                            <th className={theme.num}>{tx('value')}</th>
-                            <th>{tx('purchased')}</th>
-                            <th>{tx('notes')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {Array.from({ length: ADD_ROWS }).map((_, i) => (
-                            <tr key={i}>
-                              <td>
-                                <input name={`item_name_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('item') })} className={theme.input} placeholder={tx('itemExample')} />
-                              </td>
-                              <td>
-                                <select name={`category_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('category') })} className={theme.select} defaultValue="">
-                                  <option value="">{tx('none')}</option>
-                                  {categories.map((c) => (
-                                    <option key={c.id} value={c.name}>
-                                      {c.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td>
-                                <input name={`quantity_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('qty') })} type="number" step="1" min="0" className={theme.input} style={{ width: '4.5rem' }} defaultValue={1} />
-                              </td>
-                              <td>
-                                <select name={`unit_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('unit') })} className={theme.select} style={{ width: '6rem' }} defaultValue="">
-                                  <option value="">{tx('none')}</option>
-                                  {units.map((u) => (
-                                    <option key={u.id} value={u.name}>
-                                      {u.name}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td>
-                                <input name={`location_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('location') })} className={theme.input} placeholder={tx('locationExample')} />
-                              </td>
-                              <td>
-                                <input name={`value_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('value') })} type="number" step="0.01" min="0" className={theme.input} style={{ width: '6rem' }} />
-                              </td>
-                              <td>
-                                <input name={`purchased_on_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('purchased') })} type="date" className={theme.input} />
-                              </td>
-                              <td>
-                                <input name={`notes_${i}`} aria-label={tx('rowField', { n: i + 1, field: tx('notes') })} className={theme.input} placeholder={tx('itemNotesExample')} />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <button type="submit" className={theme.button} style={{ marginTop: '1rem' }}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('addItems')}
-                    </button>
-                  </KeepForm>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'categories',
-            label: tx('categories'),
-            badge: categories.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{tx('addCategories')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {tx('inventoryCategoriesHint')}
-                  </p>
-                  <KeepForm emptyAfter action={addCategoriesAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
-                      <label className={theme.label} htmlFor="names">
-                        {tx('categoryNames')}
-                      </label>
-                      <input id="names" name="names" className={theme.input} placeholder={tx('inventoryCategoriesExample')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
-                    </button>
-                  </KeepForm>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{tx('category')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {categories.map((c) => (
-                          <tr key={c.id}>
-                            <td>{c.name}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteCategoryAction.bind(null, c.id)}
-                                  confirmMessage={tx('deleteCategoryConfirm', { name: c.name })}
-                                  className={theme.iconButtonDanger}
-                                  title={tx('deleteCategory')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {categories.length === 0 && (
-                          <tr>
-                            <td colSpan={2} className={theme.muted}>
-                              {tx('noCategories')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-          {
-            id: 'units',
-            label: tx('units'),
-            badge: units.length,
-            content: (
-              <>
-                <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                  <h2 className={homeStyles.sectionTitle}>{tx('addUnits')}</h2>
-                  <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                    {tx('unitsHint')}
-                  </p>
-                  <KeepForm emptyAfter action={addUnitsAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-                    <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
-                      <label className={theme.label} htmlFor="unit_names">
-                        {tx('unitNames')}
-                      </label>
-                      <input id="unit_names" name="names" className={theme.input} placeholder={tx('unitNamesExample')} required />
-                    </div>
-                    <button type="submit" className={theme.button}>
-                      <MaterialIcon name="add" size={16} style={{ marginRight: "0.3rem" }} />{tx('add')}
-                    </button>
-                  </KeepForm>
-                </div>
-
-                <div className={theme.card}>
-                  <div className={theme.tableScroll}>
-                    <table className={theme.table}>
-                      <thead>
-                        <tr>
-                          <th>{tx('unit')}</th>
-                          <th></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {units.map((u) => (
-                          <tr key={u.id}>
-                            <td>{u.name}</td>
-                            <td>
-                              <form>
-                                <ConfirmSubmitButton
-                                  formAction={deleteUnitAction.bind(null, u.id)}
-                                  confirmMessage={tx('deleteUnitConfirm', { name: u.name })}
-                                  className={theme.iconButtonDanger}
-                                  title={tx('deleteUnit')}
-                                >
-                                  <MaterialIcon name="delete" size={20} />
-                                </ConfirmSubmitButton>
-                              </form>
-                            </td>
-                          </tr>
-                        ))}
-                        {units.length === 0 && (
-                          <tr>
-                            <td colSpan={2} className={theme.muted}>
-                              {tx('noUnits')}
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </>
-            ),
-          },
-        ]}
-      />
-    </>
+    <Kit>
+      <PageTop title={navTitle(lang, 'inventory')} line={tx('inventoryLine')} help={tx('inventoryIntro')} helpInHead>
+        <SplitButton actions={[
+          { id: 'add', label: tx('addItems'), icon: 'plus', content: add, open: tab === 'add' },
+          { id: 'upload', label: tx('uploadSpreadsheet'), title: tx('bulkUpload'), content: upload },
+          { id: 'categories', label: tx('categoriesCount', { n: categories.length }), title: tx('categories'), open: tab === 'categories',
+            content: masterPanel(addCategoriesAction, tx('inventoryCategoriesHint'), 'names', tx('categoryNames'), tx('inventoryCategoriesExample'), categories, tx('noCategories'), deleteCategoryAction, COMM.deleteCategoryConfirm[lang]) },
+          { id: 'units', label: tx('unitsCount', { n: units.length }), title: tx('units'), open: tab === 'units',
+            content: masterPanel(addUnitsAction, tx('unitsHint'), 'unit_names', tx('unitNames'), tx('unitNamesExample'), units, tx('noUnits'), deleteUnitAction, COMM.deleteUnitConfirm[lang]) },
+        ]} />
+      </PageTop>
+      <EditableCard icon={['money', 'box']} title={tx('items')} line={items.length === 1 ? tx('itemsSummaryOne', { value: formatCurrency(total) }) : tx('itemsSummary', { n: items.length, value: formatCurrency(total) })}
+        find={items.length > 0 ? <Find target="items" label={tx('findItem')} /> : undefined} editLabel={tx('editAsTable')} view={view} edit={edit} />
+    </Kit>
   )
 }
