@@ -1,0 +1,33 @@
+@use './screens' as *;
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--nx-space-button); box-sizing: border-box; min-height: 40px; min-width: 40px; margin: 0; padding: 4px 16px;
+  border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer;
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+  @media #{$touch} { min-height: 44px; min-width: 44px; }
+}
+$off: ':is([disabled], [aria-disabled="true"])';
+.primary { background: var(--nx-primary); border-color: var(--nx-primary); color: var(--nx-on-primary);
+  &:hover { background: var(--nx-primary-hover); border-color: var(--nx-primary-hover); }
+  &:active { background: var(--nx-primary-pressed); border-color: var(--nx-primary-pressed); }
+}
+.secondary { background: var(--nx-surface); border-color: var(--nx-input-border); color: var(--nx-text);
+  &:hover { background: var(--nx-hover); }
+}
+.text { padding-inline: 4px; background: none; color: var(--nx-text); text-decoration: underline; text-underline-offset: 3px;
+  &:hover { background: var(--nx-hover); }
+}
+.danger { background: var(--nx-surface); border-color: var(--nx-active); color: var(--nx-active);
+  &:hover { background: var(--nx-selected); }
+  dialog[role='alertdialog'] &:not(#{$off}) { background: var(--nx-active); color: var(--nx-on-active); }
+}
+.button#{$off} { background: var(--nx-disabled-background); border-color: var(--nx-disabled-background); color: var(--nx-disabled-text); cursor: not-allowed; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nx-space-button); }
+.end { justify-content: flex-end; }
+
+// a split button: two buttons that share one edge
+.split { display: inline-flex; max-width: 100%; gap: 1px;
+  > :first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+}
+.arrow { padding-inline: 0; border-start-start-radius: 0; border-end-start-radius: 0; flex: none; }
+.split:has(> .secondary) { gap: 0; .arrow { border-inline-start: 0; } }

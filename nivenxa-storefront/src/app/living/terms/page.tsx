@@ -1,11 +1,10 @@
 import Link from 'next/link'
-import { LIVING_TERMS_OF_USE } from '@/data/livingTermsOfUse'
+import { LIVING_TERMS_OF_USE } from '@/lib/living/policy/livingTermsOfUse'
 import { LEGAL_ENTITY } from '@/lib/legalEntity'
 import PolicyAccordion from '@/components/policy/PolicyAccordion'
 import PolicyHelp from '@/components/policy/PolicyHelp'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
-import PageShell from '@/components/global/PageShell'
-import styles from './LivingTerms.module.scss'
+import LegalFrame from '../_ui/LegalFrame'
+import styles from '../_ui/Legal.module.scss'
 import { seoMetadata } from '@/lib/seo'
 
 export const metadata = seoMetadata({
@@ -17,7 +16,7 @@ export const metadata = seoMetadata({
 
 export default function LivingTermsPage() {
   return (
-    <PageShell footer={<AppFooter app="living" />}>
+    <LegalFrame>
       <div className={styles.page}>
         <div className={styles.hero}>
           <p className={styles.eyebrow}>NIVENXA LIVING / LEGAL</p>
@@ -41,6 +40,6 @@ export default function LivingTermsPage() {
           mailtoHref={`mailto:${LEGAL_ENTITY.email}?subject=Nivenxa%20Living%20terms%20question`}
         />
       </div>
-    </PageShell>
+    </LegalFrame>
   )
 }

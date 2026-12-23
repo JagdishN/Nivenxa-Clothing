@@ -65,6 +65,8 @@ export interface EngineOpts {
   explainDelay?: Record<string, number | 'never'>
   /** Fixed commentary text for a move (to simulate a model that gets it wrong). */
   explainText?: Record<string, { headline?: string; explanation: string }>
+  /** Let the explanation requests reach the REAL server routes (recorded, then continued) instead of answering them in the browser. */
+  passthroughExplain?: boolean
 }
 
 export async function installScriptedEngine(page: Page, o: EngineOpts = {}) {
@@ -79,6 +81,7 @@ export async function installScriptedEngine(page: Page, o: EngineOpts = {}) {
       const body = JSON.parse(r.postData() ?? '{}')
       const request = ++n
       requests.push({ move: body.move, n: request, body })
+      if (o.passthroughExplain) return route.continue()
       const d = o.explainDelay?.[body.move]
       if (d === 'never') return new Promise(() => undefined)
       if (d) await new Promise((res) => setTimeout(res, d))

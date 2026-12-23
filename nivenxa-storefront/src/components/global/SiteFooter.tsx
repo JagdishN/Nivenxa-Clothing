@@ -60,7 +60,7 @@ export default function SiteFooter({ columns, socialLinks, cookieSettingsLabel, 
       <div className={styles.inner}>
         <div className={styles.brand}>
           <p className={styles.wordmark}>NIVENXA</p>
-          <p className={styles.tagline}>Independent ventures. Built with intention.</p>
+          <p className={styles.tagline}>Thoughtfully built for everyday life.</p>
 
           {socialLinks && socialLinks.length > 0 && (
             <div className={styles.social}>

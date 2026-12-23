@@ -1,25 +1,9 @@
-import styles from './Loading.module.scss'
+import { getLang } from '@/lib/living/i18n'
+import { translator } from '../_ui/i18n'
+import { COMM } from '../_ui/text/community'
+import { LoadingState } from '../_ui/ui'
 
-/**
- * Automatic Suspense fallback for every route under (dashboard) — Next.js
- * shows this the instant a nav Link is clicked, in place of the outgoing
- * page's own async Server Component render. AppNav/SessionTimeout stay
- * mounted (they live in layout.tsx, above this boundary); only the page
- * content area shows this skeleton.
- */
-export default function DashboardLoading() {
-  return (
-    <div className={styles.skeleton} aria-hidden="true">
-      <div className={`${styles.bar} ${styles.title}`} />
-      <div className={styles.row}>
-        <div className={`${styles.bar} ${styles.card}`} />
-        <div className={`${styles.bar} ${styles.card}`} />
-        <div className={`${styles.bar} ${styles.card}`} />
-        <div className={`${styles.bar} ${styles.card}`} />
-      </div>
-      <div className={`${styles.bar} ${styles.line}`} />
-      <div className={`${styles.bar} ${styles.line}`} />
-      <div className={`${styles.bar} ${styles.line}`} />
-    </div>
-  )
+// Automatic Suspense fallback for every route under (dashboard): shown the instant a link is clicked, inside the frame (sidebar and top bar stay).
+export default async function DashboardLoading() {
+  return <LoadingState label={translator(COMM, await getLang())('pageLoading')} />
 }

@@ -1,0 +1,76 @@
+# NIVENXA Living verification (code review CR-10, 18 Dec 2026). First-party actions and the official PostgreSQL image only; no secrets, no hosted Supabase
+# project, no deployment. PREPARED LOCALLY: it runs only once the repository is pushed, which has not been authorised.
+# The same command runs locally: npm run verify:living (see nivenxa-storefront/scripts/ops/verify-living.cjs).
+# Hosted verification (staging or production) and disaster-recovery execution are separately controlled activities and are NOT part of CI.
+name: living-verify
+on:
+  pull_request:
+    paths: ['nivenxa-storefront/**', '.github/workflows/living-verify.yml']
+  push:
+    branches: ['**']
+    paths: ['nivenxa-storefront/**', '.github/workflows/living-verify.yml']
+permissions:
+  contents: read
+jobs:
+  static:
+    name: checksums, secrets, env templates, lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: nivenxa-storefront/package-lock.json
+      - name: Install
+        working-directory: nivenxa-storefront
+        run: npm ci
+      - name: Verify (no database stage)
+        working-directory: nivenxa-storefront
+        run: node scripts/ops/verify-living.cjs --stages checksums,secrets,env,lint,types,unit,build --keep-going --out verify-static.json
+  database:
+    name: Living database suites on throwaway PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust   # a throwaway container that only this job can reach: no password to store
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      r52cluster:   # a second throwaway server with no nivenxa_* databases: the R52 tool refuses any server that holds one
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NIVENXA_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      NIVENXA_R52_TEST_DATABASE_URL: postgres://postgres@localhost:5433/postgres
+      NIVENXA_DB_SSL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: nivenxa-storefront/package-lock.json
+      - name: Install
+        working-directory: nivenxa-storefront
+        run: npm ci
+      - name: Build the production-state baseline template
+        working-directory: nivenxa-storefront
+        run: node scripts/staging/build-baseline-local.cjs --state production --out baseline-catalogue.json
+      - name: Living database suites, and the R52 safety test on the second container
+        working-directory: nivenxa-storefront
+        run: node scripts/ops/verify-living.cjs --stages db --keep-going --out verify-db.json

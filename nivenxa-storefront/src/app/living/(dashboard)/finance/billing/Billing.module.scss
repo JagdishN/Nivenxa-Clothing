@@ -1,0 +1,94 @@
+@use '../../../_ui/screens' as *;
+// Step 1: the charges and what to check, side by side on a laptop, below each other on smaller screens. The spacing and the cards are the shared ones.
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); }
+@media (min-width: 1200px) and (min-height: 500px) { .pair { grid-template-columns: minmax(0, 1fr) 360px; } }
+.items { list-style: none; margin: 0; padding: 0;
+  li { display: flex; align-items: center; justify-content: space-between; gap: var(--nx-space-heading); padding-block: 8px; font-size: 0.9375rem; line-height: 1.35; }
+  li + li { border-block-start: 1px solid var(--nx-line); }
+  li > :last-child { flex: none; }
+}
+.count { margin: 0; font-size: 0.875rem; color: var(--nx-text-secondary); }
+// One slim amber line under the step line: published bills without a notice, with the action as text
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-label); margin: 0; padding: 4px 12px; border-radius: 12px; background: var(--nx-warning-soft); color: var(--nx-warning); font-size: 0.875rem; font-weight: 600;
+  > svg { flex: none; }
+  button { color: var(--nx-text); }
+}
+
+// Steps 3 to 5 (docs/living-ui-rules.md, Steps). On a laptop the cards fill the height left under the step line, so the page itself does not scroll: in step 5 only the list of bills scrolls,
+// under fixed headings. In windows under 600px high, on tablet and on phone the page scrolls instead.
+$fill: '(min-width: 1200px) and (min-height: 600px)';
+@media #{$fill} {
+  :global([data-living-content]):has(.fill) {
+    > :global(main) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    :global([data-living-page]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; }
+    :global([data-living-page]) > :global(*):has(.fill) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    :global([data-kit]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  }
+  .fill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column;
+    > section { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; > * { flex: none; } }
+  }
+  // a card without a scrolling list (step 3) grows to hold all it has: the page scrolls a little rather than the card being cut off
+  .fill:not(:has(.lower)) { flex: 1 0 auto; min-height: auto; > section { flex: 1 0 auto; min-height: auto; } }
+  .rules { margin-block-start: auto; }
+  .lower { flex: 1 1 0; min-height: 0; }
+  .review section > [role='region'] { flex: 1 1 0 !important; min-height: 0; overflow: auto; }
+  .review thead th { position: sticky; inset-block-start: 0; z-index: 2; background: var(--nx-surface); }
+  .review thead th:first-child { z-index: 3; }
+}
+.count { white-space: nowrap; }
+
+// step 3: no entries is not something to fix
+.none { padding-block: 8px; p { margin: 0; } p:first-child { font-weight: 600; color: var(--nx-heading); } }
+.warns { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--nx-space-label);
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-label); padding: 6px 12px; border-radius: 12px; background: var(--nx-warning-soft); color: var(--nx-warning); font-size: 0.875rem; font-weight: 600;
+    > span:first-of-type { flex: 1 1 14rem; min-width: 0; }
+    > svg { flex: none; }
+  }
+}
+.detail { font-weight: 400; }
+.rules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--nx-space-heading); margin-block-end: 0; padding: 12px var(--nx-space-card); border-radius: 14px; background: var(--nx-money-none-soft); font-size: 0.9375rem; color: var(--nx-text);
+  > svg { flex: none; color: var(--nx-text-secondary); }
+  > span { flex: 1 1 20rem; min-width: 0; }
+  > a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-inline-start: auto; font-weight: 600; }
+}
+
+// step 4: two cards beside each other from tablet up, below each other on phone
+.calc { display: flex; flex-direction: column; gap: var(--nx-space-section); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--nx-space-section); align-items: stretch; }
+@media (min-width: 768px) and (min-height: 500px) { .two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.last { margin: calc(-1 * var(--nx-space-section) + 6px) 0 0; font-size: 0.875rem; color: var(--nx-text-secondary); }
+.prep { list-style: none; margin: 0; padding: 0;
+  li { display: flex; align-items: center; gap: var(--nx-space-heading); min-height: 44px; padding-block: 2px; }
+  li + li { border-block-start: 1px solid var(--nx-line); }
+  a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin-inline-start: auto; font-weight: 600; white-space: nowrap; }
+}
+// short laptop windows: the rows lose their 2px above and below (still 44px high), so step 4 fits 1366x654 under the tabs row
+@media (min-width: 1200px) and (max-height: 700px) { .prep li { padding-block: 0; } }
+.num { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--nx-money-none-soft); font-size: 0.875rem; font-weight: 600; color: var(--nx-text-secondary); }
+.numFix { background: var(--nx-warning-soft); color: var(--nx-warning); }
+.prepName { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; strong { font-weight: 600; color: var(--nx-heading); } span { font-size: 0.875rem; color: var(--nx-text-secondary); } }
+.prepState { flex: none; margin-inline-start: auto; font-size: 0.875rem; color: var(--nx-text-secondary); text-align: end; }
+// two by two; on phone one below the other
+.tiles4 dl > div { flex-basis: calc(50% - var(--nx-space-button)); }
+@media #{$phone} { .tiles4 dl > div { flex-basis: 100%; } }
+
+// step 5: five tiles in one row where they fit, two per row on phone
+@media (min-width: 768px) and (min-height: 500px) { .five dl > div { flex: 1 1 0; } }
+.checks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--nx-space-section); font-size: 0.9375rem; font-weight: 600; }
+.ok, .warn, .adj { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.ok { color: var(--nx-success); }
+.warn { color: var(--nx-warning); }
+.adj { margin-inline-start: auto; font-weight: 400; color: var(--nx-text-secondary);
+  a, button { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font-weight: 600; color: var(--nx-text); }
+}
+.due { color: var(--nx-money-due); }
+.made summary { cursor: pointer; font-weight: 600; }
+.adjPanel { display: grid; gap: var(--nx-space-heading); padding-block-end: var(--nx-space-card); }
+
+// step 3: the number of entries stands just left of Add supply, at the end of the heading
+.headEnd { display: flex; align-items: center; gap: var(--nx-space-label); margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; }
+// on a phone they take their own row under the title, as the button of a main card does: the count first, the button filling the rest
+@media #{$phone} {
+  *:has(> .headEnd) { flex-wrap: wrap; row-gap: var(--nx-space-heading); }
+  .headEnd { flex: 1 1 100%; flex-wrap: nowrap; > button { flex: 1 1 auto; margin-block: 0; } }
+}

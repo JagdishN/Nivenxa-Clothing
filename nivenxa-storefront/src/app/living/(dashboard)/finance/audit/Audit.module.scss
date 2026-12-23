@@ -1,0 +1,11 @@
+// Audit history (Prompt C, the Configuration patterns, 23 Dec). Colours only from _ui/tokens.ts.
+// the filters in one row, every control 44px high and bottom-aligned
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-block-end: var(--nx-space-section);
+  > button { min-height: var(--nx-min-target); }
+}
+.field { display: grid; gap: 4px; min-width: 11rem;
+  label { font-size: 0.875rem; color: var(--nx-text-secondary); }
+  @media (max-width: 599.98px) { flex: 1 1 100%; }
+}
+.none { margin: 0; color: var(--nx-text-secondary); }
+.ref { font-size: 0.8125rem; color: var(--nx-text-secondary); font-variant-numeric: tabular-nums; }

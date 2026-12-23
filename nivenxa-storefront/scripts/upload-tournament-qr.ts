@@ -30,6 +30,9 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'write', script: 'upload-tournament-qr.ts' })
+
 const TOURNAMENT_NAME = 'Nivenxa Chess Tournament 2026'
 const TOURNAMENT_START_DATE = '2026-10-02'
 const BUCKET = 'tournament-qr'

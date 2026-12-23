@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { submitTournamentFeedback } from '@/lib/feedback/tournamentFeedback'
+import { submitTournamentFeedback } from '@/lib/chess/tournamentFeedback'
 import {
   TOURNAMENT_FEEDBACK_EXPERIENCE,
   TOURNAMENT_FEEDBACK_MAX_TEXT,
   TOURNAMENT_FEEDBACK_ROLES,
   TOURNAMENT_FEEDBACK_TOPICS,
-} from '@/lib/feedback/tournamentFeedbackOptions'
+} from '@/lib/chess/tournamentFeedbackOptions'
 import { IllustrationDefs, KnightFace, RoleIcon, TopicIcon } from './FeedbackIcons'
 import styles from '../../Tournaments.module.scss'
 

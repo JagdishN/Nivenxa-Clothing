@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
-import type { ExplanationTone, GameLesson, GameLessonsRequestBody, GameLessonsResponseBody, QualityMoveEntry } from '@/lib/chess/types'
+import type { ExplanationTone, GameLesson, GameLessonsRequestBody, QualityMoveEntry } from '@/lib/chess/types'
+import { fetchGameLessons, lessonRequestKey, sharedLessonRequester } from '@/lib/chess/lessonRequests'
 import styles from './Play.module.scss'
 
 // Below this, a single lesson from a very short/resigned game would be thin
@@ -18,16 +19,19 @@ export default function NivenxaNoticed({
   entries,
   tone,
   onAnalyze,
+  enabled = true,
 }: {
   entries: QualityMoveEntry[]
   tone: ExplanationTone
   onAnalyze: () => void
+  /** False while the game's moves are still being graded: one request is made once grading has finished, not one per newly graded move (every request is billed and counted against the account's hourly limit). */
+  enabled?: boolean
 }) {
   const [lesson, setLesson] = useState<GameLesson | null>(null)
   const [status, setStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle')
 
   useEffect(() => {
-    if (entries.length < MIN_ENTRIES) return
+    if (!enabled || entries.length < MIN_ENTRIES) return
     let cancelled = false
 
     // The loading-state update lives inside this nested async function
@@ -41,16 +45,11 @@ export default function NivenxaNoticed({
         tone,
       }
       try {
-        const res = await fetch('/api/chess/game-lessons', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        })
-        if (!res.ok) throw new Error('Request failed')
-        const data: GameLessonsResponseBody = await res.json()
+        // One request per game: shared with any identical request in flight, answered from this tab's stored result after a refresh.
+        const lessons = await sharedLessonRequester().request(lessonRequestKey(body.moves, body.forColor, body.tone), () => fetchGameLessons(body))
         if (cancelled) return
-        setLesson(data.lessons[0] ?? null)
-        setStatus(data.lessons[0] ? 'loaded' : 'error')
+        setLesson(lessons[0] ?? null)
+        setStatus(lessons[0] ? 'loaded' : 'error')
       } catch {
         if (!cancelled) setStatus('error')
       }
@@ -62,7 +61,7 @@ export default function NivenxaNoticed({
     // Re-fetch only when the underlying set of moves changes, not on every
     // entries re-render (entry objects get new identity as they're graded).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries.length, tone])
+  }, [entries.length, tone, enabled])
 
   if (entries.length < MIN_ENTRIES || status !== 'loaded' || !lesson) return null
 

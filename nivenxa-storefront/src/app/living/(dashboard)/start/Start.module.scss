@@ -1,0 +1,13 @@
+.progress { display: inline-flex; align-items: center; gap: 0.625rem; font-weight: 600; progress { width: 9rem; height: 0.6rem; accent-color: var(--nx-chart-2); } }
+.list { container-type: inline-size; list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--nx-border); border-radius: 10px; overflow: hidden; }
+.step { padding: 0.875rem 1rem; border-block-end: 1px solid var(--nx-border); background: var(--nx-surface); &:last-child { border-block-end: 0; } }
+.head { display: grid; grid-template-columns: 7rem 1fr auto; gap: 0.5rem 1rem; align-items: center; }
+.text { display: grid; gap: 0.125rem; span { color: var(--nx-text-secondary); font-size: 0.9375rem; } }
+.tool { margin: 0.75rem 0 0 8rem; }
+@container (max-width: 640px) {
+  .head { grid-template-columns: 1fr auto; > :first-child { grid-column: 1 / -1; justify-self: start; } }
+  .tool { margin-inline-start: 0; }
+}
+// Prompt C (Configuration, 23 Dec): inside the shared card the steps are rows, not a box in a box
+:global([data-kit]) .list { border: 0; border-radius: 0; }
+:global([data-kit]) .step { padding-inline: 0; background: transparent; }

@@ -927,7 +927,7 @@ export default function ChessPlayPage() {
             : `Partial summary — based on ${gradedMoveCount} of ${humanMoveCount} moves.`}
         </p>
       )}
-      <NivenxaNoticed entries={playerQualityEntries} tone={tierConfig.tone} onAnalyze={handleAnalyzeGame} />
+      <NivenxaNoticed entries={playerQualityEntries} tone={tierConfig.tone} onAnalyze={handleAnalyzeGame} enabled={!summaryInProgress} />
       {/* Two different jobs: notes right here (explanations of each move) vs the Analysis board with engine lines. */}
       <button type="button" className={styles.resultPrimaryBtn} onClick={handleReviewGameToggle} aria-describedby="review-hint" data-testid="review-with-explanations">
         {reviewOpen ? 'Hide review' : 'Review with explanations'}

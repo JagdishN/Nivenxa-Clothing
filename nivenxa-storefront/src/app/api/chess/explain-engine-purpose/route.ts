@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildMoveFacts, describeFacts, factsForPrompt, vetFields, type MoveFacts } from '@/lib/chess/moveFacts'
+import { getChessSession } from '@/lib/chess/chessAuth'
+import { checkExplainRateLimitStrict } from '@/lib/chess/aiRateLimit'
+import { EXPLAIN_LIMITS, guardExplainRequest, providerCallOptions, providerFailureResponse, validateEnginePurposeBody } from '@/lib/chess/explainGuard'
 import type { ExplainEnginePurposeRequestBody, ExplainEnginePurposeResponseBody } from '@/lib/chess/types'
 
 // Lazily constructed so a missing ANTHROPIC_API_KEY doesn't crash the route
@@ -87,24 +90,32 @@ function parseStructured(raw: string): ParsedExplanation {
 }
 
 export async function POST(request: NextRequest) {
-  let body: ExplainEnginePurposeRequestBody
+  // NXP-019 containment (see explainGuard.ts). A guest never reaches the provider: they get the strictly factual sentence built
+  // from the verified move facts, which is the same text a failed model answer is already replaced by.
+  const guard = await guardExplainRequest(
+    request,
+    { getSession: getChessSession, configured: () => !!process.env.ANTHROPIC_API_KEY, accountAllowed: checkExplainRateLimitStrict },
+    validateEnginePurposeBody,
+    (b) => {
+      const f = buildMoveFacts({ fenBefore: b.fenBefore, fenAfter: b.fenAfter, san: b.move, ply: b.ply, historySan: b.historySan })
+      return f ? NextResponse.json({ explanation: describeFacts(f), source: 'facts' } satisfies ExplainEnginePurposeResponseBody) : NextResponse.json({ error: 'The move does not match the positions given' }, { status: 422 })
+    }
+  )
+  if (guard.kind === 'respond') return guard.response
+  const body: ExplainEnginePurposeRequestBody = guard.body
   try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    return await explainSignedIn(body, request.signal)
+  } finally {
+    guard.release()
   }
+}
 
-  if (!body.fenBefore || !body.move || !body.fenAfter) {
-    return NextResponse.json({ error: 'fenBefore, move, and fenAfter are required' }, { status: 400 })
-  }
-
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: 'AI explanation service is not configured' }, { status: 503 })
-  }
-
+async function explainSignedIn(body: ExplainEnginePurposeRequestBody, signal: AbortSignal): Promise<Response> {
   // Verified facts: the move must be legal from fenBefore and land exactly on fenAfter, otherwise nothing is generated for it.
   const facts = buildMoveFacts({ fenBefore: body.fenBefore, fenAfter: body.fenAfter, san: body.move, ply: body.ply, historySan: body.historySan })
   if (!facts) return NextResponse.json({ error: 'The move does not match the positions given' }, { status: 422 })
+  const prompt = buildPrompt(body, facts)
+  if (prompt.length > EXPLAIN_LIMITS.maxPromptChars) return NextResponse.json({ error: 'That request is too large.' }, { status: 413 })
 
   try {
     const response = await getClient().messages.create({
@@ -112,8 +123,8 @@ export async function POST(request: NextRequest) {
       max_tokens: 300,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'low' },
-      messages: [{ role: 'user', content: buildPrompt(body, facts) }],
-    })
+      messages: [{ role: 'user', content: prompt }],
+    }, providerCallOptions(signal))
 
     const textBlock = response.content.find((block): block is Anthropic.TextBlock => block.type === 'text')
     const raw = textBlock?.text.trim() ?? ''
@@ -123,15 +134,10 @@ export async function POST(request: NextRequest) {
     const v = vetFields([result.headline, result.explanation, ...(result.bullets ?? []), result.notice], facts)
     return NextResponse.json(v.ok ? { ...result, source: 'model' } : ({ explanation: describeFacts(facts), source: 'facts' } satisfies ExplainEnginePurposeResponseBody))
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) {
-      return NextResponse.json({ error: 'AI explanation service is not configured' }, { status: 503 })
-    }
-    if (err instanceof Anthropic.RateLimitError) {
-      return NextResponse.json({ error: 'Rate limited — try again shortly' }, { status: 429 })
-    }
-    if (err instanceof Anthropic.APIError) {
-      return NextResponse.json({ error: err.message }, { status: err.status ?? 500 })
-    }
-    return NextResponse.json({ error: 'Failed to generate explanation' }, { status: 500 })
+    if (err instanceof Anthropic.APIConnectionTimeoutError) return providerFailureResponse('timeout')
+    if (err instanceof Anthropic.RateLimitError) return providerFailureResponse('rate_limit')
+    if (err instanceof Anthropic.AuthenticationError) return providerFailureResponse('auth')
+    // The provider's own message text is never sent to the browser.
+    return providerFailureResponse('other')
   }
 }

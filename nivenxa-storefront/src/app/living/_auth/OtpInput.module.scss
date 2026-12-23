@@ -1,9 +1,9 @@
 // Living's colours for the shared six-box code entry.
 .theme {
-  --otp-bg: var(--living-paper);
-  --otp-border: var(--living-rule);
-  --otp-accent: var(--living-water);
+  --otp-bg: var(--nx-surface);
+  --otp-border: var(--nx-input-border);
+  --otp-accent: var(--nx-focus);
   --otp-ink: var(--living-ink);
   --otp-font: var(--font-living-mono), monospace;
-  --otp-error: #a3412a;
+  --otp-error: var(--nx-error);
 }

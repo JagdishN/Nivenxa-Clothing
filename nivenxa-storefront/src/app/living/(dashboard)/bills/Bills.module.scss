@@ -1,0 +1,10 @@
+// Bills (BillsList.tsx): the empty state of a month with no bills. Colours and spacing only from _ui/tokens.ts.
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; text-align: center;
+  h2 { margin: 8px 0 0; font-size: 1.125rem; }
+  p { margin: 0; max-width: 34rem; }
+}
+.emptyIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--nx-tile); color: var(--nx-text); }
+// the top of the bills card: its tabs on the left, Find a flat on the right of the same row
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px var(--nx-space-section); margin-block-end: var(--nx-space-section);
+  > :first-child { flex: 1 1 20rem; min-width: 0; margin: 0; } }
+.shown { margin: 12px 0 4px; color: var(--nx-text-secondary); font-size: 0.875rem; }

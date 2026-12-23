@@ -8,6 +8,7 @@ import { useChessGame } from '@/lib/chess/useChessGame'
 import { computeMoveSquares, PIECE_NAME } from '../../_shared/moveSquares'
 import { getNextOpeningInPath, withArticle, type Opening } from '@/lib/chess/openings/data'
 import styles from './OpeningLesson.module.scss'
+import { markOpeningCompleted } from '@/lib/chess/openingProgress'
 
 const EMPTY_DESTS = new Map<Key, Key[]>()
 const PULSE_DURATION = 900
@@ -104,6 +105,7 @@ export default function OpeningLesson({ opening }: { opening: Opening }) {
     if (phase !== 'practice' || !practiceComplete) return
     ;(() => {
       setCelebrating(true)
+      markOpeningCompleted(opening.slug)
       celebrateTimer.current = setTimeout(() => {
         setCelebrating(false)
         setPhase('complete')
@@ -112,7 +114,7 @@ export default function OpeningLesson({ opening }: { opening: Opening }) {
     return () => {
       if (celebrateTimer.current) clearTimeout(celebrateTimer.current)
     }
-  }, [phase, practiceComplete])
+  }, [phase, practiceComplete, opening.slug])
 
   // Auto-play the opponent's reply a beat after the learner's correct move.
   useEffect(() => {

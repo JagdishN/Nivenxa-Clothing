@@ -1,0 +1,27 @@
+@use './screens' as *;
+
+// Amounts in tiles (docs/living-ui-rules.md, Money). Tiles share the width evenly; an amount is never cut or shrunk: a tile that does not fit goes to the next line.
+.tiles { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); margin: 0; }
+.tile { flex: 1 1 calc(50% - var(--nx-space-button)); box-sizing: border-box; min-width: max-content; padding: 6px 12px; border-radius: var(--nx-radius-tile);
+  dt { width: 0; min-width: 100%; font-size: 0.8125rem; line-height: 1.25; }
+  dd { margin: 0; font-size: 1.5rem; font-weight: 600; line-height: 1.15; }
+}
+// three beside each other are equally wide, except when a label needs more: it stays on one line
+.small { flex-basis: 26%; padding-block: 5px; dt { width: auto; white-space: nowrap; } dd { font-size: 0.9375rem; line-height: 1.25; } }
+.have { background: var(--nx-money-have-soft); dt { color: var(--nx-money-have-label); } dd { color: var(--nx-money-have); } }
+.due { background: var(--nx-money-due-soft); dt, dd { color: var(--nx-money-due); } }
+.advance { background: var(--nx-money-advance-soft); dt { color: var(--nx-money-advance-label); } dd { color: var(--nx-money-advance); } }
+.collect { background: var(--nx-money-collect-soft); dt { color: var(--nx-money-collect-label); } dd { color: var(--nx-money-collect); } }
+.count { font-variant-numeric: tabular-nums; }
+.none { background: var(--nx-money-none-soft); dt { color: var(--nx-money-none-label); } dd { color: var(--nx-money-none); } }
+
+@media #{$phone} {
+  .tile dd { font-size: 1.25rem; }
+  // the smaller amounts are rows as wide as the card: the label on the left, the amount on the right
+  .small { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--nx-space-heading); padding-block: 10px;
+    dt { flex: 1 1 auto; min-width: 0; white-space: normal; }
+    dd { font-size: 0.9375rem; text-align: end; }
+  }
+}
+@media (forced-colors: active) { .tile { border: 1px solid CanvasText; } }
+@media print { .tile { print-color-adjust: exact; } }

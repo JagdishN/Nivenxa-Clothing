@@ -1,0 +1,184 @@
+@use './line';
+// The Living application frame (docs/living-ui-rules.md, Frame and Layout). Sizes follow the Chess frame; colours and spacing come only from _ui/tokens.ts (--nx-*).
+// Laptop 1200 px and up; tablet 768 to 1199 px; phone below 768 px, or any window under 500 px tall. AppShell.tsx uses the same tablet limits.
+$tablet: '(min-width: 768px) and (max-width: 1199.98px) and (min-height: 500px)';
+$phone: '(max-width: 767.98px), (max-height: 499.98px)';
+$small: '(max-width: 1199.98px), (max-height: 499.98px)';
+$full: 208px;
+$strip: 72px;
+
+.app {
+  --side: #{$full};
+  --head: 56px;
+  --actions: 330px;   // kept free for the language and the avatar
+  position: relative; top: var(--nx-visible-top, 0px); display: grid; grid-template-columns: var(--side) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden;
+  height: 100vh; height: var(--nx-visible-height, 100dvh);
+  background: var(--nx-background); color: var(--nx-text);
+  &[data-mini] { --side: #{$strip}; }
+  &[data-wide] { --line-width: var(--nx-width-wide); }
+}
+.skip {
+  position: absolute; inset-inline-start: 0.5rem; inset-block-start: -4rem; z-index: 100;
+  background: var(--nx-surface); color: var(--nx-text); padding: 0.75rem 1rem; border-radius: 8px; font-weight: 600;
+  &:focus { inset-block-start: 0.5rem; }
+}
+@mixin hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sr { @include hidden; }
+
+// ── menu ──
+.side {
+  position: relative; z-index: 30; box-sizing: border-box; grid-column: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
+  // In a low window the menu can be longer than the window. It then moves on its own (wheel, touch, keyboard focus) without a second scrollbar beside the content's; a soft shadow at
+  // the top or the bottom shows that there is more.
+  scrollbar-width: none;
+  background: linear-gradient(var(--nx-menu) 30%, transparent) top / 100% 32px no-repeat local, linear-gradient(transparent, var(--nx-menu) 70%) bottom / 100% 32px no-repeat local,
+    linear-gradient(var(--nx-shadow), transparent) top / 100% 10px no-repeat scroll, linear-gradient(transparent, var(--nx-shadow)) bottom / 100% 10px no-repeat scroll, var(--nx-menu); border-inline-end: 1px solid var(--nx-border);
+}
+.sideHead { display: flex; align-items: center; justify-content: space-between; gap: 2px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; border-radius: 7px; color: var(--nx-text); text-decoration: none; font-size: 0.9375rem; font-weight: 700; white-space: nowrap; svg { width: 28px; height: 28px; } }
+.collapse, .iconButton {
+  display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; color: var(--nx-text); cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+}
+.side .collapse { width: 36px; }
+.apartment {
+  display: flex; align-items: center; min-height: 44px; padding: 0 10px; border-radius: 7px; color: var(--nx-text); text-decoration: none; font-size: 0.875rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
+  &:hover { background: var(--nx-hover); }
+}
+.list { list-style: none; margin: 0; padding: 0; }
+.nav {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; box-sizing: border-box; padding: 6px 10px; border-radius: 7px; color: var(--nx-text); text-decoration: none; font-size: 0.875rem; font-weight: 500; line-height: 1.25;
+  &:hover { background: var(--nx-hover); }
+  &[data-on] { background: var(--nx-current); color: var(--nx-on-current); font-weight: 700; }
+}
+// only icons: the menu collapsed on a laptop, or the strip on a tablet
+@mixin strip {
+  .sideHead { flex-direction: column; }
+  .collapse { width: 44px; }
+  .brand { min-width: 44px; justify-content: center; }
+  .product, .navLabel { @include hidden; }
+  .nav { justify-content: center; padding: 0; }
+  .apartment { display: none; }
+}
+.app[data-mini] .side { @include strip; }
+.scrim { display: none; }
+
+// ── header ──
+.column { grid-column: 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.top {
+  position: relative; z-index: 20; flex: none; box-sizing: border-box; height: calc(var(--head) + env(safe-area-inset-top, 0px)); padding-block-start: env(safe-area-inset-top, 0px);
+  background: var(--nx-surface); border-block-end: 1px solid var(--nx-border);
+}
+// The content area keeps room for its scrollbar. The header and the footer keep the same room, so that the three have the same middle and the same right line whatever the scrollbar's width.
+// (The account menu is positioned from .top, outside this box, so it is not cut off.)
+.gutter { height: 100%; overflow: hidden; scrollbar-gutter: stable; }
+.topLine { @include line.line; height: 100%; display: flex; align-items: center; gap: 8px; }
+@mixin title { font-family: var(--nx-font); font-size: 1.25rem; font-weight: 600; line-height: 1.25; letter-spacing: 0; color: var(--nx-heading); }
+// The page's own title. It stays where it belongs in the page (first thing in <main>) and is only drawn in the header: position fixed is neither moved nor cut off by the scrolling area.
+// !important because the earlier screens set a size and margins in the element itself.
+.main h1 {
+  @include title;
+  position: fixed; z-index: 21; top: calc(var(--nx-visible-top, 0px) + env(safe-area-inset-top, 0px) + var(--head) / 2); transform: translateY(-50%);
+  // no "left": it keeps the place it has in the content, which is the page's left line
+  max-width: calc(min(100vw - var(--side) - 2 * var(--line-pad), var(--line-width)) - var(--actions));
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin: 0 !important; font-size: 1.25rem !important; overflow-wrap: anywhere;
+}
+// a title with the page's month beside it: the group is drawn in the header instead. No transform here: the open list of months is placed against the window.
+.main [data-page-head] {
+  position: fixed; z-index: 21; top: calc(var(--nx-visible-top, 0px) + env(safe-area-inset-top, 0px)); height: var(--head); display: flex; align-items: center; gap: 12px;
+  max-width: calc(min(100vw - var(--side) - 2 * var(--line-pad), var(--line-width)) - var(--actions));
+  h1 { position: static; transform: none; flex: 0 1 auto; min-width: 0; max-width: none; }
+}
+.noTitle { @include title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app:has(.main h1) .noTitle { display: none; }
+.back { display: none; }
+.topActions { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 8px; }
+// the language and the account: two white pill buttons
+.pill { display: inline-flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box; min-height: 44px; margin: 0; padding: 0 14px; border: 1px solid var(--nx-border); border-radius: 999px; background: var(--nx-surface); color: var(--nx-text); font: inherit; font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  &[aria-expanded='true'] { border-color: var(--nx-current); }
+}
+.accountButton { min-width: 44px; padding-inline-start: 4px; }
+.avatar { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--nx-avatar); color: var(--nx-on-avatar); font-size: 0.9375rem; font-weight: 600; line-height: 1; }
+.accountMore { display: grid; }
+// position fixed (useFloating): the header never cuts it off
+.menu { position: fixed; z-index: 50; box-sizing: border-box; width: min(300px, calc(100vw - 16px)); padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: var(--nx-radius-list); box-shadow: 0 8px 24px var(--nx-shadow); }
+.who { display: grid; gap: 2px; margin-block-end: 4px; padding: 10px 12px; border-radius: 12px; background: var(--nx-tile); font-size: 0.8125rem; line-height: 1.35; color: var(--nx-text-secondary); overflow-wrap: anywhere; strong { font-size: 0.9375rem; font-weight: 600; color: var(--nx-text); } }
+.menuTitle { margin: 0; padding: 6px 12px 2px; font-size: 0.8125rem; font-weight: 600; color: var(--nx-text-secondary); }
+.menuGroup { margin-block-start: 4px; padding-block-start: 4px; border-block-start: 1px solid var(--nx-border); }
+.menuItem {
+  display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 48px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--nx-text); font: inherit; font-size: 0.9375rem; text-align: start; text-decoration: none; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+}
+.menuItem:focus-visible { outline-offset: -3px; }
+
+// ── content: the only part that scrolls ──
+.scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; scroll-padding-block: 16px; }
+// the tabs of a section: a white row from edge to edge under the header, which stays in place like the header (docs/living-ui-rules.md, Tabs of a section)
+.tabsRow { flex: none; position: relative; z-index: 19; background: var(--nx-surface); border-block-end: 1px solid var(--nx-border);
+  > .gutter > :global([data-section-tabs]) { border-block-end: 0; }
+  @media print { display: none; }
+}
+.main {
+  flex: 1 0 auto; width: 100%;
+  &:focus { outline: none; }
+}
+.footFixed { flex: none; background: var(--nx-surface); > footer { overflow: hidden; scrollbar-gutter: stable; } }
+.footEnd { display: none; }
+
+// ── bottom bar and "More" (phone) ──
+.phoneBar { display: none; }
+.phoneLink {
+  position: relative; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; padding: 0 2px; background: none; border: 0; color: var(--nx-text); font: inherit; font-size: 0.75rem; line-height: 1.3; text-decoration: none; cursor: pointer;
+  span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &:focus-visible { outline-offset: -3px; }
+  &[data-on] { font-weight: 700; &::before { content: ''; position: absolute; inset: 0 12% auto; height: 3px; background: var(--nx-current); } }
+}
+.sheet {
+  box-sizing: border-box; margin: auto 0 0; width: 100%; max-width: 100%; max-height: min(88dvh, var(--nx-visible-height, 100dvh)); padding: 0; border: 0; border-radius: var(--nx-radius-card) var(--nx-radius-card) 0 0; background: var(--nx-surface); color: var(--nx-text); overflow-y: auto; overscroll-behavior: contain;
+  &::backdrop { background: var(--nx-scrim); }
+}
+.sheetIn { padding: 8px max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.sheetClose { display: flex; justify-content: flex-end; }
+.sheetHead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-block-end: 4px; background: var(--nx-surface); .apartment { flex: 1; font-size: 1rem; } }
+
+@media #{$small} { .accountRole { display: none; } .accountButton { gap: 4px; padding-inline-end: 10px; } }
+@media #{$tablet} {
+  .app, .app[data-mini] { --side: #{$strip}; --actions: 230px; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 29; background: var(--nx-scrim); }
+  .side { @include strip; width: $strip; }
+  .app[data-over] .side {
+    position: absolute; inset: 0 auto 0 0; width: 264px; box-shadow: 0 0 24px var(--nx-shadow);
+    .sideHead { flex-direction: row; }
+    .product, .navLabel { position: static; width: auto; height: auto; clip-path: none; white-space: normal; }
+    .nav { justify-content: flex-start; padding: 6px 10px; }
+    .apartment { display: flex; }
+  }
+}
+@media #{$phone} {
+  .app, .app[data-mini], .app[data-wide] { --side: 0px; --line-width: 100vw; --actions: 56px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .side, .topLang, .footFixed, .accountMore { display: none; }
+  .accountButton { justify-content: center; padding: 0; border-color: transparent; background: none; }
+  .column { grid-column: 1; }
+  .main h1 { font-size: 1.125rem !important; }
+  .noTitle { font-size: 1.125rem; }
+  .back { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-inline-start: -12px; border-radius: 8px; color: var(--nx-text); &:focus-visible { outline-offset: -3px; } }
+  .app[data-back] .main h1 { margin-inline-start: 36px !important; max-width: calc(100vw - 2 * var(--line-pad) - var(--actions) - 36px); }
+  .footEnd { display: block; flex: none; }
+  .phoneBar { display: flex; box-sizing: border-box; background: var(--nx-surface); border-block-start: 1px solid var(--nx-border); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+}
+// a phone on its side: a lower header and bar leave more room for the content
+@media (max-height: 499.98px) {
+  .app { --head: 48px; }
+  .phoneLink { min-height: 44px; grid-auto-flow: column; align-items: center; justify-content: center; gap: 6px; }
+}
+:global(html[data-nx-keyboard]) .phoneBar, :global(html[data-nx-keyboard]) .footFixed { display: none; }
+
+@media print {
+  .side, .top, .phoneBar, .footEnd, .footFixed, .skip, .scrim { display: none !important; }
+  .app, .column, .scroll { display: block; height: auto; overflow: visible; }
+  .app { background: none; }
+  .main [data-page-head] { position: static; height: auto; max-width: none; }
+  .main h1 { position: static; transform: none; display: block; max-width: none; overflow: visible; margin-block-end: 0.75rem !important; }
+}

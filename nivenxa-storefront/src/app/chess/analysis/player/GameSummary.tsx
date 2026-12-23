@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { accuracyFromEntries } from '@/lib/chess/moveClassification'
-import type { ExplanationTone, GameLesson, GameLessonsRequestBody, GameLessonsResponseBody, QualityMoveEntry } from '@/lib/chess/types'
+import type { ExplanationTone, GameLesson, GameLessonsRequestBody, QualityMoveEntry } from '@/lib/chess/types'
+import { LessonSignInRequired, fetchGameLessons, lessonRequestKey, sharedLessonRequester } from '@/lib/chess/lessonRequests'
 import styles from './Player.module.scss'
 
 export default function GameSummary({
@@ -21,7 +22,7 @@ export default function GameSummary({
   onJumpToPly: (ply: number) => void
 }) {
   const [lessons, setLessons] = useState<GameLesson[]>([])
-  const [lessonsStatus, setLessonsStatus] = useState<'idle' | 'loading' | 'loaded' | 'error'>('idle')
+  const [lessonsStatus, setLessonsStatus] = useState<'idle' | 'loading' | 'loaded' | 'error' | 'signin'>('idle')
 
   const accuracy = accuracyFromEntries(entries)
   const bestCount = entries.filter((e) => e.classification === 'best').length
@@ -37,15 +38,16 @@ export default function GameSummary({
       forColor: perspectiveColor,
       tone,
     }
-    fetch('/api/chess/game-lessons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then((res) => (res.ok ? (res.json() as Promise<GameLessonsResponseBody>) : Promise.reject()))
-      .then((data) => {
+    sharedLessonRequester()
+      .request(lessonRequestKey(body.moves, body.forColor, body.tone), () => fetchGameLessons(body))
+      .then((lessons) => {
         if (cancelled) return
-        setLessons(data.lessons)
+        setLessons(lessons)
         setLessonsStatus('loaded')
       })
-      .catch(() => {
-        if (!cancelled) setLessonsStatus('error')
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setLessonsStatus(err instanceof LessonSignInRequired ? 'signin' : 'error')
       })
     return () => {
       cancelled = true
@@ -77,6 +79,7 @@ export default function GameSummary({
       </div>
 
       {lessonsStatus === 'loading' && <p className={styles.progressNote}>Working out your lessons from this game…</p>}
+      {lessonsStatus === 'signin' && <p className={styles.progressNote}>Sign in to get lessons from this game.</p>}
       {lessonsStatus === 'loaded' && lessons.length > 0 && (
         <div className={styles.lessons}>
           <p className={styles.lessonsHeading}>Your {lessons.length} Lessons From This Game</p>

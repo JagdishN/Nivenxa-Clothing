@@ -1,0 +1,7 @@
+// The white card of Living (docs/living-ui-rules.md, Cards): no border, but a soft shadow. A border is drawn where shadows are not: in print and in high-contrast mode.
+@mixin card { background: var(--nx-surface); border: 0; border-radius: var(--nx-radius-card); box-shadow: var(--nx-shadow-card);
+  @media (forced-colors: active) { border: 1px solid CanvasText; }
+  @media print { border: 1px solid var(--nx-border); box-shadow: none; }
+}
+// The sign before the message of an error (docs/living-ui-rules.md, Colours): red never stands alone. Not read aloud: the message says what is wrong.
+@mixin error-sign { content: '!'; content: '!' / ''; display: inline-grid; place-items: center; box-sizing: border-box; width: 1.2em; height: 1.2em; margin-inline-end: 0.4em; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.85em; font-weight: 700; line-height: 1; vertical-align: -0.05em; }

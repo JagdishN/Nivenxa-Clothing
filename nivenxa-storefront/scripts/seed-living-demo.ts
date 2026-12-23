@@ -65,6 +65,9 @@ function loadEnvLocal() {
 }
 loadEnvLocal()
 
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'write', script: 'seed-living-demo.ts' })
+
 const FLATS = [
   '101', '102', '103', '104', '105',
   '201', '202', '203', '204', '205',

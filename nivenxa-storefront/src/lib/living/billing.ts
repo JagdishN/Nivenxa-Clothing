@@ -20,19 +20,6 @@ export function round2(amount: number): number {
 }
 
 /**
- * e.g. "NXL-2026-09-0102-001" — year/month the payment was made, the flat
- * it was made against, and a per-flat-per-month running count (1-indexed,
- * zero-padded to 3 digits) so two payments from the same flat in the same
- * month get distinct numbers. `sequence` is the caller's job to compute
- * (a count of that flat's payments already in the month) — this function
- * only formats it.
- */
-export function formatReceiptNumber(paymentDate: string, flatNo: string, sequence: number): string {
-  const [year, month] = paymentDate.split('-')
-  return `NXL-${year}-${month}-${flatNo}-${String(sequence).padStart(3, '0')}`
-}
-
-/**
  * Nothing owed (e.g. a fully-credited flat) → paid; nothing paid → unpaid; covers the due (or
  * overpays it) → paid; anything in between → partial. `isBilled` defaults true so every existing
  * caller is unaffected — pass false (no maintenance period at all, or the current one is still

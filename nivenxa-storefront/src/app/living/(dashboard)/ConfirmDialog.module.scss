@@ -1,22 +1,26 @@
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(43, 38, 32, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  z-index: 100;
-}
-
+/* CR-06: a native <dialog> opened with showModal (focus stays inside, Escape closes, focus returns to the opener). The padding sits on .body, not on the
+   dialog, so a click on the shaded area (and only there) has the dialog itself as its target. */
 .dialog {
-  width: 100%;
-  max-width: 22rem;
+  width: min(22rem, calc(100% - 2rem));
+  padding: 0;
   background: var(--living-paper-raised);
+  color: var(--living-ink);
   border: 1px solid var(--living-rule);
   border-radius: var(--living-radius);
   box-shadow: var(--living-shadow);
+
+  &::backdrop {
+    background: var(--nx-scrim);
+  }
+}
+
+.body {
   padding: 1.25rem;
+}
+
+.title {
+  font-size: 1rem;
+  margin: 0 0 0.6rem;
 }
 
 .message {
@@ -60,17 +64,17 @@
   font-weight: 600;
   padding: 0.5rem 0.9rem;
   border-radius: 7px;
-  border: 1px solid var(--living-flag);
-  background: var(--living-flag);
+  border: 1px solid var(--nx-active);
+  background: var(--nx-active);
   color: var(--living-paper-raised);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #8a3527;
-    border-color: #8a3527;
+    opacity: 0.9;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.7;
     cursor: default;
   }

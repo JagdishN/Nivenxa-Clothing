@@ -13,6 +13,8 @@ import sharp from 'sharp'
 const URL_ = process.env.STAGING_SUPABASE_URL
 const PUB = process.env.STAGING_SUPABASE_PUBLISHABLE_KEY
 const SEC = process.env.STAGING_SUPABASE_SECRET_KEY
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'destructive', script: 'verify-account-features.mts' })
 const BASE = process.env.BASE_URL ?? 'http://localhost:3100'
 if (!URL_ || !PUB || !SEC) { console.error('BLOCKED: STAGING_SUPABASE_URL / _PUBLISHABLE_KEY / _SECRET_KEY are not set. Nothing was run.'); process.exit(2) }
 if (process.env.SUPABASE_URL && process.env.SUPABASE_URL !== URL_) { console.error('REFUSING: the app server is not pointed at the same (staging) project.'); process.exit(2) }

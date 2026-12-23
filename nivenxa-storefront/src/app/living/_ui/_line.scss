@@ -1,0 +1,6 @@
+// The one left and right line of a page. The header, the tabs, the content and the footer all use it, so their texts start and end at the same place at every width.
+// --line-pad and --line-width are set in LivingTheme.module.scss (and widened by the frame for wide tables).
+@mixin line {
+  box-sizing: border-box; width: 100%; max-width: calc(var(--line-width) + 2 * var(--line-pad)); margin-inline: auto;
+  padding-inline: max(var(--line-pad), env(safe-area-inset-left, 0px)) max(var(--line-pad), env(safe-area-inset-right, 0px));
+}

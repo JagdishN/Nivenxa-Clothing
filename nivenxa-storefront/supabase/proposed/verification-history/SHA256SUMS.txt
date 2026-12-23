@@ -1,0 +1,4 @@
+15bb1d7f6621ae7d8c96687a0ceb56bd9cd3ed94c56ab2320d2af42da549dd7d *legacy-privilege-hardening-post-deploy-verification.as-installed.sql
+2b9c74a0b33b2383b7afec4494e9c0f3ed249ad61888d40bc27700fd9cc8027b *nxp018-post-deploy-verification.as-installed.sql
+9131ba82717f6b1b92fcf053e5c8d36fa0597c0c31516a02b19f9859d60dfc02 *r51a-post-deploy-verification.as-installed.sql
+331dbae6ddbb8c2d8efd779a3fc7c2171dce00170b3ff599c4ac83121aa59529 *resident-claims-post-deploy-verification.as-installed.sql

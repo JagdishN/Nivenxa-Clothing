@@ -1,7 +1,9 @@
 'use client'
-import { useState, type ReactNode } from 'react'
-import theme from '../LivingTheme.module.scss'
-import styles from './Tabs.module.scss'
+import { useId, useState, type ReactNode } from 'react'
+import Choices from '../_ui/Choices'
+import { ViewRow } from '../_ui/Views'
+import { useT } from '../_ui/LangContext'
+import { COMMON } from '../_ui/text/common'
 
 export interface TabDef {
   id: string
@@ -11,39 +13,22 @@ export interface TabDef {
 }
 
 /**
- * Same underline-tab look as Settings → Tanker Rates (theme.tabRow/tab/tabActive
- * from LivingTheme.module.scss) — reused here rather than a separate style,
- * so every tabbed screen in the dashboard reads as one consistent pattern.
+ * The choices inside one of the earlier pages: a small switch, or the "View" dropdown when there are more than four or they do not fit (Choices.tsx).
  *
- * Plain client-side state, not a ?tab= query param — switching tabs is
- * purely a display concern, not something that needs its own URL (and
- * query-string tab state was explicitly unwanted). The page below still
- * does all its data fetching once, server-side, before handing pre-rendered
- * content for every tab to this component — nothing here ever refetches on
- * switch.
+ * Plain client-side state, not a ?tab= query param: switching is purely a display concern here, not something that needs its own URL (and query-string tab state was explicitly unwanted
+ * on these pages). The page does all its data fetching once, server-side, before handing pre-rendered content for every tab to this component; nothing here refetches on a switch.
  */
-export default function Tabs({ tabs, defaultTab }: { tabs: TabDef[]; defaultTab?: string }) {
-  const [active, setActive] = useState(defaultTab ?? tabs[0]?.id)
-  const activeTab = tabs.find((t) => t.id === active) ?? tabs[0]
-
+/** `actions`: the main action of the page, on the right of the same row (Configuration redesign: Propose a flat change); `label`: what the views are, for a screen reader. */
+export default function Tabs({ tabs, defaultTab, actions, label }: { tabs: TabDef[]; defaultTab?: string; actions?: ReactNode; label?: string }) {
+  const t = useT(COMMON)
+  const [active, setActive] = useState(defaultTab ?? tabs[0]?.id), panel = useId()
+  const activeTab = tabs.find((x) => x.id === active) ?? tabs[0]
   return (
     <div>
-      <div className={theme.tabRow} role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={active === t.id}
-            className={active === t.id ? theme.tabActive : theme.tab}
-            onClick={() => setActive(t.id)}
-          >
-            {t.label}
-            {t.badge !== undefined && <span className={styles.badge}>{t.badge}</span>}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">{activeTab?.content}</div>
+      {actions
+        ? <ViewRow actions={actions}><Choices fixed label={label ?? t('sections')} options={tabs.map(({ id, label: l, badge }) => ({ id, label: l, badge }))} active={activeTab?.id ?? ''} onPick={setActive} panel={panel} /></ViewRow>
+        : <Choices label={label ?? t('sections')} options={tabs.map(({ id, label: l, badge }) => ({ id, label: l, badge }))} active={activeTab?.id ?? ''} onPick={setActive} panel={panel} />}
+      <div role="tabpanel" id={panel} aria-label={activeTab?.label}>{activeTab?.content}</div>
     </div>
   )
 }

@@ -3,12 +3,12 @@ import { PARENT_META_DESCRIPTION, PARENT_META_TITLE, parentStructuredData, seoMe
 import SiteFooter from '@/components/global/SiteFooter'
 import styles from './page.module.scss'
 
-// Brands and apps are separate groups, matching every app footer (src/lib/footerConfig.ts).
+// The home page shows three things: NIVENXA Chess, NIVENXA Living and NIVENXA Technologies, each app with its availability (Living stays "In development" until it is released). NIVENXA Studio is not
+// promoted here; its routes and assets under /studio stay exactly as they are.
 const PARENT_FOOTER_COLUMNS = [
   {
     title: 'Brands',
     links: [
-      { label: 'NIVENXA Studio', href: '/studio/en' },
       { label: 'NIVENXA Technologies', href: '/technologies' },
     ],
   },
@@ -72,7 +72,7 @@ export default function RootPage() {
         <p style={{
           fontSize: 'clamp(14px, 1.8vw, 17px)',
           fontWeight: 400,
-          color: 'rgba(26,26,26,0.55)',
+          color: 'rgba(26,26,26,0.72)',
           letterSpacing: '0.01em',
           lineHeight: 1.5,
           margin: 0,
@@ -94,131 +94,17 @@ export default function RootPage() {
           color: 'rgba(26,26,26,0.70)',
           margin: 0,
         }}>
-          NIVENXA is built around a simple idea — that the things we make,
-          wear, use and build should be considered carefully.
-          We bring this thinking to clothing, technology and every venture
-          we choose to pursue. NIVENXA Studio and NIVENXA Technologies are our
-          brands; NIVENXA Chess and NIVENXA Living are our apps.
+          NIVENXA is built around a simple idea — that the things we make
+          and use should be considered carefully. NIVENXA Chess and
+          NIVENXA Living are our apps; NIVENXA Technologies builds software
+          for businesses.
         </p>
       </section>
 
-      {/* Entity cards */}
+      {/* What we make: two apps and one brand, the same card for each */}
       <section style={{
         padding: 'clamp(38px, 5.5vw, 64px) 40px',
-        maxWidth: '900px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.08)',
-      }}>
-        <p style={{
-          fontSize: '11px',
-          fontWeight: 600,
-          letterSpacing: '0.15em',
-          textTransform: 'uppercase',
-          color: 'rgba(26,26,26,0.40)',
-          margin: '0 0 24px',
-          textAlign: 'center',
-        }}>
-          Our brands
-        </p>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '24px',
-        }}>
-
-          {/* NIVENXA Studio */}
-          <div className={styles.card} style={{
-            background: '#FFFFFF',
-            border: '1px solid #E5DDD5',
-            padding: '36px',
-            display: 'flex',
-            flexDirection: 'column',
-          }}>
-            <p style={{
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '0.18em',
-              textTransform: 'uppercase',
-              color: 'rgba(26,26,26,0.40)',
-              margin: '0 0 16px',
-            }}>
-              Nivenxa Studio
-            </p>
-            <p style={{
-              fontSize: '15px',
-              lineHeight: 1.70,
-              color: 'rgba(26,26,26,0.70)',
-              margin: '0 0 32px',
-              flex: 1,
-            }}>
-              Premium Indian comfortwear. Natural fabrics, considered
-              construction and relaxed silhouettes designed for Indian life.
-            </p>
-            <Link
-              href="/studio/en"
-              style={{
-                display: 'inline-block',
-                fontSize: '13px',
-                fontWeight: 500,
-                color: 'var(--nivenxa-cta-forest, #1C2E1E)',
-                textDecoration: 'none',
-                letterSpacing: '0.02em',
-              }}
-            >
-              Explore Studio <span className={styles.cardCtaArrow}>→</span>
-            </Link>
-          </div>
-
-          {/* NIVENXA Technologies */}
-          <div className={styles.card} style={{
-            background: '#FFFFFF',
-            border: '1px solid #E5DDD5',
-            padding: '36px',
-            display: 'flex',
-            flexDirection: 'column',
-          }}>
-            <p style={{
-              fontSize: '10px',
-              fontWeight: 700,
-              letterSpacing: '0.18em',
-              textTransform: 'uppercase',
-              color: 'rgba(26,26,26,0.40)',
-              margin: '0 0 16px',
-            }}>
-              Nivenxa Technologies
-            </p>
-            <p style={{
-              fontSize: '15px',
-              lineHeight: 1.70,
-              color: 'rgba(26,26,26,0.70)',
-              margin: '0 0 32px',
-              flex: 1,
-            }}>
-              Digital products and technology solutions built with precision
-              for businesses ready to grow.
-            </p>
-            <Link
-              href="/technologies"
-              style={{
-                display: 'inline-block',
-                fontSize: '13px',
-                fontWeight: 500,
-                color: 'var(--nivenxa-cta-forest, #1C2E1E)',
-                textDecoration: 'none',
-                letterSpacing: '0.02em',
-              }}
-            >
-              Explore Technologies <span className={styles.cardCtaArrow}>→</span>
-            </Link>
-          </div>
-
-        </div>
-      </section>
-
-      {/* Apps */}
-      <section style={{
-        padding: 'clamp(38px, 5.5vw, 64px) 40px',
-        maxWidth: '900px',
+        maxWidth: '980px',
         margin: '0 auto',
       }}>
         <p style={{
@@ -226,32 +112,44 @@ export default function RootPage() {
           fontWeight: 600,
           letterSpacing: '0.15em',
           textTransform: 'uppercase',
-          color: 'rgba(26,26,26,0.40)',
+          color: 'rgba(26,26,26,0.66)',
           margin: '0 0 24px',
           textAlign: 'center',
         }}>
-          Our apps
+          What we make
         </p>
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
           gap: '24px',
         }}>
           {[
             {
               name: 'NIVENXA Chess',
+              kind: 'App',
+              status: 'Available',
               text: 'Play, learn and practise chess with plain-language coaching, curated puzzles and tournaments.',
               href: '/chess',
               cta: 'Open NIVENXA Chess',
             },
             {
               name: 'NIVENXA Living',
+              kind: 'App',
+              status: 'In development',
               text: 'Maintenance, water billing and collections for standalone apartment buildings.',
               href: '/living',
-              cta: 'Open NIVENXA Living',
+              cta: 'See NIVENXA Living',
             },
-          ].map((app) => (
-            <div key={app.name} className={styles.card} style={{
+            {
+              name: 'NIVENXA Technologies',
+              kind: 'Brand',
+              status: '',
+              text: 'Business software, AI-enabled systems and digital products.',
+              href: '/technologies',
+              cta: 'Explore Technologies',
+            },
+          ].map((item) => (
+            <div key={item.name} className={styles.card} style={{
               background: '#FFFFFF',
               border: '1px solid #E5DDD5',
               padding: '36px',
@@ -263,11 +161,19 @@ export default function RootPage() {
                 fontWeight: 700,
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
-                color: 'rgba(26,26,26,0.40)',
+                color: 'rgba(26,26,26,0.62)',
+                margin: '0 0 6px',
+              }}>
+                {item.kind}{item.status ? <> · <span style={{ color: item.status === 'Available' ? '#1F6B3A' : '#8A5A12' }}>{item.status}</span></> : null}
+              </p>
+              <h2 style={{
+                fontFamily: 'var(--font-playfair, Georgia, serif)',
+                fontSize: '20px',
+                fontWeight: 400,
                 margin: '0 0 16px',
               }}>
-                {app.name}
-              </p>
+                {item.name}
+              </h2>
               <p style={{
                 fontSize: '15px',
                 lineHeight: 1.70,
@@ -275,10 +181,10 @@ export default function RootPage() {
                 margin: '0 0 32px',
                 flex: 1,
               }}>
-                {app.text}
+                {item.text}
               </p>
               <Link
-                href={app.href}
+                href={item.href}
                 style={{
                   display: 'inline-block',
                   fontSize: '13px',
@@ -288,7 +194,7 @@ export default function RootPage() {
                   letterSpacing: '0.02em',
                 }}
               >
-                {app.cta} <span className={styles.cardCtaArrow}>→</span>
+                {item.cta} <span className={styles.cardCtaArrow}>→</span>
               </Link>
             </div>
           ))}

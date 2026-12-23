@@ -1,6 +1,7 @@
 'use client'
 import { createContext, useContext, useState } from 'react'
 import AuthDrawer from './AuthDrawer'
+import type { Lang } from '@/lib/living/i18n-shared'
 
 export type AuthDrawerMode = 'login' | 'signup'
 
@@ -23,13 +24,16 @@ export function useAuthDrawer(): AuthDrawerContextValue {
  * useAuthDrawer() — no prop-drilling `open`/`onClose` through Server Component
  * pages. Mirrors the storefront's own SignInDrawer + Navbar-held-state
  * pattern, just lifted into context since the triggers here live in more
- * than one Server Component (LivingNav, the landing page's hero + closing CTA).
+ * than one Server Component (the public header and the landing page’s entry cards).
  */
 export default function AuthDrawerProvider({
   children,
   initialMode = null,
   initialRedirect = '/living/home',
+  lang = 'en',
 }: {
+  /** The reader's language, for the drawer's words. */
+  lang?: Lang
   children: React.ReactNode
   /** Set by the landing page when it was reached through an old /living/login link: the drawer starts open. */
   initialMode?: AuthDrawerMode | null
@@ -53,7 +57,7 @@ export default function AuthDrawerProvider({
   return (
     <AuthDrawerContext.Provider value={{ open: (mode, redirectTo) => setState({ mode, redirectTo: redirectTo ?? '/living/home' }) }}>
       {children}
-      <AuthDrawer mode={state?.mode ?? null} redirectTo={state?.redirectTo ?? '/living/home'} onClose={close} />
+      <AuthDrawer mode={state?.mode ?? null} redirectTo={state?.redirectTo ?? '/living/home'} onClose={close} lang={lang} />
     </AuthDrawerContext.Provider>
   )
 }

@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next'
+import path from 'node:path'
 import createNextIntlPlugin from 'next-intl/plugin'
 import { STUDIO_REDIRECTS } from './src/lib/studioRedirects'
 
@@ -15,6 +16,8 @@ const nextConfig: NextConfig = {
   // Next/step controls — it has no equivalent in production, so disabling it
   // costs nothing there and removes a real overlap in dev.
   devIndicators: false,
+  // Lets a second, isolated dev server (synthetic UI testing) use its own build folder so it never shares state with, or disturbs, another dev server. Unset = the normal .next.
+  distDir: process.env.NIVENXA_DIST_DIR || '.next',
   async redirects() {
     // /studio has no page of its own (404); the real entry point is /studio/en. One permanent hop, no chain.
     return [
@@ -34,6 +37,8 @@ const nextConfig: NextConfig = {
     ]
   },
   turbopack: {
+    // Shared platform packages live in ../packages (see tsconfig.json paths). They are plain TypeScript with no dependencies, so the bundler may read them directly.
+    root: path.join(__dirname, '..'),
     resolveAlias: {
       'next-intl/config': './src/i18n/request.ts',
     },

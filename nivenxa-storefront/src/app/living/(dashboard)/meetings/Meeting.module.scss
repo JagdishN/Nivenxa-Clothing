@@ -17,10 +17,6 @@
 }
 
 @media print {
-  :global(header) {
-    display: none;
-  }
-
   .noPrint {
     display: none;
   }

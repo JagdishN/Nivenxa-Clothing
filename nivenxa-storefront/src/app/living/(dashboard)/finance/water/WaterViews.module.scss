@@ -1,0 +1,37 @@
+@use '../../../_ui/screens' as *;
+// The views of Water (docs/living-ui-rules.md, Views of a page). Colours and spacing only from _ui/tokens.ts.
+
+// Meter faults: the health and faults cards on the left, the policy card on the right
+.faultsGrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--nx-space-section); align-items: start; }
+.col { display: flex; flex-direction: column; gap: var(--nx-space-section); min-width: 0; }
+.fault { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-block-start: 12px; padding: 14px 16px; border-radius: var(--nx-radius-row); background: var(--nx-tile);
+  h3 { margin: 0 0 4px; font-size: 1rem; }
+  p { margin: 0 0 4px; }
+}
+.faultText { flex: 1 1 18rem; min-width: 0; }
+.faultButtons { display: flex; flex-wrap: wrap; gap: var(--nx-space-button); }
+.faultFiles { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.files { margin: 4px 0; padding-inline-start: 1.2em; }
+// the file button: a real button look on the label; the file field inside is hidden but keeps the focus, which the label shows
+.fileButton { position: relative; gap: 6px; cursor: pointer;
+  input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  &:focus-within { outline: 2px solid var(--nx-current); outline-offset: 2px; }
+}
+.charges { margin-block-start: var(--nx-space-section); padding-block-start: var(--nx-space-section); border-block-start: 1px solid var(--nx-border);
+  h3 { margin: 0 0 4px; font-size: 1rem; }
+}
+.utility { margin-block-start: var(--nx-space-section); }
+.utilityHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 44px;
+  h3 { margin: 0; font-size: 1rem; }
+}
+.utilityActions { margin-inline-start: auto; }
+
+// Overview of This month: the amber lines under the cards, and the closed Details card
+.warns { list-style: none; margin: 0 0 var(--nx-space-section); padding: 10px 16px; border-radius: var(--nx-radius-row); background: var(--nx-warning-soft); color: var(--nx-warning);
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; }
+}
+
+@media (max-width: 1199.98px) { .faultsGrid { grid-template-columns: minmax(0, 1fr); } }
+@media #{$phone} { .faultButtons { width: 100%; > * { flex: 1 1 auto; } } }
+.due { color: var(--nx-money-due); font-weight: 600; }
+.sub { margin: 0 0 8px; font-size: 1rem; }

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 import {
   FEEDBACK_CATEGORY_EMOJI,
   FEEDBACK_CATEGORY_LABEL,

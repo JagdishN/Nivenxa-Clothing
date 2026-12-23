@@ -53,6 +53,19 @@ export function observationFor(entry: MoveAnalysisEntry): { observation: string;
   return { observation: first, hasMore: !!rest || extras }
 }
 
+/**
+ * Who produced the SHORT line shown in the collapsed card: 'engine' (the engine's own verified analysis or a plain description of the move),
+ * 'ai' (text written by the AI model, after verification) or null (nothing to attribute, e.g. "Explanation unavailable").
+ * A weak grade's collapsed line is the engine's verified downside even when an AI explanation sits behind "Why?", so it is attributed to the engine.
+ */
+export function observationSource(entry: MoveAnalysisEntry): 'engine' | 'ai' | null {
+  if (entry.explanationSource === 'unavailable' || !entry.explanationSource) return null
+  if (entry.explanationSource === 'evidence' || entry.explanationSource === 'facts') return 'engine'
+  if (entry.kind === 'quality' && entry.downside && (entry.classification === 'inaccuracy' || entry.classification === 'mistake' || entry.classification === 'blunder')) return 'engine'
+  return 'ai'
+}
+export const SOURCE_LABEL = { engine: 'Engine analysis', ai: 'AI-generated' } as const
+
 /** "You · White · 5.Nf3" / "TIVVI · Black · 5...Nc6": who played it, the side, and the move number in standard notation. */
 export function moveHeading(entry: { ply: number; color: 'w' | 'b'; san: string }, humanColor: 'w' | 'b', opponentName: string): string {
   const number = Math.floor(entry.ply / 2) + 1

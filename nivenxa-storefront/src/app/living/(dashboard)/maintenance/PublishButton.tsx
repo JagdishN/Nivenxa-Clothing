@@ -1,48 +1,29 @@
 'use client'
 import { useState } from 'react'
-import theme from '../../LivingTheme.module.scss'
-import styles from '../ConfirmDialog.module.scss'
-
-const WARNING =
-  "Publishing makes this billing period visible to every flat mate — they'll see their own share immediately. Please recheck line items, water readings, and ledger entries before continuing. Once a Financial Statement is published for this period later, none of it can be edited anymore, by anyone."
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { LMT } from '@/app/living/_ui/text/legacyMaint'
+import { buttonClass } from '@/app/living/_ui/Button'
+import ConfirmDialog from '../ConfirmDialog'
 
 /**
  * Own modal, not window.confirm() — same reason as every other confirm in
  * this app (see StartPeriodForm/EditPeriodForm/ConfirmSubmitButton):
  * window.confirm() can be silently auto-rejected in some embedded/sandboxed
  * browser contexts, which would make the button look like it does nothing.
+ * CR-06: publishing cannot be undone, so focus starts on Cancel and Enter or a double click cannot publish twice (shared ConfirmDialog).
  */
 export default function PublishButton({ action }: { action: () => Promise<void> }) {
+  const t = translator(LMT, useLang())
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState(false)
-
-  async function handleConfirm() {
-    setPending(true)
-    await action()
-    setPending(false)
-    setOpen(false)
-  }
 
   return (
     <>
-      <button type="button" className={theme.button} onClick={() => setOpen(true)}>
-        Publish
+      <button type="button" className={buttonClass('primary')} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {t('publish')}
       </button>
-      {open && (
-        <div className={styles.overlay} onClick={() => !pending && setOpen(false)}>
-          <div className={styles.dialog} role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <p className={styles.message}>{WARNING}</p>
-            <div className={styles.actions}>
-              <button type="button" className={styles.cancel} disabled={pending} onClick={() => setOpen(false)}>
-                Cancel
-              </button>
-              <button type="button" className={styles.confirm} disabled={pending} onClick={handleConfirm}>
-                {pending ? 'Publishing…' : 'Publish'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog open={open} message={t('publishWarning')} cancelLabel={t('cancel')} confirmLabel={t('publish')} pendingLabel={t('publishing')}
+        onConfirm={action} onClose={() => setOpen(false)} />
     </>
   )
 }

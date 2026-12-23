@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createSessionServerClient } from '@/platform/server/sessionClient'
 
 // ─────────────────────────────────────────────────────────────────────────
 // Distinct from lib/chess/supabase.ts (the secret-key admin client used for
@@ -24,34 +23,10 @@ import { cookies } from 'next/headers'
 
 const CHESS_COOKIE_NAME = 'sb-chess-auth'
 
-function assertConfigured(url: string | undefined, key: string | undefined): asserts url is string {
-  if (!url || !key) {
-    throw new Error(
-      'Nivenxa accounts are not configured — missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.'
-    )
-  }
-}
-
-/** Server Components, Route Handlers, Server Actions — reads/sets the session cookie. */
+/** Server Components, Route Handlers, Server Actions — reads/sets the session cookie. Built by the platform session client, so RLS applies as the signed-in user. */
 export async function createChessServerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  assertConfigured(url, key)
-  const cookieStore = await cookies()
-
-  return createServerClient(url, key!, {
-    cookieOptions: { name: CHESS_COOKIE_NAME },
-    cookies: {
-      getAll() {
-        return cookieStore.getAll()
-      },
-      setAll(cookiesToSet: { name: string; value: string; options?: Parameters<typeof cookieStore.set>[2] }[]) {
-        try {
-          for (const { name, value, options } of cookiesToSet) cookieStore.set(name, value, options ?? {})
-        } catch {
-          // Called from a Server Component during render, where cookies can't be written.
-        }
-      },
-    },
+  return createSessionServerClient({
+    cookieName: CHESS_COOKIE_NAME,
+    notConfiguredMessage: 'Nivenxa accounts are not configured — missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.',
   })
 }

@@ -1,0 +1,88 @@
+@use '../../../_ui/card' as *;
+@use '../../../_ui/screens' as *;
+// Financial report charts. Text uses the page's text colours, never a series colour; gridlines are hairline and recessive.
+.grid2 { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.figure { margin: 0; padding: var(--nx-space-card); @include card; min-width: 0;
+  figcaption { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.5rem; strong { color: var(--nx-heading); font-size: 1rem; } }
+}
+.plot { position: relative; width: 100%; overflow: hidden;
+  svg { display: block; max-width: 100%; touch-action: pan-y; }
+  svg:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: -3px; }
+}
+.grid { stroke: var(--nx-border); stroke-width: 1; }
+.base { stroke: var(--nx-input-border); stroke-width: 1; }
+.cross { stroke: var(--nx-input-border); stroke-width: 1; }
+.hot { fill: var(--nx-tint); }
+.tick { fill: var(--nx-text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.name { fill: var(--nx-text); font-size: 13px; }
+.value { fill: var(--nx-text); font-size: 12px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; margin: 0 0 0.5rem; padding: 0; font-size: 0.875rem; color: var(--nx-text);
+  li { display: inline-flex; align-items: center; gap: 0.4rem; }
+}
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.tip { position: absolute; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 0.15rem; min-width: 200px; max-width: 260px; padding: 0.5rem 0.65rem;
+  background: var(--nx-surface); border: 1px solid var(--nx-border); border-radius: 8px; box-shadow: 0 4px 14px var(--nx-shadow); font-size: 0.8125rem; color: var(--nx-text);
+  span { display: flex; align-items: center; gap: 0.35rem; }
+  i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+}
+.table { margin-top: 0.5rem; summary { cursor: pointer; color: var(--nx-text); font-weight: 600; min-height: 44px; display: flex; align-items: center; } }
+.tiles { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); margin-bottom: 1rem; }
+.tile { padding: 10px 14px; border-radius: 14px; background: var(--nx-tile); display: flex; flex-direction: column; gap: 0.25rem;
+  span { font-size: 0.875rem; color: var(--nx-text-secondary); }
+  strong { font-size: 1.5rem; font-weight: 600; color: var(--nx-heading); }
+  small { font-size: 0.8125rem; color: var(--nx-text-secondary); }
+}
+.statement { th[scope='rowgroup'] { background: var(--nx-background); text-align: left; font-weight: 600; } .note { font-weight: 400; display: block; font-size: 0.8125rem; color: var(--nx-text-secondary); } }
+.tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--nx-border); border-radius: 999px; font-size: 0.75rem; color: var(--nx-text-secondary); white-space: nowrap; }
+.range { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+/* the facts of a source record (package 7j): label above value on a phone, two columns on wider screens */
+.facts { display: grid; gap: 0.5rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin: 0 0 1rem;
+  div { min-width: 0; } dt { font-size: 0.8125rem; color: var(--nx-text-secondary); } dd { margin: 0; color: var(--nx-heading); }
+}
+.srcHead { margin: 1.5rem 0 0.5rem; font-size: 1.125rem; }
+.srcSub { margin: 1rem 0 0.35rem; font-size: 1rem; }
+// a chart card's heading in the shared look (owner design, Reports): the 40 px icon square, the title and its line, a link on the right
+.head { display: flex; flex-direction: row !important; align-items: center; gap: 12px !important; min-width: 0; }
+.names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; strong { color: var(--nx-heading); font-size: 1.0625rem; font-weight: 600; line-height: 1.3; } }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; color: var(--nx-text-secondary); font-size: 0.8125rem; }
+.action { flex: none; font-size: 0.875rem; }
+.bare { margin: 0; min-width: 0; }
+// the frame of Detailed reports (owner design, 23 Dec): the filter card with Show report on the right, the tables in white cards with the shared table style
+// the filter row of Detailed reports (owner review of 10a, 23 Dec): Range, From and To for a custom range, Show by, the Compare switch, then Show report on the right;
+// every control 44 px with its label above, all on one line and lined up at the bottom; on a narrow screen they wrap, Show report last
+.filters { @include card; padding: var(--nx-space-card); margin: 0; }
+.filterRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+.period { width: 19rem; }
+// Month by month | Quarter by quarter, only for a custom range: two parts in one 44 px track, the chosen one white
+.split { display: inline-flex; flex: none; box-sizing: border-box; height: 44px; padding: 4px; border-radius: 8px; background: var(--nx-track); }
+.splitPart { min-width: 44px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--nx-text); font: inherit; font-size: 0.875rem; white-space: nowrap; cursor: pointer;
+  &:hover { background: var(--nx-hover); }
+  &[aria-pressed='true'] { background: var(--nx-surface); font-weight: 600; box-shadow: var(--nx-shadow-tab); }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+}
+.toggle { display: flex; align-items: center; height: 44px; > button { min-height: 44px; font-size: 0.875rem; line-height: 1.25; } }
+.show { margin-inline-start: auto; > * { height: 44px; min-height: 44px; white-space: nowrap; } }
+.card { @include card; padding: var(--nx-space-card); min-width: 0; margin-block-end: var(--nx-space-section); }
+.cardTitle { margin: 0 0 4px; font-size: 1.0625rem; font-weight: 600; color: var(--nx-heading); }
+// the Figures view (owner review of 10a, 23 Dec): each view is one white card and nothing inside it is another card; its tables use the shared table (Table.tsx, plain).
+// The statement keeps its own table for its row groups, in the same look: right-aligned amounts with tabular figures, cell padding so headings never touch, the shared row height.
+.tables { display: grid; gap: var(--nx-space-section); > section { margin: 0; } }
+.scroll { overflow-x: auto; &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; } }
+.statement { font-variant-numeric: tabular-nums;
+  th, td { padding: 8px var(--nx-space-cell-inline); vertical-align: middle; }
+  :is(th, td):first-child { padding-inline-start: 0; } :is(th, td):last-child { padding-inline-end: 0; }
+  th[scope='rowgroup'] { padding-inline: 8px; }
+  td { text-align: end; white-space: nowrap; }
+}
+.half { max-width: 40rem; }
+.srcTop { display: grid; gap: 4px; p { margin: 0; } }
+// Clear filters: a link, shown only when a filter is set
+.clear { display: inline-flex; align-items: center; min-height: 44px; color: var(--nx-active); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; } }
+// one small chip for each filter that is set; its x takes that filter away
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 12px; border-radius: 999px; background: var(--nx-tag-soft); color: var(--nx-text); font-size: 0.875rem; text-decoration: none;
+  &:hover { background: var(--nx-hover); }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+  @media #{$touch} { min-height: 44px; }
+}

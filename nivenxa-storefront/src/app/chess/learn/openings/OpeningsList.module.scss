@@ -316,9 +316,44 @@
   font-size: 0.83rem;
 }
 
+// The single "Start here" lesson above the category groups.
+.startGroup {
+  composes: group;
+  padding-bottom: 0 !important;
+
+  .grid {
+    margin-top: 0.5rem;
+  }
+}
+
+.badgeIndependent,
+.badgeHelp,
+.badgeDone {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid currentColor;
+}
+
+.badgeIndependent {
+  color: #1b5e20;
+}
+
+.badgeHelp {
+  color: #7a4f00;
+  border-style: dashed;
+}
+
+.badgeDone {
+  color: var(--chess-purple);
+}
+
 // ─── Card footer — difficulty tag (left) + a plain "Learn →" CTA (right),
-// matching Basics' own footer row shape. No completion state here (unlike
-// Basics, nothing tracks progress for Openings yet) — this is the same
+// matching Basics' own footer row shape. The completion badge sits in the
+// card's top row (see OpeningsProgress.tsx); this is the same
 // difficulty fact the card already showed, just repositioned into the
 // shared footer layout instead of its own trailing line. ───────────────────
 .cardFooter {

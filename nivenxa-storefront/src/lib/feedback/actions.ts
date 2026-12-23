@@ -1,5 +1,5 @@
 'use server'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 import type { DeviceType, FeedbackApp, FeedbackCategory, FeedbackRating } from './types'
 
 export interface SubmitFeedbackInput {

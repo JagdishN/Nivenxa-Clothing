@@ -1,0 +1,17 @@
+.box {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  z-index: 1100;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(32rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: var(--nx-active);
+  color: var(--nx-on-active);
+  font-weight: 500;
+  box-shadow: 0 10px 30px var(--nx-shadow);
+
+  &[hidden] { display: none; }
+}

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { IconArrowLeft, IconArrowRight } from '@tabler/icons-react'
 import { Link } from '@/i18n/routing'
-import { products } from '@/data/products'
+import { products } from '@/data/studio/products'
 import { writeNavSource } from '@/lib/navSource'
 import styles from './ProductDiscovery.module.css'
 import { formatPrice } from '@/utils/formatPrice'

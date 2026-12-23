@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { submitFeedback } from '@/lib/feedback/actions'
-import { deriveScreenLabel } from '@/lib/feedback/screenLabel'
+import { deriveScreenLabel, type SlugResolver } from '@/lib/feedback/screenLabel'
 import { type FeedbackApp, type FeedbackCategory, type FeedbackRating } from '@/lib/feedback/types'
 import chessStyles from './FeedbackModal.chess.module.scss'
 import livingStyles from './FeedbackModal.living.module.scss'
@@ -56,11 +56,14 @@ export default function FeedbackModal({
   onClose,
   app,
   identity,
+  resolveSlug,
 }: {
   open: boolean
   onClose: () => void
   app: FeedbackApp
   identity?: FeedbackIdentity
+  /** Application-supplied lookup for dynamic [slug] segments (Chess passes its lesson names). The shared modal knows no application's content. */
+  resolveSlug?: SlugResolver
 }) {
   // Same structure, different visual language per app — a shared backend
   // and interaction model doesn't mean identical chrome. Chess gets Chess's
@@ -68,7 +71,7 @@ export default function FeedbackModal({
   const styles = app === 'living' ? livingStyles : chessStyles
 
   const pathname = usePathname()
-  const screenLabel = useMemo(() => deriveScreenLabel(app, pathname ?? '/').label, [app, pathname])
+  const screenLabel = useMemo(() => deriveScreenLabel(app, pathname ?? '/', resolveSlug).label, [app, pathname, resolveSlug])
 
   const [step, setStep] = useState<Step>('form')
   const [category, setCategory] = useState<PickableCategory>('bug')

@@ -10,6 +10,8 @@ for (const line of readFileSync(resolve(process.cwd(), '.env.local'), 'utf8').sp
   const m = line.match(/^([A-Z0-9_]+)=(.*)$/)
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
 }
+import { assertSafeScriptTarget } from './lib/target-guard.cjs'
+assertSafeScriptTarget({ purpose: 'destructive', script: 'measure-activity.ts' })
 const sb = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!)
 
 const bytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v ?? null), 'utf8')

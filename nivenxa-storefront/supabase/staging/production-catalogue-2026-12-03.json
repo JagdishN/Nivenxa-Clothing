@@ -1,0 +1,5420 @@
+{
+ "extracted_at": "2026-12-03T14:44:54.452Z",
+ "note": "Structure only: no row data, no credentials.",
+ "catalogue": {
+  "columns": [
+   {
+    "t": "living_slab_configs",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_requests",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_requests",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "raised_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "raised_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_requests",
+    "c": "resolved_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_requests",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_event_collections",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_event_collections",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "event_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "collected_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": "CURRENT_DATE"
+   },
+   {
+    "t": "living_event_collections",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "recorded_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "event_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "expense_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": "CURRENT_DATE"
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "recorded_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_notices",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_notices",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_notices",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_notices",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_meetings",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_meetings",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "meeting_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "mom_published_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_meetings",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "from_flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "to_flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "transferred_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_advance_transfers",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "month",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "consumption_liters",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "base_rate_per_1000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "slab_config_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "tier_breakdown",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "computed_charge",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "manual_adjustment",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "adjustment_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "adjustment_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "final_charge",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "opening_balance",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "collections",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "expenses",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "closing_balance",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "outstanding_dues",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "published_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_financial_statements",
+    "c": "published_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "analysis_games",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "analysis_games",
+    "c": "local_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "played_on",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "moves",
+    "ty": "jsonb:jsonb",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "move_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "analysis_games",
+    "c": "analysis",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "accuracy_white",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "accuracy_black",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "analysis_games",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "analysis_games",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "source_game_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_expenses",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "expense_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": "CURRENT_DATE"
+   },
+   {
+    "t": "living_expenses",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "recorded_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_expenses",
+    "c": "carry_forward_months",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "carry_forward_remaining",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "resident_flat_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "approved_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "approved_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "is_recurring",
+    "ty": "boolean:bool",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "voided_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "voided_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "is_recurring",
+    "ty": "boolean:bool",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "is_active",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "true"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "expense_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "settled_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "chess_profiles",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_profiles",
+    "c": "consent_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "c": "window_start",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "c": "request_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "tournament_photos",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "tournament_photos",
+    "c": "tournament_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournament_photos",
+    "c": "sort_order",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "tournament_photos",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "chess_games",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "chess_games",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "local_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "move_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "chess_games",
+    "c": "analysis_game_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "started_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "chess_games",
+    "c": "ended_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "puzzle_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "solved",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "attempted_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "time_taken_seconds",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "hints_used",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "wrong_attempts",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "feedback_items",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "feedback_items",
+    "c": "allow_contact",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "feedback_items",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "context",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "screen_width",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "screen_height",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "feedback_items",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "puzzles",
+    "c": "rating",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "puzzles",
+    "c": "popularity",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "puzzles",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "quantity",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "1"
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "purchased_on",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "value",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "tournaments",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "tournaments",
+    "c": "start_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "end_date",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "latitude",
+    "ty": "double precision:float8",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "longitude",
+    "ty": "double precision:float8",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "fide_rated",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "tournaments",
+    "c": "organizer_verified",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "tournaments",
+    "c": "verified",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "tournaments",
+    "c": "is_live",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "tournaments",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "tournaments",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "tournaments",
+    "c": "is_nivenxa_organized",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "tournaments",
+    "c": "results",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "registration_deadline",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "is_cancelled",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "living_inventory_categories",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_inventory_categories",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_categories",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_service_providers",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_service_providers",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_providers",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_providers",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_service_providers",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_flats",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_flats",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "sq_ft",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "share_override",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_flats",
+    "c": "excluded_from_billing",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "living_flats",
+    "c": "merged_into_flat_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "requested_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "requested_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "decided_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "decided_by",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_water_readings",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "month",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "previous_reading",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "current_reading",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "flagged",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "false"
+   },
+   {
+    "t": "living_water_readings",
+    "c": "flagged_since",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "dispute",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "extraction_confidence",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_water_readings",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "effective_from",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "base_rate_per_1000l",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "slabs",
+    "ty": "jsonb:jsonb",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "grace_period_days",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "15"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "escalation_multiplier",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "2"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "rise_threshold_percent",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "20"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "notify_admin_at_streak",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "3"
+   },
+   {
+    "t": "puzzles",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "month",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "uploaded_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "month",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "line_items",
+    "ty": "jsonb:jsonb",
+    "n": "NO",
+    "d": "'[]'::jsonb"
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "published_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "period_end",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "due_date",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_apartments",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_apartments",
+    "c": "flat_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_apartments",
+    "c": "shared_cost_divisor",
+    "ty": "integer:int4",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "opening_cash_balance",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_memberships",
+    "c": "user_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_memberships",
+    "c": "consent_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "advance_payment",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "late_fee",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "previous_due",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_flat_ledger",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_payments",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_payments",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "maintenance_month_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "flat_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "payment_date",
+    "ty": "date:date",
+    "n": "NO",
+    "d": "CURRENT_DATE"
+   },
+   {
+    "t": "living_payments",
+    "c": "recorded_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "effective_from",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "rate_small_5000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "rate_large_10000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "rate_xlarge_25000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "rate_govt_small_5000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_tanker_rates",
+    "c": "rate_govt_large_10000l",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "month",
+    "ty": "date:date",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "small_tanker_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "large_tanker_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "xlarge_tanker_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "majeera_amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "majeera_extra_enabled",
+    "ty": "boolean:bool",
+    "n": "NO",
+    "d": "true"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "majeera_extra_amount",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "govt_small_tanker_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "govt_large_tanker_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "majeera_connection_count",
+    "ty": "integer:int4",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "c": "carried_gap",
+    "ty": "numeric:numeric",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_pending_items",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "amount",
+    "ty": "numeric:numeric",
+    "n": "NO",
+    "d": "0"
+   },
+   {
+    "t": "living_pending_items",
+    "c": "raised_at",
+    "ty": "date:date",
+    "n": "NO",
+    "d": "CURRENT_DATE"
+   },
+   {
+    "t": "living_pending_items",
+    "c": "resolved_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_pending_items",
+    "c": "updated_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_inventory_units",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_inventory_units",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_units",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_service_types",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_service_types",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_types",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_event_categories",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_event_categories",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_categories",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "living_events",
+    "c": "id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": "gen_random_uuid()"
+   },
+   {
+    "t": "living_events",
+    "c": "apartment_id",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "event_date",
+    "ty": "date:date",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "created_by",
+    "ty": "uuid:uuid",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "created_at",
+    "ty": "timestamp with time zone:timestamptz",
+    "n": "NO",
+    "d": "now()"
+   },
+   {
+    "t": "puzzles",
+    "c": "lichess_puzzle_id",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "puzzles",
+    "c": "fen",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "puzzles",
+    "c": "moves",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "admin_response",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "puzzles",
+    "c": "themes",
+    "ty": "ARRAY:_text",
+    "n": "NO",
+    "d": "'{}'::text[]"
+   },
+   {
+    "t": "chess_games",
+    "c": "player_color",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expense_categories",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "role",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "opponent",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "item_name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "tier",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "unit",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "location",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "notes",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "time_control",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_memberships",
+    "c": "consent_policy_version",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "result",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "starting_fen",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "owner_id",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_items",
+    "c": "category",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "variant",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'standard'::text"
+   },
+   {
+    "t": "tournaments",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "country",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "tournament_type",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "contributor_name",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "source",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "location_name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_collections",
+    "c": "method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'cash'::text"
+   },
+   {
+    "t": "living_event_collections",
+    "c": "reference_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "white",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "time_control",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "format",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "top_players",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "prize_pool",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "organizer_name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "black",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "register_url",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "source",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'manual'::text"
+   },
+   {
+    "t": "tournaments",
+    "c": "source_reference",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "event",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_games",
+    "c": "moves_san",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "''::text"
+   },
+   {
+    "t": "analysis_games",
+    "c": "result",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "analysis_games",
+    "c": "starting_fen",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "organizer_whatsapp",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "payment_qr_url",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "payment_qr_source",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "payment_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "comment",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "entry_fee",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournaments",
+    "c": "categories",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'other'::text"
+   },
+   {
+    "t": "living_payments",
+    "c": "reference_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "description",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "paid_to",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_categories",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_payments",
+    "c": "receipt_no",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'cash'::text"
+   },
+   {
+    "t": "living_event_expenses",
+    "c": "reference_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'new'::text"
+   },
+   {
+    "t": "living_service_providers",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_providers",
+    "c": "phone",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_providers",
+    "c": "service_type",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_service_providers",
+    "c": "notes",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "settlement_type",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "priority",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "user_email",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_notices",
+    "c": "title",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_notices",
+    "c": "body",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "flat_no",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "owner_name",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flats",
+    "c": "owner_contact",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "c": "note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "user_role",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "screen_label",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "route",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "title",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "owner_id",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "agenda",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_meetings",
+    "c": "mom",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_profiles",
+    "c": "account_type",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'pending'::text"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "fen",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "analysis_practice_positions",
+    "c": "note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "area",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "requester_email",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_flat_claims",
+    "c": "requester_phone",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "chess_profiles",
+    "c": "consent_policy_version",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "app_version",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "device_type",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "user_agent",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "puzzle_attempts",
+    "c": "outcome",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "category",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "source_image",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "owner_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "description",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_readings",
+    "c": "flagged_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "description",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "reason",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_pending_items",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'pending'::text"
+   },
+   {
+    "t": "feedback_items",
+    "c": "owner",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "paid_to",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'other'::text"
+   },
+   {
+    "t": "living_expenses",
+    "c": "reference_note",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "tournament_photos",
+    "c": "date_key",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournament_photos",
+    "c": "storage_path",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_inventory_units",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournament_photos",
+    "c": "alt",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "''::text"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "escalation_cadence",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'monthly'::text"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "billing_method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "slab_calculation_method",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_service_types",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "tournament_photos",
+    "c": "caption",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "water_billing_method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'standard'::text"
+   },
+   {
+    "t": "living_slab_configs",
+    "c": "slab_calculation_method",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'progressive'::text"
+   },
+   {
+    "t": "living_expenses",
+    "c": "paid_by",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'association'::text"
+   },
+   {
+    "t": "feedback_items",
+    "c": "internal_notes",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_event_categories",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "label",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "category",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_bill_documents",
+    "c": "file_path",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "receipt_path",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "c": "adjustment_reason",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "expense_notes",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "screenshot_path",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "category",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_maintenance_months",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'draft'::text"
+   },
+   {
+    "t": "feedback_items",
+    "c": "app",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_events",
+    "c": "notes",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_expenses",
+    "c": "source",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'manual'::text"
+   },
+   {
+    "t": "living_expenses",
+    "c": "source_ref",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "category",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "feedback_items",
+    "c": "rating",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "name",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "address",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "admin_contact",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "join_code",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_apartments",
+    "c": "flat_split",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'equal'::text"
+   },
+   {
+    "t": "chess_games",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'completed'::text"
+   },
+   {
+    "t": "living_expenses",
+    "c": "void_reason",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "title",
+    "ty": "text:text",
+    "n": "NO",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "description",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   },
+   {
+    "t": "living_requests",
+    "c": "status",
+    "ty": "text:text",
+    "n": "NO",
+    "d": "'open'::text"
+   },
+   {
+    "t": "living_apartments",
+    "c": "payment_instructions",
+    "ty": "text:text",
+    "n": "YES",
+    "d": ""
+   }
+  ],
+  "constraints": [
+   {
+    "t": "puzzles",
+    "name": "puzzles_lichess_puzzle_id_key",
+    "def": "u UNIQUE (lichess_puzzle_id)"
+   },
+   {
+    "t": "puzzles",
+    "name": "puzzles_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_source_check",
+    "def": "c CHECK ((source = ANY (ARRAY['manual'::text, 'imported'::text, 'submitted'::text])))"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_tournament_type_check",
+    "def": "c CHECK ((tournament_type = ANY (ARRAY['International'::text, 'National'::text, 'Local'::text, 'Academy'::text])))"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_apartment_id_flat_no_key",
+    "def": "u UNIQUE (apartment_id, flat_no)"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_merged_into_flat_id_fkey",
+    "def": "f FOREIGN KEY (merged_into_flat_id) REFERENCES living_flats(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_decided_by_fkey",
+    "def": "f FOREIGN KEY (decided_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_requested_by_fkey",
+    "def": "f FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_apartment_id_flat_id_month_key",
+    "def": "u UNIQUE (apartment_id, flat_id, month)"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_apartment_id_effective_from_key",
+    "def": "u UNIQUE (apartment_id, effective_from)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_escalation_cadence_check",
+    "def": "c CHECK ((escalation_cadence = ANY (ARRAY['weekly'::text, 'monthly'::text])))"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_slab_calculation_method_check",
+    "def": "c CHECK ((slab_calculation_method = ANY (ARRAY['progressive'::text, 'whole_consumption'::text])))"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_water_billing_method_check",
+    "def": "c CHECK ((water_billing_method = ANY (ARRAY['standard'::text, 'slab'::text])))"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_uploaded_by_fkey",
+    "def": "f FOREIGN KEY (uploaded_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_apartment_id_month_key",
+    "def": "u UNIQUE (apartment_id, month)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text])))"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_flat_split_check",
+    "def": "c CHECK ((flat_split = ANY (ARRAY['equal'::text, 'weighted'::text])))"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_join_code_key",
+    "def": "u UNIQUE (join_code)"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_flat_id_key",
+    "def": "u UNIQUE (flat_id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_role_check",
+    "def": "c CHECK ((role = ANY (ARRAY['admin'::text, 'treasurer'::text, 'owner'::text])))"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_user_id_key",
+    "def": "u UNIQUE (user_id)"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_maintenance_month_id_flat_id_key",
+    "def": "u UNIQUE (maintenance_month_id, flat_id)"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_amount_check",
+    "def": "c CHECK ((amount > (0)::numeric))"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_method_check",
+    "def": "c CHECK ((method = ANY (ARRAY['cash'::text, 'upi'::text, 'bank_transfer'::text, 'cheque'::text, 'other'::text, 'advance'::text])))"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_recorded_by_fkey",
+    "def": "f FOREIGN KEY (recorded_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_apartment_id_effective_from_key",
+    "def": "u UNIQUE (apartment_id, effective_from)"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_apartment_id_month_key",
+    "def": "u UNIQUE (apartment_id, month)"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['pending'::text, 'resolved'::text])))"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_raised_by_fkey",
+    "def": "f FOREIGN KEY (raised_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['open'::text, 'in_progress'::text, 'resolved'::text])))"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_amount_check",
+    "def": "c CHECK ((amount > (0)::numeric))"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_event_id_fkey",
+    "def": "f FOREIGN KEY (event_id) REFERENCES living_events(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_method_check",
+    "def": "c CHECK ((method = ANY (ARRAY['cash'::text, 'upi'::text, 'bank_transfer'::text, 'cheque'::text, 'other'::text])))"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_recorded_by_fkey",
+    "def": "f FOREIGN KEY (recorded_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_amount_check",
+    "def": "c CHECK ((amount > (0)::numeric))"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_event_id_fkey",
+    "def": "f FOREIGN KEY (event_id) REFERENCES living_events(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_method_check",
+    "def": "c CHECK ((method = ANY (ARRAY['cash'::text, 'upi'::text, 'bank_transfer'::text, 'cheque'::text, 'other'::text])))"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_recorded_by_fkey",
+    "def": "f FOREIGN KEY (recorded_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_from_flat_id_fkey",
+    "def": "f FOREIGN KEY (from_flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_to_flat_id_fkey",
+    "def": "f FOREIGN KEY (to_flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_transferred_by_fkey",
+    "def": "f FOREIGN KEY (transferred_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_adjustment_by_fkey",
+    "def": "f FOREIGN KEY (adjustment_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_apartment_id_flat_id_month_key",
+    "def": "u UNIQUE (apartment_id, flat_id, month)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_slab_config_id_fkey",
+    "def": "f FOREIGN KEY (slab_config_id) REFERENCES living_slab_configs(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_maintenance_month_id_key",
+    "def": "u UNIQUE (maintenance_month_id)"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_published_by_fkey",
+    "def": "f FOREIGN KEY (published_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_owner_id_local_id_key",
+    "def": "u UNIQUE (owner_id, local_id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_result_check",
+    "def": "c CHECK ((result = ANY (ARRAY['1-0'::text, '0-1'::text, '1/2-1/2'::text, '*'::text])))"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_source_check",
+    "def": "c CHECK ((source = ANY (ARRAY['paste'::text, 'pgn-upload'::text, 'manual'::text, 'image-ocr'::text, 'pdf-ocr'::text, 'nivenxa-play'::text])))"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_source_game_id_fkey",
+    "def": "f FOREIGN KEY (source_game_id) REFERENCES analysis_games(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_amount_check",
+    "def": "c CHECK ((amount > (0)::numeric))"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_approved_by_fkey",
+    "def": "f FOREIGN KEY (approved_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_method_check",
+    "def": "c CHECK ((method = ANY (ARRAY['cash'::text, 'upi'::text, 'bank_transfer'::text, 'cheque'::text, 'other'::text])))"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_paid_by_check",
+    "def": "c CHECK ((paid_by = ANY (ARRAY['association'::text, 'resident'::text])))"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_recorded_by_fkey",
+    "def": "f FOREIGN KEY (recorded_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_resident_flat_id_fkey",
+    "def": "f FOREIGN KEY (resident_flat_id) REFERENCES living_flats(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_source_check",
+    "def": "c CHECK ((source = ANY (ARRAY['manual'::text, 'maintenance_sync'::text, 'water_sync'::text])))"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_voided_by_fkey",
+    "def": "f FOREIGN KEY (voided_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_created_by_fkey",
+    "def": "f FOREIGN KEY (created_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_amount_check",
+    "def": "c CHECK ((amount > (0)::numeric))"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_apartment_id_fkey",
+    "def": "f FOREIGN KEY (apartment_id) REFERENCES living_apartments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_expense_id_fkey",
+    "def": "f FOREIGN KEY (expense_id) REFERENCES living_expenses(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_flat_id_fkey",
+    "def": "f FOREIGN KEY (flat_id) REFERENCES living_flats(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_maintenance_month_id_fkey",
+    "def": "f FOREIGN KEY (maintenance_month_id) REFERENCES living_maintenance_months(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_settled_by_fkey",
+    "def": "f FOREIGN KEY (settled_by) REFERENCES auth.users(id)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_settlement_type_check",
+    "def": "c CHECK ((settlement_type = ANY (ARRAY['cash'::text, 'bill_adjustment'::text])))"
+   },
+   {
+    "t": "chess_profiles",
+    "name": "chess_profiles_account_type_check",
+    "def": "c CHECK ((account_type = ANY (ARRAY['adult'::text, 'child'::text])))"
+   },
+   {
+    "t": "chess_profiles",
+    "name": "chess_profiles_pkey",
+    "def": "p PRIMARY KEY (user_id)"
+   },
+   {
+    "t": "chess_profiles",
+    "name": "chess_profiles_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "name": "chess_ai_rate_limits_pkey",
+    "def": "p PRIMARY KEY (user_id)"
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "name": "chess_ai_rate_limits_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_storage_path_key",
+    "def": "u UNIQUE (storage_path)"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_tournament_id_fkey",
+    "def": "f FOREIGN KEY (tournament_id) REFERENCES tournaments(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_analysis_game_id_fkey",
+    "def": "f FOREIGN KEY (analysis_game_id) REFERENCES analysis_games(id) ON DELETE SET NULL"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_moves_san_check",
+    "def": "c CHECK ((length(moves_san) <= 8000))"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_player_color_check",
+    "def": "c CHECK ((player_color = ANY (ARRAY['w'::text, 'b'::text])))"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_result_check",
+    "def": "c CHECK ((result = ANY (ARRAY['1-0'::text, '0-1'::text, '1/2-1/2'::text, '*'::text])))"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'resigned'::text, 'abandoned'::text])))"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_user_id_local_id_key",
+    "def": "u UNIQUE (user_id, local_id)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_hints_used_check",
+    "def": "c CHECK (((hints_used >= 0) AND (hints_used <= 3)))"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_outcome_check",
+    "def": "c CHECK ((outcome = ANY (ARRAY['solved'::text, 'solved_with_hint'::text, 'solution_viewed'::text, 'skipped'::text])))"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_puzzle_id_fkey",
+    "def": "f FOREIGN KEY (puzzle_id) REFERENCES puzzles(id) ON DELETE CASCADE"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_wrong_attempts_check",
+    "def": "c CHECK (((wrong_attempts >= 0) AND (wrong_attempts <= 99)))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_app_check",
+    "def": "c CHECK ((app = ANY (ARRAY['chess'::text, 'living'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_area_check",
+    "def": "c CHECK ((area = ANY (ARRAY['ui'::text, 'ux'::text, 'functional'::text, 'performance'::text, 'content'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_category_check",
+    "def": "c CHECK ((category = ANY (ARRAY['bug'::text, 'improvement'::text, 'usability'::text, 'feature'::text, 'other'::text, 'lesson_check'::text, 'game_check'::text, 'task_check'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_device_type_check",
+    "def": "c CHECK ((device_type = ANY (ARRAY['mobile'::text, 'tablet'::text, 'desktop'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_pkey",
+    "def": "p PRIMARY KEY (id)"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_priority_check",
+    "def": "c CHECK ((priority = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_rating_check",
+    "def": "c CHECK ((rating = ANY (ARRAY['poor'::text, 'okay'::text, 'good'::text, 'excellent'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_status_check",
+    "def": "c CHECK ((status = ANY (ARRAY['new'::text, 'reviewed'::text, 'planned'::text, 'in_progress'::text, 'completed'::text, 'wont_do'::text])))"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_user_id_fkey",
+    "def": "f FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL"
+   }
+  ],
+  "indexes": [
+   {
+    "t": "puzzles",
+    "name": "puzzles_pkey",
+    "def": "CREATE UNIQUE INDEX puzzles_pkey ON public.puzzles USING btree (id)"
+   },
+   {
+    "t": "puzzles",
+    "name": "puzzles_lichess_puzzle_id_key",
+    "def": "CREATE UNIQUE INDEX puzzles_lichess_puzzle_id_key ON public.puzzles USING btree (lichess_puzzle_id)"
+   },
+   {
+    "t": "puzzles",
+    "name": "puzzles_themes_idx",
+    "def": "CREATE INDEX puzzles_themes_idx ON public.puzzles USING gin (themes)"
+   },
+   {
+    "t": "puzzles",
+    "name": "puzzles_rating_idx",
+    "def": "CREATE INDEX puzzles_rating_idx ON public.puzzles USING btree (rating)"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_pkey",
+    "def": "CREATE UNIQUE INDEX living_inventory_items_pkey ON public.living_inventory_items USING btree (id)"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_apartment_idx",
+    "def": "CREATE INDEX living_inventory_items_apartment_idx ON public.living_inventory_items USING btree (apartment_id)"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_pkey",
+    "def": "CREATE UNIQUE INDEX tournaments_pkey ON public.tournaments USING btree (id)"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_verified_start_date_idx",
+    "def": "CREATE INDEX tournaments_verified_start_date_idx ON public.tournaments USING btree (verified, start_date)"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_pkey",
+    "def": "CREATE UNIQUE INDEX living_inventory_categories_pkey ON public.living_inventory_categories USING btree (id)"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_name_key",
+    "def": "CREATE UNIQUE INDEX living_inventory_categories_name_key ON public.living_inventory_categories USING btree (name)"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_pkey",
+    "def": "CREATE UNIQUE INDEX living_service_providers_pkey ON public.living_service_providers USING btree (id)"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_apartment_idx",
+    "def": "CREATE INDEX living_service_providers_apartment_idx ON public.living_service_providers USING btree (apartment_id)"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_pkey",
+    "def": "CREATE UNIQUE INDEX living_flats_pkey ON public.living_flats USING btree (id)"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_apartment_id_flat_no_key",
+    "def": "CREATE UNIQUE INDEX living_flats_apartment_id_flat_no_key ON public.living_flats USING btree (apartment_id, flat_no)"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_apartment_id_idx",
+    "def": "CREATE INDEX living_flats_apartment_id_idx ON public.living_flats USING btree (apartment_id)"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_pkey",
+    "def": "CREATE UNIQUE INDEX living_flat_claims_pkey ON public.living_flat_claims USING btree (id)"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_apartment_id_idx",
+    "def": "CREATE INDEX living_flat_claims_apartment_id_idx ON public.living_flat_claims USING btree (apartment_id, status)"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_pkey",
+    "def": "CREATE UNIQUE INDEX living_water_readings_pkey ON public.living_water_readings USING btree (id)"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_apartment_id_flat_id_month_key",
+    "def": "CREATE UNIQUE INDEX living_water_readings_apartment_id_flat_id_month_key ON public.living_water_readings USING btree (apartment_id, flat_id, month)"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_apartment_month_idx",
+    "def": "CREATE INDEX living_water_readings_apartment_month_idx ON public.living_water_readings USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_flat_idx",
+    "def": "CREATE INDEX living_water_readings_flat_idx ON public.living_water_readings USING btree (flat_id, month DESC)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_pkey",
+    "def": "CREATE UNIQUE INDEX living_slab_configs_pkey ON public.living_slab_configs USING btree (id)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_apartment_id_effective_from_key",
+    "def": "CREATE UNIQUE INDEX living_slab_configs_apartment_id_effective_from_key ON public.living_slab_configs USING btree (apartment_id, effective_from)"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_apartment_id_idx",
+    "def": "CREATE INDEX living_slab_configs_apartment_id_idx ON public.living_slab_configs USING btree (apartment_id, effective_from DESC)"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_pkey",
+    "def": "CREATE UNIQUE INDEX living_bill_documents_pkey ON public.living_bill_documents USING btree (id)"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_apartment_month_idx",
+    "def": "CREATE INDEX living_bill_documents_apartment_month_idx ON public.living_bill_documents USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_pkey",
+    "def": "CREATE UNIQUE INDEX living_maintenance_months_pkey ON public.living_maintenance_months USING btree (id)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_apartment_id_month_key",
+    "def": "CREATE UNIQUE INDEX living_maintenance_months_apartment_id_month_key ON public.living_maintenance_months USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_apartment_id_idx",
+    "def": "CREATE INDEX living_maintenance_months_apartment_id_idx ON public.living_maintenance_months USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_pkey",
+    "def": "CREATE UNIQUE INDEX living_apartments_pkey ON public.living_apartments USING btree (id)"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_join_code_key",
+    "def": "CREATE UNIQUE INDEX living_apartments_join_code_key ON public.living_apartments USING btree (join_code)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_pkey",
+    "def": "CREATE UNIQUE INDEX living_memberships_pkey ON public.living_memberships USING btree (id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_user_id_key",
+    "def": "CREATE UNIQUE INDEX living_memberships_user_id_key ON public.living_memberships USING btree (user_id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_flat_id_key",
+    "def": "CREATE UNIQUE INDEX living_memberships_flat_id_key ON public.living_memberships USING btree (flat_id)"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_apartment_id_idx",
+    "def": "CREATE INDEX living_memberships_apartment_id_idx ON public.living_memberships USING btree (apartment_id)"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_pkey",
+    "def": "CREATE UNIQUE INDEX living_flat_ledger_pkey ON public.living_flat_ledger USING btree (id)"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_maintenance_month_id_flat_id_key",
+    "def": "CREATE UNIQUE INDEX living_flat_ledger_maintenance_month_id_flat_id_key ON public.living_flat_ledger USING btree (maintenance_month_id, flat_id)"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_period_idx",
+    "def": "CREATE INDEX living_flat_ledger_period_idx ON public.living_flat_ledger USING btree (maintenance_month_id)"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_pkey",
+    "def": "CREATE UNIQUE INDEX living_payments_pkey ON public.living_payments USING btree (id)"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_flat_idx",
+    "def": "CREATE INDEX living_payments_flat_idx ON public.living_payments USING btree (flat_id, payment_date DESC)"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_period_flat_idx",
+    "def": "CREATE INDEX living_payments_period_flat_idx ON public.living_payments USING btree (maintenance_month_id, flat_id)"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_pkey",
+    "def": "CREATE UNIQUE INDEX living_tanker_rates_pkey ON public.living_tanker_rates USING btree (id)"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_apartment_id_effective_from_key",
+    "def": "CREATE UNIQUE INDEX living_tanker_rates_apartment_id_effective_from_key ON public.living_tanker_rates USING btree (apartment_id, effective_from)"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_apartment_id_idx",
+    "def": "CREATE INDEX living_tanker_rates_apartment_id_idx ON public.living_tanker_rates USING btree (apartment_id, effective_from DESC)"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_pkey",
+    "def": "CREATE UNIQUE INDEX living_water_supply_costs_pkey ON public.living_water_supply_costs USING btree (id)"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_apartment_id_month_key",
+    "def": "CREATE UNIQUE INDEX living_water_supply_costs_apartment_id_month_key ON public.living_water_supply_costs USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_apartment_month_idx",
+    "def": "CREATE INDEX living_water_supply_costs_apartment_month_idx ON public.living_water_supply_costs USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_pkey",
+    "def": "CREATE UNIQUE INDEX living_pending_items_pkey ON public.living_pending_items USING btree (id)"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_apartment_idx",
+    "def": "CREATE INDEX living_pending_items_apartment_idx ON public.living_pending_items USING btree (apartment_id, status)"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_pkey",
+    "def": "CREATE UNIQUE INDEX living_inventory_units_pkey ON public.living_inventory_units USING btree (id)"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_name_key",
+    "def": "CREATE UNIQUE INDEX living_inventory_units_name_key ON public.living_inventory_units USING btree (name)"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_pkey",
+    "def": "CREATE UNIQUE INDEX living_service_types_pkey ON public.living_service_types USING btree (id)"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_name_key",
+    "def": "CREATE UNIQUE INDEX living_service_types_name_key ON public.living_service_types USING btree (name)"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_pkey",
+    "def": "CREATE UNIQUE INDEX living_event_categories_pkey ON public.living_event_categories USING btree (id)"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_name_key",
+    "def": "CREATE UNIQUE INDEX living_event_categories_name_key ON public.living_event_categories USING btree (name)"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_pkey",
+    "def": "CREATE UNIQUE INDEX living_events_pkey ON public.living_events USING btree (id)"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_apartment_idx",
+    "def": "CREATE INDEX living_events_apartment_idx ON public.living_events USING btree (apartment_id, event_date DESC)"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_pkey",
+    "def": "CREATE UNIQUE INDEX living_requests_pkey ON public.living_requests USING btree (id)"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_apartment_idx",
+    "def": "CREATE INDEX living_requests_apartment_idx ON public.living_requests USING btree (apartment_id, status)"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_pkey",
+    "def": "CREATE UNIQUE INDEX living_event_collections_pkey ON public.living_event_collections USING btree (id)"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_event_idx",
+    "def": "CREATE INDEX living_event_collections_event_idx ON public.living_event_collections USING btree (event_id)"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_pkey",
+    "def": "CREATE UNIQUE INDEX living_event_expenses_pkey ON public.living_event_expenses USING btree (id)"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_event_idx",
+    "def": "CREATE INDEX living_event_expenses_event_idx ON public.living_event_expenses USING btree (event_id)"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_pkey",
+    "def": "CREATE UNIQUE INDEX living_notices_pkey ON public.living_notices USING btree (id)"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_apartment_idx",
+    "def": "CREATE INDEX living_notices_apartment_idx ON public.living_notices USING btree (apartment_id, created_at DESC)"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_pkey",
+    "def": "CREATE UNIQUE INDEX living_meetings_pkey ON public.living_meetings USING btree (id)"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_apartment_idx",
+    "def": "CREATE INDEX living_meetings_apartment_idx ON public.living_meetings USING btree (apartment_id, meeting_date DESC)"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_pkey",
+    "def": "CREATE UNIQUE INDEX living_advance_transfers_pkey ON public.living_advance_transfers USING btree (id)"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_period_idx",
+    "def": "CREATE INDEX living_advance_transfers_period_idx ON public.living_advance_transfers USING btree (maintenance_month_id, created_at DESC)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_pkey",
+    "def": "CREATE UNIQUE INDEX living_water_bill_snapshots_pkey ON public.living_water_bill_snapshots USING btree (id)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_apartment_id_flat_id_month_key",
+    "def": "CREATE UNIQUE INDEX living_water_bill_snapshots_apartment_id_flat_id_month_key ON public.living_water_bill_snapshots USING btree (apartment_id, flat_id, month)"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_apt_month_idx",
+    "def": "CREATE INDEX living_water_bill_snapshots_apt_month_idx ON public.living_water_bill_snapshots USING btree (apartment_id, month)"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_pkey",
+    "def": "CREATE UNIQUE INDEX living_financial_statements_pkey ON public.living_financial_statements USING btree (id)"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_maintenance_month_id_key",
+    "def": "CREATE UNIQUE INDEX living_financial_statements_maintenance_month_id_key ON public.living_financial_statements USING btree (maintenance_month_id)"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_apartment_idx",
+    "def": "CREATE INDEX living_financial_statements_apartment_idx ON public.living_financial_statements USING btree (apartment_id, published_at DESC)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_pkey",
+    "def": "CREATE UNIQUE INDEX analysis_games_pkey ON public.analysis_games USING btree (id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_owner_id_local_id_key",
+    "def": "CREATE UNIQUE INDEX analysis_games_owner_id_local_id_key ON public.analysis_games USING btree (owner_id, local_id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_owner_id_idx",
+    "def": "CREATE INDEX analysis_games_owner_id_idx ON public.analysis_games USING btree (owner_id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_created_at_idx",
+    "def": "CREATE INDEX analysis_games_created_at_idx ON public.analysis_games USING btree (created_at DESC)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_user_id_idx",
+    "def": "CREATE INDEX analysis_games_user_id_idx ON public.analysis_games USING btree (user_id)"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_user_created_idx",
+    "def": "CREATE INDEX analysis_games_user_created_idx ON public.analysis_games USING btree (user_id, created_at DESC, id DESC)"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_pkey",
+    "def": "CREATE UNIQUE INDEX analysis_practice_positions_pkey ON public.analysis_practice_positions USING btree (id)"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_owner_id_idx",
+    "def": "CREATE INDEX analysis_practice_positions_owner_id_idx ON public.analysis_practice_positions USING btree (owner_id)"
+   },
+   {
+    "t": "analysis_practice_positions",
+    "name": "analysis_practice_positions_user_id_idx",
+    "def": "CREATE INDEX analysis_practice_positions_user_id_idx ON public.analysis_practice_positions USING btree (user_id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_pkey",
+    "def": "CREATE UNIQUE INDEX living_expenses_pkey ON public.living_expenses USING btree (id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_period_idx",
+    "def": "CREATE INDEX living_expenses_period_idx ON public.living_expenses USING btree (maintenance_month_id)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_apartment_idx",
+    "def": "CREATE INDEX living_expenses_apartment_idx ON public.living_expenses USING btree (apartment_id, expense_date DESC)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_carry_forward_idx",
+    "def": "CREATE INDEX living_expenses_carry_forward_idx ON public.living_expenses USING btree (apartment_id) WHERE (carry_forward_remaining > 0)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_source_ref_key",
+    "def": "CREATE UNIQUE INDEX living_expenses_source_ref_key ON public.living_expenses USING btree (maintenance_month_id, source_ref) WHERE (source_ref IS NOT NULL)"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_resident_flat_idx",
+    "def": "CREATE INDEX living_expenses_resident_flat_idx ON public.living_expenses USING btree (resident_flat_id) WHERE (resident_flat_id IS NOT NULL)"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_pkey",
+    "def": "CREATE UNIQUE INDEX living_expense_categories_pkey ON public.living_expense_categories USING btree (id)"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_system_name_key",
+    "def": "CREATE UNIQUE INDEX living_expense_categories_system_name_key ON public.living_expense_categories USING btree (name) WHERE (apartment_id IS NULL)"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_apartment_name_key",
+    "def": "CREATE UNIQUE INDEX living_expense_categories_apartment_name_key ON public.living_expense_categories USING btree (apartment_id, name) WHERE (apartment_id IS NOT NULL)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimbursement_settlements_pkey",
+    "def": "CREATE UNIQUE INDEX living_reimbursement_settlements_pkey ON public.living_reimbursement_settlements USING btree (id)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimb_settlements_expense_idx",
+    "def": "CREATE INDEX living_reimb_settlements_expense_idx ON public.living_reimbursement_settlements USING btree (expense_id)"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimb_settlements_flat_idx",
+    "def": "CREATE INDEX living_reimb_settlements_flat_idx ON public.living_reimbursement_settlements USING btree (flat_id)"
+   },
+   {
+    "t": "chess_profiles",
+    "name": "chess_profiles_pkey",
+    "def": "CREATE UNIQUE INDEX chess_profiles_pkey ON public.chess_profiles USING btree (user_id)"
+   },
+   {
+    "t": "chess_ai_rate_limits",
+    "name": "chess_ai_rate_limits_pkey",
+    "def": "CREATE UNIQUE INDEX chess_ai_rate_limits_pkey ON public.chess_ai_rate_limits USING btree (user_id)"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_pkey",
+    "def": "CREATE UNIQUE INDEX tournament_photos_pkey ON public.tournament_photos USING btree (id)"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_storage_path_key",
+    "def": "CREATE UNIQUE INDEX tournament_photos_storage_path_key ON public.tournament_photos USING btree (storage_path)"
+   },
+   {
+    "t": "tournament_photos",
+    "name": "tournament_photos_tournament_idx",
+    "def": "CREATE INDEX tournament_photos_tournament_idx ON public.tournament_photos USING btree (tournament_id, sort_order, created_at)"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_pkey",
+    "def": "CREATE UNIQUE INDEX chess_games_pkey ON public.chess_games USING btree (id)"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_user_id_local_id_key",
+    "def": "CREATE UNIQUE INDEX chess_games_user_id_local_id_key ON public.chess_games USING btree (user_id, local_id)"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_user_started_idx",
+    "def": "CREATE INDEX chess_games_user_started_idx ON public.chess_games USING btree (user_id, started_at DESC, id DESC)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_pkey",
+    "def": "CREATE UNIQUE INDEX puzzle_attempts_pkey ON public.puzzle_attempts USING btree (id)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_puzzle_id_idx",
+    "def": "CREATE INDEX puzzle_attempts_puzzle_id_idx ON public.puzzle_attempts USING btree (puzzle_id)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_user_id_idx",
+    "def": "CREATE INDEX puzzle_attempts_user_id_idx ON public.puzzle_attempts USING btree (user_id)"
+   },
+   {
+    "t": "puzzle_attempts",
+    "name": "puzzle_attempts_user_attempted_idx",
+    "def": "CREATE INDEX puzzle_attempts_user_attempted_idx ON public.puzzle_attempts USING btree (user_id, attempted_at DESC, id DESC)"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_pkey",
+    "def": "CREATE UNIQUE INDEX feedback_items_pkey ON public.feedback_items USING btree (id)"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_app_idx",
+    "def": "CREATE INDEX feedback_items_app_idx ON public.feedback_items USING btree (app, created_at DESC)"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_status_idx",
+    "def": "CREATE INDEX feedback_items_status_idx ON public.feedback_items USING btree (status)"
+   },
+   {
+    "t": "feedback_items",
+    "name": "feedback_items_screen_idx",
+    "def": "CREATE INDEX feedback_items_screen_idx ON public.feedback_items USING btree (app, screen_label)"
+   }
+  ],
+  "policies": [
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK -"
+   },
+   {
+    "t": "living_inventory_items",
+    "name": "living_inventory_items_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_public_read",
+    "def": "SELECT {public} USING true CHECK -"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_service_write",
+    "def": "ALL {public} USING (auth.role() = 'service_role'::text) CHECK (auth.role() = 'service_role'::text)"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_select",
+    "def": "SELECT {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK -"
+   },
+   {
+    "t": "living_inventory_categories",
+    "name": "living_inventory_categories_write",
+    "def": "ALL {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK -"
+   },
+   {
+    "t": "living_service_providers",
+    "name": "living_service_providers_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_flats",
+    "name": "living_flats_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_flat_claims",
+    "name": "living_flat_claims_select",
+    "def": "SELECT {public} USING ((requested_by = auth.uid()) OR ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))) CHECK -"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_admin_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_water_readings",
+    "name": "living_water_readings_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND ((living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = living_owner_flat_id()))) CHECK -"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_slab_configs",
+    "name": "living_slab_configs_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_bill_documents",
+    "name": "living_bill_documents_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_maintenance_months",
+    "name": "living_maintenance_months_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_insert",
+    "def": "INSERT {public} USING - CHECK (created_by = auth.uid())"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_select",
+    "def": "SELECT {public} USING ((id = living_my_apartment_id()) OR (created_by = auth.uid())) CHECK -"
+   },
+   {
+    "t": "living_apartments",
+    "name": "living_apartments_update",
+    "def": "UPDATE {public} USING ((id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK -"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_delete",
+    "def": "DELETE {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK -"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_insert_by_admin",
+    "def": "INSERT {public} USING - CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_insert_self_admin",
+    "def": "INSERT {public} USING - CHECK ((user_id = auth.uid()) AND (role = 'admin'::text) AND (EXISTS ( SELECT 1\n   FROM living_apartments a\n  WHERE ((a.id = living_memberships.apartment_id) AND (a.created_by = auth.uid())))) AND (NOT living_apartment_has_members(apartment_id)))"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_update",
+    "def": "UPDATE {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK -"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_flat_ledger",
+    "name": "living_flat_ledger_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_payments",
+    "name": "living_payments_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_tanker_rates",
+    "name": "living_tanker_rates_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_water_supply_costs",
+    "name": "living_water_supply_costs_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK -"
+   },
+   {
+    "t": "living_pending_items",
+    "name": "living_pending_items_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_select",
+    "def": "SELECT {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK -"
+   },
+   {
+    "t": "living_inventory_units",
+    "name": "living_inventory_units_write",
+    "def": "ALL {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_select",
+    "def": "SELECT {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK -"
+   },
+   {
+    "t": "living_service_types",
+    "name": "living_service_types_write",
+    "def": "ALL {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_select",
+    "def": "SELECT {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK -"
+   },
+   {
+    "t": "living_event_categories",
+    "name": "living_event_categories_write",
+    "def": "ALL {public} USING (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) CHECK (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_events",
+    "name": "living_events_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_insert",
+    "def": "INSERT {public} USING - CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'owner'::text) AND (flat_id = living_owner_flat_id()) AND (raised_by = auth.uid()))"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND ((living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = living_owner_flat_id()))) CHECK -"
+   },
+   {
+    "t": "living_requests",
+    "name": "living_requests_update",
+    "def": "UPDATE {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_event_collections",
+    "name": "living_event_collections_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_event_expenses",
+    "name": "living_event_expenses_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_notices",
+    "name": "living_notices_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_meetings",
+    "name": "living_meetings_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK -"
+   },
+   {
+    "t": "living_advance_transfers",
+    "name": "living_advance_transfers_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_select",
+    "def": "SELECT {public} USING ((apartment_id = living_my_apartment_id()) AND ((living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = living_owner_flat_id()))) CHECK -"
+   },
+   {
+    "t": "living_water_bill_snapshots",
+    "name": "living_water_bill_snapshots_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text)) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = 'admin'::text))"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_financial_statements",
+    "name": "living_financial_statements_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_select",
+    "def": "SELECT {public} USING (apartment_id = living_my_apartment_id()) CHECK -"
+   },
+   {
+    "t": "living_expenses",
+    "name": "living_expenses_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_select",
+    "def": "SELECT {public} USING ((apartment_id IS NULL) OR (apartment_id = living_my_apartment_id())) CHECK -"
+   },
+   {
+    "t": "living_expense_categories",
+    "name": "living_expense_categories_write",
+    "def": "ALL {public} USING ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text]))) CHECK ((apartment_id = living_my_apartment_id()) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))"
+   },
+   {
+    "t": "living_reimbursement_settlements",
+    "name": "living_reimb_settlements_admin_all",
+    "def": "ALL {public} USING (EXISTS ( SELECT 1\n   FROM living_memberships m\n  WHERE ((m.apartment_id = living_reimbursement_settlements.apartment_id) AND (m.user_id = auth.uid()) AND (m.role = ANY (ARRAY['admin'::text, 'treasurer'::text]))))) CHECK (EXISTS ( SELECT 1\n   FROM living_memberships m\n  WHERE ((m.apartment_id = living_reimbursement_settlements.apartment_id) AND (m.user_id = auth.uid()) AND (m.role = ANY (ARRAY['admin'::text, 'treasurer'::text])))))"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_owner",
+    "def": "ALL {public} USING (user_id = auth.uid()) CHECK (user_id = auth.uid())"
+   }
+  ],
+  "triggers": [
+   {
+    "t": "living_memberships",
+    "name": "living_memberships_admin_cap",
+    "def": "CREATE TRIGGER living_memberships_admin_cap BEFORE INSERT OR UPDATE ON public.living_memberships FOR EACH ROW EXECUTE FUNCTION living_enforce_admin_cap()"
+   },
+   {
+    "t": "tournaments",
+    "name": "tournaments_set_updated_at",
+    "def": "CREATE TRIGGER tournaments_set_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
+   },
+   {
+    "t": "analysis_games",
+    "name": "analysis_games_set_updated_at",
+    "def": "CREATE TRIGGER analysis_games_set_updated_at BEFORE UPDATE ON public.analysis_games FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
+   },
+   {
+    "t": "chess_games",
+    "name": "chess_games_set_updated_at",
+    "def": "CREATE TRIGGER chess_games_set_updated_at BEFORE UPDATE ON public.chess_games FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
+   }
+  ],
+  "functions": [
+   {
+    "name": "living_set_reading_note(p_reading_id uuid, p_note text)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_create_apartment(p_name text, p_address text, p_admin_contact text, p_flat_split text)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_join_apartment(p_join_code text, p_flat_no text)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_apartment_has_members(target_apartment_id uuid)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_generate_join_code()",
+    "def": "secdef=false cfg=- anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_owner_flat_id()",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_my_apartment_id()",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_my_role()",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "set_updated_at()",
+    "def": "secdef=false cfg=- anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_reject_claim(p_claim_id uuid)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_enforce_admin_cap()",
+    "def": "secdef=false cfg=- anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_approve_claim(p_claim_id uuid)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_resolve_dispute(p_reading_id uuid, p_status text, p_admin_response text)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_raise_dispute(p_reading_id uuid, p_reason text)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_create_apartment(p_name text, p_address text, p_admin_contact text, p_flat_split text, p_flat_count integer)",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_auto_claim_by_contact()",
+    "def": "secdef=true cfg={search_path=public} anon=true auth=true svc=true"
+   },
+   {
+    "name": "chess_ai_rate_limit_increment(p_user_id uuid, p_limit integer, p_window_seconds integer)",
+    "def": "secdef=true cfg=- anon=true auth=true svc=true"
+   },
+   {
+    "name": "living_record_consent(p_policy_version text)",
+    "def": "secdef=true cfg=- anon=true auth=true svc=true"
+   }
+  ],
+  "tables": [
+   {
+    "name": "puzzles",
+    "def": "rls=false"
+   },
+   {
+    "name": "living_inventory_items",
+    "def": "rls=true"
+   },
+   {
+    "name": "tournaments",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_inventory_categories",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_service_providers",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_flats",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_flat_claims",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_water_readings",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_slab_configs",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_bill_documents",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_maintenance_months",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_apartments",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_memberships",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_flat_ledger",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_payments",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_tanker_rates",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_water_supply_costs",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_pending_items",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_inventory_units",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_service_types",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_event_categories",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_events",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_requests",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_event_collections",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_event_expenses",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_notices",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_meetings",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_advance_transfers",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_water_bill_snapshots",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_financial_statements",
+    "def": "rls=true"
+   },
+   {
+    "name": "analysis_games",
+    "def": "rls=true"
+   },
+   {
+    "name": "analysis_practice_positions",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_expenses",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_expense_categories",
+    "def": "rls=true"
+   },
+   {
+    "name": "living_reimbursement_settlements",
+    "def": "rls=true"
+   },
+   {
+    "name": "chess_profiles",
+    "def": "rls=false"
+   },
+   {
+    "name": "chess_ai_rate_limits",
+    "def": "rls=false"
+   },
+   {
+    "name": "tournament_photos",
+    "def": "rls=true"
+   },
+   {
+    "name": "chess_games",
+    "def": "rls=true"
+   },
+   {
+    "name": "puzzle_attempts",
+    "def": "rls=true"
+   },
+   {
+    "name": "feedback_items",
+    "def": "rls=true"
+   }
+  ],
+  "grants": [
+   {
+    "name": "puzzles",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_inventory_items",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "tournaments",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_inventory_categories",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_service_providers",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_flats",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_flat_claims",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_water_readings",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_slab_configs",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_bill_documents",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_maintenance_months",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_apartments",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_memberships",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_flat_ledger",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_payments",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_tanker_rates",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_water_supply_costs",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_pending_items",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_inventory_units",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_service_types",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_event_categories",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_events",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_requests",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_event_collections",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_event_expenses",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_notices",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_meetings",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_advance_transfers",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_water_bill_snapshots",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_financial_statements",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "analysis_games",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "analysis_practice_positions",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_expenses",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_expense_categories",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "living_reimbursement_settlements",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "chess_profiles",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "chess_ai_rate_limits",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "tournament_photos",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "chess_games",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "puzzle_attempts",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   },
+   {
+    "name": "feedback_items",
+    "def": "anon=DELETE,INSERT,SELECT,TRUNCATE,UPDATE auth=DELETE,INSERT,SELECT,TRUNCATE,UPDATE svc=DELETE,INSERT,SELECT,UPDATE"
+   }
+  ],
+  "buckets": [
+   {
+    "name": "tournament-qr",
+    "def": "public=true size=- mime=-"
+   },
+   {
+    "name": "living-documents",
+    "def": "public=false size=- mime=-"
+   },
+   {
+    "name": "expense-receipts",
+    "def": "public=false size=- mime=-"
+   },
+   {
+    "name": "tournament-photos",
+    "def": "public=false size=- mime=-"
+   },
+   {
+    "name": "feedback-screenshots",
+    "def": "public=false size=- mime=-"
+   }
+  ]
+ }
+}

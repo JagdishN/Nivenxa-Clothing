@@ -6,6 +6,7 @@ import { createChessBrowserClient } from '@/lib/chess/chessSupabaseBrowser'
 import AccountMenu from './AccountMenu'
 import { useChessAuth } from './_auth/ChessAuthProvider'
 import FeedbackModal from '@/components/feedback/FeedbackModal'
+import { resolveChessSlug } from '@/lib/chess/feedbackScreenLabels'
 import styles from './ChessNav.module.scss'
 
 const FEEDBACK_TOOLTIP_SEEN_KEY = 'chess-feedback-tooltip-seen'
@@ -162,6 +163,7 @@ export default function ChessNav() {
         onClose={() => setFeedbackOpen(false)}
         app="chess"
         identity={{ userId, email, role: 'Chess Player' }}
+        resolveSlug={resolveChessSlug}
       />
     </header>
   )

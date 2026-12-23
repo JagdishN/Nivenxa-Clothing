@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { redirect } from '@/i18n/routing'
-import { products } from '@/data/products'
+import { products } from '@/data/studio/products'
 import ProductTile from '@/components/blocks/ProductTile'
 import AnimatedSection from '@/components/ui/AnimatedSection'
 import styles from '../ShopPage.module.scss'

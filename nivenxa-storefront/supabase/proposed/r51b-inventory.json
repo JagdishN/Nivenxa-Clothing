@@ -1,0 +1,79 @@
+{
+ "generated_at": "2026-12-17T11:49:55.979Z",
+ "source_db": "r_b9r",
+ "changes": [
+  {
+   "schema": "public",
+   "table": "living_payments",
+   "policy": "living_payments_select",
+   "before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "after": "(((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))) AND (((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR ((flat_id = ( SELECT public.living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT public.fnd_my_flat_ids(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))",
+   "stored": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager) OR ((flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT fnd_my_flat_ids(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))"
+  },
+  {
+   "schema": "public",
+   "table": "living_flat_ledger",
+   "policy": "living_flat_ledger_select",
+   "before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "after": "(((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))) AND (((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR ((flat_id = ( SELECT public.living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT public.fnd_my_flat_ids(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))",
+   "stored": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager) OR ((flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT fnd_my_flat_ids(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_collections",
+   "policy": "living_event_collections_select",
+   "before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "after": "(((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))) AND (((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR ((flat_id = ( SELECT public.living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT public.fnd_my_flat_ids(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))",
+   "stored": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager) OR ((flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) OR (flat_id IN ( SELECT fnd_my_flat_ids(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))"
+  },
+  {
+   "schema": "public",
+   "table": "living_expenses",
+   "policy": "living_expenses_select",
+   "before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "after": "(((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))) AND ((paid_by <> 'resident'::text) OR ((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR ((resident_flat_id = ( SELECT public.living_owner_flat_id() AS living_owner_flat_id)) OR (resident_flat_id IN ( SELECT public.fnd_my_flat_ids(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))",
+   "stored": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((paid_by <> 'resident'::text) OR ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR ((resident_flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) OR (resident_flat_id IN ( SELECT fnd_my_flat_ids(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids)))))"
+  },
+  {
+   "schema": "public",
+   "table": "living_memberships",
+   "policy": "living_memberships_select",
+   "before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "after": "(((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))) AND ((user_id = ( SELECT auth.uid() AS uid)) OR ((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager))))",
+   "stored": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((user_id = ( SELECT auth.uid() AS uid)) OR ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager))))"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_expense_receipts_select",
+   "before": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT living_my_apartment_id() AS living_my_apartment_id))::text))",
+   "after": "((((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT living_my_apartment_id() AS living_my_apartment_id))::text))) AND (((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) OR (EXISTS ( SELECT 1 FROM public.living_expenses e WHERE (e.receipt_path = objects.name)))))",
+   "stored": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT living_my_apartment_id() AS living_my_apartment_id))::text) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT fnd_is_manager(( SELECT living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager) OR (EXISTS ( SELECT 1\n   FROM living_expenses e\n  WHERE (e.receipt_path = objects.name)))))"
+  }
+ ],
+ "living_flats": {
+  "acl_before": "{postgres=arwdDxtm/postgres,authenticated=arwd/postgres,service_role=arwdDxtm/postgres}",
+  "readable_after": [
+   "id",
+   "apartment_id",
+   "flat_no",
+   "sq_ft",
+   "share_override",
+   "created_at",
+   "excluded_from_billing",
+   "merged_into_flat_id"
+  ],
+  "hidden_after": [
+   "owner_name",
+   "owner_contact"
+  ]
+ },
+ "view": "living_v_flat_contacts",
+ "view_sql": "create view public.living_v_flat_contacts with (security_barrier = true) as\n  select f.apartment_id, f.id as flat_id, f.flat_no, f.owner_name, f.owner_contact\n  from public.living_flats f\n  where f.apartment_id = ( SELECT public.living_my_apartment_id() AS living_my_apartment_id)\n    and (((( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR ( SELECT public.fnd_is_manager(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_is_manager)) or ((f.id = ( SELECT public.living_owner_flat_id() AS living_owner_flat_id)) OR (f.id IN ( SELECT public.fnd_my_flat_ids(( SELECT public.living_my_apartment_id() AS living_my_apartment_id)) AS fnd_my_flat_ids))))",
+ "files": {
+  "r51b-flat-privacy.sql": "2fdcbf067c404080cda4a006a14a80e854f1070ae865c2eae3dba91b4f18ebbd",
+  "r51b-reverse.sql": "f425380a915702c8d422398bbcd8467194c906c5ae7a6d0e8cc912eabc765d63",
+  "r51b-pre-check.sql": "77fd41cfb4ed0db1607a007d871dde27c3a0d75836445307d538c91aac2845b0",
+  "r51b-post-deploy-verification.sql": "60bc245c013f97b3f82acf9a5aab1bc7ac95a5e8e0fcb3b54a7c65909526ccb1"
+ }
+}

@@ -1,96 +1,66 @@
 import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { seoMetadata } from '@/lib/seo'
 import { getLivingSession } from '@/lib/living/auth'
+import { getLang } from '@/lib/living/i18n'
 import { safeLivingRedirectPath } from '@/lib/auth/safeRedirect'
-import AppFooter from '@/components/global/AppFooter/AppFooter'
+import LivingFooter from './_ui/LivingFooter'
 import AuthDrawerProvider from './AuthDrawerProvider'
 import AuthTrigger from './AuthTrigger'
-import LivingNav from './LivingNav'
-import styles from './Landing.module.scss'
+import PublicHeader from './_ui/PublicHeader'
+import Icon, { type IconName } from './_ui/Icon'
+import { START } from './_ui/text/start'
+import { translator } from './_ui/i18n'
+import s from './_ui/Public.module.scss'
 
 // The canonical for /living itself. /living?auth=login and ?redirect=... open the same landing page, so they all name this URL.
 export const metadata = seoMetadata({
   title: 'NIVENXA Living — Built for Standalone Apartments',
-  description:
-    'NIVENXA Living is an app for maintenance, water billing and collections in standalone apartment buildings — without hiring a society management company.',
+  description: 'NIVENXA Living works out monthly maintenance and water bills, records payments and expenses, and gives every resident the same clear figures — for standalone apartment buildings.',
   path: '/living',
 })
 
-const CORE_FLOW = [
-  { label: 'Maintenance calculation' },
-  { label: 'Monthly bills' },
-  { label: 'Expense tracking' },
-  { label: 'Collections' },
-  { label: 'Payment status' },
-  { label: 'Flat-wise ledger' },
-]
+const FEATURES: [IconName, 'f1' | 'f2' | 'f3' | 'f4' | 'f5' | 'f6'][] = [['receipt', 'f1'], ['wrench', 'f2'], ['wallet', 'f3'], ['card', 'f4'], ['history', 'f5'], ['chart', 'f6']]
 
+// One screen that says what Living does, who it is for and how to start, with a clear way in for residents, managers and new apartments.
 export default async function LivingLandingPage({ searchParams }: { searchParams: Promise<{ auth?: string; redirect?: string }> }) {
   const { auth, redirect: redirectParam } = await searchParams
   const session = await getLivingSession()
   // Signed in already: go where they were headed (validated), else the app home.
   if (session) redirect(safeLivingRedirectPath(redirectParam))
+  const lang = await getLang(), t = translator(START, lang)
 
   return (
-    <AuthDrawerProvider initialMode={auth === 'login' ? 'login' : null} initialRedirect={safeLivingRedirectPath(redirectParam)}>
-      <LivingNav />
+    <AuthDrawerProvider initialMode={auth === 'login' ? 'login' : null} initialRedirect={safeLivingRedirectPath(redirectParam)} lang={lang}>
+      <div className={s.page}>
+        <PublicHeader lang={lang} drawer />
+        <main className={s.main} id="main">
+          <p className={s.eyebrow}>{t('heroEyebrow')}</p>
+          <h1 className={s.h1}>{t('heroTitle')}</h1>
+          <p className={s.lead}>{t('heroLead')}</p>
 
-      <section className={styles.hero}>
-        <span className={styles.tagline}>Built for Standalone Apartments</span>
-        <h1 className={styles.title}>Maintenance, water billing and collections — made simple for standalone apartments.</h1>
-        <p className={styles.subtitle}>
-          Manage monthly maintenance, water usage, expenses, payments and resident records in one place. Built for standalone
-          apartment communities managed directly by owners, committee members and apartment staff.
-        </p>
-        <div className={styles.heroActions}>
-          <AuthTrigger mode="signup" className={styles.heroBtnPrimary}>
-            Create Apartment
-          </AuthTrigger>
-          <AuthTrigger mode="login" className={styles.heroBtnGhost}>
-            Login
-          </AuthTrigger>
-        </div>
-      </section>
+          <div className={s.entry}>
+            <section className={s.entryCard} aria-labelledby="e-res"><h2 id="e-res">{t('whoResident')}</h2><p>{t('whoResidentHint')}</p><AuthTrigger mode="login" className={s.btnQuiet}>{t('signIn')}</AuthTrigger></section>
+            <section className={s.entryCard} aria-labelledby="e-man"><h2 id="e-man">{t('whoManager')}</h2><p>{t('whoManagerHint')}</p><AuthTrigger mode="login" className={s.btnQuiet}>{t('signIn')}</AuthTrigger></section>
+            <section className={`${s.entryCard} ${s.entryNew}`} aria-labelledby="e-new"><h2 id="e-new">{t('whoNew')}</h2><p>{t('whoNewHint')}</p><AuthTrigger mode="signup" className={s.btn}>{t('register')}</AuthTrigger></section>
+          </div>
 
-      <section className={styles.section}>
-        <div className={styles.sectionEyebrow}>The problem</div>
-        <h2 className={styles.sectionTitle}>Standalone apartments carry the same headaches as a managed community.</h2>
-        <p className={styles.sectionBody}>
-          A spreadsheet tallied by hand each month. Payments chased one owner at a time. Water meter readings re-typed from scratch,
-          every month, with nothing carried forward — all without the admin overhead or budget to hire it away.
-        </p>
-      </section>
-
-      <section className={styles.section}>
-        <div className={styles.sectionEyebrow}>How it helps</div>
-        <h2 className={styles.sectionTitle}>Upload once, and let the math run itself.</h2>
-        <p className={styles.sectionBody}>
-          Upload your maintenance sheet — we calculate everyone&rsquo;s share. Enter this month&rsquo;s water meter readings — we
-          handle the tiered math and carry last month&rsquo;s number forward automatically. See who&rsquo;s paid and who hasn&rsquo;t,
-          at a glance.
-        </p>
-        <div className={styles.flowGrid}>
-          {CORE_FLOW.map((step, i) => (
-            <div key={step.label} className={styles.flowStep}>
-              <div className={styles.flowNum}>{String(i + 1).padStart(2, '0')}</div>
-              <p className={styles.flowLabel}>{step.label}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={styles.section}>
-        <div className={styles.sectionEyebrow}>Built for standalone, not societies</div>
-        <h2 className={styles.sectionTitle}>No RWA bureaucracy, no per-society sales process.</h2>
-        <p className={styles.sectionBody}>
-          A tool sized for a 5–75 flat building, not a 500-unit complex — three roles, one apartment, everything scoped to it and
-          invisible to anyone outside it.
-        </p>
-      </section>
-
-      {/* Public page only — dashboard pages ((dashboard)/layout.tsx) never
-          render this, so it can't collide with AppNav or any in-app bar. */}
-      <AppFooter app="living" />
+          <div className={s.band}>
+            <section aria-labelledby="h-what">
+              <h2 id="h-what" className={s.h2}>{t('whatTitle')}</h2>
+              <ul className={s.features}>{FEATURES.map(([icon, k]) => <li key={k}><Icon name={icon} /><span>{t(k)}</span></li>)}</ul>
+            </section>
+            <section aria-labelledby="h-how">
+              <h2 id="h-how" className={s.h2}>{t('howTitle')}</h2>
+              <ol className={s.steps}><li>{t('how1')}</li><li>{t('how2')}</li><li>{t('how3')}</li></ol>
+              <h2 className={s.h2} style={{ marginTop: '1.5rem' }}>{t('forTitle')}</h2>
+              <p className={s.forBox}>{t('forBody')}</p>
+              <p className={s.hint} style={{ marginTop: '0.75rem' }}><Link href="/living/terms">{t('terms')}</Link> · <Link href="/living/privacy">{t('privacy')}</Link></p>
+            </section>
+          </div>
+        </main>
+        <LivingFooter lang={lang} apps />
+      </div>
     </AuthDrawerProvider>
   )
 }

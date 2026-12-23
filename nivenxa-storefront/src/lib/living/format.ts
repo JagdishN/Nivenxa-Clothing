@@ -1,4 +1,7 @@
 import type { PaymentMethod, PaymentStatus } from './types'
+import type { Lang } from './i18n-shared'
+import { dayInZone, nextDay } from './zoneDates'
+import { DATE_LOCALE, fmtWord } from './formatText'
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
 const currencyFormatterCompact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
@@ -12,17 +15,24 @@ export function formatCurrencyCompact(amount: number): string {
   return currencyFormatterCompact.format(amount)
 }
 
-/** "Today, 10:42 AM" / "Yesterday, 3:15 PM" / "12 Sep, 6:05 PM" — Recent Activity's timestamp, from a real created_at (not a user-editable date field). */
-export function formatActivityTimestamp(iso: string): string {
-  const d = new Date(iso)
-  const now = new Date()
-  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })
-  const isSameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  if (isSameDay(d, now)) return `Today, ${time}`
-  const yesterday = new Date(now)
-  yesterday.setDate(yesterday.getDate() - 1)
-  if (isSameDay(d, yesterday)) return `Yesterday, ${time}`
-  return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${time}`
+/** "20 Dec 2026, 10:42 am" of a recorded instant, in the apartment's zone (region.ts). When the zone is not known the time is UTC and says so; the server's own zone is never used. */
+export function formatInstant(iso: string, zone: string | null, lang: Lang = 'en'): string {
+  const d = new Date(iso), timeZone = zone ?? 'UTC'
+  const text = `${d.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric', timeZone })}, ${d.toLocaleTimeString(DATE_LOCALE[lang], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone })}`
+  return zone ? text : `${text} UTC`
+}
+
+/**
+ * "Today, 10:42 AM" / "Yesterday, 3:15 PM" / "12 Sep, 6:05 PM" — Recent Activity's timestamp, from a real created_at. `today` is the apartment's day as the database gives it (getApartmentToday) and
+ * `zone` the apartment's zone, so "Today" means today in the apartment (RV-13).
+ */
+export function formatActivityTimestamp(iso: string, lang: Lang, zone: string | null, today: string): string {
+  if (!zone) return formatInstant(iso, null, lang)
+  const d = new Date(iso), day = dayInZone(d, zone)
+  const time = d.toLocaleTimeString(DATE_LOCALE[lang], { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: zone })
+  if (day === today) return fmtWord(lang, 'today', { time })
+  if (nextDay(day) === today) return fmtWord(lang, 'yesterday', { time })
+  return `${d.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric', timeZone: zone })}, ${time}`
 }
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -34,8 +44,9 @@ const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   advance: 'Advance',
 }
 
-export function formatPaymentMethod(method: PaymentMethod): string {
-  return PAYMENT_METHOD_LABELS[method]
+/** The method's name; in Telugu or Hindi when a language is given (English stays the default for callers not yet translated). */
+export function formatPaymentMethod(method: PaymentMethod, lang: Lang = 'en'): string {
+  return lang === 'en' || !(method in PAYMENT_METHOD_LABELS) ? PAYMENT_METHOD_LABELS[method] : fmtWord(lang, method)
 }
 
 const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
@@ -45,8 +56,8 @@ const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   not_billed: 'Not billed',
 }
 
-export function formatPaymentStatus(status: PaymentStatus): string {
-  return PAYMENT_STATUS_LABELS[status]
+export function formatPaymentStatus(status: PaymentStatus, lang: Lang = 'en'): string {
+  return lang === 'en' || !(status in PAYMENT_STATUS_LABELS) ? PAYMENT_STATUS_LABELS[status] : fmtWord(lang, status)
 }
 
 /**
@@ -60,9 +71,20 @@ export function formatPaymentStatus(status: PaymentStatus): string {
 export function formatBalanceMeaning(
   balance: number,
   reimbursementOwed: number,
-  options: { audience?: 'resident' | 'admin'; subjectLabel?: string } = {}
+  options: { audience?: 'resident' | 'admin'; subjectLabel?: string; lang?: Lang } = {}
 ): string {
-  const { audience = 'admin', subjectLabel = 'resident' } = options
+  const { audience = 'admin', lang = 'en' } = options
+  const subjectLabel = options.subjectLabel ?? (lang === 'en' ? 'resident' : fmtWord(lang, 'resident'))
+  if (lang !== 'en') {
+    // the same meaning as the English branch below, in the reader's language
+    const owesL = (amount: number) => audience === 'resident' ? fmtWord(lang, 'owesYou', { amount: formatCurrency(amount) }) : fmtWord(lang, 'owesSubject', { who: subjectLabel, amount: formatCurrency(amount) })
+    const tail = reimbursementOwed > 0.005 ? ` · ${owesL(reimbursementOwed)}` : ''
+    if (Math.abs(balance) < 0.005) return `${fmtWord(lang, 'statusPaid')}${tail}`
+    if (balance > 0) return `${fmtWord(lang, 'amountDue', { amount: formatCurrency(balance) })}${tail}`
+    const adv = formatCurrency(Math.abs(balance))
+    if (reimbursementOwed > 0.005) return `${fmtWord(lang, 'statusPaid')} · ${owesL(Math.abs(balance) + reimbursementOwed)} ${fmtWord(lang, 'owesBreakdown', { advance: adv, reimbursement: formatCurrency(reimbursementOwed) })}`
+    return fmtWord(lang, 'advanceAvailable', { amount: adv })
+  }
   // A reimbursement still owed is shown next to the bill status whenever there is one — a flat
   // whose bill was netted to ₹0 against a reimbursement must not just read "Paid" and hide the
   // balance the association still owes it.
@@ -83,9 +105,9 @@ export function formatBalanceMeaning(
   return `Advance available ${magnitude}`
 }
 
-export function formatMonthLabel(monthDateString: string): string {
+export function formatMonthLabel(monthDateString: string, lang: Lang = 'en'): string {
   const date = new Date(monthDateString + (monthDateString.length === 7 ? '-01' : ''))
-  return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  return date.toLocaleDateString(DATE_LOCALE[lang], { month: 'long', year: 'numeric' })
 }
 
 /** First-of-month `YYYY-MM-01` for `date` — the shape every living_* table's `month` column uses. */
@@ -111,12 +133,12 @@ export function monthBefore(monthKey: string): string {
  * a calendar month. Drops the repeated year when both dates fall in the
  * same one.
  */
-export function formatPeriodLabel(periodStart: string, periodEnd: string): string {
+export function formatPeriodLabel(periodStart: string, periodEnd: string, lang: Lang = 'en'): string {
   const start = new Date(periodStart)
   const end = new Date(periodEnd)
   const sameYear = start.getFullYear() === end.getFullYear()
-  const startLabel = start.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })
-  const endLabel = end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  const startLabel = start.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' })
+  const endLabel = end.toLocaleDateString(DATE_LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' })
   return `${startLabel} – ${endLabel}`
 }
 

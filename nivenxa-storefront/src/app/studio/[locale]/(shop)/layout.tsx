@@ -1,8 +1,8 @@
-import Navbar from '@/components/global/Navbar'
+import Navbar from '@/components/studio/Navbar'
 import SiteFooter from '@/components/global/SiteFooter'
 import PageShell from '@/components/global/PageShell'
-import CookieConsentBanner from '@/components/global/CookieConsentBanner'
-import CartDrawerMount from '@/components/global/CartDrawer/CartDrawerMount'
+import CookieConsentBanner from '@/components/studio/CookieConsentBanner'
+import CartDrawerMount from '@/components/studio/CartDrawer/CartDrawerMount'
 
 export default async function ShopLayout({
   children,

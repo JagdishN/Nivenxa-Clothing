@@ -1,34 +1,17 @@
-// Native <details>/<summary> as the "Add Flats" action — a real disclosure,
-// not a fake tab. No JS needed to toggle it; the summary is styled to read
-// as a button rather than a native marker/triangle.
-.addFlats {
-  margin-bottom: 1.5rem;
+@use '../../_ui/screens' as *;
+// Apartment setup (Prompt C, owner design "Configuration · Apartment setup", 23 Dec): one card with line tabs; its table, settings and requests. Colours only from _ui/tokens.ts.
+.none { color: var(--nx-text-secondary); }
+.muted { color: var(--nx-text-secondary); font-size: 0.875rem; }
+.end { display: flex; justify-content: flex-end; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-block-end: var(--nx-space-field); font-weight: 600; font-size: 0.875rem; }
+// the common split: each setting a row with its text and Change on the right
+.settings { display: grid; gap: 0; }
+.setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-block: 16px; border-block-end: 1px solid var(--nx-line);
+  &:last-child { border-block-end: 0; padding-block-end: 0; }
+  @media #{$phone} { flex-direction: column; align-items: stretch; }
 }
-
-.addFlatsSummary {
-  list-style: none;
-  cursor: pointer;
-
-  &::-webkit-details-marker {
-    display: none;
-  }
+.settingText { min-width: 0; max-width: 46rem;
+  h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--nx-heading); }
+  p { margin: 0 0 4px; font-size: 0.875rem; color: var(--nx-text-secondary); }
 }
-
-.addFlatsPanel {
-  margin-top: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.flatRowView td {
-  vertical-align: middle;
-}
-
-.editForm {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  align-items: flex-end;
-  padding: 0.75rem 0.25rem;
-}
+.value { color: var(--nx-text) !important; strong { color: var(--nx-heading); font-variant-numeric: tabular-nums; } }

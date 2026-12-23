@@ -1,20 +1,31 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { requireMembership } from '@/lib/living/auth'
-import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
+import { getLang } from '@/lib/living/i18n'
+import { monthParam } from '../finance/shared'
+import BillsList from './BillsList'
+import { FILTERS, type Filter } from '@/lib/living/billsView'
+import { formatBalanceMeaning, formatCurrency, formatMonthLabel, formatPaymentStatus, formatPeriodLabel } from '@/lib/living/format'
 import { computeBillForFlat, getApartmentReimbursementsDue, getBillableFlats, getCurrentMaintenancePeriod, getFlats, getRelevantWaterMonth } from '@/lib/living/queries'
 import type { PaymentStatus } from '@/lib/living/types'
+import { translator } from '@/app/living/_ui/i18n'
+import { LH } from '@/app/living/_ui/text/legacyHome'
+import { LM } from '@/app/living/_ui/text/legacyMoney'
 import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
+import { StatCard, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import Button, { ButtonLink } from '@/app/living/_ui/Button'
+import Choices from '@/app/living/_ui/Choices'
+import Kit from '@/app/living/_ui/Kit'
+import { Empty, PageTop, Stack } from '@/app/living/_ui/PageTop'
+import Table from '@/app/living/_ui/Table'
+import s from '@/app/living/_ui/ui.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 type QuickFilter = 'all' | 'unpaid' | 'partial' | 'paid' | 'advance' | 'reimbursement_due'
 
-function statusPillClass(status: PaymentStatus): string {
-  if (status === 'paid') return theme.pillOk
-  if (status === 'partial') return theme.pillBrass
-  if (status === 'not_billed') return theme.pill
-  return theme.pillFlag
-}
+const STATUS_TONE: Record<string, Tone> = { paid: 'ok', partial: 'warn', not_billed: 'neutral' }
 
 /** Adjustments nets Late fee + Previous due − Advance − Reimbursement credit into one figure — same
  * components computeBillForFlat already nets into total_due, just surfaced as one column instead of
@@ -39,16 +50,24 @@ function filterHref(filter: QuickFilter, q: string): string {
  * standalone row here — their charges are folded into whichever flat
  * getBillableFlats() says they belong to (see queries.ts).
  */
-export default async function LivingBillsPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string }> }) {
-  const { q: qParam, filter: filterParam } = await searchParams
+export default async function LivingBillsPage({ searchParams }: { searchParams: Promise<{ q?: string; filter?: string; show?: string; month?: string; tab?: string }> }) {
+  const sp = await searchParams
+  const { q: qParam, filter: filterParam } = sp
+  // With the finance module the list shows the published bills only (the older version below recalculates from the legacy tables).
+  if ((await currentFinanceMode()) === 'new') {
+    const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+    const show = String(sp.show ?? sp.tab ?? 'all') as Filter, today = await getApartmentToday(supabase, apartment.id)
+    return <BillsList supabase={supabase} apartmentId={apartment.id} month={monthParam(sp.month, today)} today={today} filter={FILTERS.includes(show) ? show : 'all'} q={String(sp.q ?? '').trim().slice(0, 20)} lang={await getLang()} />
+  }
   const q = (qParam ?? '').trim()
   const validFilters: QuickFilter[] = ['unpaid', 'partial', 'paid', 'advance', 'reimbursement_due']
   const filter: QuickFilter = validFilters.includes(filterParam as QuickFilter) ? (filterParam as QuickFilter) : 'all'
 
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LH, lang), tm = translator(LM, lang)
   const [allFlats, maintenanceMonth] = await Promise.all([getFlats(supabase, apartment.id), getCurrentMaintenancePeriod(supabase, apartment.id)])
   const flats = getBillableFlats(allFlats)
-  const month = getRelevantWaterMonth(maintenanceMonth, monthKeyFor(new Date()))
+  const month = getRelevantWaterMonth(maintenanceMonth, await getApartmentToday(supabase, apartment.id))
 
   const [bills, reimbursementsDue] = await Promise.all([
     Promise.all(flats.map((flat) => computeBillForFlat(supabase, apartment, flat, month, { allFlats, maintenanceMonth }))),
@@ -120,175 +139,49 @@ export default async function LivingBillsPage({ searchParams }: { searchParams: 
   })
 
   return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div>
-          <h1 className={theme.heading} style={{ fontSize: '1.6rem', margin: 0 }}>
-            {formatMonthLabel(month)} Bills
-          </h1>
-          <p className={theme.muted} style={{ marginTop: '0.3rem' }}>
-            {maintenancePeriod ? (
-              <>Maintenance period: {formatPeriodLabel(maintenancePeriod.start, maintenancePeriod.end)}</>
-            ) : (
-              <>No maintenance period started yet</>
-            )}
-            {' · '}Water billing: {formatMonthLabel(month)}
-            {apartment.shared_cost_divisor && (
-              <span
-                className={theme.infoIcon}
-                title={`Common costs (maintenance + water supply) are split using a divisor of ${apartment.shared_cost_divisor}, set in Setup — not the raw flat count (${flats.length}).`}
-              >
-                i
-              </span>
-            )}
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.6rem' }}>
-          <Link href="/living/payments" className={theme.buttonGhost}>
-            Record payments
-          </Link>
-          <Link href="/api/living/bills/export" className={theme.buttonGhost} prefetch={false}>
-            Download bills (.xlsx)
-          </Link>
-        </div>
-      </div>
+    <Kit>
+      <PageTop title={navTitle(lang, 'bills')} line={t('billsFor', { month: formatMonthLabel(month, lang) })} help={<>
+        <p>{maintenancePeriod ? t('maintenancePeriodIs', { period: formatPeriodLabel(maintenancePeriod.start, maintenancePeriod.end, lang) }) : t('noPeriodYet')}</p>
+        <p>{t('waterBillingIs', { month: formatMonthLabel(month, lang) })}</p>
+        {apartment.shared_cost_divisor ? <p>{t('divisorNote', { divisor: apartment.shared_cost_divisor, flats: flats.length })}</p> : null}
+      </>}>
+        <ButtonLink href="/living/payments">{t('recordPayments')}</ButtonLink>
+        <ButtonLink file href="/api/living/bills/export">{t('downloadBills')}</ButtonLink>
+      </PageTop>
 
       {flats.length === 0 ? (
-        <div className={theme.card} style={{ marginTop: '1.5rem' }}>
-          <p className={theme.muted}>Add flats in Setup first.</p>
-        </div>
+        <Empty icon="users" text={tm('addFlatsFirst')} />
       ) : (
-        <>
-          <div className={homeStyles.grid} style={{ marginTop: '1.5rem' }}>
-            <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total maintenance</div>
-              <div className={homeStyles.statValue}>{formatCurrency(totals.maintenance)}</div>
-            </div>
-            <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total water</div>
-              <div className={homeStyles.statValue}>{formatCurrency(totals.water)}</div>
-            </div>
-            <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Previous dues</div>
-              <div className={`${homeStyles.statValue} ${totals.previousDue > 0 ? theme.warnText : ''}`}>{formatCurrency(totals.previousDue)}</div>
-            </div>
-            <div className={theme.card}>
-              <div className={homeStyles.statLabel}>Total amount due</div>
-              <div className={homeStyles.statValue}>{formatCurrency(totals.total)}</div>
-            </div>
+        <Stack>
+          <div className={s.cards}>
+            <StatCard label={t('totalMaintenance')} value={formatCurrency(totals.maintenance)} />
+            <StatCard label={t('totalWater')} value={formatCurrency(totals.water)} />
+            <StatCard label={t('previousDues')} value={formatCurrency(totals.previousDue)} />
+            <StatCard label={t('totalAmountDue')} value={formatCurrency(totals.total)} />
           </div>
 
-          <div className={theme.filterBar}>
-            <form method="GET" className={theme.searchForm}>
+          <div className={s.filterBar}>
+            <Choices label={t('filtersLabel')} caption={t('filterCaption')} active={filter} options={[{ id: 'all', label: t('filterAll'), href: filterHref('all', q) }, { id: 'unpaid', label: t('filterUnpaid'), href: filterHref('unpaid', q) }, { id: 'partial', label: t('filterPartial'), href: filterHref('partial', q) }, { id: 'paid', label: t('filterPaid'), href: filterHref('paid', q) }, { id: 'advance', label: t('filterAdvance'), href: filterHref('advance', q) }, { id: 'reimbursement_due', label: t('filterReimbursement'), href: filterHref('reimbursement_due', q) }]} />
+            <form method="GET" className={s.toolbar} role="search">
               <input type="hidden" name="filter" value={filter} />
-              <input type="search" name="q" defaultValue={q} placeholder="Search flat / owner" className={theme.searchInput} />
-              <button type="submit" className={theme.buttonGhost}>
-                Search
-              </button>
+              <input type="search" name="q" defaultValue={q} placeholder={tm('searchFlatOwner')} aria-label={tm('searchFlatOwner')} className={s.input} />
+              <Button type="submit">{tm('search')}</Button>
             </form>
-            <Link href={filterHref('all', q)} className={filter === 'all' ? theme.filterChipActive : theme.filterChip}>
-              All
-            </Link>
-            <Link href={filterHref('unpaid', q)} className={filter === 'unpaid' ? theme.filterChipActive : theme.filterChip}>
-              Unpaid
-            </Link>
-            <Link href={filterHref('partial', q)} className={filter === 'partial' ? theme.filterChipActive : theme.filterChip}>
-              Partially Paid
-            </Link>
-            <Link href={filterHref('paid', q)} className={filter === 'paid' ? theme.filterChipActive : theme.filterChip}>
-              Paid
-            </Link>
-            <Link href={filterHref('advance', q)} className={filter === 'advance' ? theme.filterChipActive : theme.filterChip}>
-              Advance
-            </Link>
-            <Link href={filterHref('reimbursement_due', q)} className={filter === 'reimbursement_due' ? theme.filterChipActive : theme.filterChip}>
-              Reimbursement Due
-            </Link>
           </div>
 
-          <div className={theme.card}>
-            <div className={theme.tableScroll}>
-              <table className={theme.table}>
-                <thead>
-                  <tr>
-                    <th>Flat</th>
-                    <th>Resident</th>
-                    <th className={theme.num}>Maintenance</th>
-                    <th className={theme.num}>Water</th>
-                    <th className={theme.num}>Adjustments</th>
-                    <th className={`${theme.num} ${theme.totalCol}`}>Amount Due</th>
-                    <th className={theme.num}>Balance</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map((r) => (
-                    <tr key={r.flatId}>
-                      <td>
-                        <Link href={`/living/billing/ledgers/${r.flatId}`}>{r.flatNo}</Link>
-                      </td>
-                      <td>{r.ownerName ?? '—'}</td>
-                      <td className={theme.num}>{formatCurrency(r.maintenance)}</td>
-                      <td className={theme.num}>
-                        {formatCurrency(r.water)}
-                        {r.fallback && (
-                          <span className={theme.pillFlag} style={{ marginLeft: '0.4rem' }}>
-                            est.
-                          </span>
-                        )}
-                      </td>
-                      <td className={theme.num}>
-                        <AdjustmentAmount value={r.adjustments} />
-                      </td>
-                      <td className={`${theme.num} ${theme.totalCol}`} style={{ fontWeight: 700 }}>
-                        {formatCurrency(r.total)}
-                      </td>
-                      <td className={theme.num}>{formatBalanceMeaning(r.balance, r.reimbursementOwed, { subjectLabel: `Flat ${r.flatNo}` })}</td>
-                      <td>
-                        <span className={statusPillClass(r.status)}>{formatPaymentStatus(r.status)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                  {visibleRows.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className={theme.muted}>
-                        No flats match this search/filter.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={2} style={{ fontWeight: 700 }}>
-                      Apartment total
-                    </td>
-                    <td className={theme.num} style={{ fontWeight: 700 }}>
-                      {formatCurrency(totals.maintenance)}
-                    </td>
-                    <td className={theme.num} style={{ fontWeight: 700 }}>
-                      {formatCurrency(totals.water)}
-                    </td>
-                    <td className={theme.num} style={{ fontWeight: 700 }}>
-                      <AdjustmentAmount value={totals.adjustments} />
-                    </td>
-                    <td className={`${theme.num} ${theme.totalCol}`} style={{ fontWeight: 700 }}>
-                      {formatCurrency(totals.total)}
-                    </td>
-                    <td className={theme.num} style={{ fontWeight: 700 }}>
-                      {formatCurrency(totals.balance)}
-                    </td>
-                    <td></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </>
+          <Table caption={navTitle(lang, 'bills')} rows={visibleRows} rowKey={(r) => r.flatId} totalLabel={tm('apartmentTotal')} empty={<Empty icon="receipt" text={t('noFlatsMatchFilter')} action={<ButtonLink href="/living/bills">{t('filterAll')}</ButtonLink>} />} columns={[
+            { key: 'f', label: tm('flat'), render: (r) => <Link href={`/living/billing/ledgers/${r.flatId}`}>{r.flatNo}</Link> },
+            { key: 'n', label: tm('resident'), render: (r) => r.ownerName ?? '—' },
+            { key: 'm', label: tm('maintenance'), numeric: true, total: formatCurrency(totals.maintenance), render: (r) => formatCurrency(r.maintenance) },
+            { key: 'w', label: tm('water'), numeric: true, total: formatCurrency(totals.water), render: (r) => <>{formatCurrency(r.water)}{r.fallback ? <> <StatusBadge tone="warn">{t('estShort')}</StatusBadge></> : null}</> },
+            { key: 'a', label: t('adjustments'), numeric: true, total: <AdjustmentAmount value={totals.adjustments} />, render: (r) => <AdjustmentAmount value={r.adjustments} /> },
+            { key: 't', label: t('amountDue'), numeric: true, part: 'amount', total: formatCurrency(totals.total), render: (r) => <strong>{formatCurrency(r.total)}</strong> },
+            { key: 'b', label: tm('balance'), numeric: true, total: formatCurrency(totals.balance), render: (r) => formatBalanceMeaning(r.balance, r.reimbursementOwed, { subjectLabel: tm('waFlat', { flat: r.flatNo }), lang }) },
+            { key: 's', label: tm('status'), part: 'status', render: (r) => <StatusBadge tone={STATUS_TONE[r.status] ?? 'warn'}>{formatPaymentStatus(r.status, lang)}</StatusBadge> },
+          ]} />
+          <p className={s.sub}><StatusBadge tone="warn">{t('estShort')}</StatusBadge> {t('estNote')}</p>
+        </Stack>
       )}
-
-      <p className={homeStyles.statSub} style={{ marginTop: '1rem' }}>
-        <span className={theme.pillFlag}>est.</span> marks a flat currently billed via the broken-meter fallback, not a fresh reading.
-      </p>
-    </>
+    </Kit>
   )
 }

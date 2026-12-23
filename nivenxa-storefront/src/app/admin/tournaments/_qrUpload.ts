@@ -1,4 +1,4 @@
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 
 const BUCKET = 'tournament-qr'
 

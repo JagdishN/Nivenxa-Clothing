@@ -1,11 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/seo'
-import { getThemeSummaries } from '@/lib/chess/puzzles'
-import { BASICS } from '@/lib/chess/basics/data'
-import { TACTICS } from '@/lib/chess/tactics/data'
-import { ENDGAMES } from '@/lib/chess/endgames/data'
-import { OPENINGS } from '@/lib/chess/openings/data'
-import { RULES } from '@/lib/chess/rules/data'
+import { chessDynamicSitemapPaths } from '@/lib/chess/sitemapPaths'
 
 // The home page is the bare origin, matching its canonical link exactly.
 function url(path: string): string {
@@ -30,6 +25,7 @@ const STATIC_ROUTES = [
   '/chess/learn/tactics',
   '/chess/learn/endgames',
   '/chess/learn/openings',
+  '/chess/learn/openings/principles',
   '/chess/learn/rules',
   // Real standalone content (a chess-history timeline).
   '/chess/learn-more',
@@ -50,20 +46,10 @@ const STATIC_ROUTES = [
 ] as const
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Only themes that actually have at least one puzzle right now — pulled
-  // from the live data, not the full 18-entry curated PUZZLE_THEMES list,
-  // so a theme that's ever emptied out drops out of the sitemap on its own.
-  // A failed load drops the puzzle URLs from this sitemap run rather than failing the whole sitemap.
-  const themeSummaries = await getThemeSummaries().catch(() => [])
-
   const entries: MetadataRoute.Sitemap = STATIC_ROUTES.map((path) => ({ url: url(path) }))
 
-  for (const summary of themeSummaries) entries.push({ url: url(`/chess/puzzles/${summary.theme}`) })
-  for (const lesson of BASICS) entries.push({ url: url(`/chess/learn/basics/${lesson.slug}`) })
-  for (const tactic of TACTICS) entries.push({ url: url(`/chess/learn/tactics/${tactic.slug}`) })
-  for (const endgame of ENDGAMES) entries.push({ url: url(`/chess/learn/endgames/${endgame.slug}`) })
-  for (const opening of OPENINGS) entries.push({ url: url(`/chess/learn/openings/${opening.slug}`) })
-  for (const rule of RULES) entries.push({ url: url(`/chess/learn/rules/${rule.slug}`) })
+  // Each application contributes its own dynamic paths; this file no longer knows any application's content.
+  for (const path of await chessDynamicSitemapPaths()) entries.push({ url: url(path) })
 
   return entries
 }

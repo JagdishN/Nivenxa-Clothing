@@ -1,46 +1,56 @@
 import Link from 'next/link'
+import { removeIfUnreferenced } from '@/lib/living/storageCleanup'
 import { redirect } from 'next/navigation'
+import { currentFinanceMode } from '@/lib/living/lifecycle'
 import { requireMembership } from '@/lib/living/auth'
+import { getApartmentRegion } from '@/lib/living/region'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
-import { maintenanceGrandTotal, majeeraCostTotal, round2, tankerCostTotal } from '@/lib/living/billing'
-import { formatActivityTimestamp, formatCurrency, formatPeriodLabel, monthKeyFor } from '@/lib/living/format'
+import { maintenanceGrandTotal, round2 } from '@/lib/living/billing'
+import { billedWater, computeSyncCandidates, expenseWaterMonth, type SyncPlan } from '@/lib/living/expenseSync'
+import { formatActivityTimestamp, formatCurrency, formatMonthLabel, formatPeriodLabel } from '@/lib/living/format'
 import {
   countExpensesUsingCategory,
   getApartmentReimbursementsDue,
   getCategoryUsageCounts,
   getCurrentMaintenancePeriod,
-  getEffectiveTankerRates,
-  getExistingSourceRefs,
   getExpenseCategories,
   getExpensesForPeriod,
   getFlats,
   getOutstandingReimbursementExpenses,
   getReimbursementDetailForExpense,
-  getWaterSupplyCost,
   isPeriodFinancialStatementLocked,
   sumExpenses,
   AUTO_NET_MARKER,
 } from '@/lib/living/queries'
-import type { Apartment, Expense, ExpensePaidBy, ExpenseSource, PaymentMethod } from '@/lib/living/types'
-import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Expense, ExpensePaidBy, PaymentMethod } from '@/lib/living/types'
+import { getLang, type Lang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { writeProblem, writeError, readOne } from '@/lib/living/readOrFail'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator, type T } from '@/app/living/_ui/i18n'
+import { LX } from '@/app/living/_ui/text/legacyExpenses'
+import KeepForm, { type KeepResult } from '../../_ui/KeepForm'
+import { isApartmentId } from '@/lib/living/apartmentContextRules'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
 import MaterialIcon from '../../MaterialIcon'
 import RecordExpenseForm from './RecordExpenseForm'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
 import Tabs from '../Tabs'
+import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
+import Choices from '@/app/living/_ui/Choices'
 
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'upi', 'bank_transfer', 'cheque', 'other']
 const RECEIPT_BUCKET = 'expense-receipts'
-const WATER_TANKER_CATEGORY = 'Water Tankers'
-const MAJEERA_CATEGORY = 'Majeera Water'
 
 async function recordExpenseAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) {
-    await setLivingError('Start a billing period on the Maintenance page first.')
+    await setLivingError(t('startPeriodFirst'))
     redirect('/living/expenses')
   }
 
@@ -58,27 +68,27 @@ async function recordExpenseAction(formData: FormData) {
   const billingMethod = String(formData.get('billing_method') ?? 'next_cycle')
 
   if (!description) {
-    await setLivingError('Describe what this expense was for.')
+    await setLivingError(t('describeExpense'))
     redirect('/living/expenses')
   }
   if (!amount || amount <= 0) {
-    await setLivingError('Enter an amount greater than zero.')
+    await setLivingError(t('amountAboveZero'))
     redirect('/living/expenses')
   }
   if (!expenseDate) {
-    await setLivingError('Pick a date.')
+    await setLivingError(t('pickDate'))
     redirect('/living/expenses')
   }
   if (!PAYMENT_METHODS.includes(method as PaymentMethod)) {
-    await setLivingError('Invalid payment method.')
+    await setLivingError(t('invalidMethod'))
     redirect('/living/expenses')
   }
   if (paidBy !== 'association' && paidBy !== 'resident') {
-    await setLivingError('Invalid Paid From selection.')
+    await setLivingError(t('invalidPaidFrom'))
     redirect('/living/expenses')
   }
   if (paidBy === 'resident' && !residentFlatId) {
-    await setLivingError('Choose which flat funded this expense.')
+    await setLivingError(t('chooseFundingFlat'))
     redirect('/living/expenses')
   }
 
@@ -101,7 +111,7 @@ async function recordExpenseAction(formData: FormData) {
     if (billingMethod === 'spread') {
       const months = Math.floor(Number(formData.get('split_months') ?? 0))
       if (!months || months < 2) {
-        await setLivingError('Enter how many billing cycles to spread this expense across.')
+        await setLivingError(t('spreadCycles'))
         redirect('/living/expenses')
       }
       carryForwardMonths = months
@@ -122,10 +132,13 @@ async function recordExpenseAction(formData: FormData) {
       carryForwardRemaining = 1
     }
     if (applyNowAmount > 0 && (await isPeriodFinancialStatementLocked(supabase, apartment.id, current.id))) {
-      await setLivingError("This billing period's Financial Statement has been published — it's permanently locked. Choose \"Next billing cycle\" instead.")
+      await setLivingError(t('statementLockedChooseNext'))
       redirect('/living/expenses')
     }
   }
+
+  // read before anything is stored: a failed read here leaves no receipt file behind
+  const matchedCategory = (await getExpenseCategories(supabase, apartment.id)).find((c) => c.name === category)
 
   let receiptPath: string | null = null
   const receiptFile = formData.get('receipt') as File | null
@@ -133,119 +146,79 @@ async function recordExpenseAction(formData: FormData) {
     const path = `${apartment.id}/${Date.now()}-${receiptFile.name}`
     const { error: uploadError } = await supabase.storage.from(RECEIPT_BUCKET).upload(path, receiptFile)
     if (uploadError) {
-      await setLivingError(uploadError.message)
+      await setLivingError(dbErrorText(uploadError.message, lang))
       redirect('/living/expenses')
     }
     receiptPath = path
   }
 
-  const categories = await getExpenseCategories(supabase, apartment.id)
-  const matchedCategory = categories.find((c) => c.name === category)
-
-  const { data: insertedExpense, error } = await supabase.from('living_expenses').insert({
-    apartment_id: apartment.id,
-    maintenance_month_id: current.id,
-    expense_date: expenseDate,
-    category: category || null,
-    description,
-    amount,
-    paid_to: paidTo || null,
-    method,
-    reference_note: referenceNote || null,
-    expense_notes: expenseNotes || null,
-    paid_by: paidBy,
-    resident_flat_id: paidBy === 'resident' ? residentFlatId : null,
-    receipt_path: receiptPath,
-    approved_by: userId,
-    approved_at: new Date().toISOString(),
-    source: 'manual',
-    is_recurring: matchedCategory?.is_recurring ?? null,
-    carry_forward_months: carryForwardMonths,
-    carry_forward_remaining: carryForwardRemaining,
-    recorded_by: userId,
-  }).select('id').single()
-  if (error || !insertedExpense) {
-    await setLivingError(error?.message ?? 'Could not record the expense.')
+  // One database transaction: the expense, and (when it is billed now) its amount on the current bill: onto the matching line item or as a new one. Both or neither.
+  const { data: expenseId, error } = await supabase.rpc('living_record_expense', {
+    p_apartment: apartment.id,
+    p_period: current.id,
+    p_expense: {
+      expense_date: expenseDate,
+      category: category || null,
+      description,
+      amount,
+      paid_to: paidTo || null,
+      method,
+      reference_note: referenceNote || null,
+      expense_notes: expenseNotes || null,
+      paid_by: paidBy,
+      resident_flat_id: paidBy === 'resident' ? residentFlatId : null,
+      receipt_path: receiptPath,
+      is_recurring: matchedCategory?.is_recurring ?? null,
+      carry_forward_months: carryForwardMonths,
+      carry_forward_remaining: carryForwardRemaining,
+    },
+    p_bill_amount: applyNowAmount > 0 ? applyNowAmount : null,
+    p_bill_label: (category || description).trim(),
+    p_bill_note: applyNowNote,
+  })
+  if (error || !expenseId) {
+    if (receiptPath) await removeIfUnreferenced(supabase, RECEIPT_BUCKET, receiptPath, 'living_expenses', 'receipt_path')   // CR-07: no orphaned receipt
+    await setLivingError(error?.message ? dbErrorText(error.message, lang) : t('couldNotRecordExpense'))
     redirect('/living/expenses')
   }
-
-  // Bill the first portion in the current cycle right now, the same way startPeriodAction adds a
-  // carried-forward expense to a new period: onto the matching line item, or as a new one.
   if (applyNowAmount > 0) {
-    const label = (category || description).trim()
-    const lineItems = current.line_items.map((item) => ({ ...item }))
-    const existingItem = lineItems.find((item) => item.description.trim().toLowerCase() === label.toLowerCase())
-    if (existingItem) {
-      existingItem.amount = round2(existingItem.amount + applyNowAmount)
-      existingItem.comment = [existingItem.comment, applyNowNote].filter((s) => s && s.trim()).join(' ')
-    } else {
-      lineItems.push({ description: label, amount: applyNowAmount, comment: applyNowNote, category: '' })
-    }
-    const { error: lineError } = await supabase.from('living_maintenance_months').update({ line_items: lineItems }).eq('id', current.id)
-    if (lineError) {
-      // Don't leave an expense that claims to be billed but isn't.
-      await supabase.from('living_expenses').delete().eq('id', insertedExpense.id)
-      await setLivingError(`Could not add this to the current billing cycle: ${lineError.message}`)
-      redirect('/living/expenses')
-    }
     await setLivingNotice(
-      `Expense recorded and ${formatCurrency(applyNowAmount)} added to this billing cycle's maintenance${carryForwardRemaining ? ` (${carryForwardRemaining} more cycle${carryForwardRemaining > 1 ? 's' : ''} to come)` : ''}.`
+      carryForwardRemaining
+        ? t('recordedAndAddedMore', { amount: formatCurrency(applyNowAmount), n: carryForwardRemaining })
+        : t('recordedAndAdded', { amount: formatCurrency(applyNowAmount) })
     )
     redirect('/living/expenses')
   }
-  await setLivingNotice('Expense recorded.')
+  await setLivingNotice(t('expenseRecorded'))
   redirect('/living/expenses')
 }
 
-interface SyncCandidate {
-  sourceRef: string
-  source: ExpenseSource
-  category: string
-  amount: number
-}
-
-/** Shared by the page render (preview list) and the sync action itself (what actually gets inserted) so they can't drift. */
-async function computeSyncCandidates(supabase: SupabaseClient, apartment: Apartment, current: { id: string; line_items: { description: string; amount: number }[] }): Promise<SyncCandidate[]> {
-  const month = monthKeyFor(new Date())
-  const [existingRefs, supplyCost, tankerRates] = await Promise.all([
-    getExistingSourceRefs(supabase, current.id),
-    getWaterSupplyCost(supabase, apartment.id, month),
-    getEffectiveTankerRates(supabase, apartment.id, month),
-  ])
-
-  const rows: SyncCandidate[] = []
-  for (const item of current.line_items) {
-    if (item.amount <= 0) continue
-    const sourceRef = `maintenance:${item.description}`
-    if (existingRefs.has(sourceRef)) continue
-    rows.push({ sourceRef, source: 'maintenance_sync', category: item.description, amount: item.amount })
-  }
-  if (supplyCost) {
-    const tankerAmount = tankerRates ? tankerCostTotal(supplyCost, tankerRates) : 0
-    if (tankerAmount > 0 && !existingRefs.has('water:tanker')) rows.push({ sourceRef: 'water:tanker', source: 'water_sync', category: WATER_TANKER_CATEGORY, amount: tankerAmount })
-    const majeeraAmount = majeeraCostTotal(supplyCost)
-    if (majeeraAmount > 0 && !existingRefs.has('water:majeera')) rows.push({ sourceRef: 'water:majeera', source: 'water_sync', category: MAJEERA_CATEGORY, amount: majeeraAmount })
-  }
-  return rows
-}
+/** Why the water costs cannot be taken over yet, in the reader's language. */
+const syncStopText = (plan: Extract<SyncPlan, { ok: false }>, t: T<typeof LX>, lang: Lang) => t(plan.why === 'no_rates' ? 'syncNoRates' : plan.why === 'no_quantity' ? 'syncNoQuantity' : 'syncMonthUnknown', { month: formatMonthLabel(plan.waterMonth, lang) })
 
 async function syncMaintenanceWaterExpensesAction() {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   if (!current) {
-    await setLivingError('Start a billing period on the Maintenance page first.')
+    await setLivingError(t('startPeriodFirst'))
     redirect('/living/expenses')
   }
 
-  const rows = await computeSyncCandidates(supabase, apartment, current)
+  const plan = await computeSyncCandidates(supabase, apartment.id, current)
+  if (!plan.ok) {
+    await setLivingError(syncStopText(plan, t, lang))
+    redirect('/living/expenses')
+  }
+  const rows = plan.rows
   if (rows.length === 0) {
-    await setLivingError('Nothing to sync — everything is already up to date.')
+    await setLivingError(t('nothingToSync'))
     redirect('/living/expenses')
   }
 
   const now = new Date().toISOString()
-  const { error } = await supabase.from('living_expenses').insert(
+  const saved = await supabase.from('living_expenses').insert(
     rows.map((row) => ({
       apartment_id: apartment.id,
       maintenance_month_id: current.id,
@@ -261,12 +234,13 @@ async function syncMaintenanceWaterExpensesAction() {
       approved_by: userId,
       approved_at: now,
     }))
-  )
-  if (error) {
-    await setLivingError(error.message)
+  ).select('id')
+  const problem = saved.error?.code === '23505' ? t('syncedMeanwhile') : writeProblem(saved)
+  if (problem) {
+    await setLivingError(saved.error?.code === '23505' ? problem : dbErrorText(problem, lang))
     redirect('/living/expenses')
   }
-  await setLivingNotice(`Synced ${rows.length} item${rows.length === 1 ? '' : 's'} as expenses.`)
+  await setLivingNotice(t('synced', { n: saved.data?.length ?? 0 }))
   redirect('/living/expenses')
 }
 
@@ -277,113 +251,111 @@ async function syncMaintenanceWaterExpensesAction() {
 async function addExpenseCategoryAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const name = String(formData.get('name') ?? '').trim()
   if (!name) {
-    await setLivingError('Enter a category name.')
+    await setLivingError(t('enterCategoryName'))
     redirect('/living/expenses')
   }
   const { error } = await supabase.from('living_expense_categories').insert({ name, apartment_id: apartment.id, created_by: userId })
   if (error) {
-    await setLivingError(error.code === '23505' ? 'That category already exists.' : error.message)
+    await setLivingError(error.code === '23505' ? t('categoryExists') : dbErrorText(error.message, lang))
     redirect('/living/expenses')
   }
-  await setLivingNotice('Category added.')
+  await setLivingNotice(t('categoryAdded'))
   redirect('/living/expenses')
 }
 
 async function renameExpenseCategoryAction(id: string, formData: FormData) {
   'use server'
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const { supabase } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const oldName = String(formData.get('old_name') ?? '').trim()
   const newName = String(formData.get('new_name') ?? '').trim()
   if (!newName) {
-    await setLivingError('Enter a new name.')
+    await setLivingError(t('enterNewName'))
     redirect('/living/expenses')
   }
   if (newName === oldName) {
-    await setLivingNotice('No change.')
+    await setLivingNotice(t('noChange'))
     redirect('/living/expenses')
   }
-  const { error: renameError } = await supabase.from('living_expense_categories').update({ name: newName }).eq('id', id).eq('apartment_id', apartment.id)
+  // Categories are matched by name string, not a foreign key: the category and every expense filed under it are renamed in one database transaction.
+  const { error: renameError } = await supabase.rpc('living_rename_expense_category', { p_category: id, p_name: newName })
   if (renameError) {
-    await setLivingError(renameError.code === '23505' ? 'That name is already used.' : renameError.message)
+    await setLivingError(renameError.code === '23505' ? t('nameUsed') : dbErrorText(renameError.message, lang))
     redirect('/living/expenses')
   }
-  // Categories are matched by name string, not a foreign key — every existing expense already
-  // filed under the old name needs to move with it, or they'd silently fall out of the category.
-  if (oldName) {
-    await supabase.from('living_expenses').update({ category: newName }).eq('apartment_id', apartment.id).eq('category', oldName)
-  }
-  await setLivingNotice('Category renamed.')
+  await setLivingNotice(t('categoryRenamed'))
   redirect('/living/expenses')
 }
 
 async function toggleExpenseCategoryActiveAction(id: string, nextActive: boolean) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
-  const { error } = await supabase.from('living_expense_categories').update({ is_active: nextActive }).eq('id', id).eq('apartment_id', apartment.id)
+  const lang = await getLang(), t = translator(LX, lang)
+  const error = writeError(await supabase.from('living_expense_categories').update({ is_active: nextActive }).eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/expenses')
   }
-  await setLivingNotice(nextActive ? 'Category reactivated.' : 'Category deactivated — hidden from Record Expense, existing expenses keep it.')
+  await setLivingNotice(nextActive ? t('categoryReactivated') : t('categoryDeactivated'))
   redirect('/living/expenses')
 }
 
 async function deleteExpenseCategoryAction(id: string, name: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const usageCount = await countExpensesUsingCategory(supabase, apartment.id, name)
   if (usageCount > 0) {
-    await setLivingError(`"${name}" is used by ${usageCount} expense${usageCount === 1 ? '' : 's'} — rename or deactivate it instead of deleting.`)
+    await setLivingError(t('categoryInUse', { name, n: usageCount }))
     redirect('/living/expenses')
   }
-  const { error } = await supabase.from('living_expense_categories').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const error = writeError(await supabase.from('living_expense_categories').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/expenses')
   }
-  await setLivingNotice('Category removed.')
+  await setLivingNotice(t('categoryRemoved'))
   redirect('/living/expenses')
 }
 
-async function settleReimbursementAction(formData: FormData) {
+/** One entry of the form (request_id) is one repayment, however often it is sent. The database refuses more than is still owed, also when two people pay the same expense back at the same moment (package 7u). */
+async function settleReimbursementAction(formData: FormData): Promise<KeepResult> {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(LX, lang)
   const expenseId = String(formData.get('expense_id') ?? '').trim()
   const settlementType = String(formData.get('settlement_type') ?? '')
   const amount = Number(formData.get('amount') ?? 0)
   const note = String(formData.get('note') ?? '').trim()
+  const requestId = String(formData.get('request_id') ?? '')
 
-  if (!expenseId) {
-    await setLivingError('Choose which expense this settles.')
+  if (!isApartmentId(requestId)) return { error: t('settlementNotSent') }
+  if (!expenseId) return { error: t('chooseSettledExpense') }
+  if (settlementType !== 'cash' && settlementType !== 'bill_adjustment') return { error: t('chooseSettlementMethod') }
+  if (!amount || amount <= 0) return { error: t('amountAboveZero') }
+
+  // sent before and recorded, but the answer did not arrive
+  const recordedBefore = async (): Promise<KeepResult | null> => {
+    const earlier = readOne(await supabase.from('living_reimbursement_settlements').select('id, expense_id, amount, settlement_type').eq('apartment_id', apartment.id).eq('id', requestId).maybeSingle(), 'the reimbursement')
+    if (!earlier) return null
+    if (earlier.expense_id !== expenseId || earlier.settlement_type !== settlementType) return { error: t('settlementNotSent') }
+    await setLivingNotice(t('alreadyRecordedOnce', { amount: formatCurrency(Number(earlier.amount)) }))
     redirect('/living/expenses')
   }
-  if (settlementType !== 'cash' && settlementType !== 'bill_adjustment') {
-    await setLivingError('Choose a settlement method.')
-    redirect('/living/expenses')
-  }
-  if (!amount || amount <= 0) {
-    await setLivingError('Enter an amount greater than zero.')
-    redirect('/living/expenses')
-  }
+  const before = await recordedBefore()
+  if (before) return before
 
   const detail = await getReimbursementDetailForExpense(supabase, expenseId)
-  if (!detail || detail.expense.apartment_id !== apartment.id) {
-    await setLivingError('Expense not found.')
-    redirect('/living/expenses')
-  }
-  if (!detail.expense.resident_flat_id) {
-    await setLivingError('This expense has no resident flat on file.')
-    redirect('/living/expenses')
-  }
-  if (amount > detail.remaining + 0.005) {
-    await setLivingError(`That's more than the ${formatCurrency(detail.remaining)} still remaining on this expense.`)
-    redirect('/living/expenses')
-  }
+  if (!detail || detail.expense.apartment_id !== apartment.id) return { error: t('expenseNotFound') }
+  if (!detail.expense.resident_flat_id) return { error: t('noResidentFlat') }
+  if (amount > detail.remaining + 0.005) return { error: t('moreThanRemaining', { amount: formatCurrency(detail.remaining) }) }
 
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const { error } = await supabase.from('living_reimbursement_settlements').insert({
+    id: requestId,
     apartment_id: apartment.id,
     expense_id: expenseId,
     flat_id: detail.expense.resident_flat_id,
@@ -394,11 +366,8 @@ async function settleReimbursementAction(formData: FormData) {
     note: (settlementType === 'bill_adjustment' && formData.get('auto_net') === 'on' ? `${AUTO_NET_MARKER} ${note}`.trim() : note) || null,
     settled_by: userId,
   })
-  if (error) {
-    await setLivingError(error.message)
-    redirect('/living/expenses')
-  }
-  await setLivingNotice(settlementType === 'cash' ? 'Reimbursement recorded.' : "Adjusted against the flat's bill.")
+  if (error) return (error.code === '23505' ? await recordedBefore() : null) ?? { error: dbErrorText(error.message, lang) }
+  await setLivingNotice(settlementType === 'cash' ? t('reimbursementRecorded') : t('adjustedAgainstBill'))
   redirect('/living/expenses')
 }
 
@@ -406,17 +375,17 @@ function categoryBreakdown(expenses: Expense[]): { category: string; total: numb
   const active = expenses.filter((e) => !e.voided_at)
   const totals = new Map<string, number>()
   for (const e of active) {
-    const key = e.category || 'Uncategorized'
+    const key = e.category || '' // '' = no category; the page names it in the reader's language
     totals.set(key, (totals.get(key) ?? 0) + e.amount)
   }
   const grandTotal = active.reduce((sum, e) => sum + e.amount, 0)
   return Array.from(totals, ([category, total]) => ({ category, total, percent: grandTotal > 0 ? (total / grandTotal) * 100 : 0 })).sort((a, b) => b.total - a.total)
 }
 
-function paidByLabel(e: Expense, flatsById: Map<string, { flat_no: string }>): string {
-  if (e.paid_by !== 'resident') return 'Association'
+function paidByLabel(e: Expense, flatsById: Map<string, { flat_no: string }>, t: T<typeof LX>): string {
+  if (e.paid_by !== 'resident') return t('association')
   const flat = e.resident_flat_id ? flatsById.get(e.resident_flat_id) : undefined
-  return flat ? `Flat ${flat.flat_no}` : 'Resident'
+  return flat ? t('flatNo', { flat: flat.flat_no }) : t('resident')
 }
 
 type ExpenseStatusFilter = 'all' | 'recorded' | 'reversed'
@@ -430,17 +399,19 @@ function expensesFilterHref(q: string, status: ExpenseStatusFilter): string {
 }
 
 export default async function LivingExpensesPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
+  if ((await currentFinanceMode()) === 'new') redirect('/living/finance/expenses')
   const { q: qParam, status: statusParam } = await searchParams
   const q = (qParam ?? '').trim()
   const status: ExpenseStatusFilter = statusParam === 'recorded' || statusParam === 'reversed' ? statusParam : 'all'
 
-  const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
+  const [{ supabase, apartment }, lang] = await Promise.all([requireMembership(['admin', 'treasurer']), getLang()])
+  const t = translator(LX, lang)
   const current = await getCurrentMaintenancePeriod(supabase, apartment.id)
   const [categories, flats] = await Promise.all([getExpenseCategories(supabase, apartment.id), getFlats(supabase, apartment.id)])
   const expenses = current ? await getExpensesForPeriod(supabase, current.id) : []
   const totalExpenses = sumExpenses(expenses)
   const totalMaintenanceBilled = current ? maintenanceGrandTotal(current.line_items) : 0
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = await getApartmentToday(supabase, apartment.id), { zone } = await getApartmentRegion(supabase, apartment.id, todayIso)
   const flatsById = new Map(flats.map((f) => [f.id, f]))
 
   const qLower = q.toLowerCase()
@@ -454,26 +425,26 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   // Maintenance line items never include tanker/Majeera spend — that's its own pool on the Water
   // page (living_water_supply_costs) — so comparing Maintenance billed alone against Actual expenses
   // (which DOES include Water Tankers/Majeera Water once synced) made Difference misleading. Fold
-  // this month's water supply cost in too so the comparison is apples to apples.
-  const month = monthKeyFor(new Date())
-  const [supplyCost, tankerRates] = current
-    ? await Promise.all([getWaterSupplyCost(supabase, apartment.id, month), getEffectiveTankerRates(supabase, apartment.id, month)])
-    : [null, null]
-  const totalWaterBilled = supplyCost ? (tankerRates ? tankerCostTotal(supplyCost, tankerRates) : 0) + majeeraCostTotal(supplyCost) : 0
+  // the period's own water supply cost in too so the comparison is apples to apples.
+  const waterMonth = current ? expenseWaterMonth(current) : null   // the period's own month (RV-03), not today's
+  const water = waterMonth ? await billedWater(supabase, apartment.id, waterMonth) : { tankers: 0, majeera: 0 }
+  const totalWaterBilled = water.tankers + water.majeera
   const totalBilled = totalMaintenanceBilled + totalWaterBilled
   const diff = round2(totalBilled - totalExpenses)
   const diffIsZero = Math.abs(diff) < 0.005
 
-  const syncCandidates = current ? await computeSyncCandidates(supabase, apartment, current) : []
+  const syncPlan: SyncPlan = current ? await computeSyncCandidates(supabase, apartment.id, current) : { ok: true, waterMonth: '', rows: [] }
+  const syncCandidates = syncPlan.ok ? syncPlan.rows : []
   const lastSyncedAt = expenses
     .filter((e) => e.source !== 'manual')
     .reduce((latest: string | null, e) => (!latest || e.created_at > latest ? e.created_at : latest), null as string | null)
 
   const categoryRows = categoryBreakdown(expenses)
-  const attentionRow = categoryRows.find((r) => r.percent > 15 && /uncategorized|miscellaneous/i.test(r.category))
+  const attentionRow = categoryRows.find((r) => r.percent > 15 && (r.category === '' || /uncategorized|miscellaneous/i.test(r.category)))
+  const categoryText = (name: string) => name || t('uncategorized')
 
   const isStale = current ? current.period_end < todayIso : false
-  const billingCycleLabel = current ? formatPeriodLabel(current.month, current.period_end) : ''
+  const billingCycleLabel = current ? formatPeriodLabel(current.month, current.period_end, lang) : ''
 
   const systemCategories = categories.filter((c) => c.apartment_id === null)
   const apartmentCategories = categories.filter((c) => c.apartment_id !== null)
@@ -490,16 +461,15 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Expenses
+        {navTitle(lang, 'expenses')}
       </h1>
       <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        What&rsquo;s actually been spent — who spent it, who was paid, and whether it needs to be recovered from residents or
-        reimbursed to one who funded it personally.
+        {t('expensesIntro')}
       </p>
 
       {!current ? (
         <div className={theme.card}>
-          <p className={theme.muted}>Start a billing period on the Maintenance page first.</p>
+          <p className={theme.muted}>{t('startPeriodFirst')}</p>
         </div>
       ) : (
         <Tabs
@@ -507,34 +477,33 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
           tabs={[
             {
               id: 'overview',
-              label: 'Overview',
+              label: t('overview'),
               content: (
                 <>
                   <p className={theme.muted} style={{ marginBottom: '0.4rem' }}>
-                    Recovery period: <strong style={{ color: 'var(--living-ink)' }}>{billingCycleLabel}</strong>
+                    {t('recoveryPeriod')} <strong style={{ color: 'var(--living-ink)' }}>{billingCycleLabel}</strong>
                   </p>
                   {isStale && (
                     <p className={theme.alert} style={{ marginBottom: '1rem' }}>
-                      This period ended {new Date(current.period_end).toLocaleDateString('en-IN')} — start a new one on Maintenance
-                      before recording new spend, or it keeps landing in this closed period.
+                      {t('periodEndedStale', { date: new Date(current.period_end).toLocaleDateString(DATE_LOCALE[lang]) })}
                     </p>
                   )}
 
                   <div className={homeStyles.grid} style={{ marginBottom: '1.5rem' }}>
                     <div className={theme.card}>
                       <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                        Billed to residents
+                        {t('billedToResidents')}
                       </p>
                       <p className={theme.num} style={{ fontSize: '1.4rem' }}>
                         {formatCurrency(totalBilled)}
                       </p>
                       <p className={theme.muted} style={{ fontSize: '0.8rem', marginTop: '0.3rem' }}>
-                        Maintenance {formatCurrency(totalMaintenanceBilled)} · Water {formatCurrency(totalWaterBilled)}
+                        {t('billedSplit', { maintenance: formatCurrency(totalMaintenanceBilled), water: formatCurrency(totalWaterBilled) })}
                       </p>
                     </div>
                     <div className={theme.card}>
                       <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                        Actual expenses
+                        {t('actualExpenses')}
                       </p>
                       <p className={theme.num} style={{ fontSize: '1.4rem' }}>
                         {formatCurrency(totalExpenses)}
@@ -542,25 +511,28 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                     </div>
                     <div className={theme.card}>
                       <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                        Difference
+                        {t('difference')}
                       </p>
                       <p className={diffIsZero ? theme.muted : diff > 0 ? theme.creditText : theme.warnText} style={{ fontSize: '1.4rem' }}>
-                        {diffIsZero ? 'On Budget' : `${formatCurrency(Math.abs(diff))} ${diff > 0 ? 'Under' : 'Over'}`}
+                        {diffIsZero ? t('onBudget') : t(diff > 0 ? 'underBy' : 'overBy', { amount: formatCurrency(Math.abs(diff)) })}
                       </p>
                     </div>
                   </div>
 
                   <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>Sync Maintenance &amp; Water Expenses</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('syncTitle')}</h2>
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
-                      Pulls in this period&rsquo;s Maintenance line items and this month&rsquo;s <Link href="/living/water">Water</Link>{' '}
-                      page tanker/Majeera costs as real expense entries. Safe to run more than once — already-synced items are
-                      identified individually, never by category, so they&rsquo;re never duplicated.
+                      {t('syncIntroBefore')} <Link href="/living/water">{t('waterPage')}</Link>{' '}
+                      {t('syncIntroAfter')}
                     </p>
-                    {syncCandidates.length > 0 ? (
+                    {!syncPlan.ok ? (
+                      <p className={theme.alert} style={{ marginBottom: '1rem' }}>
+                        {syncStopText(syncPlan, t, lang)}
+                      </p>
+                    ) : syncCandidates.length > 0 ? (
                       <div style={{ marginBottom: '1rem' }}>
                         <p className={theme.muted} style={{ marginBottom: '0.4rem' }}>
-                          Will pull in:
+                          {t('willPullIn')} {t('syncWaterOf', { month: formatMonthLabel(syncPlan.waterMonth, lang) })}
                         </p>
                         <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
                           {syncCandidates.map((row) => (
@@ -572,36 +544,36 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                       </div>
                     ) : (
                       <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                        Everything is already synced.
+                        {t('everythingSynced')}
                       </p>
                     )}
                     <form action={syncMaintenanceWaterExpensesAction}>
                       <button type="submit" className={theme.buttonGhost} disabled={syncCandidates.length === 0}>
-                        Sync Maintenance &amp; Water Expenses
+                        {t('syncButton')}
                       </button>
                     </form>
                     {lastSyncedAt && (
                       <p className={theme.muted} style={{ marginTop: '0.6rem', fontSize: '0.8rem' }}>
-                        Last synced: {formatActivityTimestamp(lastSyncedAt)}
+                        {t('lastSynced', { when: formatActivityTimestamp(lastSyncedAt, lang, zone, todayIso) })}
                       </p>
                     )}
                   </div>
 
                   <div className={theme.card}>
-                    <h2 className={homeStyles.sectionTitle}>By category</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('byCategory')}</h2>
                     <div className={theme.tableScroll}>
                       <table className={theme.table}>
                         <thead>
                           <tr>
-                            <th>Category</th>
-                            <th className={theme.num}>Spent</th>
-                            <th className={theme.num}>% of total</th>
+                            <th>{t('category')}</th>
+                            <th className={theme.num}>{t('spent')}</th>
+                            <th className={theme.num}>{t('percentOfTotal')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {categoryRows.map((row) => (
                             <tr key={row.category}>
-                              <td>{row.category}</td>
+                              <td>{categoryText(row.category)}</td>
                               <td className={theme.num}>{formatCurrency(row.total)}</td>
                               <td className={theme.num}>{row.percent.toFixed(1)}%</td>
                             </tr>
@@ -609,7 +581,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                           {categoryRows.length === 0 && (
                             <tr>
                               <td colSpan={3} className={theme.muted}>
-                                Nothing recorded for this period yet.
+                                {t('nothingThisPeriod')}
                               </td>
                             </tr>
                           )}
@@ -618,8 +590,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                     </div>
                     {attentionRow && (
                       <p className={theme.muted} style={{ marginTop: '0.75rem', fontSize: '0.85rem' }}>
-                        {formatCurrency(attentionRow.total)} under {attentionRow.category} — consider categorising these expenses
-                        for clearer reporting.
+                        {t('attention', { amount: formatCurrency(attentionRow.total), category: categoryText(attentionRow.category) })}
                       </p>
                     )}
                   </div>
@@ -628,7 +599,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
             },
             {
               id: 'record',
-              label: 'Record Expense',
+              label: t('recordExpense'),
               content: (
                 <div className={theme.card}>
                   <RecordExpenseForm action={recordExpenseAction} flats={flats} categoryOptionNames={categoryOptionNames} todayIso={todayIso} />
@@ -637,55 +608,47 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
             },
             {
               id: 'expenses',
-              label: 'Expenses',
+              label: t('expenses'),
               badge: expenses.length,
               content: (
                 <>
-                  <h2 className={homeStyles.sectionTitle}>Expense History</h2>
-                  <div className={theme.filterBar}>
+                  <h2 className={homeStyles.sectionTitle}>{t('expenseHistory')}</h2>
+                  <div className={theme.filterBar} role="group" aria-label={t('showExpenses')}>
                     <form method="GET" className={theme.searchForm}>
                       <input type="hidden" name="status" value={status} />
-                      <input type="search" name="q" defaultValue={q} placeholder="Search description / category" className={theme.searchInput} />
+                      <input type="search" name="q" defaultValue={q} placeholder={t('searchExpenses')} aria-label={t('searchExpenses')} className={theme.searchInput} />
                       <button type="submit" className={theme.buttonGhost}>
-                        Search
+                        {t('search')}
                       </button>
                     </form>
-                    <Link href={expensesFilterHref(q, 'all')} className={status === 'all' ? theme.filterChipActive : theme.filterChip}>
-                      All
-                    </Link>
-                    <Link href={expensesFilterHref(q, 'recorded')} className={status === 'recorded' ? theme.filterChipActive : theme.filterChip}>
-                      Recorded
-                    </Link>
-                    <Link href={expensesFilterHref(q, 'reversed')} className={status === 'reversed' ? theme.filterChipActive : theme.filterChip}>
-                      Reversed
-                    </Link>
+                    <Choices label={t('showExpenses')} active={status} options={([['all', 'filterAll'], ['recorded', 'recorded'], ['reversed', 'reversed']] as const).map(([k, l]) => ({ id: k, label: t(l), href: expensesFilterHref(q, k) }))} />
                   </div>
                   <div className={theme.card}>
                     <div className={theme.tableScroll}>
                       <table className={theme.table}>
                         <thead>
                           <tr>
-                            <th>Date</th>
-                            <th>Expense</th>
-                            <th>Category</th>
-                            <th>Paid By</th>
-                            <th className={theme.num}>Amount</th>
-                            <th>Status</th>
+                            <th>{t('date')}</th>
+                            <th>{t('expense')}</th>
+                            <th>{t('category')}</th>
+                            <th>{t('paidBy')}</th>
+                            <th className={theme.num}>{t('amount')}</th>
+                            <th>{t('status')}</th>
                             <th></th>
                           </tr>
                         </thead>
                         <tbody>
                           {visibleExpenses.map((e) => (
                             <tr key={e.id} style={e.voided_at ? { opacity: 0.55 } : undefined}>
-                              <td style={e.voided_at ? { textDecoration: 'line-through' } : undefined}>{new Date(e.expense_date).toLocaleDateString('en-IN')}</td>
+                              <td style={e.voided_at ? { textDecoration: 'line-through' } : undefined}>{new Date(e.expense_date).toLocaleDateString(DATE_LOCALE[lang])}</td>
                               <td style={e.voided_at ? { textDecoration: 'line-through' } : undefined}>{e.description}</td>
                               <td>{e.category ?? '—'}</td>
-                              <td>{paidByLabel(e, flatsById)}</td>
+                              <td>{paidByLabel(e, flatsById, t)}</td>
                               <td className={theme.num}>{formatCurrency(e.amount)}</td>
-                              <td>{e.voided_at ? 'Reversed' : 'Recorded'}</td>
+                              <td>{e.voided_at ? t('reversed') : t('recorded')}</td>
                               <td>
                                 <Link href={`/living/expenses/${e.id}`} className={theme.muted}>
-                                  Details →
+                                  {t('details')}
                                 </Link>
                               </td>
                             </tr>
@@ -693,7 +656,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                           {visibleExpenses.length === 0 && (
                             <tr>
                               <td colSpan={7} className={theme.muted}>
-                                {expenses.length === 0 ? 'No expenses recorded for this period yet.' : 'No expenses match this search/filter.'}
+                                {expenses.length === 0 ? t('noExpensesPeriod') : t('noExpensesMatch')}
                               </td>
                             </tr>
                           )}
@@ -706,46 +669,45 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
             },
             {
               id: 'reimbursements',
-              label: 'Reimbursements',
+              label: t('reimbursements'),
               badge: outstandingReimbursements.length || undefined,
               content: (
                 <>
                   <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
                     <p className={theme.muted} style={{ marginBottom: '0.3rem' }}>
-                      Association owes residents (total)
+                      {t('owesResidentsTotal')}
                     </p>
                     <p className={theme.num} style={{ fontSize: '1.4rem' }}>
                       {formatCurrency(reimbursementsDue.total)}
                     </p>
                     <p className={theme.muted} style={{ fontSize: '0.85rem', marginTop: '0.3rem' }}>
-                      {reimbursementsDue.flatCount} flat{reimbursementsDue.flatCount === 1 ? '' : 's'} owed
+                      {t('flatsOwed', { n: reimbursementsDue.flatCount })}
                     </p>
                   </div>
 
                   <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>Outstanding reimbursements</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('outstandingReimbursements')}</h2>
                     <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                      An expense here and a settlement are never the same transaction — recording the expense is one accrual
-                      event, settling it below is a later payout against that existing liability, never counted as spend twice.
+                      {t('outstandingIntro')}
                     </p>
                     <div className={theme.tableScroll}>
                       <table className={theme.table}>
                         <thead>
                           <tr>
-                            <th>Flat</th>
-                            <th>Resident</th>
-                            <th>Expense</th>
-                            <th className={theme.num}>Amount</th>
-                            <th className={theme.num}>Settled</th>
-                            <th className={theme.num}>Remaining</th>
-                            <th>Date</th>
+                            <th>{t('flat')}</th>
+                            <th>{t('resident')}</th>
+                            <th>{t('expense')}</th>
+                            <th className={theme.num}>{t('amount')}</th>
+                            <th className={theme.num}>{t('settled')}</th>
+                            <th className={theme.num}>{t('remaining')}</th>
+                            <th>{t('date')}</th>
                             <th></th>
                           </tr>
                         </thead>
                         <tbody>
                           {outstandingReimbursements.map((row) => (
                             <tr key={row.expense.id}>
-                              <td>Flat {row.flat.flat_no}</td>
+                              <td>{t('flatNo', { flat: row.flat.flat_no })}</td>
                               <td>{row.flat.owner_name ?? '—'}</td>
                               <td>
                                 <Link href={`/living/expenses/${row.expense.id}`}>{row.expense.description}</Link>
@@ -753,10 +715,10 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                               <td className={theme.num}>{formatCurrency(row.expense.amount)}</td>
                               <td className={theme.num}>{formatCurrency(row.settled)}</td>
                               <td className={theme.num}>{formatCurrency(row.remaining)}</td>
-                              <td>{new Date(row.expense.expense_date).toLocaleDateString('en-IN')}</td>
+                              <td>{new Date(row.expense.expense_date).toLocaleDateString(DATE_LOCALE[lang])}</td>
                               <td>
                                 <Link href={`/living/billing/ledgers/${row.flat.id}`} className={theme.muted}>
-                                  View Ledger
+                                  {t('viewLedger')}
                                 </Link>
                               </td>
                             </tr>
@@ -764,7 +726,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                           {outstandingReimbursements.length === 0 && (
                             <tr>
                               <td colSpan={8} className={theme.muted}>
-                                Nothing outstanding.
+                                {t('nothingOutstanding')}
                               </td>
                             </tr>
                           )}
@@ -775,52 +737,52 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
 
                   {outstandingReimbursements.length > 0 && (
                     <div className={theme.card}>
-                      <h2 className={homeStyles.sectionTitle}>Settle a reimbursement</h2>
-                      <form action={settleReimbursementAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <h2 className={homeStyles.sectionTitle}>{t('settleTitle')}</h2>
+                      <KeepForm emptyAfter once="request_id" action={settleReimbursementAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
                         <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '16rem' }}>
                           <label className={theme.label} htmlFor="expense_id">
-                            Expense
+                            {t('expense')}
                           </label>
                           <select id="expense_id" name="expense_id" className={theme.select} required defaultValue="">
                             <option value="" disabled>
-                              — choose an expense —
+                              {t('chooseExpense')}
                             </option>
                             {outstandingReimbursements.map((row) => (
                               <option key={row.expense.id} value={row.expense.id}>
-                                Flat {row.flat.flat_no} — {row.expense.description} ({formatCurrency(row.remaining)} left)
+                                {t('expenseOption', { flat: row.flat.flat_no, what: row.expense.description, amount: formatCurrency(row.remaining) })}
                               </option>
                             ))}
                           </select>
                         </div>
                         <div className={theme.field} style={{ marginBottom: 0, minWidth: '12rem' }}>
                           <label className={theme.label} htmlFor="settlement_type">
-                            Settle by
+                            {t('settleBy')}
                           </label>
                           <select id="settlement_type" name="settlement_type" className={theme.select} defaultValue="cash">
-                            <option value="cash">Reimburse Resident (cash)</option>
-                            <option value="bill_adjustment">Adjust Against Bill</option>
+                            <option value="cash">{t('settleCash')}</option>
+                            <option value="bill_adjustment">{t('settleBill')}</option>
                           </select>
                         </div>
                         <div className={theme.field} style={{ marginBottom: 0 }}>
                           <label className={theme.label} htmlFor="settle_amount">
-                            Amount
+                            {t('amount')}
                           </label>
                           <input id="settle_amount" name="amount" type="number" step="0.01" min="0.01" className={theme.input} required />
                         </div>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', flexBasis: '100%' }}>
                           <input type="checkbox" name="auto_net" />
-                          Adjust Against Bill only: keep it matched to this flat&rsquo;s bill automatically, so it updates whenever maintenance or water changes
+                          {t('autoNet')}
                         </label>
                         <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '10rem' }}>
                           <label className={theme.label} htmlFor="settle_note">
-                            Note (optional)
+                            {t('noteOptional')}
                           </label>
                           <input id="settle_note" name="note" className={theme.input} />
                         </div>
                         <button type="submit" className={theme.button}>
-                          Record settlement
+                          {t('recordSettlement')}
                         </button>
-                      </form>
+                      </KeepForm>
                     </div>
                   )}
                 </>
@@ -828,14 +790,13 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
             },
             {
               id: 'categories',
-              label: 'Categories',
+              label: t('categories'),
               content: (
                 <>
                   <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-                    <h2 className={homeStyles.sectionTitle}>System Categories</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('systemCategories')}</h2>
                     <p className={theme.muted} style={{ marginBottom: '0.75rem' }}>
-                      Provided by Nivenxa and shared across every apartment on the platform — always available on Record Expense,
-                      not editable here.
+                      {t('systemCategoriesIntro')}
                     </p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                       {systemCategories.map((c) => (
@@ -847,21 +808,20 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                   </div>
 
                   <div className={theme.card}>
-                    <h2 className={homeStyles.sectionTitle}>{apartment.name} Categories</h2>
+                    <h2 className={homeStyles.sectionTitle}>{t('apartmentCategories', { name: apartment.name })}</h2>
                     <p className={theme.muted} style={{ marginBottom: '1rem' }}>
-                      Your own categories, only visible to this apartment — for expenses that aren&rsquo;t already a Maintenance
-                      line item or one of the system categories above.
+                      {t('apartmentCategoriesIntro')}
                     </p>
                     <form action={addExpenseCategoryAction} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', marginBottom: '1.25rem' }}>
                       <div className={theme.field} style={{ marginBottom: 0, flex: 1, minWidth: '16rem' }}>
                         <label className={theme.label} htmlFor="name">
-                          Category name
+                          {t('categoryName')}
                         </label>
-                        <input id="name" name="name" className={theme.input} placeholder="e.g. Ganesh Festival Decorations" required />
+                        <input id="name" name="name" className={theme.input} placeholder={t('categoryExample')} required />
                       </div>
                       <button type="submit" className={theme.button}>
                         <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-                        Add
+                        {t('add')}
                       </button>
                     </form>
 
@@ -869,8 +829,8 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                       <table className={theme.table}>
                         <thead>
                           <tr>
-                            <th>Category</th>
-                            <th className={theme.num}>Used by</th>
+                            <th>{t('category')}</th>
+                            <th className={theme.num}>{t('usedBy')}</th>
                             <th></th>
                           </tr>
                         </thead>
@@ -879,29 +839,29 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                             <tr key={c.id}>
                               <td>
                                 {c.name}
-                                {!c.is_active && <span className={theme.muted}> · inactive</span>}
+                                {!c.is_active && <span className={theme.muted}> · {t('inactive')}</span>}
                               </td>
                               <td className={theme.num}>{usageCounts.get(c.name) ?? 0}</td>
                               <td>
                                 <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', justifyContent: 'flex-end' }}>
                                   <form action={renameExpenseCategoryAction.bind(null, c.id)} style={{ display: 'flex', gap: '0.3rem' }}>
                                     <input type="hidden" name="old_name" value={c.name} />
-                                    <input name="new_name" defaultValue={c.name} className={theme.input} style={{ width: '9rem' }} />
-                                    <button type="submit" className={theme.iconButton} title="Rename">
+                                    <input name="new_name" aria-label={t('newNameFor', { name: c.name })} defaultValue={c.name} className={theme.input} style={{ width: '9rem' }} />
+                                    <button type="submit" className={theme.iconButton} title={t('rename')} aria-label={t('rename')}>
                                       <MaterialIcon name="edit" size={18} />
                                     </button>
                                   </form>
                                   <form action={toggleExpenseCategoryActiveAction.bind(null, c.id, !c.is_active)}>
-                                    <button type="submit" className={theme.iconButton} title={c.is_active ? 'Deactivate' : 'Reactivate'}>
+                                    <button type="submit" className={theme.iconButton} title={c.is_active ? t('deactivate') : t('reactivate')} aria-label={c.is_active ? t('deactivate') : t('reactivate')}>
                                       <MaterialIcon name={c.is_active ? 'visibility_off' : 'visibility'} size={18} />
                                     </button>
                                   </form>
                                   <form>
                                     <ConfirmSubmitButton
                                       formAction={deleteExpenseCategoryAction.bind(null, c.id, c.name)}
-                                      confirmMessage={`Delete category "${c.name}"? Only works if it isn't used by any expense yet.`}
+                                      confirmMessage={t('deleteCategoryConfirm', { name: c.name })}
                                       className={theme.iconButtonDanger}
-                                      title="Delete category"
+                                      title={t('deleteCategory')}
                                     >
                                       <MaterialIcon name="delete" size={18} />
                                     </ConfirmSubmitButton>
@@ -913,7 +873,7 @@ export default async function LivingExpensesPage({ searchParams }: { searchParam
                           {apartmentCategories.length === 0 && (
                             <tr>
                               <td colSpan={3} className={theme.muted}>
-                                No categories yet.
+                                {t('noCategories')}
                               </td>
                             </tr>
                           )}

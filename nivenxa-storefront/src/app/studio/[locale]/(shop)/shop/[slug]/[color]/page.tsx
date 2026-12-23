@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { redirect } from '@/i18n/routing'
-import { products } from '@/data/products'
+import { products } from '@/data/studio/products'
 import ProductPage from '@/components/pages/ProductPage'
 
 // ── Static params — one entry per product × colour ────────────────────────────

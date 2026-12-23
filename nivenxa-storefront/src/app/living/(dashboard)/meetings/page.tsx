@@ -1,21 +1,37 @@
+import { writeError } from '@/lib/living/readOrFail'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { requireMembership } from '@/lib/living/auth'
 import { setLivingError, setLivingNotice } from '@/lib/living/flash'
 import { getMeetings } from '@/lib/living/queries'
+import { getLang } from '@/lib/living/i18n'
+import { dbErrorText } from '@/lib/living/messages'
+import { DATE_LOCALE } from '@/lib/living/formatText'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
 import ConfirmSubmitButton from '../ConfirmSubmitButton'
-import MaterialIcon from '../../MaterialIcon'
-import theme from '../../LivingTheme.module.scss'
-import homeStyles from '../Home.module.scss'
+import Kit from '@/app/living/_ui/Kit'
+import { PageTop } from '@/app/living/_ui/PageTop'
+import { Card } from '@/app/living/_ui/Page'
+import SidePanel from '@/app/living/_ui/SidePanel'
+import PanelForm, { Field } from '@/app/living/_ui/PanelForm'
+import { buttonClass } from '@/app/living/_ui/Button'
+import { DateText, StatusBadge, type Tone } from '@/app/living/_ui/ui'
+import { GoLink } from '@/app/living/_ui/Views'
+import ui from '@/app/living/_ui/ui.module.scss'
+import l from '@/app/living/_ui/Lists.module.scss'
+import { getApartmentToday } from '@/lib/living/today'
+import { navTitle } from '@/app/living/_ui/nav'
 
 async function addMeetingAction(formData: FormData) {
   'use server'
   const { supabase, apartment, userId } = await requireMembership(['admin', 'treasurer'])
+  const lang = await getLang(), t = translator(COMM, lang)
   const title = String(formData.get('title') ?? '').trim()
   const meetingDate = String(formData.get('meeting_date') ?? '').trim()
   const agenda = String(formData.get('agenda') ?? '').trim()
   if (!title || !meetingDate) {
-    await setLivingError('Give the meeting a title and a date.')
+    await setLivingError(t('needMeetingText'))
     redirect('/living/meetings')
   }
 
@@ -23,108 +39,76 @@ async function addMeetingAction(formData: FormData) {
     .from('living_meetings')
     .insert({ apartment_id: apartment.id, title, meeting_date: meetingDate, agenda: agenda || null, created_by: userId })
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/meetings')
   }
-  await setLivingNotice('Meeting added.')
+  await setLivingNotice(t('meetingAdded'))
   redirect('/living/meetings')
 }
 
 async function deleteMeetingAction(id: string) {
   'use server'
   const { supabase, apartment } = await requireMembership(['admin', 'treasurer'])
-  const { error } = await supabase.from('living_meetings').delete().eq('id', id).eq('apartment_id', apartment.id)
+  const lang = await getLang(), t = translator(COMM, lang)
+  const error = writeError(await supabase.from('living_meetings').delete().eq('id', id).eq('apartment_id', apartment.id).select('id'))
   if (error) {
-    await setLivingError(error.message)
+    await setLivingError(dbErrorText(error.message, lang))
     redirect('/living/meetings')
   }
-  await setLivingNotice('Removed.')
+  await setLivingNotice(t('removed'))
   redirect('/living/meetings')
 }
 
-function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }): { label: string; pillClass: string } {
-  if (meeting.mom_published_at) return { label: 'MOM available', pillClass: theme.pillOk }
-  const isPast = new Date(meeting.meeting_date) < new Date(new Date().toDateString())
-  return isPast ? { label: 'Awaiting MOM', pillClass: theme.pillBrass } : { label: 'Upcoming', pillClass: theme.pill }
+/** The status of a meeting, in words: minutes available, past and awaiting minutes, or upcoming (by the apartment's own day). */
+function meetingStatus(meeting: { meeting_date: string; mom_published_at: string | null }, today: string, t: (k: 'momAvailable' | 'awaitingMom' | 'upcoming') => string): { label: string; tone: Tone } {
+  if (meeting.mom_published_at) return { label: t('momAvailable'), tone: 'ok' }
+  const isPast = meeting.meeting_date.slice(0, 10) < today   // the apartment's own day
+  return isPast ? { label: t('awaitingMom'), tone: 'wait' } : { label: t('upcoming'), tone: 'info' }
 }
 
 export default async function LivingMeetingsPage() {
-  const { supabase, membership, apartment } = await requireMembership()
+  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(), getLang()])
+  const t = translator(COMM, lang)
+  const today = await getApartmentToday(supabase, apartment.id)
   const canManage = membership.role === 'admin' || membership.role === 'treasurer'
   const meetings = await getMeetings(supabase, apartment.id)
 
+  // the form that stood above the list, the same fields and action
+  const add = canManage ? (
+    <SidePanel icon="plus" label={t('addAMeeting')}>
+      <PanelForm action={addMeetingAction} submit={t('addMeeting')} emptyAfter>
+        <Field id="title" label={t('title')} hint={t('meetingTitleExample')}><input id="title" name="title" className={ui.input} aria-describedby="title-hint" required /></Field>
+        <Field id="meeting_date" label={t('date')}><input id="meeting_date" name="meeting_date" type="date" className={ui.input} required /></Field>
+        <Field id="agenda" label={t('agendaOptional')} hint={t('agendaExample')}><input id="agenda" name="agenda" className={ui.input} aria-describedby="agenda-hint" /></Field>
+      </PanelForm>
+    </SidePanel>
+  ) : null
+
   return (
-    <>
-      <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '0.3rem' }}>
-        Meetings
-      </h1>
-      <p className={theme.muted} style={{ marginBottom: '1.5rem' }}>
-        Association meetings and their Minutes of Meeting, once published.
-      </p>
-
-      {canManage && (
-        <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
-          <form action={addMeetingAction} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '12rem' }}>
-              <label className={theme.label} htmlFor="title">
-                Title
-              </label>
-              <input id="title" name="title" className={theme.input} placeholder="Monthly Association Meeting" required />
-            </div>
-            <div className={theme.field} style={{ marginBottom: 0 }}>
-              <label className={theme.label} htmlFor="meeting_date">
-                Date
-              </label>
-              <input id="meeting_date" name="meeting_date" type="date" className={theme.input} required />
-            </div>
-            <div className={theme.field} style={{ marginBottom: 0, flex: 2, minWidth: '14rem' }}>
-              <label className={theme.label} htmlFor="agenda">
-                Agenda (optional)
-              </label>
-              <input id="agenda" name="agenda" className={theme.input} placeholder="What this meeting will cover" />
-            </div>
-            <button type="submit" className={theme.button}>
-              <MaterialIcon name="add" size={16} style={{ marginRight: '0.3rem' }} />
-              Add meeting
-            </button>
-          </form>
-        </div>
-      )}
-
-      <div className={homeStyles.rowList}>
-        {meetings.map((meeting) => {
-          const status = meetingStatus(meeting)
-          return (
-            <div key={meeting.id} className={homeStyles.row}>
-              <span>
-                {new Date(meeting.meeting_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })} —{' '}
-                <Link href={`/living/meetings/${meeting.id}`}>{meeting.title}</Link>
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <span className={status.pillClass}>{status.label}</span>
-                <Link href={`/living/meetings/${meeting.id}`} className={theme.iconButton} title="Open">
-                  <MaterialIcon name="arrow_forward" size={20} />
-                </Link>
-                {canManage && (
-                  <ConfirmSubmitButton
-                    formAction={deleteMeetingAction.bind(null, meeting.id)}
-                    confirmMessage={`Delete "${meeting.title}"? This removes its MOM too.`}
-                    className={theme.iconButtonDanger}
-                    title="Delete meeting"
-                  >
-                    <MaterialIcon name="delete" size={18} />
-                  </ConfirmSubmitButton>
-                )}
-              </div>
-            </div>
-          )
-        })}
-        {meetings.length === 0 && (
-          <div className={theme.card}>
-            <p className={theme.muted}>No meetings yet.</p>
-          </div>
+    <Kit>
+      <PageTop title={navTitle(lang, 'meetings')} line={t('meetingsLine')} help={t('meetingsIntro')} helpInHead>{add}</PageTop>
+      <Card icon={['money', 'chat']} title={t('meetings')} line={meetings.length === 1 ? t('meetingOne') : t('meetingCount', { n: meetings.length })}>
+        {meetings.length === 0 ? <p className={l.empty}>{t('noMeetings')}</p> : (
+          <ul className={l.rows}>
+            {meetings.map((meeting) => {
+              const status = meetingStatus(meeting, today, t)
+              return (
+                <li key={meeting.id}>
+                  <div className={l.rowMain}>
+                    <h3 className={l.rowTitle}><Link href={`/living/meetings/${meeting.id}`}>{meeting.title}</Link></h3>
+                    <span className={l.sub}><DateText value={meeting.meeting_date} locale={DATE_LOCALE[lang]} /></span>
+                  </div>
+                  <span className={l.rowEnd}>
+                    <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                    <GoLink href={`/living/meetings/${meeting.id}`} label={t('openNamed', { name: meeting.title })}>{t('open')}</GoLink>
+                    {canManage ? <ConfirmSubmitButton formAction={deleteMeetingAction.bind(null, meeting.id)} confirmMessage={t('deleteMeetingConfirm', { name: meeting.title })} className={buttonClass('text')} title={t('removeNamed', { name: meeting.title })}>{t('remove')}</ConfirmSubmitButton> : null}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
         )}
-      </div>
-    </>
+      </Card>
+    </Kit>
   )
 }

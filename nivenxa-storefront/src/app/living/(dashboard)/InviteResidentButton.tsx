@@ -1,29 +1,22 @@
 'use client'
-import { useEffect, useState } from 'react'
-import theme from '../LivingTheme.module.scss'
+import { useRef, useState } from 'react'
+import { openModal } from '../_ui/modal'
+import { useLang } from '@/app/living/_ui/LangContext'
+import { translator } from '@/app/living/_ui/i18n'
+import { COMM } from '@/app/living/_ui/text/community'
+import { buttonClass } from '../_ui/Button'
 import styles from './InviteResidentButton.module.scss'
 
 /**
  * Demotes the Join Code from a permanent Overview KPI into an on-demand
  * action — most Admin sessions never need to look at it. Same modal shell
  * pattern as FeedbackModal (backdrop + centered card, Escape-to-close).
+ * CR-06: now a native <dialog>, so Tab stays inside, Escape closes and focus returns to the Invite button; focus starts on Copy.
  */
 export default function InviteResidentButton({ apartmentName, joinCode }: { apartmentName: string; joinCode: string }) {
-  const [open, setOpen] = useState(false)
+  const t = translator(COMM, useLang())
+  const dlg = useRef<HTMLDialogElement>(null)
   const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    function onEsc(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('keydown', onEsc)
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.removeEventListener('keydown', onEsc)
-      document.body.style.overflow = ''
-    }
-  }, [open])
 
   async function handleCopy() {
     try {
@@ -35,37 +28,35 @@ export default function InviteResidentButton({ apartmentName, joinCode }: { apar
     }
   }
 
-  const shareText = `Join ${apartmentName} on Nivenxa Living — use join code ${joinCode} when you sign up.`
+  const shareText = t('inviteShareText', { apartment: apartmentName, code: joinCode })
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`
 
   return (
     <>
-      <button type="button" className={theme.buttonGhost} onClick={() => setOpen(true)}>
-        + Invite Resident
+      <button type="button" className={buttonClass()} aria-haspopup="dialog" onClick={() => openModal(dlg.current)}>
+        {t('inviteButton')}
       </button>
 
-      {open && (
-        <div className={styles.backdrop} onClick={() => setOpen(false)} role="presentation">
-          <div className={styles.card} role="dialog" aria-modal="true" aria-label="Invite a resident" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label="Close">
-              ×
+      <dialog ref={dlg} className={styles.card} aria-labelledby="invite-title" aria-describedby="invite-sub" onClick={(e) => { if (e.target === e.currentTarget) dlg.current?.close() }}>
+        <div className={styles.body}>
+          <button type="button" className={styles.close} onClick={() => dlg.current?.close()} aria-label={t('inviteClose')}>
+            ×
+          </button>
+          <h2 id="invite-title" className={styles.title}>{t('inviteTitle')}</h2>
+          <p id="invite-sub" className={styles.subtitle}>{t('inviteSubtitle')}</p>
+
+          <div className={styles.codeRow}>
+            <span className={styles.code}>{joinCode}</span>
+            <button type="button" className={buttonClass()} data-initial-focus onClick={handleCopy}>
+              {copied ? t('inviteCopied') : t('inviteCopy')}
             </button>
-            <h2 className={styles.title}>Invite a resident</h2>
-            <p className={styles.subtitle}>Share this code — a new owner enters it when they create their account.</p>
-
-            <div className={styles.codeRow}>
-              <span className={styles.code}>{joinCode}</span>
-              <button type="button" className={theme.buttonGhost} onClick={handleCopy}>
-                {copied ? '✓ Copied' : 'Copy'}
-              </button>
-            </div>
-
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={theme.button} style={{ display: 'block', textAlign: 'center' }}>
-              Share on WhatsApp
-            </a>
           </div>
+
+          <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={buttonClass('primary')} style={{ width: '100%' }}>
+            {t('inviteWhatsApp')}
+          </a>
         </div>
-      )}
+      </dialog>
     </>
   )
 }

@@ -1,0 +1,4 @@
+#!/bin/sh
+# NIVENXA pre-commit: blocks secrets and private files. Install per clone: node nivenxa-storefront/scripts/ops/secret-guard.cjs install
+ROOT="$(git rev-parse --show-toplevel)"
+exec node "$ROOT/nivenxa-storefront/scripts/ops/secret-guard.cjs" staged

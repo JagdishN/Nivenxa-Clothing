@@ -1,0 +1,35 @@
+@use '../../../_ui/card';
+@use '../../../_ui/screens' as *;
+// Money at a glance (page.tsx; owner design "Reports · Money at a glance", 23 Dec): four figure cards in a row, then three cards; 16 px between the parts; the cards of a row as tall as the tallest one's content.
+// Tablet: two cards a row. Phone: one card a row in the same order, the figure cards two by two. Colours only from _ui/tokens.ts (money colours: held green, dues red, advances blue).
+.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nx-space-section); align-items: stretch;
+  > section { margin: 0; }
+  // the card's link stands on the title's first line, also when the title takes two lines; it never drops under the subtitle
+  > section > div:first-child { align-items: flex-start; }
+  > section > div:first-child > a { margin-block-start: 6px; }
+  @media #{$touch} { > section > div:first-child > a { margin-block-start: -8px; } }   // a 44 px touch link: its text stays level with the title
+}
+.muted { margin: 0; color: var(--nx-text-secondary); }
+.meter { margin-top: 2px; font-size: 0.875rem; color: var(--nx-text-secondary); }
+
+// Needs attention: one row each, the name on the left and the count link or the green None on the right; then a thin line and what the apartment owes
+.list { list-style: none; margin: 0; padding: 0;
+  li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 30px; border-block-end: 1px solid var(--nx-line); }
+  li:last-child { border-block-end: 0; }
+}
+.name { color: var(--nx-text); text-decoration: none; &:hover { text-decoration: underline; } }
+a.name:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; }
+.state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--nx-text-secondary); font-size: 0.875rem; }
+.owes { border-block-start: 1px solid var(--nx-border); padding-block-start: 2px;
+  h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--nx-heading); }
+  p { margin: 0; display: flex; justify-content: space-between; gap: 12px; min-height: 22px; align-items: center; font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+}
+.owes .due, .list .due { color: var(--nx-money-due); font-weight: 600; }
+.owes .advance { color: var(--nx-money-advance); font-weight: 600; }
+
+@media (max-width: 1199.98px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media #{$phone} { .row { grid-template-columns: minmax(0, 1fr); } }
+@media #{$touch} { .list li { min-height: 44px; } }
+
+// a laptop with a mouse: list rows take the height of their link (a touch screen keeps 44 px links)
+@media (pointer: fine) and (min-width: 1200px) { .list li { min-height: 26px; } .list a { min-height: 26px; } }

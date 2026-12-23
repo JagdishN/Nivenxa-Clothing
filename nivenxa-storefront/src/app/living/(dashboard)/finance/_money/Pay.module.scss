@@ -1,0 +1,70 @@
+@use '../../../_ui/screens' as *;
+// The Payments pages (Prompt P, owner designs "Payments · …", 23 Dec). Colours and spacing only from _ui/tokens.ts.
+.dash { color: var(--nx-text-secondary); }
+.advance { color: var(--nx-money-advance); font-weight: 600; }
+.due { color: var(--nx-money-due); font-weight: 600; }
+.have { color: var(--nx-money-have); font-weight: 600; }
+.strong { font-weight: 700; }
+.flat { white-space: nowrap; color: var(--nx-heading); }
+.two { display: grid; gap: 2px; min-width: 0; }
+.sub { font-size: 0.8125rem; line-height: 1.35; color: var(--nx-text-secondary); }
+// the links at the end of a row: underlined text buttons beside each other, at the right
+.rowLinks { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; white-space: nowrap; }
+// the filter at the right of a card's tab row (Flat), on the same line as the tabs
+.cardHead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px var(--nx-space-section); margin-block-end: var(--nx-space-heading);
+  > :first-child { flex: 1 1 auto; min-width: 0; }
+}
+.lead { margin: 0 0 var(--nx-space-heading); font-size: 0.875rem; color: var(--nx-text-secondary); }
+// a list of short lines in a panel (the changes to how a payment was used)
+.lines { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: 6px; }
+// fields side by side in a side panel (Amount and Date, Method and Received into); one under the other when the panel is very narrow
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start;
+  @media (max-width: 359.98px) { grid-template-columns: minmax(0, 1fr); }
+}
+.hint { font-size: 0.8125rem; color: var(--nx-text-secondary); }
+// tiles that open another page (Approvals: other things waiting for a second person)
+.tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  @media (max-width: 1199.98px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media #{$phone} { grid-template-columns: minmax(0, 1fr); }
+}
+.tile { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 12px; border-radius: 14px; background: var(--nx-tile); color: var(--nx-text); text-decoration: none;
+  &:hover { background: var(--nx-hover); }
+  &:focus-visible { outline: 2px solid var(--nx-focus); outline-offset: 2px; }
+  strong { color: var(--nx-heading); font-size: 0.9375rem; }
+}
+.tileIcon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--nx-surface); color: var(--nx-text-secondary); }
+.chev { margin-inline-start: auto; color: var(--nx-text-secondary); }
+// the kind of a row, as a small coloured label (the word says it; the colour only helps to scan)
+.kind { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+.k_have { background: var(--nx-money-have-soft); color: var(--nx-money-have-label); }
+.k_info { background: var(--nx-information-soft); color: var(--nx-text); }
+.k_tag { background: var(--nx-tag-soft); color: var(--nx-tag); }
+.k_advance { background: var(--nx-money-advance-soft); color: var(--nx-money-advance-label); }
+.k_plain { background: var(--nx-tile); color: var(--nx-text); }
+// the summary of a flat's account as lines of a card: name on the left, amount on the right, zeros grey
+.sumList { margin: 0; display: grid;
+  > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 8px; border-top: 1px solid var(--nx-border); }
+  dt { color: var(--nx-text); } dd { margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
+}
+// the filter row of a page (Flat on the left, Download on the right)
+.filterRow { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }   // 16 px apart, as the Reports filter row
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
+// Charge or Credit as two radio cards side by side (as the New expense panel's cards)
+.radios { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0;
+  legend { margin-block-end: 8px; padding: 0; font-weight: 600; color: var(--nx-heading); }
+}
+.radioCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.radioCard { display: grid; gap: 2px; min-height: 44px; box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--nx-border); border-radius: var(--nx-radius-tile, 12px); background: var(--nx-surface); cursor: pointer;
+  input { width: 18px; height: 18px; margin: 0; accent-color: var(--nx-current); }
+  > span:first-child { display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--nx-heading); }
+  &:has(input:focus-visible) { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+  &[data-on] { border: 2px solid var(--nx-current); background: var(--nx-current-soft); padding: 9px 13px; }
+}
+.panelHead { margin: var(--nx-space-section) 0 0; font-size: 1rem; color: var(--nx-heading); }
+.k_due { background: var(--nx-money-due-soft); color: var(--nx-money-due); }
+.full.full { width: 100%; max-width: none; }   // a list field across a side panel (twice: above the shared 11rem width whatever the style order)
+// a link in a row (the item's detail, View): underlined, in the Living text colour (Deep Jamun), 44 px to touch
+.link { display: inline-flex; align-items: center; min-height: 44px; color: var(--nx-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+  &:hover { text-decoration-thickness: 2px; }
+  &:focus-visible { outline: 2px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; }
+}

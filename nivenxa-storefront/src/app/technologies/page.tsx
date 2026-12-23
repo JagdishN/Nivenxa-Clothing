@@ -2,816 +2,96 @@ import Link from 'next/link'
 import { seoMetadata } from '@/lib/seo'
 import { LEGAL_ENTITY, legalEntityWhatsAppLink } from '@/lib/legalEntity'
 import AppFooter from '@/components/global/AppFooter/AppFooter'
+import s from './page.module.scss'
 
+// NIVENXA Technologies, still one page (Redesign proposal, section 17): what we build, current work, our own products, contact.
+// Only statements we can stand behind: no client names, industries, outcome or speed claims. The invoice-reading work is described, never linked:
+// the extraction application itself is a separate workstream and is not touched here.
 export const metadata = seoMetadata({
-  title: 'NIVENXA Technologies — Senior engineers, small teams',
-  description:
-    'We design and build business software, AI-enabled systems and digital products — without layers of account management or junior-heavy delivery teams.',
+  title: 'NIVENXA Technologies — Business software and AI-enabled systems',
+  description: 'We design and build business software, AI-enabled systems and digital products, and we make our own apps, NIVENXA Chess and NIVENXA Living.',
   path: '/technologies',
 })
 
-const PHONE_DISPLAY = LEGAL_ENTITY.phone
-const PHONE_TEL = LEGAL_ENTITY.phoneTel
-// wa.me's `text` param pre-fills the message so a click opens straight into
-// a started conversation instead of a blank chat.
 const PHONE_WA = legalEntityWhatsAppLink("Hi NIVENXA, I'd like to talk about a project.")
 
 const WHAT_WE_BUILD = [
-  {
-    num: '01',
-    title: 'AI Solutions & Agents',
-    description: 'AI-powered workflows, intelligent agents, and OpenAI integrations that create measurable value.',
-  },
-  {
-    num: '02',
-    title: 'Enterprise Platforms',
-    description: 'Scalable web platforms built for real business complexity — not demos.',
-  },
-  {
-    num: '03',
-    title: 'Mobile Applications',
-    description: 'Cross-platform iOS and Android applications built for reliable, maintainable product experiences.',
-    stack: 'React Native · iOS · Android',
-  },
-  {
-    num: '04',
-    title: 'Business Automation',
-    description: 'Internal tools, workflow automation, and dashboards that save hours every week.',
-  },
-  {
-    num: '05',
-    title: 'API & System Integration',
-    description: 'Connect your systems. Payment gateways, third-party APIs, and custom integrations.',
-  },
-  {
-    num: '06',
-    title: 'Cloud & DevOps',
-    description: 'Azure-hosted infrastructure, CI/CD pipelines, and production-ready deployments.',
-  },
+  { title: 'Business software', text: 'Web applications for the everyday work of a business: records, approvals, billing and reports.' },
+  { title: 'AI-enabled systems', text: 'Software that reads documents and structures what it finds, with a person reviewing the result before it is used.' },
+  { title: 'Mobile applications', text: 'Apps for iOS and Android that work alongside a web system.' },
+  { title: 'Integrations', text: 'Connecting payment gateways, third-party services and existing systems.' },
+  { title: 'Automation and dashboards', text: 'Internal tools that take repetitive steps off people’s hands and show the figures that matter.' },
+  { title: 'Cloud and delivery', text: 'Hosting, automated builds and careful releases.' },
 ]
 
-const TECHNOLOGY_GROUPS = [
-  { label: 'Application', items: ['.NET', 'React', 'Next.js', 'React Native', 'TypeScript', 'Node.js'] },
-  { label: 'AI & Data', items: ['Python', 'OpenAI', 'PostgreSQL', 'SQL Server', 'Azure AI Search'] },
-  { label: 'Cloud & DevOps', items: ['Azure', 'Docker', 'GitHub Actions'] },
-]
-
-const HOW_WE_WORK = [
-  {
-    title: 'Senior-Led',
-    description: 'Every project is led directly by experienced engineers. Not outsourced. Not handed to juniors.',
-  },
-  {
-    title: 'Built to Last',
-    description: 'We favour maintainability and sound architecture over shortcuts. Code we are proud to put our name on.',
-  },
-  {
-    title: 'AI With Purpose',
-    description: 'We use AI where it creates measurable value — not because it is fashionable.',
-  },
-]
-
-const PROCESS_STEPS = [
-  {
-    step: '01',
-    title: 'Discover',
-    description: 'Understand the problem, the users, and the constraints.',
-  },
-  {
-    step: '02',
-    title: 'Design',
-    description: 'Architecture, UX, and system design before a line of code.',
-  },
-  {
-    step: '03',
-    title: 'Build',
-    description: 'Iterative development with regular client checkpoints.',
-  },
-  {
-    step: '04',
-    title: 'Launch & Evolve',
-    description: 'Deployment, monitoring, and ongoing product evolution.',
-  },
+const INVOICE_STEPS = [
+  { title: 'Receive', text: 'Invoices arrive as files or photos.' },
+  { title: 'Read', text: 'The text and figures on each invoice are read.' },
+  { title: 'Structure', text: 'The details on each invoice are put into fields.' },
+  { title: 'Review', text: 'A person checks and corrects the result.' },
+  { title: 'Deliver', text: 'The checked data is delivered as CSV or into a database.' },
 ]
 
 const PRODUCTS = [
-  {
-    title: 'NIVENXA Chess',
-    description:
-      'An interactive chess learning and playing platform designed to help players learn, practise and improve through guided play, move explanations and intelligent assistance.',
-    tags: ['EdTech', 'Chess', 'AI-Assisted'],
-    href: '/chess',
-    linkLabel: 'Explore NIVENXA Chess',
-  },
-  {
-    title: 'Nivenxa Living',
-    description:
-      'A lightweight platform designed specifically for standalone apartment communities to manage maintenance billing, expenses, payments, residents and day-to-day association operations.',
-    tags: ['PropTech', 'SaaS', 'In Development'],
-    href: '/living',
-    linkLabel: 'Explore Nivenxa Living',
-  },
+  { title: 'NIVENXA Chess', text: 'Play, learn and practise chess with plain-language coaching, puzzles and tournaments.', href: '/chess', link: 'Open NIVENXA Chess', live: true },
+  { title: 'NIVENXA Living', text: 'Maintenance, water billing, expenses and collections for standalone apartment buildings.', href: '/living', link: 'See NIVENXA Living', live: false },
 ]
-
-const PROJECTS = [
-  {
-    title: 'Home Services Platform',
-    description:
-      'Mobile and web platform managing pickup, billing, payments and delivery operations for on-demand laundry services.',
-    tags: ['Mobile', 'Operations'],
-    stack: 'React Native · Web',
-    status: 'In Development',
-  },
-  {
-    title: 'AI Compliance Platform',
-    description:
-      'Enterprise compliance analysis using AI-assisted regulatory rule evaluation — designed to reduce manual document review and surface compliance gaps faster.',
-    tags: ['AI', 'Enterprise SaaS'],
-    stack: 'Azure · OpenAI',
-    status: 'In Development',
-  },
-  {
-    title: 'Manufacturing ERP',
-    description:
-      'Production, inventory and operational workflow platform connecting manufacturing activities from planning through fulfilment.',
-    tags: ['Manufacturing', 'Enterprise'],
-    stack: '.NET · SQL Server',
-    status: 'Private Project',
-  },
-  {
-    title: 'Healthcare Workflow Platform',
-    description:
-      'Clinical workflow automation for healthcare providers, streamlining care coordination and reducing administrative overhead.',
-    tags: ['Healthcare', 'Workflow'],
-    stack: undefined as string | undefined,
-    status: 'Private Project',
-  },
-]
-
-const CLIENTS = ['Peach and Blue', 'Asendus']
-
-const INDUSTRIES = ['Fashion & Retail', 'Healthcare', 'Manufacturing', 'Financial Services', 'Real Estate', 'Hospitality']
-
-const eyebrow = {
-  fontSize: '11px',
-  fontWeight: 600,
-  letterSpacing: '0.15em',
-  textTransform: 'uppercase' as const,
-  color: 'rgba(26,26,26,0.50)',
-}
 
 export default function TechnologiesPage() {
   return (
     <>
-    <div style={{
-      background: 'var(--nivenxa-bg-primary, #F2EDE6)',
-      color: 'var(--nivenxa-text-primary, #1A1A1A)',
-      minHeight: '100vh',
-      fontFamily: 'var(--font-inter, system-ui, sans-serif)',
-    }}>
-
-      {/* Header */}
-      <header style={{
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-        padding: '20px 40px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}>
-        <Link href="/" style={{
-          textDecoration: 'none',
-          color: 'var(--nivenxa-text-primary, #1A1A1A)',
-          fontSize: '11px',
-          fontWeight: 600,
-          letterSpacing: '0.15em',
-          textTransform: 'uppercase' as const,
-        }}>
-          NIVENXA
-        </Link>
-        <span style={{ ...eyebrow, margin: 0 }}>
-          Technologies
-        </span>
-      </header>
-
-      {/* Section 1 — Hero */}
-      <section style={{
-        padding: 'clamp(64px, 10vw, 120px) 40px clamp(48px, 8vw, 96px)',
-        maxWidth: '820px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 20px' }}>
-          NIVENXA Technologies
-        </p>
-        <h1 style={{
-          fontFamily: 'var(--font-playfair, Georgia, serif)',
-          fontSize: 'clamp(32px, 5vw, 56px)',
-          fontWeight: 400,
-          lineHeight: 1.15,
-          letterSpacing: '-0.01em',
-          margin: '0 0 24px',
-        }}>
-          Senior engineers. Small teams. Systems built to last.
-        </h1>
-        <p style={{
-          fontSize: '16px',
-          lineHeight: 1.80,
-          color: 'rgba(26,26,26,0.65)',
-          margin: '0 0 32px',
-          maxWidth: '620px',
-        }}>
-          We design and build business software, AI-enabled systems, and digital products for startups and
-          growing businesses — without layers of account management or junior-heavy delivery teams.
-        </p>
-        <a
-          href="#contact"
-          style={{
-            display: 'inline-block',
-            fontSize: '12px',
-            fontWeight: 600,
-            letterSpacing: '0.10em',
-            textTransform: 'uppercase' as const,
-            color: 'var(--nivenxa-text-primary, #1A1A1A)',
-            background: 'transparent',
-            border: '1px solid rgba(26,26,26,0.30)',
-            padding: '13px 26px',
-            textDecoration: 'none',
-          }}
-        >
-          Start a Conversation
-        </a>
-      </section>
-
-      {/* Section 2 — What We Build */}
-      <section style={{
-        padding: 'clamp(48px, 7vw, 80px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 32px' }}>
-          What we build
-        </p>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '1px',
-          background: 'rgba(26,26,26,0.10)',
-          border: '1px solid rgba(26,26,26,0.10)',
-        }}>
-          {WHAT_WE_BUILD.map((item) => (
-            <div key={item.title} style={{
-              background: 'var(--nivenxa-bg-primary, #F2EDE6)',
-              padding: '32px',
-            }}>
-              <p style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                color: 'rgba(26,26,26,0.32)',
-                margin: '0 0 12px',
-              }}>
-                {item.num}
-              </p>
-              <h3 style={{
-                fontSize: '14px',
-                fontWeight: 600,
-                letterSpacing: '0.02em',
-                margin: '0 0 10px',
-              }}>
-                {item.title}
-              </h3>
-              <p style={{
-                fontSize: '14px',
-                lineHeight: 1.65,
-                color: 'rgba(26,26,26,0.65)',
-                margin: 0,
-              }}>
-                {item.description}
-              </p>
-              {item.stack && (
-                <p style={{
-                  fontSize: '11px',
-                  fontWeight: 500,
-                  letterSpacing: '0.04em',
-                  color: 'rgba(26,26,26,0.42)',
-                  margin: '10px 0 0',
-                }}>
-                  {item.stack}
-                </p>
-              )}
+      <div className={s.page}>
+        <header className={s.header}>
+          <Link href="/" className={s.home}>NIVENXA</Link>
+          <nav aria-label="On this page" className={s.jump}>
+            <a href="#build">What we build</a><a href="#work">Current work</a><a href="#products">Our products</a><a href="#contact">Contact</a>
+          </nav>
+        </header>
+        <main>
+          <section className={s.section} aria-labelledby="tech-title">
+            <p className={s.eyebrow}>NIVENXA Technologies</p>
+            <h1 id="tech-title" className={s.h1}>Business software and AI-enabled systems, built carefully.</h1>
+            <p className={s.lead}>We design and build software for businesses, and we make our own apps. Tell us what you need and we will tell you plainly what we can do.</p>
+            <div className={s.actions}><a href="#contact" className={s.btn}>Start a conversation</a><a href="#work" className={s.btnQuiet}>See current work</a></div>
+          </section>
+          <section id="build" className={s.section} aria-labelledby="build-title">
+            <p className={s.eyebrow}>What we build</p>
+            <h2 id="build-title" className={s.h2}>What we can build for you</h2>
+            <div className={s.grid}>{WHAT_WE_BUILD.map((x) => <div key={x.title} className={s.card}><h3>{x.title}</h3><p>{x.text}</p></div>)}</div>
+          </section>
+          <section id="work" className={s.section} aria-labelledby="work-title">
+            <p className={s.eyebrow}>Current work</p>
+            <h2 id="work-title" className={s.h2}>Reading pharmaceutical invoices</h2>
+            <span className={s.badgeDev}>In development</span>
+            <p className={s.lead}>A system that turns pharmaceutical purchase invoices into checked, structured data.</p>
+            <ol className={s.steps}>{INVOICE_STEPS.map((x) => <li key={x.title}><strong>{x.title}</strong>{x.text}</li>)}</ol>
+            <p className={s.note}>It is still being built and tested. We make no claim yet about its accuracy or speed.</p>
+          </section>
+          <section id="products" className={s.section} aria-labelledby="products-title">
+            <p className={s.eyebrow}>Our own products</p>
+            <h2 id="products-title" className={s.h2}>Apps we make and run</h2>
+            <div className={s.grid}>{PRODUCTS.map((x) => <div key={x.title} className={s.card}>
+              <span className={x.live ? s.badgeLive : s.badgeDev}>{x.live ? 'Available' : 'In development'}</span>
+              <h3>{x.title}</h3><p>{x.text}</p>
+              <Link href={x.href} className={s.cardLink}>{x.link} →</Link>
+            </div>)}</div>
+          </section>
+          <section id="contact" className={s.section} aria-labelledby="contact-title" style={{ borderBottom: 0 }}>
+            <p className={s.eyebrow}>Contact</p>
+            <h2 id="contact-title" className={s.h2}>Talk to us about a project</h2>
+            <p className={s.lead}>A product idea, a system that needs improving, or documents you would like read automatically: write or call, and we will reply.</p>
+            <div className={s.actions}>
+              <a href={`mailto:${LEGAL_ENTITY.email}`} className={s.btn}>Email us</a>
+              <a href={PHONE_WA} target="_blank" rel="noopener noreferrer" className={s.btnQuiet}>WhatsApp us</a>
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 3 — Why NIVENXA */}
-      <section style={{
-        padding: 'clamp(56px, 8vw, 96px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 16px' }}>
-          Why NIVENXA
-        </p>
-        <h2 style={{
-          fontFamily: 'var(--font-playfair, Georgia, serif)',
-          fontSize: 'clamp(24px, 3.4vw, 36px)',
-          fontWeight: 400,
-          lineHeight: 1.2,
-          letterSpacing: '-0.01em',
-          margin: '0 0 36px',
-        }}>
-          How we work differently.
-        </h2>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: '24px',
-        }}>
-          {HOW_WE_WORK.map((card) => (
-            <div key={card.title} style={{
-              background: '#FFFFFF',
-              border: '1px solid #E5DDD5',
-              borderTop: '2px solid var(--nivenxa-cta-forest, #1C2E1E)',
-              padding: '32px',
-            }}>
-              <h3 style={{
-                fontSize: '13px',
-                fontWeight: 700,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase' as const,
-                margin: '0 0 14px',
-                color: 'var(--nivenxa-cta-forest, #1C2E1E)',
-              }}>
-                {card.title}
-              </h3>
-              <p style={{
-                fontSize: '14px',
-                lineHeight: 1.70,
-                color: 'rgba(26,26,26,0.70)',
-                margin: 0,
-              }}>
-                {card.description}
-              </p>
+            <div className={s.contact}>
+              <div><p>Email</p><a href={`mailto:${LEGAL_ENTITY.email}`}>{LEGAL_ENTITY.email}</a></div>
+              <div><p>Phone</p><a href={LEGAL_ENTITY.phoneTel}>{LEGAL_ENTITY.phone}</a></div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 4 — NIVENXA Products */}
-      <section style={{
-        padding: 'clamp(48px, 7vw, 80px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 10px' }}>
-          NIVENXA Products
-        </p>
-        <p style={{
-          fontSize: '14px',
-          lineHeight: 1.65,
-          color: 'rgba(26,26,26,0.60)',
-          margin: '0 0 32px',
-          maxWidth: '560px',
-        }}>
-          Software we design, build, and own end to end — not just client delivery.
-        </p>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '20px',
-        }}>
-          {PRODUCTS.map((product) => (
-            <div key={product.title} style={{
-              background: '#FFFFFF',
-              border: '1px solid #E5DDD5',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column' as const,
-            }}>
-              <h3 style={{
-                fontSize: '16px',
-                fontWeight: 600,
-                margin: '0 0 8px',
-                letterSpacing: '0.01em',
-              }}>
-                {product.title}
-              </h3>
-              <div style={{
-                display: 'flex',
-                flexWrap: 'wrap' as const,
-                gap: '4px 10px',
-                margin: '0 0 14px',
-              }}>
-                {product.tags.map((tag, i) => (
-                  <span key={tag} style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase' as const,
-                    color: 'rgba(26,26,26,0.55)',
-                  }}>
-                    {tag}{i < product.tags.length - 1 ? ' ·' : ''}
-                  </span>
-                ))}
-              </div>
-              <p style={{
-                fontSize: '13px',
-                lineHeight: 1.65,
-                color: 'rgba(26,26,26,0.65)',
-                margin: '0 0 20px',
-                flex: 1,
-              }}>
-                {product.description}
-              </p>
-              <Link href={product.href} style={{
-                fontSize: '12px',
-                fontWeight: 600,
-                letterSpacing: '0.03em',
-                color: 'var(--nivenxa-cta-forest, #1C2E1E)',
-                textDecoration: 'none',
-              }}>
-                {product.linkLabel} →
-              </Link>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 5 — Selected Client Work */}
-      <section style={{
-        padding: 'clamp(48px, 7vw, 80px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 32px' }}>
-          Selected Client Work
-        </p>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(440px, 1fr))',
-          gap: '20px',
-        }}>
-          {PROJECTS.map((project) => (
-            <div key={project.title} style={{
-              background: '#FFFFFF',
-              border: '1px solid #E5DDD5',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column' as const,
-            }}>
-              <div style={{
-                display: 'flex',
-                flexWrap: 'wrap' as const,
-                gap: '4px 10px',
-                margin: '0 0 12px',
-              }}>
-                {project.tags.map((tag, i) => (
-                  <span key={tag} style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase' as const,
-                    color: 'var(--nivenxa-cta-forest, #1C2E1E)',
-                  }}>
-                    {tag}{i < project.tags.length - 1 ? ' ·' : ''}
-                  </span>
-                ))}
-              </div>
-              <h3 style={{
-                fontSize: '16px',
-                fontWeight: 600,
-                margin: '0 0 10px',
-                letterSpacing: '0.01em',
-              }}>
-                {project.title}
-              </h3>
-              <p style={{
-                fontSize: '13px',
-                lineHeight: 1.65,
-                color: 'rgba(26,26,26,0.65)',
-                margin: '0 0 18px',
-                flex: 1,
-              }}>
-                {project.description}
-              </p>
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                borderTop: '1px solid rgba(26,26,26,0.08)',
-                paddingTop: '14px',
-              }}>
-                <p style={{
-                  fontSize: '11px',
-                  fontWeight: 500,
-                  letterSpacing: '0.04em',
-                  color: 'rgba(26,26,26,0.45)',
-                  margin: 0,
-                }}>
-                  {project.stack ?? ''}
-                </p>
-                <p style={{
-                  fontSize: '10px',
-                  fontWeight: 600,
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase' as const,
-                  color: 'rgba(26,26,26,0.40)',
-                  margin: 0,
-                  whiteSpace: 'nowrap' as const,
-                }}>
-                  {project.status}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 6 — Clients */}
-      <section style={{
-        padding: 'clamp(40px, 6vw, 64px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 20px' }}>
-          Clients We&rsquo;ve Worked With
-        </p>
-        <div style={{
-          display: 'flex',
-          flexWrap: 'wrap' as const,
-          gap: '12px 32px',
-        }}>
-          {CLIENTS.map((client) => (
-            <span key={client} style={{
-              fontFamily: 'var(--font-playfair, Georgia, serif)',
-              fontSize: '20px',
-              fontWeight: 400,
-              color: 'rgba(26,26,26,0.75)',
-            }}>
-              {client}
-            </span>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 7 — Our Process */}
-      <section style={{
-        padding: 'clamp(48px, 7vw, 80px) 40px',
-        maxWidth: '1040px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 40px' }}>
-          Our process
-        </p>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-        }}>
-          {PROCESS_STEPS.map((step, index) => (
-            <div key={step.step} style={{
-              paddingLeft: index === 0 ? '0' : '32px',
-              paddingRight: '32px',
-              paddingBottom: '8px',
-              borderLeft: index === 0 ? 'none' : '1px solid rgba(26,26,26,0.12)',
-            }}>
-              <p style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.12em',
-                color: 'rgba(26,26,26,0.38)',
-                margin: '0 0 12px',
-              }}>
-                {step.step}
-              </p>
-              <h3 style={{
-                fontSize: '15px',
-                fontWeight: 600,
-                margin: '0 0 10px',
-                letterSpacing: '0.01em',
-              }}>
-                {step.title}
-              </h3>
-              <p style={{
-                fontSize: '13px',
-                lineHeight: 1.65,
-                color: 'rgba(26,26,26,0.60)',
-                margin: 0,
-              }}>
-                {step.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 8 — Technologies */}
-      <section style={{
-        padding: 'clamp(48px, 7vw, 80px) 40px',
-        maxWidth: '820px',
-        margin: '0 auto',
-        borderBottom: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 8px' }}>
-          Technology
-        </p>
-        <p style={{
-          fontSize: '13px',
-          lineHeight: 1.6,
-          color: 'rgba(26,26,26,0.55)',
-          margin: '0 0 32px',
-          maxWidth: '480px',
-        }}>
-          We choose technologies appropriate to the system — not the other way round.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '20px' }}>
-          {TECHNOLOGY_GROUPS.map((group) => (
-            <div key={group.label} style={{
-              display: 'flex',
-              flexWrap: 'wrap' as const,
-              alignItems: 'baseline',
-              gap: '4px 10px',
-            }}>
-              <span style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '0.1em',
-                textTransform: 'uppercase' as const,
-                color: 'rgba(26,26,26,0.42)',
-                minWidth: '150px',
-              }}>
-                {group.label}
-              </span>
-              <span style={{
-                fontSize: '14px',
-                color: 'rgba(26,26,26,0.75)',
-                letterSpacing: '0.01em',
-              }}>
-                {group.items.join(' · ')}
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Section 9 — Industries */}
-      <section style={{
-        padding: 'clamp(40px, 6vw, 64px) 40px',
-        maxWidth: '820px',
-        margin: '0 auto',
-      }}>
-        <p style={{ ...eyebrow, margin: '0 0 20px' }}>
-          Industries
-        </p>
-        <p style={{
-          fontSize: '14px',
-          color: 'rgba(26,26,26,0.72)',
-          lineHeight: 1.8,
-          margin: 0,
-          letterSpacing: '0.01em',
-        }}>
-          {INDUSTRIES.join(' · ')}
-        </p>
-      </section>
-
-      {/* Section 10 — Contact / CTA */}
-      <section id="contact" style={{
-        padding: 'clamp(48px, 7vw, 90px) 40px clamp(60px, 9vw, 105px)',
-        maxWidth: '820px',
-        margin: '0 auto',
-        borderTop: '1px solid rgba(26,26,26,0.10)',
-      }}>
-        <h2 style={{
-          fontFamily: 'var(--font-playfair, Georgia, serif)',
-          fontSize: 'clamp(24px, 4vw, 42px)',
-          fontWeight: 400,
-          lineHeight: 1.20,
-          letterSpacing: '-0.01em',
-          margin: '0 0 18px',
-        }}>
-          Let us build something meaningful.
-        </h2>
-        <p style={{
-          fontSize: '16px',
-          lineHeight: 1.75,
-          color: 'rgba(26,26,26,0.65)',
-          margin: '0 0 28px',
-          maxWidth: '560px',
-        }}>
-          Have a product idea, an existing system that needs improvement, or an AI opportunity
-          worth exploring? Talk to us.
-        </p>
-
-        <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginBottom: '32px' }}>
-          <a
-            href={`mailto:${LEGAL_ENTITY.email}`}
-            style={{
-              display: 'inline-block',
-              fontSize: '12px',
-              fontWeight: 600,
-              letterSpacing: '0.10em',
-              textTransform: 'uppercase' as const,
-              color: 'var(--nivenxa-cta-forest-text, #E8C4A0)',
-              background: 'var(--nivenxa-cta-forest, #1C2E1E)',
-              padding: '14px 28px',
-              textDecoration: 'none',
-            }}
-          >
-            Email Us
-          </a>
-          <a
-            href={PHONE_WA}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              display: 'inline-block',
-              fontSize: '12px',
-              fontWeight: 600,
-              letterSpacing: '0.10em',
-              textTransform: 'uppercase' as const,
-              color: 'var(--nivenxa-text-primary, #1A1A1A)',
-              background: 'transparent',
-              border: '1px solid rgba(26,26,26,0.30)',
-              padding: '13px 28px',
-              textDecoration: 'none',
-            }}
-          >
-            WhatsApp Us
-          </a>
-        </div>
-
-        <div style={{
-          display: 'flex',
-          gap: 'clamp(32px, 6vw, 64px)',
-          flexWrap: 'wrap',
-          paddingTop: '24px',
-          borderTop: '1px solid rgba(26,26,26,0.10)',
-        }}>
-          <div>
-            <p style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.10em',
-              textTransform: 'uppercase' as const,
-              color: 'rgba(26,26,26,0.45)',
-              margin: '0 0 6px',
-            }}>
-              Email
-            </p>
-            <a
-              href={`mailto:${LEGAL_ENTITY.email}`}
-              style={{
-                fontSize: '15px',
-                color: 'rgba(26,26,26,0.75)',
-                textDecoration: 'none',
-              }}
-            >
-              {LEGAL_ENTITY.email}
-            </a>
-          </div>
-          <div>
-            <p style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.10em',
-              textTransform: 'uppercase' as const,
-              color: 'rgba(26,26,26,0.45)',
-              margin: '0 0 6px',
-            }}>
-              Talk to us
-            </p>
-            <a
-              href={PHONE_TEL}
-              style={{
-                display: 'block',
-                fontSize: '15px',
-                color: 'rgba(26,26,26,0.75)',
-                textDecoration: 'none',
-                marginBottom: '2px',
-              }}
-            >
-              {PHONE_DISPLAY}
-            </a>
-            <p style={{ fontSize: '13px', color: 'rgba(26,26,26,0.55)', margin: 0 }}>
-              <a href={PHONE_TEL} style={{ color: 'inherit', textDecoration: 'none' }}>Call</a>
-              {' · '}
-              <a href={PHONE_WA} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
-                WhatsApp
-              </a>
-            </p>
-          </div>
-        </div>
-      </section>
-
-    </div>
-    <AppFooter app="technologies" />
+          </section>
+        </main>
+      </div>
+      <AppFooter app="technologies" />
     </>
   )
 }

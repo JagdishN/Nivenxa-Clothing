@@ -1,0 +1,34 @@
+@use '../../_ui/card' as *;
+// Home pages (resident and managers). Colours come from the shared --nx-* tokens; status text always sits on white for contrast.
+.hero { display: grid; gap: 1.25rem; @include card; padding: var(--nx-space-card); margin-bottom: var(--nx-space-section); }
+@media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; } }
+.payLabel { font-size: 0.9rem; color: var(--nx-text-secondary); margin: 0; }
+.payAmount { font-size: clamp(1.9rem, 5vw, 2.4rem); font-weight: 700; font-variant-numeric: tabular-nums; margin: 0.15rem 0 0.5rem; color: var(--nx-heading); }
+.payMeta { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.75rem; font-size: 0.9rem; color: var(--nx-text-secondary); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.actions a { display: inline-flex; align-items: center; text-decoration: none; }
+
+.lines { margin: 0; display: grid; gap: 0.1rem; }
+.lines h2 { font-size: 0.95rem; margin: 0 0 0.4rem; color: var(--nx-text); }
+.line { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px dashed var(--nx-border); }
+.line dt { margin: 0; }
+.line dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sub { padding-inline-start: 1rem; font-size: 0.9rem; color: var(--nx-text-secondary); }
+.total { composes: line; border-bottom: 0; border-top: 2px solid var(--nx-text); font-weight: 700; margin-top: 0.25rem; padding-top: 0.5rem; }
+.note { font-size: 0.85rem; color: var(--nx-text-secondary); margin: 0.5rem 0 0; }
+
+.grid2 { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .grid2 { grid-template-columns: 1fr 1fr; align-items: start; } }
+.card { @include card; padding: 1rem; }
+.card h2 { font-size: 1.05rem; margin: 0 0 0.75rem; }
+.held { display: grid; gap: 0.6rem; margin: 0; }
+.held div { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.held dt { margin: 0; }
+.held dt small { display: block; color: var(--nx-text-secondary); font-size: 0.8rem; }
+.held dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.5rem 0; border-bottom: 1px solid var(--nx-border); }
+.list li:last-child { border-bottom: 0; }
+.list small { color: var(--nx-text-secondary); }
+.more { display: inline-flex; align-items: center; min-height: var(--nx-min-target); }

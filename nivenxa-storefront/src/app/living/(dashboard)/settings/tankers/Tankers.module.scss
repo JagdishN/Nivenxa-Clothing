@@ -61,3 +61,14 @@
 .amountWrap input {
   padding-left: 1.65rem;
 }
+
+// Prompt C (Configuration, 23 Dec): the rates inside the shared card
+.hint { margin: 12px 0; font-size: 0.875rem; color: var(--nx-text-secondary); }
+.none { color: var(--nx-text-secondary); }
+:global([data-kit]) {
+  .rateGrid { margin-bottom: 0; gap: 16px; }
+  .amountWrap input { width: 100%; min-width: 0; box-sizing: border-box; }
+  .rateName { color: var(--nx-text); }
+  .rateCapacity, .currencySign { color: var(--nx-text-secondary); }
+}
+@media (max-width: 599.98px) { .rateGrid { display: grid; grid-template-columns: minmax(0, 1fr); } .rateField { width: auto; } }

@@ -1,0 +1,1621 @@
+{
+ "generated_at": "2026-12-17T10:31:01.958Z",
+ "source_db": "r_r51p",
+ "counts": {
+  "dependent": 75,
+  "on_public_tables": 70,
+  "on_storage": 5,
+  "granted_public": 63,
+  "granted_public_on_public_tables": 58,
+  "tables": 30
+ },
+ "policies": [
+  {
+   "schema": "public",
+   "table": "living_advance_transfers",
+   "policy": "living_advance_transfers_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "8d3324763d8bdd8b",
+   "norm_sha_after": "8d3324763d8bdd8b"
+  },
+  {
+   "schema": "public",
+   "table": "living_advance_transfers",
+   "policy": "living_advance_transfers_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_apartments",
+   "policy": "living_apartments_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) OR (created_by = auth.uid()))",
+   "check_before": null,
+   "using_after": "((id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) OR (created_by = auth.uid()))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "1a8ef2c9a1d9ba6e",
+   "norm_sha_after": "1a8ef2c9a1d9ba6e"
+  },
+  {
+   "schema": "public",
+   "table": "living_apartments",
+   "policy": "living_apartments_update",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": null,
+   "using_after": "((id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "fd0502ed8b1a97e8",
+   "norm_sha_after": "fd0502ed8b1a97e8"
+  },
+  {
+   "schema": "public",
+   "table": "living_bill_documents",
+   "policy": "living_bill_documents_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_bill_documents",
+   "policy": "living_bill_documents_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_categories",
+   "policy": "living_event_categories_add",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "using_after": null,
+   "check_after": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "expression_changed": false,
+   "norm_sha_before": "9ce469a9265cf268",
+   "norm_sha_after": "9ce469a9265cf268"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_categories",
+   "policy": "living_event_categories_change",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "expression_changed": false,
+   "norm_sha_before": "44803298e321f0a8",
+   "norm_sha_after": "44803298e321f0a8"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_categories",
+   "policy": "living_event_categories_remove",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_categories",
+   "policy": "living_event_categories_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_collections",
+   "policy": "living_event_collections_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_collections",
+   "policy": "living_event_collections_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_expenses",
+   "policy": "living_event_expenses_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_event_expenses",
+   "policy": "living_event_expenses_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_events",
+   "policy": "living_events_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_events",
+   "policy": "living_events_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_expense_categories",
+   "policy": "living_expense_categories_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id IS NULL) OR (apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)))",
+   "check_before": null,
+   "using_after": "((apartment_id IS NULL) OR (apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "5632a639b85fbb8d",
+   "norm_sha_after": "5632a639b85fbb8d"
+  },
+  {
+   "schema": "public",
+   "table": "living_expense_categories",
+   "policy": "living_expense_categories_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_expenses",
+   "policy": "living_expenses_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_expenses",
+   "policy": "living_expenses_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_financial_statements",
+   "policy": "living_financial_statements_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_financial_statements",
+   "policy": "living_financial_statements_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_flat_claims",
+   "policy": "living_flat_claims_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((requested_by = auth.uid()) OR ((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text)))",
+   "check_before": null,
+   "using_after": "((requested_by = auth.uid()) OR ((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text)))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "78ef19e49e3a955a",
+   "norm_sha_after": "78ef19e49e3a955a"
+  },
+  {
+   "schema": "public",
+   "table": "living_flat_ledger",
+   "policy": "living_flat_ledger_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_flat_ledger",
+   "policy": "living_flat_ledger_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_flats",
+   "policy": "living_flats_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_flats",
+   "policy": "living_flats_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_categories",
+   "policy": "living_inventory_categories_add",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "using_after": null,
+   "check_after": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "expression_changed": false,
+   "norm_sha_before": "9ce469a9265cf268",
+   "norm_sha_after": "9ce469a9265cf268"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_categories",
+   "policy": "living_inventory_categories_change",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "expression_changed": false,
+   "norm_sha_before": "44803298e321f0a8",
+   "norm_sha_after": "44803298e321f0a8"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_categories",
+   "policy": "living_inventory_categories_remove",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_categories",
+   "policy": "living_inventory_categories_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_items",
+   "policy": "living_inventory_items_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "8d3324763d8bdd8b",
+   "norm_sha_after": "8d3324763d8bdd8b"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_items",
+   "policy": "living_inventory_items_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_units",
+   "policy": "living_inventory_units_add",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "using_after": null,
+   "check_after": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "expression_changed": false,
+   "norm_sha_before": "9ce469a9265cf268",
+   "norm_sha_after": "9ce469a9265cf268"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_units",
+   "policy": "living_inventory_units_change",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "expression_changed": false,
+   "norm_sha_before": "44803298e321f0a8",
+   "norm_sha_after": "44803298e321f0a8"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_units",
+   "policy": "living_inventory_units_remove",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_inventory_units",
+   "policy": "living_inventory_units_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_maintenance_months",
+   "policy": "living_maintenance_months_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_maintenance_months",
+   "policy": "living_maintenance_months_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_meetings",
+   "policy": "living_meetings_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_meetings",
+   "policy": "living_meetings_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_memberships",
+   "policy": "living_memberships_delete",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "96aae0370c799b67",
+   "norm_sha_after": "96aae0370c799b67"
+  },
+  {
+   "schema": "public",
+   "table": "living_memberships",
+   "policy": "living_memberships_insert_by_admin",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": null,
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "d34ab95e5604a97c",
+   "norm_sha_after": "d34ab95e5604a97c"
+  },
+  {
+   "schema": "public",
+   "table": "living_memberships",
+   "policy": "living_memberships_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_memberships",
+   "policy": "living_memberships_update",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "96aae0370c799b67",
+   "norm_sha_after": "96aae0370c799b67"
+  },
+  {
+   "schema": "public",
+   "table": "living_notices",
+   "policy": "living_notices_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_notices",
+   "policy": "living_notices_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_payments",
+   "policy": "living_payments_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_payments",
+   "policy": "living_payments_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_pending_items",
+   "policy": "living_pending_items_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "8d3324763d8bdd8b",
+   "norm_sha_after": "8d3324763d8bdd8b"
+  },
+  {
+   "schema": "public",
+   "table": "living_pending_items",
+   "policy": "living_pending_items_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_requests",
+   "policy": "living_requests_insert",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'owner'::text) AND (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) AND (raised_by = auth.uid()))",
+   "using_after": null,
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'owner'::text) AND (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id)) AND (raised_by = auth.uid()))",
+   "expression_changed": false,
+   "norm_sha_before": "7227b1c2c1aabbd5",
+   "norm_sha_after": "7227b1c2c1aabbd5"
+  },
+  {
+   "schema": "public",
+   "table": "living_requests",
+   "policy": "living_requests_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "913e67673cecefe4",
+   "norm_sha_after": "913e67673cecefe4"
+  },
+  {
+   "schema": "public",
+   "table": "living_requests",
+   "policy": "living_requests_update",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_providers",
+   "policy": "living_service_providers_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "8d3324763d8bdd8b",
+   "norm_sha_after": "8d3324763d8bdd8b"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_providers",
+   "policy": "living_service_providers_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": false,
+   "norm_sha_before": "c055c803a81185b5",
+   "norm_sha_after": "c055c803a81185b5"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_types",
+   "policy": "living_service_types_add",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "using_after": null,
+   "check_after": "((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) AND (created_by = auth.uid()))",
+   "expression_changed": false,
+   "norm_sha_before": "9ce469a9265cf268",
+   "norm_sha_after": "9ce469a9265cf268"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_types",
+   "policy": "living_service_types_change",
+   "cmd": "w",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "expression_changed": false,
+   "norm_sha_before": "44803298e321f0a8",
+   "norm_sha_after": "44803298e321f0a8"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_types",
+   "policy": "living_service_types_remove",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "authenticated"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_service_types",
+   "policy": "living_service_types_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_before": null,
+   "using_after": "(( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text]))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "e940b4bf05e804df",
+   "norm_sha_after": "e940b4bf05e804df"
+  },
+  {
+   "schema": "public",
+   "table": "living_slab_configs",
+   "policy": "living_slab_configs_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_slab_configs",
+   "policy": "living_slab_configs_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "public",
+   "table": "living_tanker_rates",
+   "policy": "living_tanker_rates_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_tanker_rates",
+   "policy": "living_tanker_rates_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_bill_snapshots",
+   "policy": "living_water_bill_snapshots_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "913e67673cecefe4",
+   "norm_sha_after": "913e67673cecefe4"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_bill_snapshots",
+   "policy": "living_water_bill_snapshots_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_readings",
+   "policy": "living_water_readings_admin_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_readings",
+   "policy": "living_water_readings_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_before": null,
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND ((( SELECT living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])) OR (flat_id = ( SELECT living_owner_flat_id() AS living_owner_flat_id))))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "913e67673cecefe4",
+   "norm_sha_after": "913e67673cecefe4"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_supply_costs",
+   "policy": "living_water_supply_costs_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_before": null,
+   "using_after": "(apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id))",
+   "check_after": null,
+   "expression_changed": false,
+   "norm_sha_before": "f718be83fd9b2f2b",
+   "norm_sha_after": "f718be83fd9b2f2b"
+  },
+  {
+   "schema": "public",
+   "table": "living_water_supply_costs",
+   "policy": "living_water_supply_costs_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_before": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "using_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "check_after": "((apartment_id = ( SELECT living_my_apartment_id() AS living_my_apartment_id)) AND (( SELECT living_my_role() AS living_my_role) = 'admin'::text))",
+   "expression_changed": false,
+   "norm_sha_before": "5ea72c9623a61320",
+   "norm_sha_after": "5ea72c9623a61320"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_documents_delete",
+   "cmd": "d",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": null,
+   "using_after": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text) AND (( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": null,
+   "expression_changed": true,
+   "norm_sha_before": "884ef18871898af6",
+   "norm_sha_after": "0e42fa34eacce441"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_documents_insert",
+   "cmd": "a",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": null,
+   "check_before": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": null,
+   "check_after": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text) AND (( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": true,
+   "norm_sha_before": "2500a395a4ea13af",
+   "norm_sha_after": "08ecb2c343f6bfd6"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_documents_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text))",
+   "check_before": null,
+   "using_after": "((bucket_id = 'living-documents'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text))",
+   "check_after": null,
+   "expression_changed": true,
+   "norm_sha_before": "045de1cb7e9c99a3",
+   "norm_sha_after": "17f88515ba8a5904"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_expense_receipts_select",
+   "cmd": "r",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text))",
+   "check_before": null,
+   "using_after": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text))",
+   "check_after": null,
+   "expression_changed": true,
+   "norm_sha_before": "d9c8e78bf300b6d3",
+   "norm_sha_after": "42530f5a4759515b"
+  },
+  {
+   "schema": "storage",
+   "table": "objects",
+   "policy": "living_expense_receipts_write",
+   "cmd": "*",
+   "permissive": true,
+   "roles_before": [
+    "public"
+   ],
+   "roles_after": [
+    "authenticated"
+   ],
+   "using_before": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_before": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (living_my_apartment_id())::text) AND (living_my_role() = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "using_after": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text) AND (( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "check_after": "((bucket_id = 'expense-receipts'::text) AND ((storage.foldername(name))[1] = (( SELECT public.living_my_apartment_id() AS living_my_apartment_id))::text) AND (( SELECT public.living_my_role() AS living_my_role) = ANY (ARRAY['admin'::text, 'treasurer'::text])))",
+   "expression_changed": true,
+   "norm_sha_before": "eda1435cd36420ea",
+   "norm_sha_after": "fcf4ca30ae387213"
+  }
+ ],
+ "helpers": [
+  {
+   "name": "living_my_apartment_id",
+   "returns": "uuid",
+   "secdef": true,
+   "volatile": "s",
+   "config_before": [
+    "search_path=public"
+   ],
+   "acl_before": "{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+   "body_before": "select apartment_id from living_memberships where user_id = auth.uid() limit 1",
+   "body_before_raw": "\r\n  select apartment_id from living_memberships where user_id = auth.uid() limit 1\r\n",
+   "body_before_md5_lf": "068f4a1a468896c2972ee18571fe69c1",
+   "body_after": "select m.apartment_id from public.living_memberships m where m.user_id = auth.uid() limit 1",
+   "config_after": [
+    "search_path=\"\""
+   ],
+   "execute_after": {
+    "PUBLIC": false,
+    "anon": false,
+    "authenticated": true,
+    "service_role": true
+   }
+  },
+  {
+   "name": "living_my_role",
+   "returns": "text",
+   "secdef": true,
+   "volatile": "s",
+   "config_before": [
+    "search_path=public"
+   ],
+   "acl_before": "{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+   "body_before": "select role from living_memberships where user_id = auth.uid() limit 1",
+   "body_before_raw": "\r\n  select role from living_memberships where user_id = auth.uid() limit 1\r\n",
+   "body_before_md5_lf": "50c4e58e16b348bca8f422a28fff8c4a",
+   "body_after": "select m.role from public.living_memberships m where m.user_id = auth.uid() limit 1",
+   "config_after": [
+    "search_path=\"\""
+   ],
+   "execute_after": {
+    "PUBLIC": false,
+    "anon": false,
+    "authenticated": true,
+    "service_role": true
+   }
+  },
+  {
+   "name": "living_owner_flat_id",
+   "returns": "uuid",
+   "secdef": true,
+   "volatile": "s",
+   "config_before": [
+    "search_path=public"
+   ],
+   "acl_before": "{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+   "body_before": "select flat_id from living_memberships where user_id = auth.uid() and role = 'owner' limit 1",
+   "body_before_raw": "\r\n  select flat_id from living_memberships where user_id = auth.uid() and role = 'owner' limit 1\r\n",
+   "body_before_md5_lf": "bdaf737c9052f45f9baa16ae2c2f18a0",
+   "body_after": "select m.flat_id from public.living_memberships m where m.user_id = auth.uid() and m.role = 'owner' limit 1",
+   "config_after": [
+    "search_path=\"\""
+   ],
+   "execute_after": {
+    "PUBLIC": false,
+    "anon": false,
+    "authenticated": true,
+    "service_role": true
+   }
+  }
+ ],
+ "dependents": {
+  "functions_calling_helpers": [
+   {
+    "f": "public.living_raise_dispute(p_reading_id uuid, p_reason text)",
+    "secdef": true,
+    "cfg": [
+     "search_path=\"\""
+    ],
+    "owner": "postgres"
+   },
+   {
+    "f": "public.living_set_reading_note(p_reading_id uuid, p_note text)",
+    "secdef": true,
+    "cfg": [
+     "search_path=\"\""
+    ],
+    "owner": "postgres"
+   },
+   {
+    "f": "public.living_shared_list_guard()",
+    "secdef": true,
+    "cfg": [
+     "search_path=\"\""
+    ],
+    "owner": "postgres"
+   }
+  ],
+  "views_calling_helpers": []
+ },
+ "structure_md5": "61c0f313d027d7cdd009018fac966f15",
+ "storage_norm_md5": "9f8045c46c6097a93f740baf5dfe04cc",
+ "structure_after_md5": "cc008d5b597a91e366b08c9bbec995b1",
+ "pre_check_sha256": "d1c4a3d36953d08f8462616eff7c1e0160f7285af123dbc1d939130e3f18497b",
+ "post_check_sha256": "9131ba82717f6b1b92fcf053e5c8d36fa0597c0c31516a02b19f9859d60dfc02",
+ "forward_sha256": "d25d24975c33ca024a6a6a3135dc4a546287f8acdcc0e054c222b54e5d6c966f",
+ "reverse_sha256": "59e429c8c88d61cdd4472ff711290d8b948bb629f3343c69a44c3f56d02319a7"
+}

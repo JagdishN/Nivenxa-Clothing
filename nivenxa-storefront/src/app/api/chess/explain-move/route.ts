@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import type { ExplainMoveRequestBody, ExplainMoveResponseBody } from '@/lib/chess/types'
 import { getChessSession } from '@/lib/chess/chessAuth'
-import { checkExplainRateLimit } from '@/lib/chess/aiRateLimit'
+import { checkExplainRateLimitStrict } from '@/lib/chess/aiRateLimit'
+import { EXPLAIN_LIMITS, guardExplainRequest, providerCallOptions, providerFailureResponse, validateExplainMoveBody } from '@/lib/chess/explainGuard'
 import { buildEvidence, buildMoveFacts, describeDownside, evidenceForPrompt, factsForPrompt, isWeakGrade, resolveExplanation, type Evidence, type MoveFacts } from '@/lib/chess/moveFacts'
 import { buildExplainMoveRequest, sanitizeExplanation, stripUrls, type AiExplanationLevel } from '@/lib/chess/aiExplainMove'
 
@@ -120,31 +121,24 @@ function parseStructured(raw: string): ParsedExplanation {
 }
 
 export async function POST(request: NextRequest) {
-  let body: ExplainMoveRequestBody
+  // NXP-019 containment: size, validation, sign-in, fail-closed account limit and concurrency cap all run BEFORE any provider call.
+  // A guest never reaches the provider: the client shows the engine-verified text it already derives locally.
+  const guard = await guardExplainRequest(
+    request,
+    { getSession: getChessSession, configured: () => !!process.env.ANTHROPIC_API_KEY, accountAllowed: checkExplainRateLimitStrict },
+    validateExplainMoveBody,
+    () => NextResponse.json({ explanation: '', source: 'rejected', code: 'sign_in_for_ai' } satisfies ExplainMoveResponseBody & { code: string })
+  )
+  if (guard.kind === 'respond') return guard.response
+  const body: ExplainMoveRequestBody = guard.body
   try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    return await explainSignedIn(body, request.signal)
+  } finally {
+    guard.release()
   }
+}
 
-  if (!body.fen || !body.move || !body.classification) {
-    return NextResponse.json({ error: 'fen, move, and classification are required' }, { status: 400 })
-  }
-
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: 'Explanation unavailable right now' }, { status: 503 })
-  }
-
-  // Only signed-in players are rate-limited — a guest has no user_id to key
-  // this on (see aiRateLimit.ts). Checked before spending a model call.
-  const session = await getChessSession()
-  if (session) {
-    const allowed = await checkExplainRateLimit(session.userId)
-    if (!allowed) {
-      return NextResponse.json({ error: "You've reached the explanation limit for now — try again in a bit." }, { status: 429 })
-    }
-  }
-
+async function explainSignedIn(body: ExplainMoveRequestBody, signal: AbortSignal): Promise<Response> {
   const depth = body.depth ?? 'plain'
   // Verified facts: the move must be legal from `fen` and land exactly on `fenAfter`, otherwise nothing is generated for it.
   const facts = body.fenAfter ? buildMoveFacts({ fenBefore: body.fen, fenAfter: body.fenAfter, san: body.move, ply: body.ply, historySan: body.historySan }) : null
@@ -177,31 +171,36 @@ export async function POST(request: NextRequest) {
       const level: AiExplanationLevel = depth === 'rich' ? 'beginner' : 'next-level'
       const recentMovesSan = Array.isArray(body.recentMovesSan) ? body.recentMovesSan.filter((m): m is string => typeof m === 'string') : []
       const response = await getClient().messages.create(buildExplainMoveRequest({ fen: body.fen, recentMovesSan, move: body.move, level, factsText: facts ? `${factsForPrompt(facts)}${evidence ? `
-${evidenceForPrompt(evidence, facts)}` : ''}` : undefined }))
+${evidenceForPrompt(evidence, facts)}` : ''}` : undefined }), providerCallOptions(signal))
       const textBlock = response.content.find((block): block is Anthropic.TextBlock => block.type === 'text')
       const raw = sanitizeExplanation(textBlock?.text.trim() ?? '', level)
       return NextResponse.json(verify({ explanation: raw }))
     }
 
+    const prompt = buildPrompt(body, facts, evidence)
+    if (prompt.length > EXPLAIN_LIMITS.maxPromptChars) return NextResponse.json({ error: 'That request is too large.' }, { status: 413 })
     const response = await getClient().messages.create({
       model: 'claude-opus-5',
       max_tokens: 400,
       thinking: { type: 'adaptive' },
       output_config: { effort: 'low' },
-      messages: [{ role: 'user', content: buildPrompt(body, facts, evidence) }],
-    })
+      messages: [{ role: 'user', content: prompt }],
+    }, providerCallOptions(signal))
 
     const textBlock = response.content.find((block): block is Anthropic.TextBlock => block.type === 'text')
     const raw = stripUrls(textBlock?.text.trim() ?? '')
     const result: ExplainMoveResponseBody = depth === 'plain' ? { explanation: raw } : parseStructured(raw)
     return NextResponse.json(verify(result))
-  } catch {
+  } catch (err) {
+    if (err instanceof Anthropic.APIConnectionTimeoutError) return providerFailureResponse('timeout')
+    if (err instanceof Anthropic.RateLimitError) return providerFailureResponse('rate_limit')
+    if (err instanceof Anthropic.AuthenticationError) return providerFailureResponse('auth')
     // One calm, generic message regardless of cause — auth misconfig, rate
     // limit, timeout or any other API error. The client already renders its
     // own fixed copy on any failure (never this JSON body directly — see
     // ExplanationPanel.tsx/play/page.tsx), so the status code is what the
     // client actually branches on; this text is a server-side-log-adjacent
     // fallback for anything reading the raw response.
-    return NextResponse.json({ error: 'Explanation unavailable right now' }, { status: 502 })
+    return providerFailureResponse('other')
   }
 }

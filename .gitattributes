@@ -1,0 +1,5 @@
+# Keep migration and recovery SQL byte-stable across platforms: the migration runner approves files by the SHA-256 of their raw bytes.
+nivenxa-storefront/supabase/**/*.sql text eol=lf
+# Exact-restoration reverses: they carry the original function bodies' carriage returns byte for byte, so they must never be normalised.
+nivenxa-storefront/supabase/proposed/r51a-reverse.sql -text
+nivenxa-storefront/supabase/proposed/pgd3-reverse.sql -text

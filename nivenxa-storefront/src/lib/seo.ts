@@ -13,12 +13,12 @@ export const SITE_NAME = 'NIVENXA'
 
 /**
  * The one description of how NIVENXA's pieces relate, reused by the home page, the site-wide fallback and the
- * structured data so they cannot drift apart: NIVENXA is the parent identity; NIVENXA Studio and NIVENXA
- * Technologies are brands; NIVENXA Chess and NIVENXA Living are apps.
+ * structured data so they cannot drift apart: NIVENXA is the parent identity; NIVENXA Technologies is a brand;
+ * NIVENXA Chess and NIVENXA Living are apps. NIVENXA Studio keeps its own pages under /studio but is not promoted from here.
  */
 export const PARENT_META_TITLE = 'NIVENXA — Independent ventures. Built with intention.'
 export const PARENT_META_DESCRIPTION =
-  'NIVENXA builds independent ventures from Hyderabad, India: the brands NIVENXA Studio and NIVENXA Technologies, and the apps NIVENXA Chess and NIVENXA Living.'
+  'NIVENXA builds independent ventures from Hyderabad, India: the apps NIVENXA Chess and NIVENXA Living, and NIVENXA Technologies.'
 
 /** A crawlable, absolute logo URL (public/images/Shared/nivenxa-logo.png, 1536x1024). */
 export const LOGO_URL = `${SITE_URL}/images/Shared/nivenxa-logo.png`
@@ -57,7 +57,6 @@ export function parentStructuredData() {
         description: PARENT_META_DESCRIPTION,
         address: { '@type': 'PostalAddress', addressLocality: 'Hyderabad', addressRegion: 'Telangana', addressCountry: 'IN' },
         brand: [
-          brand('NIVENXA Studio', '/studio/en', 'Premium Indian comfortwear.'),
           brand('NIVENXA Technologies', '/technologies', 'Business software, AI-enabled systems and digital products.'),
         ],
         // sameAs (official profiles) is intentionally omitted until the owner confirms the exact profile URLs.

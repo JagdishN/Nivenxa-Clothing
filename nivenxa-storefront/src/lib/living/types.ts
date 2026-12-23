@@ -79,6 +79,8 @@ export interface MaintenanceMonth {
   month: string
   /** Period end date, Admin-chosen — together with `month` this is the actual billed date range, shown verbatim on bills. */
   period_end: string
+  /** Set only on a period that was extended once to the end of a month (package 7t): the calendar month whose water it bills. */
+  water_month?: string | null
   /** When this period's bill is due — defaults to period_end, admin-editable. Null on periods created before this column existed. */
   due_date: string | null
   line_items: MaintenanceLineItem[]
@@ -138,6 +140,8 @@ export interface SlabConfig {
   escalation_multiplier: number
   rise_threshold_percent: number
   notify_admin_at_streak: number
+  /** 'not_set': nobody has entered the rules for faulty meters yet. null: a line from before package 7t, taken as it is. */
+  meter_state?: 'entered' | 'carried' | 'not_set' | null
   created_at: string
 }
 
@@ -253,6 +257,9 @@ export interface AdvanceTransfer {
   amount: number
   transferred_by: string | null
   created_at: string
+  /** An undone transfer is kept, with when and by whom (package 7t). */
+  undone_at: string | null
+  undone_by: string | null
 }
 
 /** 'advance' is system-written only — see syncAdvanceApplicationPayment in queries.ts — never a manually-selectable option in the Record Payment form. */
@@ -557,4 +564,16 @@ export interface PublishedStatement {
   outstanding_dues: number
   published_by: string
   published_at: string
+  /** What the database stored with the statement (package 7u). null: published before it, by the earlier rule. */
+  details: StatementDetails | null
+}
+
+/** RV-19: the parts of a statement. Expenses count once, whoever paid; only money that moved changes the cash and bank balance. */
+export interface StatementDetails {
+  paid_from_account: number
+  paid_by_residents: number
+  repaid_in_cash: number
+  repaid_on_bills: number
+  owed_to_residents: number
+  overpaid_to_residents: number
 }

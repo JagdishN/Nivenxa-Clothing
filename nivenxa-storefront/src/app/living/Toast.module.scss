@@ -32,7 +32,7 @@
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.4;
-  box-shadow: 0 6px 20px rgba(43, 38, 32, 0.18);
+  box-shadow: 0 6px 20px var(--nx-shadow);
   border: 1px solid transparent;
   animation: toastIn 0.18s ease-out;
 }

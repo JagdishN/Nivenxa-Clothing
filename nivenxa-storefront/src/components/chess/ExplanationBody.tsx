@@ -17,9 +17,9 @@ import styles from './ExplanationBody.module.scss'
 // (explain-move, explain-engine-purpose) ultimately render through, so one
 // label here covers both.
 function AiLabel({ source }: { source?: MoveAnalysisEntry['explanationSource'] }) {
-  if (source === 'evidence') return <p className={styles.aiLabel}>From the engine&apos;s analysis of this move</p>
-  if (source === 'facts') return <p className={styles.aiLabel}>A plain description of the move</p>
-  return <p className={styles.aiLabel}>Explained by AI · may occasionally be wrong</p>
+  if (source === 'evidence') return <p className={styles.aiLabel}>Engine analysis · the engine&apos;s own look at this move</p>
+  if (source === 'facts') return <p className={styles.aiLabel}>Engine description · a plain statement of the move, no AI</p>
+  return <p className={styles.aiLabel}>AI-generated · checked against the board, but may occasionally be wrong</p>
 }
 
 export default function ExplanationBody({ entry }: { entry: MoveAnalysisEntry }) {

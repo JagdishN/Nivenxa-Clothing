@@ -1,0 +1,52 @@
+@use '../../_ui/screens' as *;
+
+// The managers' overview: four cards in two rows, which fit a visible area of 1366x654. All spacing comes from the --nx-space-* variables.
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--nx-space-section);
+  > section { display: flex; flex-direction: column; }
+}
+.body { display: grid; gap: var(--nx-space-label); h3 { margin: 0; font-size: 0.875rem; line-height: 1.25; } }
+.below { display: grid; gap: 4px; padding-block-start: 4px; p { margin: 0; font-size: 0.875rem; color: var(--nx-text-secondary); } }
+.count { font-size: 0.875rem; color: var(--nx-text-secondary); }
+.more { margin-block-start: 6px;
+  > summary { display: flex; align-items: center; justify-content: center; min-height: 40px; font-size: 0.9375rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; }
+    &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 8px; }
+    @media #{$touch} { min-height: 44px; }
+  }
+  &[open] .closed, &:not([open]) .opened { display: none; }
+}
+
+// rows of a card: an open item is a tile, a payment a line; the columns of the open items line up
+.rows { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--nx-space-heading); margin: 0; padding: 0; list-style: none;
+  > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: stretch; box-sizing: border-box; }
+}
+.item { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-columns: subgrid; align-items: center; column-gap: var(--nx-space-heading); box-sizing: border-box; min-height: 41px; padding: 3px 10px 3px 5px; border-radius: var(--nx-radius-row); background: var(--nx-tile); color: var(--nx-text); text-decoration: none;
+  &:hover { background: var(--nx-hover); }
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; }
+  strong { display: block; font-size: 0.9375rem; line-height: 1.25; font-weight: 600; }
+  small { display: block; font-size: 0.8125rem; line-height: 1.25; color: var(--nx-text-secondary); }
+  @media #{$touch} { min-height: 44px; }
+}
+.label { justify-self: end; }
+.action { font-size: 0.9375rem; font-weight: 600; text-align: end; text-decoration: underline; text-underline-offset: 3px; }
+.open { row-gap: 6px; }
+.payments > li { min-height: 38px; + li { border-block-start: 1px solid var(--nx-line); } }
+.payment { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--nx-space-heading); font-size: 0.9375rem;
+  > strong { margin-inline-start: auto; font-weight: 600; text-align: end; }
+}
+.day { color: var(--nx-text-secondary); }
+.flat { padding: 2px 8px; border-radius: 6px; background: var(--nx-tag-soft); color: var(--nx-tag); font-weight: 600; font-size: 0.8125rem; }
+.link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-block: -5px; color: var(--nx-text); font-weight: 600; font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 3px;
+  &:focus-visible { outline: 3px solid var(--nx-focus); outline-offset: 2px; border-radius: 4px; }
+  @media #{$touch} { min-height: 44px; margin-block: -11px; }
+}
+.short { display: none; }
+.quiet { margin: 0; color: var(--nx-text-secondary); }
+
+// On a phone the detail of an item says what is wrong, so its label is not repeated there.
+@media #{$phone} {
+  .rows { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content); column-gap: var(--nx-space-label); }
+  .item { grid-template-columns: auto minmax(0, 1fr) minmax(0, max-content); grid-template-columns: subgrid; column-gap: var(--nx-space-label); padding-inline-end: 8px; > .label { display: none; } }
+  .action { max-width: 8.5rem; }
+  .long { display: none; }
+  .short { display: inline; }
+}

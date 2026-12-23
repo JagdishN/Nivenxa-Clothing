@@ -4,7 +4,7 @@
 // Everything else in this hook and all components stays identical.
 
 import { useMemo } from 'react'
-import { products } from '@/data/products'
+import { products } from '@/data/studio/products'
 import type { Product, ProductColour } from '@/types/product'
 
 interface UseProductResult {

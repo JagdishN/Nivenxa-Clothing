@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect, notFound } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
-import { getSupabaseAdmin } from '@/lib/chess/supabase'
+import { getSupabaseAdmin } from '@/platform/server/supabase'
 import type { TournamentRow } from '@/lib/chess/tournaments'
 import { requireAdminAuth } from '../../../_auth'
 import { uploadPaymentQr } from '../../../_qrUpload'

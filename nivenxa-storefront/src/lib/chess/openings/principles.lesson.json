@@ -1,0 +1,1110 @@
+{
+  "slug": "principles",
+  "path": "/chess/learn/openings/principles",
+  "title": "Start here: 5 opening principles",
+  "subtitle": "The ideas behind every good opening.",
+  "difficulty": "start-here",
+  "estimatedMinutes": 8,
+  "estimateIsProvisional": true,
+  "optionOrder": "fixed — render options in the order given; never shuffle at runtime",
+  "completion": {
+    "states": [
+      "not_started",
+      "in_progress",
+      "with_help",
+      "independent"
+    ],
+    "guidedQuestions": "Practice only. They never decide independent vs with_help.",
+    "hint": "Available on every question via a 'Hint' button. Using it marks that question helped.",
+    "wrongAttempt": "Show that option's feedback, take the move back, allow another try. Doesn't reveal the answer.",
+    "reveal": "After 2 wrong attempts a 'Show me' button appears. Revealing marks the question revealed and shows the correct move with its feedback.",
+    "otherLegalMove": "A legal board move that isn't one of the options is not counted as an attempt. Say otherLegalMoveMessage and show the options. Illegal moves are rejected as on the normal board.",
+    "skip": "No skipping questions. Next is enabled only after a correct answer or a reveal.",
+    "checkSection": "Serve one variant from each of slots A, B, C, D (variant 1 first time).",
+    "independent": "Every check slot (A-D) solved on the first attempt with no hint and no reveal, either on the question first served or on a fresh one.",
+    "with_help": "Lesson finished, but at least one check question needed a hint, a wrong attempt or a reveal.",
+    "freshRetry": "When a check question is not solved independently, offer 'Try a fresh one' right away: serve the other variant of that slot. Solving it first try with no hint clears that slot. On later visits, serve the variant not used last time.",
+    "upgradeOnly": "with_help can upgrade to independent; independent never downgrades.",
+    "otherLegalMoveMessage": "That's a legal move, but it isn't one of the choices here. Try one of these."
+  },
+  "verdictMeaning": {
+    "mistake": "A bad chess move in this position.",
+    "weak": "Legal and not losing, but poor for the opening.",
+    "not-target": "Playable chess, just not what this exercise is practising."
+  },
+  "steps": [
+    {
+      "id": "intro",
+      "type": "learn",
+      "title": "Why principles first?",
+      "moves": [],
+      "orientation": "white",
+      "narration": "There are hundreds of chess openings. You don't need to memorise them. Almost every good opening follows five simple ideas. Learn the ideas, and you'll know what to do even in openings you've never seen.",
+      "highlights": [],
+      "arrows": [],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "id": "p1-learn",
+      "type": "learn",
+      "title": "1. Control the centre",
+      "moves": [],
+      "orientation": "white",
+      "narration": "These four squares are the centre: d4, e4, d5 and e5. Pieces in the centre can reach more of the board. Start by placing a pawn there, or by aiming your pieces at it.",
+      "highlights": [
+        "d4",
+        "e4",
+        "d5",
+        "e5"
+      ],
+      "arrows": [],
+      "principle": 1,
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "id": "g1",
+      "type": "choose",
+      "section": "guided",
+      "principle": 1,
+      "slot": null,
+      "variant": null,
+      "title": "Try it: claim the centre",
+      "moves": [],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves puts a pawn in the centre?",
+      "hint": "Look at the four highlighted squares from the last step.",
+      "options": [
+        {
+          "san": "a4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This pawn is on the edge, far from the centre.",
+          "uci": "a2a4",
+          "label": "Pawn to a4"
+        },
+        {
+          "san": "e4",
+          "correct": true,
+          "feedback": "Yes. The pawn stands on a centre square and opens lines for your queen and bishop.",
+          "uci": "e2e4",
+          "label": "Pawn to e4"
+        },
+        {
+          "san": "h3",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This doesn't reach the centre. Look at the four middle squares.",
+          "uci": "h2h3",
+          "label": "Pawn to h3"
+        }
+      ],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "id": "p2-learn",
+      "type": "learn",
+      "title": "2. Develop your knights and bishops",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bc4"
+      ],
+      "orientation": "white",
+      "narration": "Developing means moving pieces off the back row so they can join the game. Here White has brought out a knight and a bishop, and both point towards the centre.",
+      "highlights": [
+        "f3",
+        "c4"
+      ],
+      "arrows": [
+        [
+          "f3",
+          "e5"
+        ],
+        [
+          "c4",
+          "f7"
+        ]
+      ],
+      "principle": 2,
+      "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
+    },
+    {
+      "id": "g2",
+      "type": "choose",
+      "section": "guided",
+      "principle": 2,
+      "slot": null,
+      "variant": null,
+      "title": "Try it: develop and attack",
+      "moves": [
+        "e4",
+        "e5"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves develops a piece and attacks Black's pawn?",
+      "hint": "Which piece can jump out and look at e5?",
+      "options": [
+        {
+          "san": "a3",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "A pawn on the edge doesn't develop any piece.",
+          "uci": "a2a3",
+          "label": "Pawn to a3"
+        },
+        {
+          "san": "Ke2",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "The king should stay safe at home. This blocks your bishop and gives up castling.",
+          "uci": "e1e2",
+          "label": "King to e2"
+        },
+        {
+          "san": "Nf3",
+          "correct": true,
+          "feedback": "Yes. The knight comes out and attacks the pawn on e5.",
+          "uci": "g1f3",
+          "label": "Knight to f3"
+        }
+      ],
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+    },
+    {
+      "id": "g3",
+      "type": "choose",
+      "section": "guided",
+      "principle": 2,
+      "slot": null,
+      "variant": null,
+      "title": "Try it as Black: develop and defend",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves develops a piece and protects the e5 pawn?",
+      "hint": "One of these moves defends e5 and brings a new piece out at the same time.",
+      "options": [
+        {
+          "san": "Nc6",
+          "correct": true,
+          "feedback": "Yes. The knight defends e5 and joins the game.",
+          "uci": "b8c6",
+          "label": "Knight to c6"
+        },
+        {
+          "san": "f6",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "It protects e5, but it doesn't develop a piece and it weakens your king.",
+          "uci": "f7f6",
+          "label": "Pawn to f6"
+        },
+        {
+          "san": "a6",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This leaves e5 unprotected and doesn't develop anything.",
+          "uci": "a7a6",
+          "label": "Pawn to a6"
+        }
+      ],
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2"
+    },
+    {
+      "id": "p3-learn",
+      "type": "learn",
+      "title": "3. Keep your king safe: castle early",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bc4",
+        "Bc5",
+        "O-O"
+      ],
+      "orientation": "white",
+      "narration": "White has just castled. Here castling was legal: the squares between king and rook were empty, neither the king nor the rook had moved, and the king didn't pass through or land on an attacked square. In one move, the king hides behind its pawns and the rook moves towards the centre. Castle early when it makes your king safer.",
+      "highlights": [
+        "g1",
+        "f1"
+      ],
+      "arrows": [],
+      "principle": 3,
+      "links": [
+        {
+          "label": "All the castling rules",
+          "lesson": "castling",
+          "section": "basics"
+        }
+      ],
+      "exception": {
+        "text": "In the King's Gambit, White pushes the f-pawn early and loosens the king's shelter on purpose, to get a fast attack. That's a deliberate trade-off, not a mistake.",
+        "link": {
+          "label": "King's Gambit",
+          "lesson": "kings-gambit"
+        }
+      },
+      "fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4"
+    },
+    {
+      "id": "g4",
+      "type": "choose",
+      "section": "guided",
+      "principle": 3,
+      "slot": null,
+      "variant": null,
+      "title": "Try it: protect your king",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bc4",
+        "Bc5"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves tucks your king away safely?",
+      "hint": "One move moves the king and a rook together.",
+      "options": [
+        {
+          "san": "Ke2",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "The king walks into the open, and it can't castle any more.",
+          "uci": "e1e2",
+          "label": "King to e2"
+        },
+        {
+          "san": "O-O",
+          "correct": true,
+          "feedback": "Yes. Castling tucks the king behind its pawns and brings the rook into play.",
+          "uci": "e1g1",
+          "label": "Castle kingside"
+        },
+        {
+          "san": "Rg1",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Once this rook moves, you can't castle on this side any more.",
+          "uci": "h1g1",
+          "label": "Rook to g1"
+        }
+      ],
+      "fen": "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+    },
+    {
+      "id": "g5",
+      "type": "choose",
+      "section": "guided",
+      "principle": 3,
+      "slot": null,
+      "variant": null,
+      "title": "Try it as Black: protect your king",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bc4",
+        "Bc5",
+        "O-O",
+        "Nf6",
+        "d3"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves tucks your king away safely?",
+      "hint": "Your knight and bishop have left. Is the path between king and rook clear?",
+      "options": [
+        {
+          "san": "Rg8",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Once this rook moves, you can't castle on this side any more.",
+          "uci": "h8g8",
+          "label": "Rook to g8"
+        },
+        {
+          "san": "Kf8",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "The king moves, so castling is gone, and your rook on h8 is stuck.",
+          "uci": "e8f8",
+          "label": "King to f8"
+        },
+        {
+          "san": "O-O",
+          "correct": true,
+          "feedback": "Yes. Your king is safe, and your rook is ready to join the game.",
+          "uci": "e8g8",
+          "label": "Castle kingside"
+        }
+      ],
+      "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 b kq - 0 5"
+    },
+    {
+      "id": "p4-learn",
+      "type": "learn",
+      "title": "4. Develop more pieces before moving one again",
+      "moves": [
+        "e4",
+        "c5",
+        "Nf3",
+        "Nc6",
+        "Ng5"
+      ],
+      "orientation": "white",
+      "narration": "Here White moved the same knight twice. It attacks f7, but f7 is defended, and White's other pieces are still at home. In the opening, try to bring out a new piece with each move.",
+      "highlights": [
+        "g5"
+      ],
+      "arrows": [],
+      "principle": 4,
+      "exception": {
+        "text": "Moving a piece again is right when it's attacked and must escape, when it can capture something useful, or when you need it to stop a threat."
+      },
+      "fen": "r1bqkbnr/pp1ppppp/2n5/2p3N1/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 3 3"
+    },
+    {
+      "id": "g6",
+      "type": "choose",
+      "section": "guided",
+      "principle": 4,
+      "slot": null,
+      "variant": null,
+      "title": "Try it: wake up a new piece",
+      "moves": [
+        "e4",
+        "c5",
+        "Nf3",
+        "Nc6"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves brings a new piece into the game?",
+      "hint": "Your knight on f3 has already moved. Which piece hasn't?",
+      "options": [
+        {
+          "san": "Ng5",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "This knight has already moved, and nothing is attacking it. Bring out a different piece first.",
+          "uci": "f3g5",
+          "label": "Knight to g5"
+        },
+        {
+          "san": "Bc4",
+          "correct": true,
+          "feedback": "Yes. A new piece joins the game and aims at f7.",
+          "uci": "f1c4",
+          "label": "Bishop to c4"
+        },
+        {
+          "san": "Nh4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "It's the same knight again, and now it sits on the edge.",
+          "uci": "f3h4",
+          "label": "Knight to h4"
+        }
+      ],
+      "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
+    },
+    {
+      "id": "p5-learn",
+      "type": "sequence",
+      "title": "5. Don't bring your queen out too early",
+      "moves": [
+        "e4",
+        "e5"
+      ],
+      "orientation": "white",
+      "frames": [
+        {
+          "narration": "White brings the queen out on move two. It attacks e5 and looks at f7.",
+          "highlights": [
+            "h5"
+          ],
+          "arrows": [
+            [
+              "h5",
+              "e5"
+            ],
+            [
+              "h5",
+              "f7"
+            ]
+          ],
+          "uci": "d1h5",
+          "san": "Qh5",
+          "label": "Queen to h5",
+          "fenAfter": "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2"
+        },
+        {
+          "narration": "Black defends e5 by developing a knight.",
+          "highlights": [
+            "c6"
+          ],
+          "arrows": [
+            [
+              "c6",
+              "e5"
+            ]
+          ],
+          "uci": "b8c6",
+          "san": "Nc6",
+          "label": "Knight to c6",
+          "fenAfter": "r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3"
+        },
+        {
+          "narration": "White adds the bishop. Now the queen threatens to take on f7 with checkmate.",
+          "highlights": [
+            "c4",
+            "f7"
+          ],
+          "arrows": [
+            [
+              "c4",
+              "f7"
+            ],
+            [
+              "h5",
+              "f7"
+            ]
+          ],
+          "uci": "f1c4",
+          "san": "Bc4",
+          "label": "Bishop to c4",
+          "fenAfter": "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3"
+        },
+        {
+          "narration": "Black blocks the threat, and a small pawn now attacks the queen.",
+          "highlights": [
+            "g6",
+            "h5"
+          ],
+          "arrows": [
+            [
+              "g6",
+              "h5"
+            ]
+          ],
+          "uci": "g7g6",
+          "san": "g6",
+          "label": "Pawn to g6",
+          "fenAfter": "r1bqkbnr/pppp1p1p/2n3p1/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 4"
+        },
+        {
+          "narration": "The queen has to move again. It still looks at f7.",
+          "highlights": [
+            "f3"
+          ],
+          "arrows": [
+            [
+              "f3",
+              "f7"
+            ]
+          ],
+          "uci": "h5f3",
+          "san": "Qf3",
+          "label": "Queen to f3",
+          "fenAfter": "r1bqkbnr/pppp1p1p/2n3p1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 1 4"
+        },
+        {
+          "narration": "Black develops another knight, which also blocks the queen's path to f7.",
+          "highlights": [
+            "f6"
+          ],
+          "arrows": [],
+          "uci": "g8f6",
+          "san": "Nf6",
+          "label": "Knight to f6",
+          "fenAfter": "r1bqkb1r/pppp1p1p/2n2np1/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 5"
+        }
+      ],
+      "summary": "Less valuable pieces can attack the queen and make it move again, while the other side keeps developing. White has used two moves on the queen. Black has two knights out.",
+      "principle": 5,
+      "fen": "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+    },
+    {
+      "id": "g7",
+      "type": "choose",
+      "section": "guided",
+      "principle": 5,
+      "slot": null,
+      "variant": null,
+      "title": "Try it as Black: answer the early queen",
+      "moves": [
+        "e4",
+        "e5",
+        "Qh5"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves defends e5 and develops a piece?",
+      "hint": "Which piece can protect e5 and come off the back row?",
+      "options": [
+        {
+          "san": "g6",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Careful: queen takes on e5 gives check and attacks your rook on h8 at the same time.",
+          "uci": "g7g6",
+          "label": "Pawn to g6"
+        },
+        {
+          "san": "Ke7",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Your king walks into the open and can't castle any more.",
+          "uci": "e8e7",
+          "label": "King to e7"
+        },
+        {
+          "san": "Nc6",
+          "correct": true,
+          "feedback": "Yes. You defend the pawn and develop a knight in one move.",
+          "uci": "b8c6",
+          "label": "Knight to c6"
+        }
+      ],
+      "fen": "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2"
+    },
+    {
+      "id": "p5-exception",
+      "type": "sequence",
+      "title": "When the queen does come out early",
+      "moves": [],
+      "orientation": "white",
+      "frames": [
+        {
+          "narration": "White plays e4.",
+          "highlights": [],
+          "arrows": [],
+          "uci": "e2e4",
+          "san": "e4",
+          "label": "Pawn to e4",
+          "fenAfter": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        },
+        {
+          "narration": "In the Scandinavian Defence, Black attacks the pawn straight away.",
+          "highlights": [
+            "d5",
+            "e4"
+          ],
+          "arrows": [
+            [
+              "d5",
+              "e4"
+            ]
+          ],
+          "uci": "d7d5",
+          "san": "d5",
+          "label": "Pawn to d5",
+          "fenAfter": "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+        },
+        {
+          "narration": "White takes the pawn.",
+          "highlights": [
+            "d5"
+          ],
+          "arrows": [],
+          "uci": "e4d5",
+          "san": "exd5",
+          "label": "Pawn takes on d5",
+          "fenAfter": "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2"
+        },
+        {
+          "narration": "Black recaptures with the queen and wins the pawn back. The cost: the queen is out early.",
+          "highlights": [
+            "d5"
+          ],
+          "arrows": [],
+          "uci": "d8d5",
+          "san": "Qxd5",
+          "label": "Queen takes on d5",
+          "fenAfter": "rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3"
+        },
+        {
+          "narration": "White develops a knight and attacks the queen at the same time.",
+          "highlights": [
+            "c3"
+          ],
+          "arrows": [
+            [
+              "c3",
+              "d5"
+            ]
+          ],
+          "uci": "b1c3",
+          "san": "Nc3",
+          "label": "Knight to c3",
+          "fenAfter": "rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3"
+        },
+        {
+          "narration": "The queen moves again, while White keeps developing. Black accepts this trade-off to get the pawn back.",
+          "highlights": [
+            "a5"
+          ],
+          "arrows": [],
+          "uci": "d5a5",
+          "san": "Qa5",
+          "label": "Queen to a5",
+          "fenAfter": "rnb1kbnr/ppp1pppp/8/q7/8/2N5/PPPP1PPP/R1BQKBNR w KQkq - 2 4"
+        }
+      ],
+      "summary": "Strong players break a principle only when they get something for it, and they know the price.",
+      "links": [
+        {
+          "label": "Scandinavian Defence",
+          "lesson": "scandinavian-defence"
+        }
+      ],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "id": "g8",
+      "type": "choose",
+      "section": "guided",
+      "principle": null,
+      "slot": null,
+      "variant": null,
+      "title": "Put it together",
+      "moves": [
+        "d4",
+        "d5",
+        "c4",
+        "e6",
+        "Nc3",
+        "Nf6"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves develops a new piece and puts pressure on Black's knight?",
+      "hint": "Which of your bishops hasn't moved yet?",
+      "options": [
+        {
+          "san": "Bg5",
+          "correct": true,
+          "feedback": "Yes. A new piece develops and pins the knight that guards the centre.",
+          "uci": "c1g5",
+          "label": "Bishop to g5"
+        },
+        {
+          "san": "Qa4+",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "It's check, but a check isn't automatically good. Black can block easily, and your queen is out early.",
+          "uci": "d1a4",
+          "label": "Queen to a4, with check"
+        },
+        {
+          "san": "h4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "An edge pawn move doesn't develop anything.",
+          "uci": "h2h4",
+          "label": "Pawn to h4"
+        }
+      ],
+      "fen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4"
+    },
+    {
+      "id": "check-intro",
+      "type": "learn",
+      "title": "Check yourself",
+      "moves": [],
+      "orientation": "white",
+      "narration": "Now try four new positions on your own. These are positions you haven't seen yet. Take your time.",
+      "highlights": [],
+      "arrows": [],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    },
+    {
+      "id": "c-a1",
+      "type": "choose",
+      "section": "check",
+      "principle": 1,
+      "slot": "A",
+      "variant": 1,
+      "title": "New position",
+      "moves": [
+        "d4",
+        "d5"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves develops a knight towards the centre?",
+      "hint": "A knight is strongest when it points at the middle of the board.",
+      "options": [
+        {
+          "san": "h4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This pawn move doesn't develop a piece.",
+          "uci": "h2h4",
+          "label": "Pawn to h4"
+        },
+        {
+          "san": "Nf3",
+          "correct": true,
+          "feedback": "Yes. The knight comes out and controls e5 and d4.",
+          "uci": "g1f3",
+          "label": "Knight to f3"
+        },
+        {
+          "san": "Na3",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "It develops, but from the edge the knight reaches fewer centre squares.",
+          "uci": "b1a3",
+          "label": "Knight to a3"
+        }
+      ],
+      "fen": "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2"
+    },
+    {
+      "id": "c-a2",
+      "type": "choose",
+      "section": "check",
+      "principle": 1,
+      "slot": "A",
+      "variant": 2,
+      "title": "New position",
+      "moves": [
+        "d4"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves puts a pawn in the centre?",
+      "hint": "Which pawn move reaches one of the four centre squares?",
+      "options": [
+        {
+          "san": "d5",
+          "correct": true,
+          "feedback": "Yes. Your pawn stands in the centre, facing White's.",
+          "uci": "d7d5",
+          "label": "Pawn to d5"
+        },
+        {
+          "san": "a5",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This is far from the centre.",
+          "uci": "a7a5",
+          "label": "Pawn to a5"
+        },
+        {
+          "san": "h6",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "This doesn't reach the centre.",
+          "uci": "h7h6",
+          "label": "Pawn to h6"
+        }
+      ],
+      "fen": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1"
+    },
+    {
+      "id": "c-b1",
+      "type": "choose",
+      "section": "check",
+      "principle": 3,
+      "slot": "B",
+      "variant": 2,
+      "title": "New position",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "Bb5",
+        "Nf6"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves tucks your king away safely?",
+      "hint": "Is the path between your king and the h1 rook clear?",
+      "options": [
+        {
+          "san": "Kf1",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "The king moves by itself, so castling is gone.",
+          "uci": "e1f1",
+          "label": "King to f1"
+        },
+        {
+          "san": "Rg1",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Once this rook moves, you can't castle on this side.",
+          "uci": "h1g1",
+          "label": "Rook to g1"
+        },
+        {
+          "san": "O-O",
+          "correct": true,
+          "feedback": "Yes. King safe, rook ready.",
+          "uci": "e1g1",
+          "label": "Castle kingside"
+        }
+      ],
+      "fen": "r1bqkb1r/pppp1ppp/2n2n2/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+    },
+    {
+      "id": "c-b2",
+      "type": "choose",
+      "section": "check",
+      "principle": 3,
+      "slot": "B",
+      "variant": 1,
+      "title": "New position",
+      "moves": [
+        "d4",
+        "Nf6",
+        "c4",
+        "g6",
+        "Nc3",
+        "Bg7",
+        "e4",
+        "d6",
+        "Nf3"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves tucks your king away safely?",
+      "hint": "Your knight and bishop have left. Is the path clear?",
+      "options": [
+        {
+          "san": "O-O",
+          "correct": true,
+          "feedback": "Yes. Your king hides behind the bishop and pawns.",
+          "uci": "e8g8",
+          "label": "Castle kingside"
+        },
+        {
+          "san": "Rg8",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "Once this rook moves, you can't castle on this side.",
+          "uci": "h8g8",
+          "label": "Rook to g8"
+        },
+        {
+          "san": "Kf8",
+          "correct": false,
+          "verdict": "mistake",
+          "feedback": "The king moves, so castling is gone, and the rook on h8 is stuck.",
+          "uci": "e8f8",
+          "label": "King to f8"
+        }
+      ],
+      "fen": "rnbqk2r/ppp1ppbp/3p1np1/8/2PPP3/2N2N2/PP3PPP/R1BQKB1R b KQkq - 1 5"
+    },
+    {
+      "id": "c-c1",
+      "type": "choose",
+      "section": "check",
+      "principle": 4,
+      "slot": "C",
+      "variant": 2,
+      "title": "New position",
+      "moves": [
+        "e4",
+        "c5",
+        "Nf3",
+        "d6"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves brings a new piece into the game?",
+      "hint": "Which piece hasn't moved yet?",
+      "options": [
+        {
+          "san": "Bc4",
+          "correct": true,
+          "feedback": "Yes. A new piece joins the game.",
+          "uci": "f1c4",
+          "label": "Bishop to c4"
+        },
+        {
+          "san": "Ng5",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "The same knight again, and nothing forced it to move. Develop another piece first.",
+          "uci": "f3g5",
+          "label": "Knight to g5"
+        },
+        {
+          "san": "Nh4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "The same knight again, now on the edge.",
+          "uci": "f3h4",
+          "label": "Knight to h4"
+        }
+      ],
+      "fen": "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3"
+    },
+    {
+      "id": "c-c2",
+      "type": "choose",
+      "section": "check",
+      "principle": 4,
+      "slot": "C",
+      "variant": 1,
+      "title": "New position",
+      "moves": [
+        "e4",
+        "c5",
+        "Nf3",
+        "d6",
+        "d4",
+        "cxd4",
+        "Nxd4"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves develops a new piece and attacks White's e4 pawn?",
+      "hint": "Which piece hasn't moved yet and can look at e4?",
+      "options": [
+        {
+          "san": "Qb6",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "This brings the queen out, not a knight or bishop, and it doesn't attack e4.",
+          "uci": "d8b6",
+          "label": "Queen to b6"
+        },
+        {
+          "san": "Nf6",
+          "correct": true,
+          "feedback": "Yes. The knight develops and attacks e4.",
+          "uci": "g8f6",
+          "label": "Knight to f6"
+        },
+        {
+          "san": "a6",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "A useful move in some lines, but it doesn't develop a piece.",
+          "uci": "a7a6",
+          "label": "Pawn to a6"
+        }
+      ],
+      "fen": "rnbqkbnr/pp2pppp/3p4/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4"
+    },
+    {
+      "id": "c-d1",
+      "type": "choose",
+      "section": "check",
+      "principle": 5,
+      "slot": "D",
+      "variant": 1,
+      "title": "New position",
+      "moves": [
+        "d4",
+        "d5",
+        "c4",
+        "c6"
+      ],
+      "orientation": "white",
+      "prompt": "White to move. Which of these moves develops a piece and keeps the queen at home?",
+      "hint": "Leave the queen where it is. Which minor piece can come out?",
+      "options": [
+        {
+          "san": "Qb3",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "This is a real move in some lines, but it brings the queen out instead of a knight or bishop.",
+          "uci": "d1b3",
+          "label": "Queen to b3"
+        },
+        {
+          "san": "Qa4",
+          "correct": false,
+          "verdict": "weak",
+          "feedback": "The queen goes to the edge, and nothing develops.",
+          "uci": "d1a4",
+          "label": "Queen to a4"
+        },
+        {
+          "san": "Nc3",
+          "correct": true,
+          "feedback": "Yes. The knight develops and supports the centre.",
+          "uci": "b1c3",
+          "label": "Knight to c3"
+        }
+      ],
+      "fen": "rnbqkbnr/pp2pppp/2p5/3p4/2PP4/8/PP2PPPP/RNBQKBNR w KQkq - 0 3"
+    },
+    {
+      "id": "c-d2",
+      "type": "choose",
+      "section": "check",
+      "principle": 5,
+      "slot": "D",
+      "variant": 2,
+      "title": "New position",
+      "moves": [
+        "e4",
+        "e5",
+        "Nf3",
+        "Nc6",
+        "d4",
+        "exd4",
+        "Nxd4"
+      ],
+      "orientation": "black",
+      "prompt": "Black to move. Which of these moves develops a knight or bishop and keeps the queen at home?",
+      "hint": "Leave the queen where it is. Which bishop can come out?",
+      "options": [
+        {
+          "san": "Qh4",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "Strong players do play this, but it brings the queen out instead of a knight or bishop.",
+          "uci": "d8h4",
+          "label": "Queen to h4"
+        },
+        {
+          "san": "Bc5",
+          "correct": true,
+          "feedback": "Yes. The bishop develops and attacks the knight on d4.",
+          "uci": "f8c5",
+          "label": "Bishop to c5"
+        },
+        {
+          "san": "Qf6",
+          "correct": false,
+          "verdict": "not-target",
+          "feedback": "A real move in this opening, but it's the queen, not a knight or bishop, and it takes the knight's best square.",
+          "uci": "d8f6",
+          "label": "Queen to f6"
+        }
+      ],
+      "fen": "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4"
+    },
+    {
+      "id": "summary",
+      "type": "learn",
+      "title": "Your five opening principles",
+      "moves": [],
+      "orientation": "white",
+      "narration": "Control the centre. Develop your knights and bishops. Castle early when it makes your king safer. Develop more pieces before moving one again. Keep your queen back until it has a job. These are guides, not laws: strong players break them when they get something for it. Next, see all five ideas in the Italian Game.",
+      "highlights": [],
+      "arrows": [],
+      "links": [
+        {
+          "label": "Italian Game",
+          "lesson": "italian-game"
+        }
+      ],
+      "checklist": [
+        "Control the centre",
+        "Develop knights and bishops",
+        "Castle early when it makes your king safer",
+        "Develop more pieces before moving one again",
+        "Keep the queen back until it has a job"
+      ],
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    }
+  ]
+}

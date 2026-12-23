@@ -1,25 +1,22 @@
 import { requireMembership } from '@/lib/living/auth'
+import { getLang } from '@/lib/living/i18n'
 import { getFlats } from '@/lib/living/queries'
+import { translator } from '@/app/living/_ui/i18n'
+import { RES } from '@/app/living/_ui/text/resident'
 import theme from '../../LivingTheme.module.scss'
 import homeStyles from '../Home.module.scss'
+import { navTitle } from '@/app/living/_ui/nav'
 
 export default async function LivingMyFlatPage() {
-  const { supabase, membership, apartment } = await requireMembership(['owner'])
+  const [{ supabase, membership, apartment }, lang] = await Promise.all([requireMembership(['owner']), getLang()])
+  const t = translator(RES, lang)
 
-  if (!membership.flat_id) {
-    return (
-      <div className={theme.card}>
-        <p className={theme.muted}>Your account isn&rsquo;t linked to a flat yet — check with your Admin.</p>
-      </div>
-    )
-  }
-
-  const flats = await getFlats(supabase, apartment.id)
+  const flats = membership.flat_id ? await getFlats(supabase, apartment.id) : []
   const flat = flats.find((f) => f.id === membership.flat_id)
   if (!flat) {
     return (
       <div className={theme.card}>
-        <p className={theme.muted}>Your account isn&rsquo;t linked to a flat yet — check with your Admin.</p>
+        <p className={theme.muted}>{t('notLinked')}</p>
       </div>
     )
   }
@@ -27,32 +24,32 @@ export default async function LivingMyFlatPage() {
   return (
     <>
       <h1 className={theme.heading} style={{ fontSize: '1.6rem', marginBottom: '1.5rem' }}>
-        My Flat
+        {navTitle(lang, 'myFlat')}
       </h1>
 
       <div className={theme.card} style={{ marginBottom: '1.5rem' }}>
         <div className={homeStyles.billSummary}>
           <div className={homeStyles.billLine}>
-            <span>Flat</span>
+            <span>{t('flat')}</span>
             <span>{flat.flat_no}</span>
           </div>
           <div className={homeStyles.billLine}>
-            <span>Owner name</span>
+            <span>{t('ownerName')}</span>
             <span>{flat.owner_name ?? '—'}</span>
           </div>
           <div className={homeStyles.billLine}>
-            <span>Contact</span>
+            <span>{t('contact')}</span>
             <span>{flat.owner_contact ?? '—'}</span>
           </div>
           {flat.sq_ft && (
             <div className={homeStyles.billLine}>
-              <span>Area</span>
-              <span>{flat.sq_ft.toLocaleString('en-IN')} sq ft</span>
+              <span>{t('area')}</span>
+              <span>{t('sqft', { n: flat.sq_ft.toLocaleString('en-IN') })}</span>
             </div>
           )}
         </div>
         <p className={theme.muted} style={{ marginTop: '1rem' }}>
-          Something wrong here? Ask your Admin to update it — Flat details aren&rsquo;t self-editable yet.
+          {t('wrongDetails')}
         </p>
       </div>
 
@@ -60,11 +57,11 @@ export default async function LivingMyFlatPage() {
         <h2 className={homeStyles.sectionTitle}>{apartment.name}</h2>
         <div className={homeStyles.billSummary}>
           <div className={homeStyles.billLine}>
-            <span>Address</span>
+            <span>{t('address')}</span>
             <span>{apartment.address}</span>
           </div>
           <div className={homeStyles.billLine}>
-            <span>Need help?</span>
+            <span>{t('needHelp')}</span>
             <span>{apartment.admin_contact}</span>
           </div>
         </div>

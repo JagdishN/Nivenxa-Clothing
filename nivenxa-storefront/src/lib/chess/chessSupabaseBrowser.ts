@@ -1,4 +1,5 @@
 import { createBrowserClient } from '@supabase/ssr'
+import { assertNotProductionInDevelopment } from '../devTargetGuard'
 
 // See chessSupabaseServer.ts for why this is a separate file, why it points
 // at the same project as Living, and why CHESS_COOKIE_NAME must match the
@@ -19,5 +20,6 @@ export function createChessBrowserClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   assertConfigured(url, key)
+  assertNotProductionInDevelopment([url])
   return createBrowserClient(url, key!, { cookieOptions: { name: CHESS_COOKIE_NAME } })
 }

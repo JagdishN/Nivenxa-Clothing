@@ -1,0 +1,582 @@
+{
+  "purpose": "Which files may run on a HOSTED database (staging or production) and under which written owner approval. scripts/ops/migrate.cjs reads this file and refuses everything else there. The manifest packages are known by their manifest key; the packages listed here are the ones outside the manifest.",
+  "howToApprove": "Add one entry to approvals ONLY after the owner's written approval: package, sha256 (of the file), target (staging or production), projectRef, approvalRef (the same text given to --approval-ref), approvedOn. Commit it. After the run set state to executed; never delete an entry. An approval is for ONE package on ONE project.",
+  "packages": [
+    {
+      "key": "d1-1a",
+      "file": "migrations/20261203100000_d1_security_containment.sql",
+      "sha256": "eae0bf75330e6508fa49a40a431889f9f8e1df728fbbe66ae65e0906cc8dae22"
+    },
+    {
+      "key": "chess-ai-usage",
+      "file": "migrations/20261203110000_chess_ai_usage_controls.sql",
+      "sha256": "d09086110bd56a5c182b60be7a86011eba8831e92501796cbb57c1e8d51dcbb1"
+    },
+    {
+      "key": "nxp018",
+      "file": "proposed/20261203120000_living_nxp018_authorization_fix.sql",
+      "sha256": "9cb2ddf8581b1bbdb6e36a8457a5ab8b2bfbf855f037fa1e4344e73a4aa6bd8d"
+    },
+    {
+      "key": "nxp020-023",
+      "file": "proposed/20261205100000_living_nxp020_023_authorization_hardening.sql",
+      "sha256": "3d597a0644e1d140dfbca060382df8fa3a7746abc2d456c1ed51e87cb6a8a417"
+    },
+    {
+      "key": "r42",
+      "file": "proposed/20261208100000_living_recovery_atomic_publication.sql",
+      "sha256": "5ddb84b386418e9fd7c139e121fd103963d537382b4b8eafc6e0043336c43dcc"
+    },
+    {
+      "key": "l1",
+      "file": "proposed/20261209100000_living_legacy_privilege_hardening.sql",
+      "sha256": "35f055e89a34181d71a5f5f784f9a6e0b779f6a4ecb182310fd3760741ff2b59"
+    },
+    {
+      "key": "r51a",
+      "file": "proposed/r51a-legacy-least-privilege.sql",
+      "sha256": "d25d24975c33ca024a6a6a3135dc4a546287f8acdcc0e054c222b54e5d6c966f"
+    },
+    {
+      "key": "pgd3",
+      "file": "proposed/pgd3-admin-cap-search-path.sql",
+      "sha256": "310bf6b173835be32924cfdc6e991c599e7a26257732efda9860ca011d60ba84"
+    },
+    {
+      "key": "r51b",
+      "file": "proposed/r51b-flat-privacy.sql",
+      "sha256": "2fdcbf067c404080cda4a006a14a80e854f1070ae865c2eae3dba91b4f18ebbd"
+    },
+    {
+      "key": "r55c1",
+      "file": "proposed/r55c1-claim-detect-safeupdate.sql",
+      "sha256": "2c177f11d87285e6579449b587d0efadee4acfee438a0f3ead106f761222a693"
+    },
+    {
+      "key": "cr02a",
+      "file": "proposed/cr02a-living-sequence-privileges.sql",
+      "sha256": "a01e2c63d92c91bf972e3cc0868a76928524c8f0472ec9ce9c42dee19157660d"
+    },
+    {
+      "key": "recovery-reenable:adjustment-preview-registration",
+      "file": "proposed/adjustment-preview-registration-forward-recovery-reenable.sql",
+      "sha256": "f8045f5209613cbed44b230a33a9059fb721203bc73d61fcbafbb7b7de59b853"
+    },
+    {
+      "key": "recovery:adjustment-preview-registration",
+      "file": "proposed/adjustment-preview-registration-forward-recovery.sql",
+      "sha256": "b83ded2a737918459d236fe00b57127c5ce1b704ff5e21a397fef6e5fcbbebab"
+    },
+    {
+      "key": "recovery-reenable:advance-transfers",
+      "file": "proposed/advance-transfers-forward-recovery-reenable.sql",
+      "sha256": "3934fc37d0aa781fc07928d1b2868d1ded7d08b55574685535d030fc8bbafa85"
+    },
+    {
+      "key": "recovery:advance-transfers",
+      "file": "proposed/advance-transfers-forward-recovery.sql",
+      "sha256": "0a7ebb5bc75b8a468a98d6dbbbd611abb8fc7ee4219f66e2b4659e13901254f8"
+    },
+    {
+      "key": "recovery-reenable:approval-governance",
+      "file": "proposed/approval-governance-forward-recovery-reenable.sql",
+      "sha256": "349c1dae46411446f910d60ba2e7f2fdf288d673cfbc7512f0d0d5979b1d5c92"
+    },
+    {
+      "key": "recovery:approval-governance",
+      "file": "proposed/approval-governance-forward-recovery.sql",
+      "sha256": "7dd8a03ab83f03a9eb60870f57deb6db912ad98fffcf7df42d294b2829b12a14"
+    },
+    {
+      "key": "recovery-reenable:approval-lifecycle",
+      "file": "proposed/approval-lifecycle-forward-recovery-reenable.sql",
+      "sha256": "b42b23b6ffb64bdc9a918594c59e03844235efb085acce62386db1a0cbcd1c4a"
+    },
+    {
+      "key": "recovery:approval-lifecycle",
+      "file": "proposed/approval-lifecycle-forward-recovery.sql",
+      "sha256": "3f1b7799556d15565bdf6922d967c1868db2732bef1ed8d5bba9e4757c5a0650"
+    },
+    {
+      "key": "recovery-reenable:approval-policy",
+      "file": "proposed/approval-policy-forward-recovery-reenable.sql",
+      "sha256": "4d2865339cf43fae5953e042e68a2d4bf20f4cdb5f2299b471b097e8a825c677"
+    },
+    {
+      "key": "recovery:approval-policy",
+      "file": "proposed/approval-policy-forward-recovery.sql",
+      "sha256": "1313bd82893d87ecf5ef896b6473c54a1f0d34882f94540e509091b119770d74"
+    },
+    {
+      "key": "recovery-reenable:bank-reconciliation",
+      "file": "proposed/bank-reconciliation-forward-recovery-reenable.sql",
+      "sha256": "badaeb66f4ba285707416a76630da741f9bebb9eff9140e853600ce685639956"
+    },
+    {
+      "key": "recovery:bank-reconciliation",
+      "file": "proposed/bank-reconciliation-forward-recovery.sql",
+      "sha256": "84874d463f9561f72358cbae4215ab626ecca1f18173dfe4a09db860e5694b88"
+    },
+    {
+      "key": "recovery-reenable:bill-adjustments",
+      "file": "proposed/bill-adjustments-forward-recovery-reenable.sql",
+      "sha256": "dbe50cf31f3b5f996bdfa11217485445a224842cda153104e1236e50620ac0c6"
+    },
+    {
+      "key": "recovery:bill-adjustments",
+      "file": "proposed/bill-adjustments-forward-recovery.sql",
+      "sha256": "d2f1e1832bd01f0a22785ec55cc713d48dff70e48753253fc3f9476640eff96a"
+    },
+    {
+      "key": "recovery-reenable:bill-basis-tanker-rates",
+      "file": "proposed/bill-basis-tanker-rates-forward-recovery-reenable.sql",
+      "sha256": "552ec7e30e9612d38ee1e25d627e287f5bf0d090cbb3566f328c8d690a6a41ad"
+    },
+    {
+      "key": "recovery:bill-basis-tanker-rates",
+      "file": "proposed/bill-basis-tanker-rates-forward-recovery.sql",
+      "sha256": "2e599e3614d5d20c067bed982f17de88ec20da8937e3641d88d509efd26875b3"
+    },
+    {
+      "key": "recovery-reenable:billing-timing-completion",
+      "file": "proposed/billing-timing-completion-forward-recovery-reenable.sql",
+      "sha256": "4b52a33053a55ef2d5ce2e572bb46de3ca2898f71ea0d71625c08f4fd3b85f2b"
+    },
+    {
+      "key": "recovery:billing-timing-completion",
+      "file": "proposed/billing-timing-completion-forward-recovery.sql",
+      "sha256": "c64346ed55f0f91606d7a200dc05a882604bdc9bd8e74e9400910237d4136297"
+    },
+    {
+      "key": "recovery-reenable:billing-timing",
+      "file": "proposed/billing-timing-forward-recovery-reenable.sql",
+      "sha256": "105b04be4cb8f90e2d9c140035ed42588a31134509e4baf6a8dbca3eb70541d1"
+    },
+    {
+      "key": "recovery:billing-timing",
+      "file": "proposed/billing-timing-forward-recovery.sql",
+      "sha256": "bdb787cbef69da1cf4f3f0eed0f11b61fb11142a3e09bd339ca67b79e0b7e9c8"
+    },
+    {
+      "key": "recovery-reenable:billing-workspace-ledgers-notifications",
+      "file": "proposed/billing-workspace-ledgers-notifications-forward-recovery-reenable.sql",
+      "sha256": "8c145172139d632c01c380abd65c90ed802b910579b1f255eda138a2c5effe75"
+    },
+    {
+      "key": "recovery:billing-workspace-ledgers-notifications",
+      "file": "proposed/billing-workspace-ledgers-notifications-forward-recovery.sql",
+      "sha256": "6ff7ea40bc1c29dfd8f176943411b5c38fd2ae5eb794e101b1d49643b5fdb897"
+    },
+    {
+      "key": "recovery-reenable:budget-maintenance",
+      "file": "proposed/budget-maintenance-forward-recovery-reenable.sql",
+      "sha256": "ef9175024759b6580012d1971c533baf555b8487a6f33545518d6dad4e2b827a"
+    },
+    {
+      "key": "recovery:budget-maintenance",
+      "file": "proposed/budget-maintenance-forward-recovery.sql",
+      "sha256": "cbc88fdba5be470fbbd425315db9bc2543dbbd05c7d1cf12cb2162c4fa65f046"
+    },
+    {
+      "key": "recovery-reenable:configuration-approval",
+      "file": "proposed/configuration-approval-forward-recovery-reenable.sql",
+      "sha256": "b84d2cc488293266c7d3e2591db96aa6f0f498bbf1f52c97169651020bbda660"
+    },
+    {
+      "key": "recovery:configuration-approval",
+      "file": "proposed/configuration-approval-forward-recovery.sql",
+      "sha256": "7a7a003735211de5b890c8c636a80e77c9dd682bf00b8ebf5e0758ba2e52a917"
+    },
+    {
+      "key": "recovery-reenable:consent-history",
+      "file": "proposed/consent-history-forward-recovery-reenable.sql",
+      "sha256": "7379cadafaf9731a0fa41b7965c54261baae50f9c03c85442e73187942b8e52f"
+    },
+    {
+      "key": "recovery:consent-history",
+      "file": "proposed/consent-history-forward-recovery.sql",
+      "sha256": "0d22258f4454bef9857554f1088a08f9b2851400995ad9d1c1eb613c3127c84f"
+    },
+    {
+      "key": "recovery-reenable:cutover-opening-balances",
+      "file": "proposed/cutover-opening-balances-forward-recovery-reenable.sql",
+      "sha256": "0ba9c20d461ec43cf73c9f6fbdaba903f29cd723760918f0c33b7dc34e03387f"
+    },
+    {
+      "key": "recovery:cutover-opening-balances",
+      "file": "proposed/cutover-opening-balances-forward-recovery.sql",
+      "sha256": "326057aac0545d176502d8ad44c8f619155670e04734ea1a8cac2aefe8dd62a7"
+    },
+    {
+      "key": "recovery-reenable:cycle-selection",
+      "file": "proposed/cycle-selection-forward-recovery-reenable.sql",
+      "sha256": "efb48db3d5ca3fdce45a6b2b5efcb52af3ec7b17d4293839c790d8842c10c36a"
+    },
+    {
+      "key": "recovery:cycle-selection",
+      "file": "proposed/cycle-selection-forward-recovery.sql",
+      "sha256": "0060964903eeef4f6ee8e65f87c87f746135e1fc658877c4815ab3375903a8df"
+    },
+    {
+      "key": "recovery-reenable:earlier-record-protection",
+      "file": "proposed/earlier-record-protection-forward-recovery-reenable.sql",
+      "sha256": "8412dd3244db147857c2f2cfb82efd2b008256a5343fec9ef9a823bfb2bd56b5"
+    },
+    {
+      "key": "recovery:earlier-record-protection",
+      "file": "proposed/earlier-record-protection-forward-recovery.sql",
+      "sha256": "1d4a9affaaeb43b368e15401fe3eb69877cab3d923da9c7888c4dadbb2bb32b1"
+    },
+    {
+      "key": "recovery-reenable:expense-entry",
+      "file": "proposed/expense-entry-forward-recovery-reenable.sql",
+      "sha256": "ed1d9c96d951df96cad4a9a2645bdb90e5595b7e00beeb59d7626f80839cc1f3"
+    },
+    {
+      "key": "recovery:expense-entry",
+      "file": "proposed/expense-entry-forward-recovery.sql",
+      "sha256": "bd8fa9435462b4e8ce27a93f995c163724481296c5eebd8939d38d18f7722be1"
+    },
+    {
+      "key": "recovery-reenable:facilities-services",
+      "file": "proposed/facilities-services-forward-recovery-reenable.sql",
+      "sha256": "7a7ce7272c8c2aa53fe626963942b74f7489412bb093f41b60f45169beabe43c"
+    },
+    {
+      "key": "recovery:facilities-services",
+      "file": "proposed/facilities-services-forward-recovery.sql",
+      "sha256": "e4d209e317aebff44cd393dba5f1b0ddca3e8767728dba49a9f1a1a25809d9aa"
+    },
+    {
+      "key": "recovery-reenable:financial-controls",
+      "file": "proposed/financial-controls-forward-recovery-reenable.sql",
+      "sha256": "cbff0776c4ba8fc8e576c322af0a3e2ad721eb4bba992d4864b70abe92f62cb5"
+    },
+    {
+      "key": "recovery:financial-controls",
+      "file": "proposed/financial-controls-forward-recovery.sql",
+      "sha256": "319d20800f0dc7ae74b641746711e29a69b9a1d28dca5b4c66bf5606d30753b9"
+    },
+    {
+      "key": "recovery:financial-lookup-indexes",
+      "file": "proposed/financial-lookup-indexes-forward-recovery.sql",
+      "sha256": "e9397eb4099f4ff4a6962c31fe53f40d99f776792e0df50dff257f33d97a91a1"
+    },
+    {
+      "key": "recovery-reenable:flat-configuration-onboarding",
+      "file": "proposed/flat-configuration-onboarding-forward-recovery-reenable.sql",
+      "sha256": "3bce2377df81acb55d592895a6167bb2f0ecc432e870658b819ddf9ec3bd52ab"
+    },
+    {
+      "key": "recovery:flat-configuration-onboarding",
+      "file": "proposed/flat-configuration-onboarding-forward-recovery.sql",
+      "sha256": "76184e6f1fd6f8bb11b2e437ccae0d1a28f645f80a394baad0cbdfd66cd1d939"
+    },
+    {
+      "key": "recovery-reenable:foundation",
+      "file": "proposed/foundation-forward-recovery-reenable.sql",
+      "sha256": "bcca6cfeefd263a0f8a844af1db677cf4b102c6b266b3ce0698cb38213416ed2"
+    },
+    {
+      "key": "recovery:foundation",
+      "file": "proposed/foundation-forward-recovery.sql",
+      "sha256": "b3ce5042198e3d463aef823b547a47d04ca72bc863b3afe4593e2e77a072de26"
+    },
+    {
+      "key": "recovery-reenable:historical-reporting",
+      "file": "proposed/historical-reporting-forward-recovery-reenable.sql",
+      "sha256": "d0b1c2010881b2892b26e42ee92bcc2e6ad9342cf5bbc741b4e945ce25f8b96b"
+    },
+    {
+      "key": "recovery:historical-reporting",
+      "file": "proposed/historical-reporting-forward-recovery.sql",
+      "sha256": "441f5cccceb0de56367694a35e7f3f8b967e85e4108852c8c8fbe5a026a52ca5"
+    },
+    {
+      "key": "recovery-reenable:late-charges",
+      "file": "proposed/late-charges-forward-recovery-reenable.sql",
+      "sha256": "234bb5c737c41b10616c5482cbada7b94669bacfb1d05b567a34fd79e2424745"
+    },
+    {
+      "key": "recovery:late-charges",
+      "file": "proposed/late-charges-forward-recovery.sql",
+      "sha256": "1557453d445cfef06096af9c343f259c5a5382a052bd5b23b0032789794ca635"
+    },
+    {
+      "key": "recovery:legacy-privilege-hardening",
+      "file": "proposed/legacy-privilege-hardening-forward-recovery.sql",
+      "sha256": "c4dad0f675bd57d5a938d16739b88b3bc865d911b7b0bb26fb6d35e2ae693253"
+    },
+    {
+      "key": "recovery-reenable:lifecycle-activation",
+      "file": "proposed/lifecycle-activation-forward-recovery-reenable.sql",
+      "sha256": "7112e6c5e24d078496edb855d5df3fe5d11de2ef701dbecbcded77e027965a24"
+    },
+    {
+      "key": "recovery:lifecycle-activation",
+      "file": "proposed/lifecycle-activation-forward-recovery.sql",
+      "sha256": "1280c572d10dac1e7469eaff935e299daaccd74624b1732b67a00face986ca39"
+    },
+    {
+      "key": "recovery:living-recovery",
+      "file": "proposed/living-recovery-forward-recovery.sql",
+      "sha256": "46a822422542939f8030a1f221bb58a5d28b889bb6d8c653fe87d1495bdc3922"
+    },
+    {
+      "key": "recovery-reenable:local-dates",
+      "file": "proposed/local-dates-forward-recovery-reenable.sql",
+      "sha256": "182dc9e9e8e70941e5de39bb54f4017528fab37494e67fdb9b831c63e962ef19"
+    },
+    {
+      "key": "recovery:local-dates",
+      "file": "proposed/local-dates-forward-recovery.sql",
+      "sha256": "f8e9fbf490546bf93fa40ad26f7d0a92ff7fcc2d89352a40e1858c6cb2f0884d"
+    },
+    {
+      "key": "recovery-reenable:maintenance-policies",
+      "file": "proposed/maintenance-policies-forward-recovery-reenable.sql",
+      "sha256": "304077574cf46c2e21a6db6c7519b9695ffdacc7bbbd9df6e554848bc513c245"
+    },
+    {
+      "key": "recovery:maintenance-policies",
+      "file": "proposed/maintenance-policies-forward-recovery.sql",
+      "sha256": "f6fb798f6b2e73cc0ea847c14c3e86f9802fe0f1fadbb7c9e6e66a5a0f2714e5"
+    },
+    {
+      "key": "recovery-reenable:meter-faults",
+      "file": "proposed/meter-faults-forward-recovery-reenable.sql",
+      "sha256": "1e7c636649c6e3ed1539a45e16e5a3ade420c293b74acfc49fcd150b94a8ce8d"
+    },
+    {
+      "key": "recovery:meter-faults",
+      "file": "proposed/meter-faults-forward-recovery.sql",
+      "sha256": "a1901c563900a6ef0c3101620f25ffe49b2d7b244fe462bf617bf85acdb5f35c"
+    },
+    {
+      "key": "recovery-reenable:money-summary",
+      "file": "proposed/money-summary-forward-recovery-reenable.sql",
+      "sha256": "4ace0b25d396ef49dcedb9cad1d58d3ccbeffc9d815201b469e074272679536e"
+    },
+    {
+      "key": "recovery:money-summary",
+      "file": "proposed/money-summary-forward-recovery.sql",
+      "sha256": "24c736abdd1a5b47af3eb03648fb6a20a9ed32fba5bdb4c27cbf8b018f818b64"
+    },
+    {
+      "key": "recovery:nxp018",
+      "file": "proposed/nxp018-forward-recovery.sql",
+      "sha256": "324d863e1d8b0b750a3368e566f635f6a70ad75e4f050f123d1a978322960119"
+    },
+    {
+      "key": "recovery:nxp020-023",
+      "file": "proposed/nxp020-023-forward-recovery.sql",
+      "sha256": "1400f6de9f6603e454800e0acdb3786496dd7d047e4e9104a87bb9e84a3bb81d"
+    },
+    {
+      "key": "recovery-reenable:opening-reviewer",
+      "file": "proposed/opening-reviewer-forward-recovery-reenable.sql",
+      "sha256": "67504919c54d4f2f48af84174f45fe572adf76a88c10f3eaf002c4424c981ca4"
+    },
+    {
+      "key": "recovery:opening-reviewer",
+      "file": "proposed/opening-reviewer-forward-recovery.sql",
+      "sha256": "5ce4ac7d95fe4748d0cf01f428483baf8ed5abbfbf3806d332ea54aa6490f0b3"
+    },
+    {
+      "key": "recovery-reenable:other-income",
+      "file": "proposed/other-income-forward-recovery-reenable.sql",
+      "sha256": "a26ee837295703871b12add88a151929adfb651b39f2d28245d3ef846fd8423a"
+    },
+    {
+      "key": "recovery:other-income",
+      "file": "proposed/other-income-forward-recovery.sql",
+      "sha256": "af73cd9b7d2aa513992bbb480983401c4c8f1bee2059aa951631ca75dda5a189"
+    },
+    {
+      "key": "recovery-reenable:payment-lines",
+      "file": "proposed/payment-lines-forward-recovery-reenable.sql",
+      "sha256": "d9166a5c6842591913739e64ab2beb3762647b18d79ee6a0c7584c36e17a1235"
+    },
+    {
+      "key": "recovery:payment-lines",
+      "file": "proposed/payment-lines-forward-recovery.sql",
+      "sha256": "cf8969c1051b7e4c939e051381513dca613dcd4d2139fca8438372ebee6b813e"
+    },
+    {
+      "key": "recovery-reenable:payment-reversal",
+      "file": "proposed/payment-reversal-forward-recovery-reenable.sql",
+      "sha256": "aa8d9d0c45472339f6dda2c6f34fb045761ada9d9320077956220c3296274f23"
+    },
+    {
+      "key": "recovery:payment-reversal",
+      "file": "proposed/payment-reversal-forward-recovery.sql",
+      "sha256": "633e05ac9f3c4a83d64433163a1e91c365551c0f638ef7dca1372fd45242b24c"
+    },
+    {
+      "key": "recovery-reenable:payment-settlement",
+      "file": "proposed/payment-settlement-forward-recovery-reenable.sql",
+      "sha256": "2ad4905e313db1c14ab85d1b2abad0111d01d4fbcf7f9afa2c66b09de167d83a"
+    },
+    {
+      "key": "recovery:payment-settlement",
+      "file": "proposed/payment-settlement-forward-recovery.sql",
+      "sha256": "4ac85b6edca4445b873ec72bd086f9c1fce1579df56fb84655a21f56d2f8a926"
+    },
+    {
+      "key": "recovery-reenable:period-report",
+      "file": "proposed/period-report-forward-recovery-reenable.sql",
+      "sha256": "e6f88ef83f4744a78c114969f6499cce4076921f300b6c9d97fa55d345915405"
+    },
+    {
+      "key": "recovery:period-report",
+      "file": "proposed/period-report-forward-recovery.sql",
+      "sha256": "5fcbe44adb6e7d6a8957867b9ca0ad120b4b6f943f52130ba29fcea555f7b863"
+    },
+    {
+      "key": "recovery-reenable:posting-permissions",
+      "file": "proposed/posting-permissions-forward-recovery-reenable.sql",
+      "sha256": "d98c1a9027df0df8c8f6e1af69f280523623a925fbe057019ef5b326e715eb1d"
+    },
+    {
+      "key": "recovery:posting-permissions",
+      "file": "proposed/posting-permissions-forward-recovery.sql",
+      "sha256": "307c2fe1c8d96112f8293af2959b68680052809797bd952f44e015525b168b53"
+    },
+    {
+      "key": "recovery-reenable:reading-evidence-drafts",
+      "file": "proposed/reading-evidence-drafts-forward-recovery-reenable.sql",
+      "sha256": "293b47d928e190f49d2e715d5bcf681cc74760a9b7bbe834059202ff3fb6cc5e"
+    },
+    {
+      "key": "recovery:reading-evidence-drafts",
+      "file": "proposed/reading-evidence-drafts-forward-recovery.sql",
+      "sha256": "bf712f63959614b175526f88e338e32f57acd986dd947c5a0126b927a1f1aed2"
+    },
+    {
+      "key": "recovery-reenable:reallocation-ledger",
+      "file": "proposed/reallocation-ledger-forward-recovery-reenable.sql",
+      "sha256": "1e15a296da7e35de665fdb09abec324eab63e62fd7e538aa5a4bf6f6785264d8"
+    },
+    {
+      "key": "recovery:reallocation-ledger",
+      "file": "proposed/reallocation-ledger-forward-recovery.sql",
+      "sha256": "9c728a5e5814d358a5a35769dbc7ad67329bda613d3acce2155068636a96a41e"
+    },
+    {
+      "key": "recovery-reenable:receipts",
+      "file": "proposed/receipts-forward-recovery-reenable.sql",
+      "sha256": "b6c8d714833cf6f4307cb758de75514071789cbdd418194df35c13052bfa7012"
+    },
+    {
+      "key": "recovery:receipts",
+      "file": "proposed/receipts-forward-recovery.sql",
+      "sha256": "7614bc255482ee48c1cd99e4400ad35df7f25b21df603e8df66458776e240009"
+    },
+    {
+      "key": "recovery-reenable:refundable-deposits",
+      "file": "proposed/refundable-deposits-forward-recovery-reenable.sql",
+      "sha256": "b93bd1e0ae121f0d04ffbd6ad2507543c62da4a8e8e9e9be20710de669a5818d"
+    },
+    {
+      "key": "recovery:refundable-deposits",
+      "file": "proposed/refundable-deposits-forward-recovery.sql",
+      "sha256": "80009bb182711c3441bcbf07058a6de47e6ed8d63649b44210068fd38c6d8cc0"
+    },
+    {
+      "key": "recovery-reenable:report-filters",
+      "file": "proposed/report-filters-forward-recovery-reenable.sql",
+      "sha256": "12e3cb1b715fa135200dc1f79cfbc82c2e47ea4925f9c352436e5a3a7c646897"
+    },
+    {
+      "key": "recovery:report-filters",
+      "file": "proposed/report-filters-forward-recovery.sql",
+      "sha256": "c09436ce3edcf8540f1998934dd6faa933dd9308093ec8b240b59562a449edef"
+    },
+    {
+      "key": "recovery-reenable:reporting-views",
+      "file": "proposed/reporting-views-forward-recovery-reenable.sql",
+      "sha256": "d5c5f839471110355069b3ad7d753034689998b9f6d3aba8c5a9ad8409b49f10"
+    },
+    {
+      "key": "recovery:reporting-views",
+      "file": "proposed/reporting-views-forward-recovery.sql",
+      "sha256": "2d053341ff38de295afb7583cce638d790f8ac18bb34ca389d3e0050e773da92"
+    },
+    {
+      "key": "recovery-reenable:resident-claims",
+      "file": "proposed/resident-claims-forward-recovery-reenable.sql",
+      "sha256": "03019a1f864b5717e78530b535f3d858b1257a13f0f2f3738f252f8a8c079f30"
+    },
+    {
+      "key": "recovery:resident-claims",
+      "file": "proposed/resident-claims-forward-recovery.sql",
+      "sha256": "5a0c8619731f2d991875b35c840a8149918ca0180cfed32ceb18ba89da4969be"
+    },
+    {
+      "key": "recovery-reenable:responsibility-funding",
+      "file": "proposed/responsibility-funding-forward-recovery-reenable.sql",
+      "sha256": "3e3e99ac854e7d46dbff1b14018a991f2ef127b317333ff98f8e9f7fc0641b4f"
+    },
+    {
+      "key": "recovery:responsibility-funding",
+      "file": "proposed/responsibility-funding-forward-recovery.sql",
+      "sha256": "2804e96db06eb6b638a2dc448925b3f62470adecd4ba4cd1489bddf9f267a727"
+    },
+    {
+      "key": "recovery-reenable:role-expiry",
+      "file": "proposed/role-expiry-forward-recovery-reenable.sql",
+      "sha256": "3a10896066ec6efee23f428d84e16501d8bcbdb63dff040f083ba726e91b41f0"
+    },
+    {
+      "key": "recovery:role-expiry",
+      "file": "proposed/role-expiry-forward-recovery.sql",
+      "sha256": "7919128d18508871430c90f562fb02ae6a405b0e877e7ae856ed0c7271483174"
+    },
+    {
+      "key": "recovery-reenable:statement-cash-basis",
+      "file": "proposed/statement-cash-basis-forward-recovery-reenable.sql",
+      "sha256": "22e0175376c655727542bff5b7bc6af0643567157d797eb479cfc434b1bf6ba1"
+    },
+    {
+      "key": "recovery:statement-cash-basis",
+      "file": "proposed/statement-cash-basis-forward-recovery.sql",
+      "sha256": "428534c3f5c802aab2d3559244d7d778a2b5de0c05bc8dc5e88f64f0585e1d2d"
+    },
+    {
+      "key": "recovery-reenable:water-configuration-impact",
+      "file": "proposed/water-configuration-impact-forward-recovery-reenable.sql",
+      "sha256": "e5601676f1478bd9085784de4a088b23ac80d10290edc0144fa70ce0445e2139"
+    },
+    {
+      "key": "recovery:water-configuration-impact",
+      "file": "proposed/water-configuration-impact-forward-recovery.sql",
+      "sha256": "711cac5ee5df9108447cd08f9403b555f8e3dcf4fbf155e1e1ef5303beca6ff5"
+    },
+    {
+      "key": "recovery-reenable:water-extensions",
+      "file": "proposed/water-extensions-forward-recovery-reenable.sql",
+      "sha256": "fbced72c1cfd2afbac509501cc21f3e78867f7876dfec87ace5bfc7327e66784"
+    },
+    {
+      "key": "recovery:water-extensions",
+      "file": "proposed/water-extensions-forward-recovery.sql",
+      "sha256": "6ca5336706918a02ce26da080051d68fed2b1dfedf94881d1199201f8fb9e624"
+    },
+    {
+      "key": "recovery-reenable:whole-months-safe-undo",
+      "file": "proposed/whole-months-safe-undo-forward-recovery-reenable.sql",
+      "sha256": "1868abc5dd9b88bd534c88a8683cce0e6428edb7f00889f54f8185ae1f482280"
+    },
+    {
+      "key": "recovery:whole-months-safe-undo",
+      "file": "proposed/whole-months-safe-undo-forward-recovery.sql",
+      "sha256": "4aacab0ed3df594d08bd70f2f4f5ac4f7a22cfe85e83462539a82df26e70b9c1"
+    },
+    {
+      "key": "history-bootstrap",
+      "file": null,
+      "sha256": "8e6d74a4427a67cfdb26911c026f6ea507bfceb2206f50fc8bcc6d206ca37d61"
+    }
+  ],
+  "approvals": []
+}

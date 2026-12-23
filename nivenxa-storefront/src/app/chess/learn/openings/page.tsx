@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { OPENING_CATEGORIES, OPENINGS, DIFFICULTY_LABEL, DIFFICULTY_EMOJI } from '@/lib/chess/openings/data'
 import styles from './OpeningsList.module.scss'
+import { OpeningBadge, OpeningsProgressBar } from './OpeningsProgress'
+import { PRINCIPLES_LESSON } from '@/lib/chess/openings/principles'
 import { seoMetadata } from '@/lib/seo'
 
 // One icon per category (not per opening) — visual polish to match Chess
@@ -30,6 +32,8 @@ const CARD_NUMBER: Record<string, number> = (() => {
   return map
 })()
 
+const PROGRESS_SLUGS = [PRINCIPLES_LESSON.slug, ...OPENINGS.map((o) => o.slug)]
+
 export const metadata = seoMetadata({
   title: 'Chess Openings — Simple Ways to Start a Game | NIVENXA Chess',
   description:
@@ -46,6 +50,7 @@ export default function ChessLearnOpeningsPage() {
         </Link>
         <h1 className={styles.heading}>Openings</h1>
         <p className={styles.subtext}>Learn how to start a chess game and why your first moves matter.</p>
+        <OpeningsProgressBar slugs={PROGRESS_SLUGS} />
       </section>
 
       {/* One recommendation, not a two-tier chain of links on top of the
@@ -55,8 +60,8 @@ export default function ChessLearnOpeningsPage() {
       <div className={styles.recommendStrip}>
         <p className={styles.recommendHeading}>
           New to openings?{' '}
-          <Link href="/chess/learn/openings/italian-game" className={styles.recommendChainLink}>
-            Start with the Italian Game
+          <Link href={PRINCIPLES_LESSON.path} className={styles.recommendChainLink}>
+            Start with the 5 opening principles
           </Link>
         </p>
       </div>
@@ -68,6 +73,29 @@ export default function ChessLearnOpeningsPage() {
         Difficulty: {DIFFICULTY_EMOJI.start} {DIFFICULTY_LABEL.start} · {DIFFICULTY_EMOJI.next} {DIFFICULTY_LABEL.next} ·{' '}
         {DIFFICULTY_EMOJI.later} {DIFFICULTY_LABEL.later}
       </p>
+
+      <div className={styles.startGroup}>
+        <p className={styles.groupHeading}>Start here</p>
+        <div className={styles.grid}>
+          <Link href={PRINCIPLES_LESSON.path} className={`${styles.card} ${styles.cardRecommended}`}>
+            <span className={styles.cardTop}>
+              <span className={styles.cardIcon} aria-hidden="true">
+                🧩
+              </span>
+              <OpeningBadge slug={PRINCIPLES_LESSON.slug} />
+            </span>
+            <h2 className={styles.cardTitle}>{PRINCIPLES_LESSON.title}</h2>
+            <p className={styles.cardDesc}>{PRINCIPLES_LESSON.subtitle}</p>
+            <span className={styles.cardFooter}>
+              <span className={styles.cardDifficulty}>
+                {DIFFICULTY_EMOJI.start} {DIFFICULTY_LABEL.start}
+              </span>
+              <span className={styles.cardDifficulty}>~{PRINCIPLES_LESSON.estimatedMinutes} min</span>
+              <span className={styles.cardCta}>Learn →</span>
+            </span>
+          </Link>
+        </div>
+      </div>
 
       {OPENING_CATEGORIES.map((category) => (
         <div key={category.slug} className={styles.group}>
@@ -88,6 +116,7 @@ export default function ChessLearnOpeningsPage() {
                     <span className={styles.cardIcon} aria-hidden="true">
                       {CATEGORY_ICON[category.slug] ?? '♟️'}
                     </span>
+                    <OpeningBadge slug={slug} />
                     <span className={styles.cardNumber}>{String(CARD_NUMBER[slug]).padStart(2, '0')}</span>
                   </span>
                   <h2 className={styles.cardTitle}>{opening.name}</h2>
