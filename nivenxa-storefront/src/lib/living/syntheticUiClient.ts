@@ -7,6 +7,8 @@ import { SYNTHETIC_COOKIE, SYNTHETIC_USERS, syntheticUiEnabled } from './synthet
 
 // DEVELOPMENT-ONLY (see syntheticUi.ts). A minimal stand-in for the caller's Supabase client that runs each call on a LOCAL PostgreSQL as the role `authenticated` with a SYNTHETIC user's id, in its own
 // transaction, so the real row-level security and the real SQL functions apply. Supports only what the Living screens use. Never imported unless syntheticUiEnabled() is true.
+// A second lock: if this file were ever loaded in a production build it stops at once. The words of this message are also what scripts/dev/check-no-synthetic-in-build.cjs looks for in a build.
+if (process.env.NODE_ENV === 'production') throw new Error('NX-SYNTHETIC-UI-CLIENT is test-only and must never be part of a production build')
 let pool: Pool | null = null
 // PostgREST returns dates as 'YYYY-MM-DD' and timestamps as ISO strings; match that so screens see the same shapes
 types.setTypeParser(1082, (v: string) => v)
@@ -21,21 +23,23 @@ const ident = (s: string) => {
 
 type Q = (sql: string, p?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>
 
-async function currentUser(): Promise<string> {
+/** The test person chosen with the test cookie, or null: a missing or unknown cookie is nobody (no fallback to a default person), so the pages send the visitor to the login page. */
+async function currentUser(): Promise<string | null> {
   const c = (await cookies()).get(SYNTHETIC_COOKIE)?.value
   // NIVENXA_SYNTHETIC_EXTRA_USERS: extra user ids (comma-separated UUIDs) of people in a LOCAL restored copy, e.g. a staging recovery point, so the
   // screens can be checked as those people against the copy's real row-level security. Synthetic mode only (localhost database, development or test).
   const extra = (process.env.NIVENXA_SYNTHETIC_EXTRA_USERS ?? '').split(',').map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s))
-  return c && (Object.values(SYNTHETIC_USERS).includes(c) || extra.includes(c)) ? c : SYNTHETIC_USERS.admin
+  return c && (Object.values(SYNTHETIC_USERS).includes(c) || extra.includes(c)) ? c : null
 }
-async function withUser<T>(user: string, commit: boolean, fn: (q: Q) => Promise<T>): Promise<T> {
+/** Runs as that person (role authenticated), or as nobody (role anon, no user id) when there is no person, as the hosted service does for a request without a session. */
+async function withUser<T>(user: string | null, commit: boolean, fn: (q: Q) => Promise<T>): Promise<T> {
   if (!syntheticUiEnabled()) throw new Error('synthetic UI mode is not enabled')
   pool ??= new Pool({ connectionString: process.env.NIVENXA_SYNTHETIC_DATABASE_URL, max: 4 })
   const c = await pool.connect()
   try {
     await c.query('begin')
-    await c.query('set local role authenticated')
-    await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user])
+    await c.query(user ? 'set local role authenticated' : 'set local role anon')
+    await c.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user ?? ''])
     await c.query(`set local timezone = 'UTC'`)
     const r = await fn((sql, p) => c.query(sql, p))
     await c.query(commit ? 'commit' : 'rollback')
@@ -102,7 +106,7 @@ class Query {
   private head = false
   constructor(
     private table: string,
-    private user: string,
+    private user: string | null,
   ) {}
   select(cols = '*', o?: { count?: 'exact'; head?: boolean }) {
     this.cols = cols
@@ -267,14 +271,16 @@ class Query {
   }
 }
 
-function syntheticBucket(bucket: string, user: string) {
+function syntheticBucket(bucket: string, user: string | null) {
   const root = path.join(process.cwd(), '.synthetic-storage')
   const target = (p: string) => { const full = path.join(root, bucket, p); if (!full.startsWith(path.join(root, bucket) + path.sep)) throw new Error('bad path'); return full }
   return {
-    async upload(p: string, body: Uint8Array) {
+    // the bytes, or a File or Blob from a form (the hosted client takes either)
+    async upload(p: string, body: Uint8Array | Blob) {
       try {
+        const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body
         await withUser(user, true, (q) => q(`insert into storage.objects (bucket_id, name, owner) values ($1, $2, $3)`, [bucket, p, user]))
-        const full = target(p); await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, body)
+        const full = target(p); await fs.mkdir(path.dirname(full), { recursive: true }); await fs.writeFile(full, bytes)
         return { data: { path: p }, error: null }
       } catch (e) { return { data: null, error: wrap(e) } }
     },
@@ -285,7 +291,41 @@ function syntheticBucket(bucket: string, user: string) {
         return { data: new Blob([new Uint8Array(await fs.readFile(target(p)))]), error: null }
       } catch (e) { return { data: null, error: wrap(e) } }
     },
+    // the Open link: when the storage policy lets this person read the file, a link to the test-only file route (app/api/living/synthetic-file), which asks the same policy again
+    // as whoever opens it; else an error, as the hosted client gives. The hosted client also takes how long the link lasts: here every opening is checked instead.
+    async createSignedUrl(p: string) {
+      try {
+        if (!(await syntheticFile(bucket, p, user))) return { data: null, error: { message: 'Object not found' } }
+        return { data: { signedUrl: `/api/living/synthetic-file?${new URLSearchParams({ bucket, path: p })}` }, error: null }
+      } catch (e) { return { data: null, error: wrap(e) } }
+    },
+    // removal: the storage policy decides which rows go (as on the hosted service, a path the person may not remove is left alone); the bytes of those removed go too
+    async remove(paths: string[]) {
+      try {
+        const r = await withUser(user, true, (q) => q(`delete from storage.objects where bucket_id = $1 and name = any ($2::text[]) returning name`, [bucket, paths]))
+        const names = (r.rows as { name: string }[]).map((row) => row.name)
+        for (const n of names) await fs.rm(target(n), { force: true })
+        return { data: names.map((name) => ({ name, bucket_id: bucket })), error: null }
+      } catch (e) { return { data: null, error: wrap(e) } }
+    },
   }
+}
+
+const FILE_TYPES: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', txt: 'text/plain', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+/** A stored file and its type, when the real storage policy lets this person read it; null for nobody, when the policy does not let them, or when there is no such file. */
+async function syntheticFile(bucket: string, p: string, user: string | null): Promise<{ bytes: Uint8Array; type: string } | null> {
+  if (!user) return null   // nobody: no file (a private bucket gives nothing without a session; the database refuses the lookup outright)
+  const r = await withUser(user, false, (q) => q(`select 1 from storage.objects where bucket_id = $1 and name = $2`, [bucket, p]))
+  if (r.rows.length === 0) return null
+  const full = path.join(process.cwd(), '.synthetic-storage', bucket, p)
+  if (!full.startsWith(path.join(process.cwd(), '.synthetic-storage', bucket) + path.sep)) return null
+  const bytes = await fs.readFile(full).catch(() => null)
+  return bytes ? { bytes: new Uint8Array(bytes), type: FILE_TYPES[(/\.([a-z0-9]+)$/i.exec(p)?.[1] ?? '').toLowerCase()] ?? 'application/octet-stream' } : null
+}
+/** For the test-only file route: the file, as the person of the test cookie (nobody without one). */
+export async function readSyntheticFile(bucket: string, p: string) {
+  if (!syntheticUiEnabled()) return null
+  return syntheticFile(bucket, p, await currentUser())
 }
 
 export async function createSyntheticClient(): Promise<SupabaseClient> {
@@ -293,7 +333,7 @@ export async function createSyntheticClient(): Promise<SupabaseClient> {
   const user = await currentUser()
   const client = {
     auth: {
-      getUser: async () => ({ data: { user: { id: user, email: `${user.slice(0, 2)}@synthetic.invalid` } }, error: null }),
+      getUser: async () => ({ data: { user: user ? { id: user, email: `${user.slice(0, 2)}@synthetic.invalid` } : null }, error: null }),
       signOut: async () => ({ error: null }),
     },
     from: (t: string) => new Query(t, user),

@@ -23,7 +23,11 @@ import { syntheticUiEnabled } from './syntheticUi'
 /** Server Components, Route Handlers, Server Actions — reads/sets the session cookie. Built by the platform session client, so RLS applies as the signed-in user. */
 export async function createLivingServerClient() {
   // DEVELOPMENT-ONLY synthetic UI testing mode (lib/living/syntheticUi.ts): off unless NODE_ENV is development/test AND explicitly enabled AND the database is local. Never active in production builds.
-  if (syntheticUiEnabled()) return (await import('./syntheticUiClient')).createSyntheticClient()
+  // The NODE_ENV test comes first and on its own: a production build replaces it with false, so the import below is dropped from that build and syntheticUiClient.ts is not in it
+  // at all (scripts/dev/check-no-synthetic-in-build.cjs looks for it in the built files; tests/unit/living-synthetic-client-guard.test.ts keeps this shape).
+  if (process.env.NODE_ENV !== 'production') {
+    if (syntheticUiEnabled()) return (await import('./syntheticUiClient')).createSyntheticClient()
+  }
   return createSessionServerClient({
     notConfiguredMessage:
       'Nivenxa Living is not configured — missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. Copy .env.local.example to .env.local and fill in your project credentials.',
