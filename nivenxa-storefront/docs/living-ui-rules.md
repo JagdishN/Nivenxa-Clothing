@@ -151,6 +151,19 @@ Define each colour once as a token. Never hard-code a colour in a component. Giv
 - It shows only the fields the choices made so far need. A field that is hidden is cleared, so an old value is never sent.
 - A label says when a field is optional. An error stands beside its field, and what was typed stays when saving fails.
 
+### Tabs only move between pages
+
+Owner decision of 23 December 2026 (Documents, Community and Operations).
+
+- A tab leads to another page. A tab that shows a form or a setting is removed.
+- An "Add" or "Upload" tab becomes the page's primary button at the top right. It opens the same form in a side panel (full screen on phone), with Cancel and the main action.
+- Setting tabs (such as Categories, Units and Service types) move behind that button's arrow. Each opens its own side panel, and its count stands in the menu item: "Categories (3)".
+- A form that sat above a list moves into a side panel opened by the primary button.
+- The old address of a removed tab (such as `tab=add` or `tab=categories`) opens the page with that panel open.
+- A row that is removed has a Remove link in its row, or in its Edit panel, with the same confirmation as before.
+- A list that can be edited as a whole is read first, with Edit per row in a side panel. "Edit as a table" in the card heading switches the card to the editable grid, with Save all changes and Cancel; Cancel leaves nothing typed behind.
+- "Find" in a card heading only hides the rows that do not match. It sends nothing.
+
 ## Help
 
 - The help of a page or a part of it is behind an info icon beside the title it explains, on every page. It is never a "How this works" link.
@@ -282,3 +295,12 @@ Use the same frame as the new Nivenxa Chess app, in Living's own colours. Do not
 - Side panels, dialogs, toasts and dropdowns appear above the header and footer.
 - Pages open at the top. Browser Back and links to a section of a page work.
 - Printing shows the full content without the frame.
+
+## Testing during the UI/UX work
+
+Owner decision, 23 December 2026. It holds until the UI/UX work is finished.
+
+- After every change: lint, type check and unit tests only.
+- For each section: only the browser suites for the pages that changed. The report names them.
+- A change to sign-in, permissions or the test-mode lock: also the sign-in and permission suites (role-expiry, review-corrections).
+- The full browser suites run only when the owner asks: once at the end, and always before anything is pushed.

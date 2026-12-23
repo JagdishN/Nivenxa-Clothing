@@ -52,6 +52,10 @@ const P = {
   chat: 'M4 5h16v11H9l-5 4z',
   inbox: 'M3 13l2.5-8h13l2.5 8v6H3zM3 13h5l1.5 2.5h5L16 13h5',
   flag: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z',
+  scales: 'M12 4v16M8 20h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z',
+  message: 'M4 5h16v11H9l-5 4zM12 8v3M12 13.5h.01',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 } as const
 export type IconName = keyof typeof P

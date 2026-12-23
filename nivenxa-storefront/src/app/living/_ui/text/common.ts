@@ -50,4 +50,5 @@ export const COMMON = {
   off: { en: 'Off', te: 'ఆఫ్', hi: 'बंद' },
   yes: { en: 'Yes', te: 'అవును', hi: 'हाँ' },
   no: { en: 'No', te: 'కాదు', hi: 'नहीं' },
+  nothingFound: { en: 'Nothing matches what you typed.', te: 'మీరు రాసిన దానికి సరిపోయేది ఏదీ లేదు.', hi: 'आपने जो लिखा उससे कुछ मेल नहीं खाता।' },
 } satisfies Dict

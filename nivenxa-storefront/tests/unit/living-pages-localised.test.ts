@@ -32,6 +32,7 @@ const NO_OWN_TEXT = new Set([
   '_ui/Button.tsx', '_ui/SubjectIcon.tsx', '_ui/Kit.tsx', '_ui/PageTop.tsx', '_ui/Steps.tsx', '_ui/StepBar.tsx', '_ui/MoneyTile.tsx', '_ui/Table.tsx', // the shared components: labels, titles, sentences and column names arrive from the caller
   '_ui/Views.tsx', '_ui/DetailsCard.tsx', '(dashboard)/bills/FindFlat.tsx', '(dashboard)/finance/adjustments/AdjustSwitch.tsx', // the parts of a page with views, the closed Details card, Find a flat and the adjustment switch: every word arrives from the caller
   '_ui/ui.tsx', '_ui/Page.tsx', // shared building blocks: every word arrives from the caller (required props), the empty-table default is NothingYet
+  '_ui/CardTabs.tsx', '_ui/FileBox.tsx', // the tabs inside a card and the file box: the tab names, the box title and the button label arrive from the caller
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.
 const USES_DICTIONARY = /\btranslator\(|\buseT\(|\buseLang\(|\bgetLang\(|\bmoneyCtx\(|\blang: Lang\b/

@@ -15,8 +15,8 @@ export const TAB_ICON: Record<NavKey, IconName> = {
   overview: 'home', home: 'home', billing: 'receipt', monthlyBilling: 'checklist', water: 'drop', maintenance: 'wrench', bills: 'receipt', billingOverview: 'chart', myBills: 'receipt',
   adjustments: 'calculator', lateCharges: 'percent', expenses: 'wallet', myClaims: 'wallet', payments: 'card', myPayments: 'card', receipts: 'receipt', approvals: 'check', ledgers: 'book',
   moneyHistory: 'history', accountHistory: 'history', credits: 'wallet', charges: 'plus', income: 'bank', deposits: 'bank', bank: 'bank', reports: 'chart', dashboard: 'grid',
-  statements: 'file', financialReports: 'chart', operations: 'wrench', pendingWorks: 'clipboard', providers: 'briefcase', inventory: 'box', community: 'users', events: 'calendar',
-  notices: 'megaphone', meetings: 'chat', requests: 'inbox', disputes: 'flag', documents: 'folder', settings: 'settings', apartmentSetup: 'building', people: 'users', config: 'sliders',
+  statements: 'file', financialReports: 'chart', operations: 'wrench', pendingWorks: 'wrench', providers: 'phone', inventory: 'box', community: 'users', events: 'calendar',
+  notices: 'megaphone', meetings: 'chat', requests: 'message', disputes: 'scales', documents: 'folder', settings: 'settings', apartmentSetup: 'building', people: 'users', config: 'sliders',
   waterRates: 'drop', tankers: 'truck', gettingStarted: 'checklist', financeSetup: 'settings', opening: 'calendar', audit: 'search', notifications: 'bell', myFlat: 'building', more: 'more',
 }
 /** A page of a section. `more`: it is under "More" at the end of the section's row of tabs. */

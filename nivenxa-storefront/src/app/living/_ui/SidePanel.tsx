@@ -1,5 +1,5 @@
 'use client'
-import { createContext, useContext, useRef, type ReactNode, type Ref } from 'react'
+import { createContext, useContext, useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { buttonClass, type ButtonKind } from './Button'
 import Icon, { type IconName } from './Icon'
 import { useT } from './LangContext'
@@ -23,8 +23,12 @@ export function PanelDialog({ title, sub, children, ref }: { title: string; /** 
     </dialog>
   )
 }
-/** A button that opens a side panel. Escape, × or a press outside closes it, what was typed stays, and focus returns to the button (as before the redesign). */
-export default function SidePanel({ label, title, sub, icon, children, kind = 'primary' }: { label: string; title?: string; sub?: string; /** a small icon before the label, such as plus for Add */ icon?: IconName; children: ReactNode; kind?: ButtonKind }) {
+/**
+ * A button that opens a side panel. Escape, × or a press outside closes it, what was typed stays, and focus returns to the button (as before the redesign).
+ * `open`: it opens by itself with the page, for the old address of a tab that became this panel (tab=add). `name`: the accessible name of the button, when its label is one short word (Edit, Respond) that needs what it is about.
+ */
+export default function SidePanel({ label, title, sub, icon, children, kind = 'primary', open, name }: { label: string; title?: string; sub?: string; /** a small icon before the label, such as plus for Add */ icon?: IconName; children: ReactNode; kind?: ButtonKind; open?: boolean; name?: string }) {
   const d = useRef<HTMLDialogElement>(null)
-  return <><button type="button" className={buttonClass(kind)} aria-haspopup="dialog" onClick={() => openModal(d.current)}>{icon ? <Icon name={icon} size={18} /> : null}{label}</button><PanelDialog ref={d} title={title ?? label} sub={sub}>{children}</PanelDialog></>
+  useEffect(() => { if (open) openModal(d.current) }, [open])
+  return <><button type="button" className={buttonClass(kind)} aria-haspopup="dialog" aria-label={name} onClick={() => openModal(d.current)}>{icon ? <Icon name={icon} size={18} /> : null}{label}</button><PanelDialog ref={d} title={title ?? label} sub={sub}>{children}</PanelDialog></>
 }

@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState, useTransition, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useRef, useState, useTransition, type CSSProperties, type ReactNode } from 'react'
 import { unstable_rethrow } from 'next/navigation'
 import ConfirmDialog from '../(dashboard)/ConfirmDialog'
 import { useT } from './LangContext'
@@ -13,8 +13,10 @@ import s from './ui.module.scss'
  * `emptyAfter`: a form that adds something is empty again afterwards. `ask`: a confirmation first. `once`: the name of a field with an id for this one entry; sending it again after no answer came carries the same id, so the database can tell it is the same entry.
  */
 export type KeepResult = { error?: string } | void
+/** What happens once a form inside it was saved: a card that shows its table to edit goes back to reading (EditableCard). */
+export const AfterSave = createContext<(() => void) | null>(null)
 export interface Ask { message: string; cancel: string; confirm: string; pending: string }
-export default function KeepForm({ action, children, className, style, id, label, ask, once, emptyAfter }: {
+export default function KeepForm({ action, children, className, style, id, label, ask, once, emptyAfter, onSaved, foot }: {
   action: (fd: FormData) => Promise<KeepResult>
   children?: ReactNode
   className?: string
@@ -24,8 +26,12 @@ export default function KeepForm({ action, children, className, style, id, label
   ask?: Ask | null
   once?: string
   emptyAfter?: boolean
+  /** runs once it was saved, such as closing the side panel the form stands in */
+  onSaved?: () => void
+  /** the buttons of a form in a side panel: they come after the message, at the bottom of the panel */
+  foot?: ReactNode
 }) {
-  const t = useT(GUARD)
+  const t = useT(GUARD), after = useContext(AfterSave)
   const form = useRef<HTMLFormElement>(null), running = useRef(false), entry = useRef(''), held = useRef<FormData | null>(null)
   const [pending, start] = useTransition()
   const [asking, setAsking] = useState(false)
@@ -35,7 +41,7 @@ export default function KeepForm({ action, children, className, style, id, label
     if (running.current) return Promise.resolve()
     running.current = true
     if (once) { entry.current ||= crypto.randomUUID(); fd.set(once, entry.current) }
-    const saved = () => { entry.current = ''; if (emptyAfter) form.current?.reset() }
+    const saved = () => { entry.current = ''; if (emptyAfter) form.current?.reset(); onSaved?.(); after?.() }
     setError('')
     return new Promise((done) => start(async () => {
       try { const r = await action(fd); if (r?.error) setError(r.error); else saved() }
@@ -56,6 +62,7 @@ export default function KeepForm({ action, children, className, style, id, label
       }}>
         {children}
         {error ? <p role="alert" className={s.fieldError} style={{ flexBasis: '100%', margin: '0.5rem 0 0' }}>{error}</p> : null}
+        {foot}
       </form>
       {ask ? <ConfirmDialog open={asking} message={ask.message} cancelLabel={ask.cancel} confirmLabel={ask.confirm} pendingLabel={ask.pending}
         onConfirm={async () => { if (held.current) await send(held.current) }} onClose={() => setAsking(false)} /> : null}
