@@ -1,4 +1,5 @@
 'use client'
+import { buttonClass } from '@/app/living/_ui/Button'
 import { holdWhileBusy, isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -26,7 +27,7 @@ export default function ExpenseCorrection({ apartmentId, expenseId, amount, desc
   }
   return (
     <>
-      <button type="button" className={s.btnQuiet} aria-haspopup="dialog" onClick={() => { setErr(null); openModal(dlg.current) }}>{t('correct')}</button>
+      <button type="button" className={buttonClass('secondary')} aria-haspopup="dialog" onClick={() => { setErr(null); openModal(dlg.current) }}>{t('correct')}</button>
       <dialog ref={dlg} className={s.dialog} aria-labelledby={`cor-${expenseId}`} onCancel={holdWhileBusy(busy)}>
         <h2 id={`cor-${expenseId}`}>{t('correct')}</h2>
         <p className={s.sub}>{t('correctLead')}</p>
@@ -34,7 +35,7 @@ export default function ExpenseCorrection({ apartmentId, expenseId, amount, desc
         <div className={s.field}><label htmlFor={`cor-desc-${expenseId}`}>{t('description')}</label><input id={`cor-desc-${expenseId}`} className={s.input} value={newDesc} onChange={(e) => setNewDesc(e.target.value)} /></div>
         <div className={s.field}><label htmlFor={`cor-why-${expenseId}`}>{t('correctReason')}</label><textarea id={`cor-why-${expenseId}`} className={s.textarea} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         {err ? <p className={s.fieldError} role="alert">{err}</p> : null}
-        <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={s.btn} disabled={busy || reason.trim().length < 3} onClick={(e) => { if (isDeliberate(e)) void go() }}>{t('correctBtn')}</button></div>
+        <div className={s.actions}><button type="button" className={buttonClass('secondary')} onClick={() => dlg.current?.close()}>{t('cancel')}</button><button type="button" className={buttonClass('primary')} disabled={busy || reason.trim().length < 3} onClick={(e) => { if (isDeliberate(e)) void go() }}>{t('correctBtn')}</button></div>
       </dialog>
     </>
   )

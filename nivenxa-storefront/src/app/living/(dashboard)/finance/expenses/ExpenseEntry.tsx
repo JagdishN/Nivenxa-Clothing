@@ -4,15 +4,21 @@ import { useEffect, useRef, useState } from 'react'
 import { callFinance, uploadFinanceFile } from '@/lib/living/api/clientFinance'
 import { StatusBadge } from '@/app/living/_ui/ui'
 import { useToast } from '@/app/living/_ui/Toast'
-import OpForm from '../OpForm'
 import RecoveryChoice, { DEFAULT_RECOVERY, loadCycle, monthLabel, resolvePlan, type CycleInfo, type RecoveryValue } from './RecoveryChoice'
 import s from '@/app/living/_ui/ui.module.scss'
 import { useT, useLang } from '@/app/living/_ui/LangContext'
 import { useErrorText } from '@/app/living/_ui/useErrorText'
 import { EXPENSE } from '@/app/living/_ui/text/expenses'
+import { COMMON } from '@/app/living/_ui/text/common'
 import { expenseCategoryName } from '@/lib/living/messages'
+import { formatCurrency } from '@/lib/living/format'
+import { buttonClass } from '@/app/living/_ui/Button'
+import DayField from '@/app/living/_ui/DayField'
+import { panelStyles } from '@/app/living/_ui/SidePanel'
+import e from './Expenses.module.scss'
 
-// The expense entry form. Saves are explicit: Save creates the draft, records who bears the cost, saves the recovery plan and attaches the documents, in that order. Nothing is reported as saved until the server
+// The expense entry form (Prompt E, owner design "Expenses · New expense panel": Amount and Expense date side by side, How it is paid and Paid to side by side, who bears the cost as three
+// radio cards, the date picked as "23 Dec 2026", Cancel and Save at the bottom of the panel; Add a vendor and Add a category moved to the arrow beside New expense). Saves are explicit: Save creates the draft, records who bears the cost, saves the recovery plan and attaches the documents, in that order. Nothing is reported as saved until the server
 // says so; if a later step fails the entered values stay, the draft that already exists is kept and Retry continues from the failed step (it never creates a second draft).
 export interface EntryLookups { categories: { code: string; name: string; default_treatment: string }[]; vendors: { id: string; name: string }[]; flats: { id: string; flat_no: string }[] }
 type Who = 'later' | 'recover' | 'none'
@@ -22,11 +28,11 @@ const ZERO = { decided: false, planned: false, uploaded: [] as string[] }
 type Err = { field?: string; message: string } | null
 
 function Field({ id, label, err, children, hint }: { id: string; label: string; err: Err; children: React.ReactNode; hint?: string }) {
-  return <div className={s.field}><label htmlFor={id}>{label}</label>{children}{hint ? <span className={s.sub}>{hint}</span> : null}{err?.field === id ? <span className={s.fieldError} role="alert">{err.message}</span> : null}</div>
+  return <div className={s.field}><label htmlFor={id}>{label}</label>{children}{hint ? <span className={e.sub}>{hint}</span> : null}{err?.field === id ? <span className={s.fieldError} role="alert">{err.message}</span> : null}</div>
 }
 
 export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCancel }: { today: string; apartmentId: string; lookups: EntryLookups; onDone: () => void; onCancel: () => void }) {
-  const { notify } = useToast(); const t = useT(EXPENSE), lang = useLang(), errText = useErrorText()
+  const { notify } = useToast(); const t = useT(EXPENSE), c = useT(COMMON), lang = useLang(), errText = useErrorText()
   const ml = (m: string) => monthLabel(m, lang)
   const init = { category: '', description: '', amount: '', expenseDate: today, funding: 'bank', treatment: '', vendorId: '', vendorName: '', paidByFlatId: '' }
   const [f, setF] = useState(init)
@@ -113,7 +119,7 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
         const r = await uploadFinanceFile(`apartments/${apartmentId}/expenses/${id}/documents`, file)
         if (r.ok) { done.current.uploaded.push(key); setAttached((a) => [...a, key]) } else problems.push(`${file.name}: ${errText(r)}`)
       }
-      if (problems.length === 0) { notify('ok', files.length ? t('savedDraftDocs', { n: files.length }) : t('savedDraft')); onDone(); return }
+      if (problems.length === 0) { notify('ok', files.length === 1 ? t('savedDraftDocs1') : files.length ? t('savedDraftDocs', { n: files.length }) : t('savedDraft')); onDone(); return }
       setPartial(problems); notify('bad', t('partialToast'))
     } finally { setBusy(false) }
   }
@@ -123,56 +129,56 @@ export default function ExpenseEntry({ today, apartmentId, lookups, onDone, onCa
     if (dirty) openModal(discard.current); else { notify('info', t('nothingSaved')); onCancel() }
   }
 
+  const amountShown = Number(f.amount) > 0 ? formatCurrency(Number(f.amount)) : formatCurrency(0)
+  const who3: [Who, string][] = [['later', t('later')], ['recover', t('recoverMaint')], ['none', t('bearIt')]]
   return (
-    <div aria-label={t('newExpense')}>
+    <div className={panelStyles.form} aria-label={t('newExpense')}>
       <Field err={err} id="category" label={t('category')}><select id="category" className={s.select} value={f.category} onChange={set('category')}><option value="">{t('chooseCategory')}</option>{lookups.categories.map((c) => <option key={c.code} value={c.code}>{expenseCategoryName(c.code, c.name, lang)}</option>)}</select></Field>
-      <Field err={err} id="description" label={t('description')}><input id="description" className={s.input} value={f.description} onChange={set('description')} /></Field>
-      <Field err={err} id="amount" label={t('amount')}><input id="amount" className={s.input} inputMode="decimal" value={f.amount} onChange={set('amount')} /></Field>
-      <Field err={err} id="expenseDate" label={t('expenseDate')}><input id="expenseDate" className={s.input} type="date" value={f.expenseDate} onChange={set('expenseDate')} /></Field>
-      <Field err={err} id="funding" label={t('howPaid')}><select id="funding" className={s.select} value={f.funding} onChange={set('funding')}>{(['bank', 'cash', 'reserve', 'payable', 'resident'] as const).map((k) => <option key={k} value={k}>{t(`f_${k}`)}</option>)}</select></Field>
-      {f.funding === 'payable' ? <Field err={err} id="vendorId" label={t('vendor')}><select id="vendorId" className={s.select} value={f.vendorId} onChange={set('vendorId')}><option value="">{t('chooseVendor')}</option>{lookups.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field> : null}
-      {f.funding === 'resident' ? <Field err={err} id="paidByFlatId" label={t('paidByFlat')}><select id="paidByFlatId" className={s.select} value={f.paidByFlatId} onChange={set('paidByFlatId')}><option value="">{t('chooseFlat')}</option>{lookups.flats.map((x) => <option key={x.id} value={x.id}>{x.flat_no}</option>)}</select></Field> : null}
-      {f.funding !== 'payable' && f.funding !== 'resident' ? <Field err={err} id="vendorName" label={t('paidTo')}><input id="vendorName" className={s.input} value={f.vendorName} onChange={set('vendorName')} /></Field> : null}
+      <Field err={err} id="description" label={t('description')} hint={t('descHint')}><input id="description" className={s.input} value={f.description} onChange={set('description')} /></Field>
+      <div className={e.pair}>
+        <Field err={err} id="amount" label={t('amount')} hint={amountShown}><span className={panelStyles.prefixed}><span aria-hidden="true">₹</span><input id="amount" className={s.input} inputMode="decimal" value={f.amount} onChange={set('amount')} /></span></Field>
+        <Field err={err} id="expenseDate" label={t('expenseDate')}><DayField id="expenseDate" value={f.expenseDate} start={today} onChange={(v) => setF({ ...f, expenseDate: v })} invalid={err?.field === 'expenseDate'} /></Field>
+      </div>
+      <div className={e.pair}>
+        <Field err={err} id="funding" label={t('howPaid')}><select id="funding" className={s.select} value={f.funding} onChange={set('funding')}>{(['bank', 'cash', 'reserve', 'payable', 'resident'] as const).map((k) => <option key={k} value={k}>{t(`f_${k}`)}</option>)}</select></Field>
+        {f.funding === 'payable' ? <Field err={err} id="vendorId" label={t('vendor')}><select id="vendorId" className={s.select} value={f.vendorId} onChange={set('vendorId')}><option value="">{t('chooseVendor')}</option>{lookups.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+          : f.funding === 'resident' ? <Field err={err} id="paidByFlatId" label={t('paidByFlat')}><select id="paidByFlatId" className={s.select} value={f.paidByFlatId} onChange={set('paidByFlatId')}><option value="">{t('chooseFlat')}</option>{lookups.flats.map((x) => <option key={x.id} value={x.id}>{x.flat_no}</option>)}</select></Field>
+          : <Field err={err} id="vendorName" label={t('paidTo')} hint={t('paidToHint')}><input id="vendorName" className={s.input} value={f.vendorName} onChange={set('vendorName')} /></Field>}
+      </div>
 
-      <fieldset className={s.radioGroup}>
+      <fieldset className={e.who}>
         <legend>{t('whoBears')}</legend>
-        <div className={s.radioRow}>
-          <label className={s.check}><input type="radio" name="who" checked={who === 'later'} onChange={() => setWho('later')} /> {t('later')}</label>
-          <label className={s.check}><input type="radio" name="who" checked={who === 'recover'} onChange={() => setWho('recover')} /> {t('recoverMaint')}</label>
-          <label className={s.check}><input type="radio" name="who" checked={who === 'none'} onChange={() => setWho('none')} /> {t('bearIt')}</label>
-        </div>
-        <span className={s.sub}>{t('onlyRecovered')}</span>
+        <div className={e.cards}>{who3.map(([k, label]) => (
+          <label key={k} className={e.card} data-on={who === k || undefined}><input type="radio" name="who" checked={who === k} onChange={() => setWho(k)} /><span>{label}</span></label>))}</div>
+        <span className={e.sub}>{t('onlyRecovered')}</span>
       </fieldset>
-      {who === 'recover' ? (cycle ? <RecoveryChoice today={today} cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : <p className={s.sub} role="status">{cycleErr ?? t('checkingCycles')}</p>) : null}
+      {who === 'recover' ? (cycle ? <RecoveryChoice today={today} cycle={cycle} value={rc} onChange={setRc} error={err?.field === 'months' ? err.message : null} /> : <p className={e.sub} role="status">{cycleErr ?? t('checkingCycles')}</p>) : null}
 
-      <details style={{ marginBottom: '0.75rem' }}>
+      <details className={e.more}>
         <summary>{t('accounting')}</summary>
         <Field err={err} id="treatment" label={t('accountingLabel')}><select id="treatment" className={s.select} value={f.treatment} onChange={set('treatment')}><option value="">{t('catDefault', { t: treatText(cat?.default_treatment ?? 'operating') })}</option>{(['operating', 'capital', 'prepaid'] as const).map((k) => <option key={k} value={k}>{t(`t_${k}`)}</option>)}</select></Field>
       </details>
 
       <div className={s.field}>
         <label htmlFor="exp-docs">{t('docs')}</label>
-        <input id="exp-docs" className={s.input} type="file" multiple accept="application/pdf,image/jpeg,image/png" onChange={(e) => { pick(e.target.files); e.target.value = '' }} aria-describedby="exp-docs-h" />
-        <span id="exp-docs-h" className={s.sub}>{t('docsHint')}</span>
-        {files.length > 0 ? <ul style={{ paddingLeft: '1.1rem', margin: '0.25rem 0' }}>{files.map((x) => <li key={x.name + x.size} className={s.fileRow}>{x.name} <span className={s.sub}>{Math.ceil(x.size / 1024)} KB</span> {attached.includes(`${x.name}:${x.size}`) ? <StatusBadge tone="ok">{t('attached')}</StatusBadge> : <button type="button" className={s.btnQuiet} onClick={() => setFiles(files.filter((y) => y !== x))} aria-label={t('removeName', { name: x.name })}>{t('remove')}</button>}</li>)}</ul> : null}
+        <input id="exp-docs" className={s.input} type="file" multiple accept="application/pdf,image/jpeg,image/png" onChange={(ev) => { pick(ev.target.files); ev.target.value = '' }} aria-describedby="exp-docs-h" />
+        <span id="exp-docs-h" className={e.sub}>{t('docsHint')}</span>
+        {files.length > 0 ? <ul className={e.lines}>{files.map((x) => <li key={x.name + x.size} className={s.fileRow}>{x.name} <span className={e.sub}>{Math.ceil(x.size / 1024)} KB</span> {attached.includes(`${x.name}:${x.size}`) ? <StatusBadge tone="ok">{t('attached')}</StatusBadge> : <button type="button" className={buttonClass('text')} onClick={() => setFiles(files.filter((y) => y !== x))} aria-label={t('removeName', { name: x.name })}>{t('remove')}</button>}</li>)}</ul> : null}
         {err?.field === 'documents' ? <span className={s.fieldError} role="alert">{err.message}</span> : null}
       </div>
 
       {err && !err.field ? <p className={s.fieldError} role="alert">{err.message}</p> : null}
       {partial ? <div className={s.stateError} role="alert"><strong>{t('partialTitle')}</strong><ul>{partial.map((p) => <li key={p}>{p}</li>)}</ul><p>{t('partialHint')}</p></div> : null}
-      <div className={s.actions}><button type="button" className={s.btnQuiet} onClick={cancel}>{t('cancel')}</button><button type="button" className={s.btn} disabled={busy} onClick={() => void save()}>{busy ? t('saving') : partial ? t('retry') : t('saveDraft')}</button></div>
-      <hr />
-      <OpForm compact title={t('addVendor')} path={`apartments/${apartmentId}/ops/vendor/add`} submit={t('addVendor')} fields={[{ name: 'name', label: t('vendorName'), required: true }]} />
-      <OpForm compact title={t('addCategory')} path={`apartments/${apartmentId}/ops/expense/add-category`} submit={t('addCategory')} fields={[{ name: 'code', label: t('catCode'), required: true }, { name: 'name', label: t('name'), required: true }, { name: 'defaultTreatment', label: t('defTreatment'), type: 'select', required: true, initial: 'operating', options: (['operating', 'capital', 'prepaid'] as const).map((k) => ({ value: k, label: t(`t_${k}`) })) }]} />
+      <div className={panelStyles.foot}><button type="button" className={buttonClass('secondary')} onClick={cancel}>{c('cancel')}</button><button type="button" className={buttonClass('primary')} disabled={busy} onClick={() => void save()}>{busy ? t('saving') : partial ? t('retry') : t('saveDraft')}</button></div>
 
       <dialog ref={discard} className={s.dialog} role="alertdialog" aria-labelledby="discard-title">
         <h2 id="discard-title">{t('discardTitle')}</h2><p>{t('discardLead')}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus onClick={() => discard.current?.close()}>{t('keepEditing')}</button><button type="button" className={s.btnDanger} onClick={(e) => { if (!isDeliberate(e)) return; discard.current?.close(); notify('info', t('discarded')); onCancel() }}>{t('discard')}</button></div>
+        <div className={s.actions}><button type="button" className={buttonClass('secondary')} data-initial-focus onClick={() => discard.current?.close()}>{t('keepEditing')}</button><button type="button" className={buttonClass('danger')} onClick={(e) => { if (!isDeliberate(e)) return; discard.current?.close(); notify('info', t('discarded')); onCancel() }}>{t('discard')}</button></div>
       </dialog>
       <dialog ref={shift} className={s.dialog} role="alertdialog" aria-labelledby="shift-title" onCancel={() => answerShift(false)}>
         <h2 id="shift-title">{t('shiftTitle')}</h2>
         <p>{t('shiftLead', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus onClick={() => answerShift(false)}>{t('dontContinue')}</button><button type="button" className={s.btn} onClick={(e) => { if (isDeliberate(e)) answerShift(true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
+        <div className={s.actions}><button type="button" className={buttonClass('secondary')} data-initial-focus onClick={() => answerShift(false)}>{t('dontContinue')}</button><button type="button" className={buttonClass('primary')} onClick={(e) => { if (isDeliberate(e)) answerShift(true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
       </dialog>
     </div>
   )

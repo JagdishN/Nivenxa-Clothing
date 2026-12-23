@@ -1,4 +1,5 @@
 'use client'
+import { buttonClass } from '@/app/living/_ui/Button'
 import { isDeliberate, openModal } from '@/app/living/_ui/modal'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -46,15 +47,15 @@ export default function RecoveryPlanPanel({ today, apartmentId, expenseId, expen
       {!plan && cycle ? (
         <>
           <RecoveryChoice today={today} idPrefix={`plan-${expenseId}`} cycle={cycle} value={rc} onChange={setRc} error={err} />
-          <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={() => { const p = resolvePlan(cycle, rc, lang); if (!p.ok) { setErr(p.message); return } void run({ kind: 'plan', plan: p }, false) }}>{t('savePlan')}</button></div><p className={s.sub}>{t('planEffect')}</p>
+          <div className={s.actions}><button type="button" className={buttonClass('primary')} disabled={busy} onClick={() => { const p = resolvePlan(cycle, rc, lang); if (!p.ok) { setErr(p.message); return } void run({ kind: 'plan', plan: p }, false) }}>{t('savePlan')}</button></div><p className={s.sub}>{t('planEffect')}</p>
         </>) : null}
-      {plan && status === 'recognised' && scheduleMissing ? <div className={s.actions}><button type="button" className={s.btn} disabled={busy} onClick={() => void run({ kind: 'schedule' }, false)}>{t('makeSchedule')}</button><span className={s.sub}>{t('schedNote')}</span></div> : null}
+      {plan && status === 'recognised' && scheduleMissing ? <div className={s.actions}><button type="button" className={buttonClass('primary')} disabled={busy} onClick={() => void run({ kind: 'schedule' }, false)}>{t('makeSchedule')}</button><span className={s.sub}>{t('schedNote')}</span></div> : null}
       {plan && status !== 'recognised' ? <p className={s.sub}>{t('scheduleAfter')}</p> : null}
       {err && (plan || !cycle) ? <p className={s.fieldError} role="alert">{err}</p> : null}
       <dialog ref={dlg} className={s.dialog} role="alertdialog" aria-labelledby={`shift-${expenseId}`} onCancel={(e) => { if (busy) e.preventDefault(); else setPending(null) }}>
         <h2 id={`shift-${expenseId}`}>{t('cyclePublished')}</h2>
         <p>{t('shiftLead', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</p>
-        <div className={s.actions}><button type="button" className={s.btnQuiet} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); setPending(null) }}>{t('dontContinue')}</button><button type="button" className={s.btn} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e) && pending) void run(pending, true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
+        <div className={s.actions}><button type="button" className={buttonClass('secondary')} data-initial-focus disabled={busy} onClick={() => { dlg.current?.close(); setPending(null) }}>{t('dontContinue')}</button><button type="button" className={buttonClass('primary')} aria-disabled={busy || undefined} onClick={(e) => { if (!busy && isDeliberate(e) && pending) void run(pending, true) }}>{t('startIn', { month: shiftMonth ? ml(shiftMonth) : t('nextCycle') })}</button></div>
       </dialog>
     </div>
   )
