@@ -35,6 +35,7 @@ const NO_OWN_TEXT = new Set([
   '_ui/PickField.tsx', '(dashboard)/finance/reports/Download.tsx', '(dashboard)/finance/reports/Figure.tsx', '(dashboard)/finance/reports/RangeFields.tsx', // Reports (10a/10b): the field, the download menu, the figure tiles and the range row; every label arrives from the server page, translated
   '_ui/CardTabs.tsx', '_ui/FileBox.tsx', // the tabs inside a card and the file box: the tab names, the box title and the button label arrive from the caller
   '_ui/PageSkeleton.tsx', // the loading picture of a page: its one label arrives from the loading file, translated
+  '_ui/Moments.tsx', // the four moments of the public page: the cards, the row label and the dot labels arrive from the page, translated (LANDING)
   '(dashboard)/finance/_money/look.tsx', '(dashboard)/finance/history/HistoryFilters.tsx', // Payments (Prompt P): the small row and label pieces, and the Period field of Transaction history; every word arrives from the server page, translated
 ])
 // A dictionary reached directly, through the finance pages' moneyCtx(), or as the reader's language passed in by the server page.

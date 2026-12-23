@@ -7,4 +7,5 @@ export const FOOTER = {
   privacy: { en: 'Privacy Policy', te: 'గోప్యతా విధానం', hi: 'गोपनीयता नीति' },
   terms: { en: 'Terms of Use', te: 'ఉపయోగ నిబంధనలు', hi: 'उपयोग की शर्तें' },
   copyright: { en: '© {year} NIVENXA · India', te: '© {year} NIVENXA · భారతదేశం', hi: '© {year} NIVENXA · भारत' },
+  builtBy: { en: 'Built by Nivenxa Technologies, Hyderabad · © {year} NIVENXA', te: 'Nivenxa Technologies, హైదరాబాద్ రూపొందించింది · © {year} NIVENXA', hi: 'Nivenxa Technologies, हैदराबाद द्वारा बनाया गया · © {year} NIVENXA' },   // the public Living page (Prompt L)
 } satisfies Dict
