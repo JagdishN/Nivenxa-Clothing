@@ -41,10 +41,7 @@
 .bad { color: var(--nx-error); background: var(--nx-error-soft); }
 .neutral, .info { color: var(--nx-information); background: var(--nx-information-soft); }
 .state { padding: 2rem 1rem; text-align: center; color: var(--nx-text-secondary); @include card; }
-.stateError { composes: state; color: var(--nx-error); > strong::before { @include error-sign; } }
-.layout { display: grid; gap: var(--nx-space-section); grid-template-columns: 1fr; }
-@media (min-width: 1000px) { .layout.withPanel { grid-template-columns: 1fr 380px; } }
-.panel { @include card; padding: var(--nx-space-card); align-self: start; }
+.stateError { composes: state; color: var(--nx-error); > strong::before { @include error-sign; } }.panel { @include card; padding: var(--nx-space-card); align-self: start; }
 .field { display: flex; flex-direction: column; gap: var(--nx-space-label); margin-bottom: var(--nx-space-field); }
 .field label { font-size: 0.85rem; color: var(--nx-text-secondary); }
 .fieldError { color: var(--nx-error); font-size: 0.85rem; &::before { @include error-sign; } }

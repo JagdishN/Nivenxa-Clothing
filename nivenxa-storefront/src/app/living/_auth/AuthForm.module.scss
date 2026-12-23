@@ -49,24 +49,6 @@
     margin-top: 0.75rem;
   }
 }
-
-.footer {
-  margin-top: 1.5rem;
-  font-size: 0.88rem;
-  color: var(--living-ink-soft);
-}
-
-.footer a {
-  color: var(--living-water);
-  font-weight: 600;
-}
-
-.tabRow {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
-}
-
 .tab {
   flex: 1;
   font: inherit;
@@ -82,51 +64,12 @@
   text-decoration: none;
   display: block;
 }
-
 .tabActive {
   composes: tab;
   border-color: var(--living-water);
   background: var(--living-water-soft);
   color: var(--living-water);
 }
-
-.radioRow {
-  display: flex;
-  gap: 1.25rem;
-  font-size: 0.9rem;
-}
-
-.radioRow label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-
-.checkboxOption {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  color: var(--living-ink-soft);
-  margin-bottom: 1.25rem;
-  cursor: pointer;
-
-  input {
-    width: 1.05rem;
-    height: 1.05rem;
-    flex-shrink: 0;
-    margin-top: 0.15rem;
-  }
-
-  a {
-    color: var(--living-water);
-    font-weight: 600;
-    text-decoration: underline;
-  }
-}
-
 // A text-style action inside an alert (e.g. "Retry verification").
 .inlineAction {
   background: none;

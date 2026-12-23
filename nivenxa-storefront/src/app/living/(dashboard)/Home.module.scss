@@ -31,13 +31,6 @@
   font-size: 0.85rem;
   margin-top: 0.25rem;
 }
-
-.joinCode {
-  font-family: var(--font-living-mono), monospace;
-  font-size: 1.1rem;
-  letter-spacing: 0.05em;
-}
-
 .section {
   margin-bottom: var(--nx-space-section);
 }
@@ -90,29 +83,11 @@
 // visual weight as the "how's my apartment doing this month" headline
 // cards above — same card, several compact stats side by side instead of
 // one full-size card each.
-.miniStats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2rem;
-}
-
-.miniStat {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
 
 .miniStatLabel {
   composes: label from '../LivingTheme.module.scss';
   margin-bottom: 0;
 }
-
-.miniStatValue {
-  font-family: var(--font-living-serif), Georgia, serif;
-  font-size: 1.2rem;
-  font-weight: 600;
-}
-
 // Community/Latest Meeting + Recent Activity side by side on Overview —
 // collapses to one column below the same breakpoint the rest of Living's
 // dashboard uses. align-items: start is deliberate: the left column (two
@@ -171,16 +146,6 @@ a.statusTile:hover {
   color: var(--living-water);
   margin-top: 0.3rem;
 }
-
-.statusDot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  margin-right: 0.4rem;
-  background: currentColor;
-}
-
 // Recent Activity — a plain divided list, not a list of bordered boxes.
 .activityEntry {
   padding: 0.6rem 0;
