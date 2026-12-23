@@ -120,4 +120,17 @@ export const BANK = {
   fixErrors: { en: 'Fix the errors in the file and upload it again, or discard this review.', te: 'ఫైల్‌లో లోపాలు సరిచేసి మళ్లీ అప్‌లోడ్ చేయండి, లేదా ఈ సమీక్ష వదిలేయండి.', hi: 'फ़ाइल की ग़लतियाँ सुधारकर फिर अपलोड करें, या यह समीक्षा छोड़ें।' },
   importOk: { en: 'Import confirmed.', te: 'దిగుమతి నిర్ధారించబడింది.', hi: 'आयात की पुष्टि हुई।' },
   importDiscarded: { en: 'Import discarded. Nothing was changed.', te: 'దిగుమతి వదిలేశాం. ఏదీ మారలేదు.', hi: 'आयात छोड़ा गया। कुछ नहीं बदला।' },
+  // Bank matching look (Prompt P, 23 Dec)
+  s_books: { en: 'In the books, not on a statement', te: 'పుస్తకాల్లో ఉంది, స్టేట్‌మెంట్‌లో లేదు', hi: 'खातों में है, विवरण में नहीं' },
+  rowLine: { en: 'A recorded payment is proven only when a statement line supports it', te: 'స్టేట్‌మెంట్ లైన్ నిర్ధారించినప్పుడే నమోదైన చెల్లింపు రుజువవుతుంది', hi: 'दर्ज भुगतान तभी प्रमाणित होता है जब विवरण की कोई पंक्ति उसकी पुष्टि करे' },
+  downloadExcel: { en: 'Download Excel', te: 'Excel డౌన్‌లోడ్', hi: 'Excel डाउनलोड करें' },
+  downloadPdf: { en: 'Download PDF', te: 'PDF డౌన్‌లోడ్', hi: 'PDF डाउनलोड करें' },
+  nStatementLines1: { en: '1 statement line', te: '1 స్టేట్‌మెంట్ లైన్', hi: 'विवरण की 1 पंक्ति' },
+  nStatementLines: { en: '{n} statement lines', te: '{n} స్టేట్‌మెంట్ లైన్లు', hi: 'विवरण की {n} पंक्तियाँ' },
+  noLinesFig: { en: 'No lines', te: 'లైన్లు లేవు', hi: 'कोई पंक्ति नहीं' },
+  nothingToReview: { en: 'Nothing to review', te: 'పరిశీలించాల్సింది ఏమీ లేదు', hi: 'जाँचने को कुछ नहीं' },
+  nToReview1: { en: '1 to review', te: 'పరిశీలించాల్సినది 1', hi: 'जाँचने को 1' },
+  nToReview: { en: '{n} to review', te: 'పరిశీలించాల్సినవి {n}', hi: 'जाँचने को {n}' },
+  statementLine: { en: 'Statement line', te: 'స్టేట్‌మెంట్ లైన్', hi: 'विवरण की पंक्ति' },
+  nothingSigned: { en: 'No statement signed off yet', te: 'ఇంకా ఏ స్టేట్‌మెంట్‌ను ఆమోదించలేదు', hi: 'अभी तक कोई विवरण स्वीकृत नहीं' },
 } satisfies Record<string, E>

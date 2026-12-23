@@ -95,4 +95,13 @@ export const LEDGER = {
   isNew: { en: 'New', te: 'కొత్తది', hi: 'नई' },
   markAsRead: { en: 'Mark as read', te: 'చదివినట్లు గుర్తించండి', hi: 'पढ़ा हुआ चिह्नित करें' },
   acknowledge: { en: 'Acknowledge', te: 'అంగీకరించండి', hi: 'स्वीकार करें' },
+  // Flat accounts look (Prompt P, 23 Dec)
+  toBeRepaid: { en: 'To be repaid to the flat', te: 'ఫ్లాట్‌కు తిరిగి చెల్లించాల్సింది', hi: 'फ़्लैट को लौटाना है' },
+  cardCharged: { en: 'Charged to the flat', te: 'ఫ్లాట్‌పై వేసినవి', hi: 'फ़्लैट पर लगाया गया' },
+  cardPaid: { en: 'Paid and settled', te: 'చెల్లించినవి, సర్దుబాటైనవి', hi: 'भुगतान और निपटान' },
+  cardAdvances: { en: 'Advances', te: 'ముందస్తు చెల్లింపులు', hi: 'अग्रिम' },
+  flatPick: { en: 'Flat', te: 'ఫ్లాట్', hi: 'फ़्लैट' },
+  downloadStatement: { en: 'Download statement', te: 'స్టేట్‌మెంట్ డౌన్‌లోడ్', hi: 'विवरण डाउनलोड करें' },
+  downloadStatementPdf: { en: 'Download as PDF', te: 'PDF గా డౌన్‌లోడ్', hi: 'PDF के रूप में डाउनलोड करें' },
+  nothingDue: { en: 'Nothing due', te: 'బాకీ ఏమీ లేదు', hi: 'कुछ बकाया नहीं' },
 } satisfies Dict
